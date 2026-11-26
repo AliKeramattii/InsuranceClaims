@@ -15,7 +15,8 @@ InsuranceClaims سامانه چندمستأجری کارگزاری‌ها برا
 | TASK-019 | تحویل و محدودیت‌ها در ADR-094 پذیرفته شدند. AP-06 تا AP-11 در ADR-095 مصوب و شرط ۲۵ واحد گروه چهارم در ADR-096 احراز شد. سابقه توقف و تخطی Sandbox در ADR-085 محفوظ است. |
 | TASK-020 | تحویل با ۱۲ معیار PASS مستنداتی و حفظ حدود وارسی در ADR-098 پذیرفته شد. ۱۰ واحد فعالیت پایانی در ADR-101 ثبت شد. |
 | Review مستقل | مالک محصول بازبینی مستقل معماری Phase 02 را در ADR-099 رد کرد. TASK-015-R03 لغوشده است. |
-| محیط و مجوز | Workspace Sandbox پیش‌فرض. ADR-104 Stage محدود و Commit محلی GIT-CHECKPOINT-01 را مجاز کرد. خطای دسترسی `.git/index.lock` مانع Stage شد و Checkpoint ایجاد نشد. شروع Phase 03 و سایر عملیات Git همچنان تابع مجوز جداگانه‌اند. Q-055، Q-057 و دامنه محدود Q-065 و سایر شروط بهره‌برداری برقرارند. |
+| Checkpoint و Git | مالک محصول GIT-CHECKPOINT-01 را دستی Commit و Push کرد. `main` و مرجع محلی `origin/main` با `6b761d35ba080e1645aa1681846b8303d2d1542b` تطبیق دارند. Push طبق شواهد مالک محصول در ADR-105 ثبت است. مخزن باید Private بماند و visibility مستقلاً احراز نشده است. |
+| محیط و مجوز | Codex در Workspace Sandbox پیش‌فرض کار می‌کند. محدودیت نوشتن Git و شکست تاریخی `.git/index.lock` در سابقه برقرارند. Commit و Push مجاز به‌صورت دستی توسط مالک محصول انجام می‌شوند. شروع Phase 03 و Review مستقل مجوز جداگانه می‌خواهند. Q-055، Q-057، دامنه محدود Q-065 و سایر شروط بهره‌برداری برقرارند. |
 
 [تحویل نشست](HANDOFF.md) · [خط مبنای رسمی](docs/14-REQUIREMENTS_BASELINE.md) · [گزارش خاتمه](docs/tasks/PHASE-01-CLOSURE.md) · [ممیزی سؤال‌ها](docs/10-OPEN_QUESTIONS.md) · [مبانی معماری](docs/15-ARCHITECTURE_FOUNDATION.md) · [تحویل TASK-016](docs/tasks/TASK-016-COMPLETION.md) · [معماری ماژول‌ها](docs/16-MODULE_ARCHITECTURE.md) · [تحویل TASK-017](docs/tasks/TASK-017-COMPLETION.md)
 

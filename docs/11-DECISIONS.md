@@ -745,3 +745,13 @@ OTP، محدودیت تلاش، سقف‌های مطلق و بی‌کاری، ا
 **مصوب مالک محصول طبق دستور «GIT-CHECKPOINT-01 — Phase 01 & Phase 02 Approved Baseline» در ۲۰۲۶-۱۱-۲۶ به وقت تهران.** برای ثبت محلی تحویل‌های معتبر و مصوب Phase 01 و Phase 02، Stage با فهرست صریح فایل‌های وارسی‌شده و یک Commit محلی در Workspace Sandbox پیش‌فرض مجاز است. دامنه این مجوز مکمل ADR-103 برای همین Checkpoint است. نتیجه ثبت فقط پس از وارسی وجود Commit و SHA کامل معتبر است.
 
 Push، Tag، عملیات Force، تغییر Remote یا تنظیمات Git، بازنشانی مخزن، تغییر مالکیت یا ACL، ارتقای Sandbox، Full Access، Review مستقل و آغاز Phase 03 خارج از این مجوزند. این ثبت وزن مستقلی ندارد. هر دو فاز تکمیل‌شده‌اند و خط مبناهای مصوب، پیشرفت پروژه ۱۵٪ و چک‌لیست ۱۰ از ۵۰ برقرارند. [خاتمه Phase 01](tasks/PHASE-01-CLOSURE.md) · [خاتمه Phase 02](tasks/PHASE-02-CLOSURE.md)
+
+## ADR-105 — ثبت نهایی GIT-CHECKPOINT-01
+
+**ثبت بر پایه شواهد مالک محصول در ۲۰۲۶-۱۱-۲۶ به وقت تهران.** مالک محصول Commit اولیه و Push به GitHub را دستی و خارج از Codex Sandbox انجام داد. شاخه `main`، Remote با نام `origin` و نشانی `https://github.com/AliKeramattii/InsuranceClaims.git` ثبت شدند. SHA کامل Commit `6b761d35ba080e1645aa1681846b8303d2d1542b` و پیام آن `chore: establish approved Phase 01 and Phase 02 baseline checkpoint` است. در وارسی فقط‌خواندنی، `HEAD` و مرجع محلی `origin/main` همین SHA را داشتند. برابری SHA شاخه زنده GitHub هنگام Push به شواهد مالک محصول متکی است.
+
+Commit شامل همان ۷۲ مسیر وارسی‌شده، از جمله دو خط مبنای Approved V1.0، دو گزارش خاتمه، ورودی Phase 03 و ADR-001 تا ADR-104 است. دو خط مبنا در Commit و Working Tree با SHA-256 نسخه‌های پیش از Checkpoint تطبیق دارند. تفاوت خام سه فایل دیگر صرفاً به نرمال‌سازی CRLF به LF در Git مربوط است. مانع تاریخی ساخت `.git/index.lock` و مجوز ADR-104 محفوظ‌اند. عملیات نوشتنی Codex همچنان تابع محدودیت Workspace Sandbox پیش‌فرض است. [شواهد Checkpoint](../PROGRESS.md#git-checkpoint-01--ثبت-نهایی-و-همگامسازی-github) · [مجوز اولیه](#adr-104--مجوز-git-checkpoint-01)
+
+**گردش کار جاری.** ChatGPT شرح Task را آماده و گزارش را ارزیابی می‌کند. Codex کار مجاز را در Workspace Sandbox پیش‌فرض انجام می‌دهد. مالک محصول تحویل را می‌پذیرد و Commit و Push مجاز را دستی با GitHub Desktop یا در محیط عادی Windows انجام می‌دهد. هر عملیات نوشتنی Git به مجوز مربوط و Review مستقل به مجوز صریح جداگانه نیاز دارند. مخزن باید Private بماند. مشاهده‌پذیری مخزن با شواهد فعلی مستقلاً احراز نشده است. [گردش کار عامل‌ها](AGENT_WORKFLOW.md) · [قاعده Review](#adr-066--مجوز-شروع-فاز-و-بازبینی-مستقل)
+
+این ثبت اداری وزن مستقلی ندارد. پیشرفت Phase 01 و Phase 02 هرکدام ۱۰۰٪، پروژه ۱۵٪ و چک‌لیست ۱۰ از ۵۰ است. Phase 03 آغاز نشده و در انتظار مجوز صریح است. تغییرات این ثبت در Working Tree باقی‌اند و برای ثبت و همگام‌سازی بعدی به مجوز مالک محصول نیاز دارند.
