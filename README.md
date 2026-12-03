@@ -6,9 +6,9 @@
 
 مهندسی نیازمندی‌ها رسماً تکمیل شد و مالک محصول Requirements Baseline V1.0 را تصویب کرد. پیشرفت رسمی Phase 01 برابر ۱۰۰٪ و کل پروژه ۸٪ است. Phase 02 آغاز نشده و منتظر مجوز صریح و جداگانه مالک محصول است. [خط مبنای رسمی](docs/14-REQUIREMENTS_BASELINE.md) · [گزارش خاتمه](docs/tasks/PHASE-01-CLOSURE.md) · [نقشه راه](PLAN.md)
 
-Frontend بر پایه Next.js و Backend بر پایه ASP.NET Core روی .NET 10 خواهد بود. Backend یک Modular Monolith با قابلیت Multi-Tenant و سازمان‌دهی Vertical Slice است. REST API با OpenAPI مستند می‌شود و داده‌ها در پایگاه داده رابطه‌ای با EF Core 10 مدیریت می‌شوند. انتخاب موتور پایگاه داده و کتابخانه‌های تکمیلی در انتظار تأیید است.
+Frontend بر پایه Blazor WebAssembly روی .NET 10 و مدل B توسعه می‌یابد. Blazor Web App از میزبان ASP.NET Core و پروژه Client با Interactive WebAssembly، ورودی هم‌مبدأ و انتشار هماهنگ استفاده می‌کند. Backend یک Modular Monolith چندمستأجری با Vertical Slice است. REST API با OpenAPI مستند می‌شود و EF Core 10 داده را در پایگاه رابطه‌ای Shared Database / Shared Schema مدیریت می‌کند. انتخاب موتور و ابزارهای تکمیلی در مراحل مقصد و با تأیید مالک محصول انجام می‌شود. [اصلاحیه مؤثر V1.1](docs/22-ARCHITECTURE_BASELINE_AMENDMENT_V1.1.md) · [وضعیت جاری پروژه](CONTEXT.md)
 
-انتخاب‌های پایه و حدود آن‌ها در `ADR-001` تا `ADR-005` ثبت شده‌اند. [تصمیم‌های ثبت‌شده](docs/11-DECISIONS.md)
+انتخاب‌های پایه و حدود آن‌ها در `ADR-001` تا `ADR-005` ثبت شده‌اند. مرجع جاری Frontend در بندهای معین ماتریس از V1.1 و ADR-147/148 خوانده می‌شود. [دفتر تصمیم‌ها](docs/11-DECISIONS.md)
 
 ## ساختار Workspace
 
