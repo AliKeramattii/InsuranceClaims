@@ -283,11 +283,11 @@ Stage F طبق ADR-155 مدل منطقی ۷۹ نامزد با D03/D07 مستقل
 
 | سرویس | Interface | Providerهای آماده | ورودی کارفرما |
 | --- | --- | --- | --- |
-| پیامک (OTP و اعلان) | `ISmsSender` | Kavenegar، SMS.ir، Dev | نوع Provider، API Key، خط ارسال، الگوی پیام |
+| پیامک (OTP و اعلان) | `ISmsSender` | Kavenegar، IPPanel (نامزدهای ADR-211)، Dev | نوع Provider، API Key، خط ارسال، الگوی پیام |
 | ذخیره فایل خصوصی | `IFileStore` | دیسک محلی، S3-compatible (MinIO، ArvanCloud)، Dev | Endpoint، Bucket، Access Key، Secret Key |
 | اسکن فایل | `IFileScanner` | ClamAV (clamd)، Allow-list امضای فایل | نشانی و پورت clamd |
-| CAPTCHA | `ICaptchaVerifier` | reCAPTCHA، hCaptcha، Dev | Site Key، Secret Key |
-| نقشه | تنظیم سمت Client | Leaflet با Tile سرور قابل تنظیم (OSM، Neshan) | نشانی Tile و کلید |
+| CAPTCHA | `ICaptchaVerifier` | mCaptcha (میزبانی روی سرور کارفرما، بدون وابستگی خارجی)، Cloudflare Turnstile، Dev (نامزدهای ADR-211) | نشانی سرور mCaptcha یا Site Key و Secret Key |
+| نقشه | `IMapProvider` (Adapter قابل تعویض، T29-09) | نشان، با ثبت دستی نشانی همیشه فعال | کلید API نشان (مالک دارد) |
 | گیت‌های مالی Q-016/Q-017/Q-024/Q-051 | قاعده سمت Backend | مسیر انسانی و مغایرت (fail-closed) | شواهد و رویه بیمه‌گر برای فعال‌سازی |
 
 **راهنمای استقرار و پیکربندی** (`docs/DEPLOYMENT_GUIDE.md`) برای کارفرما شامل پیش‌نیازهای سرور، ساخت پایگاه داده و Migration، حساب SQL با حداقل دسترسی، فهرست کامل کلیدهای پیکربندی هر سرویس، HTTPS و Cookie، پشتیبان‌گیری و بررسی سلامت تحویل می‌شود.
