@@ -4,9 +4,11 @@
 
 ## وضعیت پروژه
 
-Phase 01 تا Phase 05 بسته شده‌اند (پیشرفت رسمی ۳۰٫۰۰٪). توسعه Backend و Frontend برای تحویل MVP تا ۲۰۲۶-۱۲-۱۳ در جریان است. [خلاصه محصول](PRD.md) · [نقشه راه و برنامه MVP](PLAN.md#برنامه-تحویل-mvp-تا-۲۰۲۶-۱۲-۱۳) · [وضعیت جاری](CONTEXT.md)
+مهندسی نیازمندی‌ها رسماً تکمیل شد و مالک محصول Requirements Baseline V1.0 را تصویب کرد. پیشرفت رسمی Phase 01 برابر ۱۰۰٪ و کل پروژه ۸٪ است. Phase 02 آغاز نشده و منتظر مجوز صریح و جداگانه مالک محصول است. [خط مبنای رسمی](docs/14-REQUIREMENTS_BASELINE.md) · [گزارش خاتمه](docs/tasks/PHASE-01-CLOSURE.md) · [نقشه راه](PLAN.md)
 
-پشته: .NET 10، ASP.NET Core Modular Monolith با Vertical Slice، EF Core 10 روی SQL Server، REST/OpenAPI و Blazor Web App با Interactive WebAssembly هم‌مبدأ. [راه‌اندازی محلی](docs/PROJECT_SETUP.md)
+Frontend بر پایه Blazor WebAssembly روی .NET 10 و مدل B توسعه می‌یابد. Blazor Web App از میزبان ASP.NET Core و پروژه Client با Interactive WebAssembly، ورودی هم‌مبدأ و انتشار هماهنگ استفاده می‌کند. Backend یک Modular Monolith چندمستأجری با Vertical Slice است. REST API با OpenAPI مستند می‌شود و EF Core 10 داده را در پایگاه رابطه‌ای Shared Database / Shared Schema مدیریت می‌کند. انتخاب موتور و ابزارهای تکمیلی در مراحل مقصد و با تأیید مالک محصول انجام می‌شود. [اصلاحیه مؤثر V1.1](docs/22-ARCHITECTURE_BASELINE_AMENDMENT_V1.1.md) · [وضعیت جاری پروژه](CONTEXT.md)
+
+انتخاب‌های پایه و حدود آن‌ها در `ADR-001` تا `ADR-005` ثبت شده‌اند. مرجع جاری Frontend در بندهای معین ماتریس از V1.1 و ADR-147/148 خوانده می‌شود. [دفتر تصمیم‌ها](docs/11-DECISIONS.md)
 
 ## ساختار Workspace
 
@@ -19,9 +21,8 @@ Phase 01 تا Phase 05 بسته شده‌اند (پیشرفت رسمی ۳۰٫۰�
 | [docs/](docs/) | مستندات محصول، نیازمندی‌ها و تصمیم‌ها |
 | [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md) | گردش همکاری، اجرای Task و بازبینی مستقل |
 | [docs/tasks/](docs/tasks/) و [docs/reviews/](docs/reviews/) | شرح کارها و گزارش‌های بازبینی مستقل |
-| [PRD.md](PRD.md) | خلاصه نیازمندی‌های محصول |
-| [src/Web/](src/Web/) | Host (API و میزبان Blazor) و Client (Blazor WebAssembly) |
-| [tests/](tests/) | آزمون‌های xUnit v3 |
+| [backend/](backend/) | محل توسعه Backend پس از تأیید مرحله راه‌اندازی |
+| [frontend/](frontend/) | محل توسعه Frontend پس از تأیید مرحله راه‌اندازی |
 
 ## مسیر مطالعه
 
