@@ -83,7 +83,3 @@ AGENTS.local.md
 
 # TASK-031 local tool state
 /.setup/
-
-# Local AI-assistant configuration (kept on each developer machine, never committed)
-CLAUDE.local.md
-.claude/
