@@ -1,0 +1,1300 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "InsuranceClaims",
+      "bom-ref": "InsuranceClaims"
+    }
+  },
+  "components": [
+    {
+      "type": "application",
+      "name": "InsuranceClaims.Host",
+      "bom-ref": "InsuranceClaims.Host"
+    },
+    {
+      "type": "application",
+      "name": "InsuranceClaims.Client",
+      "bom-ref": "InsuranceClaims.Client"
+    },
+    {
+      "type": "application",
+      "name": "InsuranceClaims.Setup.Tests",
+      "bom-ref": "InsuranceClaims.Setup.Tests"
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.ApplicationInsights@2.23.0",
+      "name": "Microsoft.ApplicationInsights",
+      "version": "2.23.0",
+      "purl": "pkg:nuget/Microsoft.ApplicationInsights@2.23.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "dd497bfad0c65e54a4f78d2a1644f3d0854d4cd01dd83ba506f8d5d53635e28152c7c13210dd5dd3985780aab146a7620de3ebaead8ef12c6f87088676c2157f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@10.0.14",
+      "name": "Microsoft.AspNetCore.App.Internal.Assets",
+      "version": "10.0.14",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@10.0.14",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3f3bafac44748ec89a6907a308cc5dbbd7be44ea62f5a4eb19030baf4250a4d8b3626e794335cdbc1a3ef6bdfe3b924d9f90b23fce3ba564bd49c5397a283aa9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Authorization@10.0.15",
+      "name": "Microsoft.AspNetCore.Authorization",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Authorization@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f298a6d6a03e64cf534796301a40eb8bee966b8427550bbc4053d81ad85e35e96262dbceae791b6729d2a69cca3f772b1d21ddf2092d4ed5c89aace6b67f16cd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components@10.0.15",
+      "name": "Microsoft.AspNetCore.Components",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "52fb54bb0a9994762d7549be875807cbf1dd3dc7b6230bfb1c6ec08fa1d6e0c1ea74acd424c0f910d640ac4215db0d99dc65386aa7238dffc0e11b42a9040ffc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.Analyzers@10.0.15",
+      "name": "Microsoft.AspNetCore.Components.Analyzers",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.Analyzers@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "efb4c67866d7329bdb1a71a64c8fd2307dc5b6a921123495214001e7fbf3f7a6e5dfd0c1a5ac69124f8bbe4b96a388339ef5506d57e4b707f54960043680fa6f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.Forms@10.0.15",
+      "name": "Microsoft.AspNetCore.Components.Forms",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.Forms@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "40f9f223786d2ed7bbf5804b53013b50e9499d7a1a0f6e05828329ce4ba425522e61865352f61f4006a069086973a0c76bd494c2031f0da3026f4d1dbe9516c5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.Web@10.0.15",
+      "name": "Microsoft.AspNetCore.Components.Web",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.Web@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "49dbaab17facda694da465eec476199ed7f3a2ce12f6317e9c392a35b1f6b6587f0e3a74b0aa54779e74f02d9721637b326bdc0befd54196dc9d96398668f6ee"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly@10.0.15",
+      "name": "Microsoft.AspNetCore.Components.WebAssembly",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "93b6028e4c023bb2b5ca16d4887b2ad9e2fc54e25b259a86d79f105ab08975c0b615c00c6cfe3e52c4c35026ef52d9ff00f3cf440fc7872e735e0f8823e213d6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly.Server@10.0.15",
+      "name": "Microsoft.AspNetCore.Components.WebAssembly.Server",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly.Server@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2115f96cf74a820f82b70a9ff5d10da022d0b86fa9380f2aab6f641bf8793158fd3558f9caf49228953a1d63c899e8b95da1758249cede8ba1612f1230154ac7"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.AspNetCore.Metadata@10.0.15",
+      "name": "Microsoft.AspNetCore.Metadata",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.AspNetCore.Metadata@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "04d3dacc086bb32bd8ee9d8bc7ea06a6984e1c50923126322dc468aee4f1852c8c6666cf65bc016f238b42a9dbdf0be0e1004c94f8e290e30d67f580ae6dac52"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
+      "name": "Microsoft.Bcl.AsyncInterfaces",
+      "version": "6.0.0",
+      "purl": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "221a05a0c910f7a87b620d8f3831ed392b4eb95d112bee274d35f27009ad2a26445de9d7cd235fe6fb4a03f2550874bda3be3dddd96edaf9c0852a9c23d7b099"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
+      "name": "Microsoft.Extensions.Configuration",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4c8ad9bbe97ae9cb3527255d22a5948ed1d2823fe6a7e7841e0f250060ff340ac9955f397a76d423662b677b6b49cf3c6832b9438a5640295b7d33bbb8325631"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+      "name": "Microsoft.Extensions.Configuration.Abstractions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "64161b1543424b42a798338220889549e7e8892776839af2bc75ce2db448ec88a37c2a881cf7334502640bce75cbfee79a8814750c17447838a46f362c4d1f2e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
+      "name": "Microsoft.Extensions.Configuration.Binder",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "633f8b41ca82b2b566b4f5c198cff5248256905761830a12240a7c64a4e8ba83106bab7bd5224af77c9f3456df427893932a4f0cb9e5edb62d37847d33d325d0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Configuration.FileExtensions@10.0.15",
+      "name": "Microsoft.Extensions.Configuration.FileExtensions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration.FileExtensions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a4b406330b0e253c44fab29bd742bd8d9672b25ae60dd0d5d1ffe95ac4a5dfe5d52a7fa6d439617f95bd80d2b0faa5e70aa62b4a1e0b9e537fd316af8a19db1a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Configuration.Json@10.0.15",
+      "name": "Microsoft.Extensions.Configuration.Json",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration.Json@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c1b287a09586577c0085571b99617f07ce5b8d47d0ded05b1bd3b75eea52687fb94e6074802d64f50379df931474a5d40b8396db22533d038447cd14ca5ae197"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.15",
+      "name": "Microsoft.Extensions.DependencyInjection",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "92ca2b0f25e731a9ec65d9ef91d43bb554f7e79599bb98b84db059fdd9b307d44c362e6fbeef9fa4f6665a740f3a9c763590a9610ef658b29ba929e09a77b155"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+      "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fc18009e926a1994a152198df35f5e3badfc5e29c28927c085dea6b04fd66b71e9d7c6e3fbd62957b3d0899457b54625116cbe7ee47c74a0860f1b93b661b54f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Diagnostics@10.0.15",
+      "name": "Microsoft.Extensions.Diagnostics",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Diagnostics@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b494540c9210d6280ca8981efaf64dc29060931b5121ff987ddea15fb28f249b6cc77e5f0ae02c5df73bfb1fb529826ef292a1854948f3182e402e5bcb639539"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Diagnostics.Abstractions@10.0.15",
+      "name": "Microsoft.Extensions.Diagnostics.Abstractions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Diagnostics.Abstractions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9041696c6e510214c59c9842245e21253bb4083cf6772c7c9020e9caa6faedf7550c40506392d1b90686d2a6474539e4c8ad7b9ca671af7ef88aee334f589b85"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15",
+      "name": "Microsoft.Extensions.FileProviders.Abstractions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "15f42c4a4477173aee8a0acb2911f63b7b533c064672e1728b496a3827dc57a4789826ba3318be451c5258b0fc1af8d35ede7bd5be69571220415c27e6133f9f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.FileProviders.Physical@10.0.15",
+      "name": "Microsoft.Extensions.FileProviders.Physical",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.FileProviders.Physical@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7352a00f2bc41599059e31125e3d7fcb9213cd6e2499092dc049e7d8a73f9e20ea077b7620444e1d9caa07e3b308fdf00ebb5980bf5d1c7ddc7e4a2c85d98943"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.FileSystemGlobbing@10.0.15",
+      "name": "Microsoft.Extensions.FileSystemGlobbing",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.FileSystemGlobbing@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ff1453a242607a87ffaf65c5faa7db5504d3d3e874f0f1ceb19e6968984259c7dd1c87ce34d6d5223f30cee2dcdfe3272887b92ed028b2693ce71d25839045af"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Logging@10.0.15",
+      "name": "Microsoft.Extensions.Logging",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Logging@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a4899c5791b232e7602a9ffce8e87f847485fe010566c63e40b53884172908d391c3873291f52229c3492f604dfd0104f9d2e1c120be91acdd844a53948ada9f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
+      "name": "Microsoft.Extensions.Logging.Abstractions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0710dc53a9f41d6969ad41705aba6436872c4a6a23413f616fe9b00ea29d9370adc13bb29c63ccd339912e8597ac4ed9ffa4182b94c055c18b3d1a7faae91806"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Options@10.0.15",
+      "name": "Microsoft.Extensions.Options",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Options@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4a808ee809e27284f154d82cde7d74419878b7d697cc73dd933cad5bac8b9e0e77cba59578ff35255966981957541860134429c769b3dda10c51ec0ab123105b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Options.ConfigurationExtensions@10.0.15",
+      "name": "Microsoft.Extensions.Options.ConfigurationExtensions",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Options.ConfigurationExtensions@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9a0be26894a854124eb3847adea18e7c0b8178d249bf255006711a311d6683ea8c3c0c8da402c9eeab472b80bbbb9df0b59c9f95e5b3cb7d997c25c5d55fd254"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15",
+      "name": "Microsoft.Extensions.Primitives",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "33850928f4155d2e2e2087fb837704c8f4d26aed21296a7ac177453a867d8bbfb088071f89e023bde634aa4d49634ddcdcea718f7afe88b4734ca75f5cb000b3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Validation@10.0.15",
+      "name": "Microsoft.Extensions.Validation",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.Extensions.Validation@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "dbf4b618b8cc4052ab139472f7e33235155ce339c9d328934a13f82d42f24a8f9d536ac17b1b58fa83b50e2963ef13e4ede53b5b3346c27bf7cee35a058b9c0c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.JSInterop@10.0.15",
+      "name": "Microsoft.JSInterop",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.JSInterop@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "06c5d8c7a0f3c459a033c6c4e8a775005e99702e8c820d0cf1a75b1c2bfc244841d6a0bb0e300e2c0aab990644b3e84a478b6557bbf25dd81dd1a1e744b67416"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.JSInterop.WebAssembly@10.0.15",
+      "name": "Microsoft.JSInterop.WebAssembly",
+      "version": "10.0.15",
+      "purl": "pkg:nuget/Microsoft.JSInterop.WebAssembly@10.0.15",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "29563027e57b15a2c37696ce265159d4c201fbe6eb5633af97d5ed5848bc9a795ce611735e5ed68a135657ad31227446aaa3f1298d7ec2faa4d2d30369aaf474"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.NET.ILLink.Tasks@10.0.14",
+      "name": "Microsoft.NET.ILLink.Tasks",
+      "version": "10.0.14",
+      "purl": "pkg:nuget/Microsoft.NET.ILLink.Tasks@10.0.14",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6203bf1a4c7b11b6ffd0522342835176a9f67b522ecc265a893dcaccf90821b4ef435ed04467d83460420f091c30eb71d893b35a7d0ac2a9ee87a49d6d27d9ab"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.NET.Sdk.WebAssembly.Pack@10.0.14",
+      "name": "Microsoft.NET.Sdk.WebAssembly.Pack",
+      "version": "10.0.14",
+      "purl": "pkg:nuget/Microsoft.NET.Sdk.WebAssembly.Pack@10.0.14",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e64fcaebdf355339342675c8c32edcdb38833baa10677c11ae3b4905732474b98b2ab5c413a2a60b04eb6f028503f0b2e7c7c2fc6731ac6bf080cea6ec8f15b6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.NETCore.App.Runtime.Mono.browser-wasm@10.0.14",
+      "name": "Microsoft.NETCore.App.Runtime.Mono.browser-wasm",
+      "version": "10.0.14",
+      "purl": "pkg:nuget/Microsoft.NETCore.App.Runtime.Mono.browser-wasm@10.0.14",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4c2953c664cea0e88820c78436bd21fac8f32c6c0a1199f390a171dcc625658b6f1f8ad3339d53db4a4e7fd15a37025cb2262f0e66ec08f519f3e7ebca9a47db"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Testing.Extensions.Telemetry@2.0.2",
+      "name": "Microsoft.Testing.Extensions.Telemetry",
+      "version": "2.0.2",
+      "purl": "pkg:nuget/Microsoft.Testing.Extensions.Telemetry@2.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ae82d85684e9cdb088b8cdf39ca61642ca1f65d29ada494f002148f48123eed60d7578fbea90442a1d342b8216c0c05c95f6c23591acd1224e5eeb176c071098"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Testing.Extensions.TrxReport.Abstractions@2.0.2",
+      "name": "Microsoft.Testing.Extensions.TrxReport.Abstractions",
+      "version": "2.0.2",
+      "purl": "pkg:nuget/Microsoft.Testing.Extensions.TrxReport.Abstractions@2.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "714f9d29ffcf04806179a0f4863b3eab92c3aca954781c878bf0dc6c6119156bdfc0b1077a9c2407a6c3c7fa69e93745d1eea8e096fcb37b9712a867574acb5f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Testing.Platform@2.0.2",
+      "name": "Microsoft.Testing.Platform",
+      "version": "2.0.2",
+      "purl": "pkg:nuget/Microsoft.Testing.Platform@2.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "19aa3f0c4faf774efa1f3930422374a28d561517f4bfa1d512d95ba6800a322649105bfc523b584332a979c86f54e3f5b4285857eab821ad8302e3ce2699fdeb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Testing.Platform.MSBuild@2.0.2",
+      "name": "Microsoft.Testing.Platform.MSBuild",
+      "version": "2.0.2",
+      "purl": "pkg:nuget/Microsoft.Testing.Platform.MSBuild@2.0.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5a854867de4b2d0cdee21ab09d3c838ff9447d4bb73f07dd62ce8a15c76017a1829bc20c8910c6a5b13547fa5083903258b239f98c7566aba12669f52b26a343"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Win32.Registry@5.0.0",
+      "name": "Microsoft.Win32.Registry",
+      "version": "5.0.0",
+      "purl": "pkg:nuget/Microsoft.Win32.Registry@5.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "471e66567ce59cc86475aece7815d05261264ce114e0c1688ba2551dd51494901fa72dd7a8f74f8e8f0f3dba74af8595f177552f3c06abb4bfce76692197076e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.analyzers@1.27.0",
+      "name": "xunit.analyzers",
+      "version": "1.27.0",
+      "purl": "pkg:nuget/xunit.analyzers@1.27.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2b920edbd64d376c9d7b3da38654d1b11db4ca5a7f79032b320a289df229bfd73db1604de8c5d120f196c6fba8b688ee493dc7814f5efd7ee5e3f56238b3c1bf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.assert@3.2.2",
+      "name": "xunit.v3.assert",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.assert@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0a1abd3fa034e80012f33d59e5172b1e8d8c35df57f3daea5982b8f9ddac12fff61b4b2c7585820077b1895b6c020aa71e80591fb51abe1d99c08275c3573e7a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.common@3.2.2",
+      "name": "xunit.v3.common",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.common@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a0fd19a2858c335f0eb5b6a246cdf1fd9b567484a3e60edc736acfb7cafa04b90e874b485a22c4bf2377469b1aff7658596c35282859f1d20137b913996ab0fc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.core.mtp-v2@3.2.2",
+      "name": "xunit.v3.core.mtp-v2",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.core.mtp-v2@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e82bb7a7b3c22f3e107b8f52d11801981a1d35571936d802e04052f7d0e3a5a87cd972fe970eb15056eb711dd9ef12d7c08c3bf001beac232be5363a540ad5fe"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.extensibility.core@3.2.2",
+      "name": "xunit.v3.extensibility.core",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.extensibility.core@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "dbd2bf9a1557ceba2ee86994eafc086f895691c97c03a125176dd2dc1cb497e10383022ff014fa8a30171d7446c794795b97deed16ea70562768151a0a4dc3a2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.mtp-v2@3.2.2",
+      "name": "xunit.v3.mtp-v2",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.mtp-v2@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3588c611712f83210e52435030639ba1b8d6f35150e41d2632727fd5edefbb3c99152f47f065842d59769fda0859735e2694be81bdd1a7d256592edf1d938c6d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.runner.common@3.2.2",
+      "name": "xunit.v3.runner.common",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.runner.common@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "226d0ba70448f5345532d159340ca70e0d4b08b766ffc9c97aee33f86c7715aaf3a916a610322db805afeba56fc1323480adf7f125b8a960c51fba4f266aefb0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/xunit.v3.runner.inproc.console@3.2.2",
+      "name": "xunit.v3.runner.inproc.console",
+      "version": "3.2.2",
+      "purl": "pkg:nuget/xunit.v3.runner.inproc.console@3.2.2",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "db9f10495a9497a07232e3739fcafe3adb923f097314f2ef6bc1da0e85eba69353f8618136e0274a45ef9992fe4b2232a82f626d5df8ca0124039c6cae66c2fe"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "InsuranceClaims",
+      "dependsOn": [
+        "InsuranceClaims.Client",
+        "InsuranceClaims.Host",
+        "InsuranceClaims.Setup.Tests"
+      ]
+    },
+    {
+      "ref": "InsuranceClaims.Host",
+      "dependsOn": [
+        "InsuranceClaims.Client",
+        "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@10.0.14",
+        "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly.Server@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@10.0.14",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly.Server@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Components.Web@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Json@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Logging@10.0.15",
+        "pkg:nuget/Microsoft.JSInterop.WebAssembly@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.JSInterop.WebAssembly@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.JSInterop@10.0.15"
+      ]
+    },
+    {
+      "ref": "InsuranceClaims.Client",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.App.Internal.Assets@10.0.14",
+        "pkg:nuget/Microsoft.AspNetCore.Components.WebAssembly@10.0.15",
+        "pkg:nuget/Microsoft.NET.ILLink.Tasks@10.0.14",
+        "pkg:nuget/Microsoft.NET.Sdk.WebAssembly.Pack@10.0.14",
+        "pkg:nuget/Microsoft.NETCore.App.Runtime.Mono.browser-wasm@10.0.14"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.NET.ILLink.Tasks@10.0.14",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.NET.Sdk.WebAssembly.Pack@10.0.14",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Authorization@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Metadata@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Diagnostics@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Authorization@10.0.15",
+        "pkg:nuget/Microsoft.AspNetCore.Components.Analyzers@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.Analyzers@10.0.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.Forms@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Components@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Validation@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Components.Web@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.AspNetCore.Components.Forms@10.0.15",
+        "pkg:nuget/Microsoft.AspNetCore.Components@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15",
+        "pkg:nuget/Microsoft.JSInterop@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.AspNetCore.Metadata@10.0.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Configuration.FileExtensions@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.FileProviders.Physical@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Configuration.Json@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.FileExtensions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Diagnostics@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Diagnostics.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Options.ConfigurationExtensions@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Diagnostics.Abstractions@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.FileProviders.Physical@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.FileSystemGlobbing@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.FileSystemGlobbing@10.0.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Logging@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Options@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Options.ConfigurationExtensions@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Primitives@10.0.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Validation@10.0.15",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.15"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.JSInterop@10.0.15",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.NETCore.App.Runtime.Mono.browser-wasm@10.0.14",
+      "dependsOn": []
+    },
+    {
+      "ref": "InsuranceClaims.Setup.Tests",
+      "dependsOn": [
+        "InsuranceClaims.Host",
+        "pkg:nuget/xunit.v3.mtp-v2@3.2.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.mtp-v2@3.2.2",
+      "dependsOn": [
+        "pkg:nuget/xunit.analyzers@1.27.0",
+        "pkg:nuget/xunit.v3.assert@3.2.2",
+        "pkg:nuget/xunit.v3.core.mtp-v2@3.2.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.ApplicationInsights@2.23.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Testing.Extensions.Telemetry@2.0.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.ApplicationInsights@2.23.0",
+        "pkg:nuget/Microsoft.Testing.Platform@2.0.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Testing.Extensions.TrxReport.Abstractions@2.0.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Testing.Platform@2.0.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Testing.Platform@2.0.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Testing.Platform.MSBuild@2.0.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Testing.Platform@2.0.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Win32.Registry@5.0.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/xunit.analyzers@1.27.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.assert@3.2.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.common@3.2.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.core.mtp-v2@3.2.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Testing.Extensions.Telemetry@2.0.2",
+        "pkg:nuget/Microsoft.Testing.Extensions.TrxReport.Abstractions@2.0.2",
+        "pkg:nuget/Microsoft.Testing.Platform.MSBuild@2.0.2",
+        "pkg:nuget/Microsoft.Testing.Platform@2.0.2",
+        "pkg:nuget/xunit.v3.extensibility.core@3.2.2",
+        "pkg:nuget/xunit.v3.runner.inproc.console@3.2.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.extensibility.core@3.2.2",
+      "dependsOn": [
+        "pkg:nuget/xunit.v3.common@3.2.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.runner.common@3.2.2",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Win32.Registry@5.0.0",
+        "pkg:nuget/xunit.v3.common@3.2.2"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/xunit.v3.runner.inproc.console@3.2.2",
+      "dependsOn": [
+        "pkg:nuget/xunit.v3.extensibility.core@3.2.2",
+        "pkg:nuget/xunit.v3.runner.common@3.2.2"
+      ]
+    }
+  ]
+}

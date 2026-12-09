@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Web/InsuranceClaims.Client/InsuranceClaims.Client.csproj" />
+  <Project Path="src/Web/InsuranceClaims.Host/InsuranceClaims.Host.csproj" />
+  <Project Path="tests/InsuranceClaims.Setup.Tests/InsuranceClaims.Setup.Tests.csproj" />
+</Solution>

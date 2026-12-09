@@ -1,0 +1,31 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Setup API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/setup/status": {
+      "get": {
+        "operationId": "GetSetupStatus",
+        "summary": "Read the public setup status",
+        "responses": {
+          "200": {
+            "description": "Public setup status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": { "type": "string", "const": "ready" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

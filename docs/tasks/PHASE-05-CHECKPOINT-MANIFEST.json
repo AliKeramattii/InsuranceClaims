@@ -1,0 +1,287 @@
+{
+  "task": "TASK-031",
+  "phase": "05",
+  "dateTehran": "2026-12-09",
+  "phaseStatus": "CLOSED",
+  "checkpointStatus": "PENDING_MANUAL_CHECKPOINT",
+  "nextPhaseStatus": "NOT_STARTED",
+  "baseHead": "ec00125cd12859a465044f01bb0a4f6750139722",
+  "officialProgress": {
+    "phasePercent": 100,
+    "projectPercent": 30.0,
+    "checked": 25,
+    "checklistTotal": 50
+  },
+  "manifestPath": "docs/tasks/PHASE-05-CHECKPOINT-MANIFEST.json",
+  "fileCount": 44,
+  "hashedFileCount": 43,
+  "hashAlgorithm": "SHA-256",
+  "files": [
+    {
+      "path": ".editorconfig",
+      "gitState": "untracked",
+      "bytes": 1271,
+      "sha256": "B6D4A7FD3F396F26B3A1CAA53A41172A7E3F0B1B0AAF1C31D3E52DB3B96B1E7F"
+    },
+    {
+      "path": ".gitignore",
+      "gitState": "modified",
+      "bytes": 1178,
+      "sha256": "B1A7D92A96324339BC9AA7BD371151FC3F0C2EFC4D65B700AEE4E773D657ADE6"
+    },
+    {
+      "path": "AGENTS.md",
+      "gitState": "modified",
+      "bytes": 2453,
+      "sha256": "0A25C14F4286FA5E56EAA9F00B1A05CE229FB681673AB6904E30D4758418C033"
+    },
+    {
+      "path": "CHECKLIST.md",
+      "gitState": "modified",
+      "bytes": 4819,
+      "sha256": "204C94E5937DE05890C090C8BB9095FC136ED04D3BDE7DC438D1F2404B507F8A"
+    },
+    {
+      "path": "CONTEXT.md",
+      "gitState": "modified",
+      "bytes": 33822,
+      "sha256": "4364A3D192AF62AC6C65363D305594703EE9BEBB8464956678729FACEC9B341B"
+    },
+    {
+      "path": "HANDOFF.md",
+      "gitState": "modified",
+      "bytes": 36764,
+      "sha256": "50B8A48CD572E0CB09653B0A5BE170BF70364E09845244F4AB714978F7B2E04D"
+    },
+    {
+      "path": "InsuranceClaims.slnx",
+      "gitState": "untracked",
+      "bytes": 278,
+      "sha256": "FC6D763032E7EBE0B240F0C4027B21B1AF380BCD9673F6BC13EEB312409D4F3D"
+    },
+    {
+      "path": "NuGet.Config",
+      "gitState": "untracked",
+      "bytes": 1275,
+      "sha256": "E56E2720C604496E8D160064828F8EA366C0BC522DBA62590A33E3DA757496D4"
+    },
+    {
+      "path": "PLAN.md",
+      "gitState": "modified",
+      "bytes": 54392,
+      "sha256": "9A2964D79683B50D13E09D14AF1A002CE2E7D8F54631A07726BE225B34AFB8D6"
+    },
+    {
+      "path": "PROGRESS.md",
+      "gitState": "modified",
+      "bytes": 367898,
+      "sha256": "66625F6C764C8AA176ECDD48B16016C61B4BA110CAF0E3D03B083B2141F7D690"
+    },
+    {
+      "path": "docs/10-OPEN_QUESTIONS.md",
+      "gitState": "modified",
+      "bytes": 117318,
+      "sha256": "9A28D59146BCEDED70F79B985DFDDAEDD9F4B7DE0907B5A29BC43DCDB44B30F1"
+    },
+    {
+      "path": "docs/11-DECISIONS.md",
+      "gitState": "modified",
+      "bytes": 407747,
+      "sha256": "8D99F6EB67C6049F9B435A5418E710F2AA117B95D7F125BDB151356DA6E0E367"
+    },
+    {
+      "path": "docs/AGENT_WORKFLOW.md",
+      "gitState": "modified",
+      "bytes": 3472,
+      "sha256": "BE249763F2381C56DB1FF0A20A868B6ECB594857A9E8EBAC427EBC033C169B04"
+    },
+    {
+      "path": "docs/PROJECT_SETUP.md",
+      "gitState": "untracked",
+      "bytes": 12215,
+      "sha256": "6BB6AD4A59D00DA3479E30FF71319E0EB9A1D3B1A9001959A11D3BE7B3ED4929"
+    },
+    {
+      "path": "docs/dependencies/NOTICE.md",
+      "gitState": "untracked",
+      "bytes": 1908,
+      "sha256": "EC7EF362A96CB3CE8E4BFE9D0A409433E1AE081C1D4E8F1BACE15879413ADF6C"
+    },
+    {
+      "path": "docs/dependencies/TASK-031.cdx.json",
+      "gitState": "untracked",
+      "bytes": 40950,
+      "sha256": "1414DE2FFF81C8F39B9A1298733A6955DD91021BCD30984C4E47232CF879D500"
+    },
+    {
+      "path": "docs/tasks/PHASE-05-CLOSURE.md",
+      "gitState": "untracked",
+      "bytes": 7734,
+      "sha256": "6B48C873BC2B67F9513E403B27754DE70C106A4F91368A09C53D8195A97CD15C"
+    },
+    {
+      "path": "docs/tasks/TASK-031-CODEX-RECOVERY.md",
+      "gitState": "untracked",
+      "bytes": 24337,
+      "sha256": "914831043F430ECC7F89DA3D58B0B47662B6183797B02B68D42C13B720511359"
+    },
+    {
+      "path": "docs/tasks/TASK-031-COMPLETION.md",
+      "gitState": "untracked",
+      "bytes": 55640,
+      "sha256": "BD2240E2AA596507A231C31BE23F0599A41CC69C5441F3CF04972501A896644F"
+    },
+    {
+      "path": "docs/tasks/TASK-031-SQL-SETUP.md",
+      "gitState": "untracked",
+      "bytes": 9100,
+      "sha256": "754662FEA7525A5B465644173053A044D702BA59A10919F01897CFFA5133B5D5"
+    },
+    {
+      "path": "docs/tasks/TASK-031.md",
+      "gitState": "untracked",
+      "bytes": 3432,
+      "sha256": "9FF544179229649945E0D04598CD7F72F4E263BADA578E5F6D12CE81E003F6D8"
+    },
+    {
+      "path": "global.json",
+      "gitState": "untracked",
+      "bytes": 169,
+      "sha256": "9142710CF673C402DE476EFD442937896102E4215B0DABDCB7A45780F40128F0"
+    },
+    {
+      "path": "scripts/sql/Prepare-InsuranceClaimsDevelopment.sql",
+      "gitState": "untracked",
+      "bytes": 9213,
+      "sha256": "EBB95AF8401D320078AB4FE2532A33440B9890006234B264340F192FEF54E9A2"
+    },
+    {
+      "path": "scripts/sql/Verify-InsuranceClaimsDevelopment.sql",
+      "gitState": "untracked",
+      "bytes": 8189,
+      "sha256": "94E1A55F438F43B7F33B12A11031C7FDCF293971063CC3A00ADDB490827AF6B6"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Client/ClientAssemblyMarker.cs",
+      "gitState": "untracked",
+      "bytes": 80,
+      "sha256": "8087CC26FA859B9EEB1959EDC0350AE4185FDF54FF8AA2E3000BE7E3B342A806"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Client/InsuranceClaims.Client.csproj",
+      "gitState": "untracked",
+      "bytes": 758,
+      "sha256": "DC66B39D0F4A37A3588D6787D632372A2F65EE7AFA4E6BC53B85FEE5A89912DF"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Client/Pages/RuntimeCheck.razor",
+      "gitState": "untracked",
+      "bytes": 796,
+      "sha256": "107BD1D6A5A9C56E32F0244152F9B720E1DE367563302C1B96059BA5CBA02EEA"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Client/Program.cs",
+      "gitState": "untracked",
+      "bytes": 152,
+      "sha256": "E5E9161968268A898FB1373E958BDC5E66535E5337E85FC87875C261596F49AC"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Client/packages.lock.json",
+      "gitState": "untracked",
+      "bytes": 11774,
+      "sha256": "D69A941D757FDC3FF7ACC3D954645ADD39AA0468F3DB87DC7287A63F8573FA4F"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/Components/App.razor",
+      "gitState": "untracked",
+      "bytes": 408,
+      "sha256": "BEE585CE327A8C44794E50CC66D25AC48C5013BA6BF97D6F3E79EFB0247F75CB"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/Components/Pages/Home.razor",
+      "gitState": "untracked",
+      "bytes": 191,
+      "sha256": "DC171FC7B0DED4131B5FFEBC2F88598D13E46236CC31E980D17625A3D1540007"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/Components/Routes.razor",
+      "gitState": "untracked",
+      "bytes": 290,
+      "sha256": "29B20BA4EDAF3D4A65FDF95C42CD2E809D514932C40304C56B0055CE6551BD0B"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/Components/_Imports.razor",
+      "gitState": "untracked",
+      "bytes": 120,
+      "sha256": "30C1B3B85A903D2C41E5B781A474307F6C3F42156E34DDDB1F086C5DBCE41E9B"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/InsuranceClaims.Host.csproj",
+      "gitState": "untracked",
+      "bytes": 908,
+      "sha256": "3C32E91A6E9005B71CFD24780076C7002AD88BD7FD864C163F2705662904C008"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/Program.cs",
+      "gitState": "untracked",
+      "bytes": 677,
+      "sha256": "0BA3880DDD117BA5DADCBE99414826C4D38B5BAFC807D7EE8DBDA036EEE850D1"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/Setup/SetupEndpoints.cs",
+      "gitState": "untracked",
+      "bytes": 850,
+      "sha256": "A1CF7378604B2B9CCA571A23EA0F7669EBB144F1D7F3E9E3013B38AC695CE241"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/appsettings.json",
+      "gitState": "untracked",
+      "bytes": 162,
+      "sha256": "4D1F7EBD02BC798A43EB5AF80253C7D891A56F04017F9A8C156B9C2890CB3C38"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/packages.lock.json",
+      "gitState": "untracked",
+      "bytes": 1504,
+      "sha256": "F934CA0489F1A5DBF735421E59DE440A6A1FF94C13C1159E1CC5B1BC41D6D9DC"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/wwwroot/app.css",
+      "gitState": "untracked",
+      "bytes": 205,
+      "sha256": "E85B6E509BFF6DD3AA767AA90182E4D5BD1D4F6A4FA7E186DC219AF22557B7CD"
+    },
+    {
+      "path": "src/Web/InsuranceClaims.Host/wwwroot/openapi/setup.json",
+      "gitState": "untracked",
+      "bytes": 725,
+      "sha256": "439739D7262B1ABD5E5091B1C7FEC90D934992C297D4E5B943F8E6562289BE4C"
+    },
+    {
+      "path": "tests/InsuranceClaims.Setup.Tests/InsuranceClaims.Setup.Tests.csproj",
+      "gitState": "untracked",
+      "bytes": 686,
+      "sha256": "D004E543D6FBF47824CD6E1DE623FBCAFA2987505E1F735190B79B683C6CC66D"
+    },
+    {
+      "path": "tests/InsuranceClaims.Setup.Tests/Unit/ApiPathTests.cs",
+      "gitState": "untracked",
+      "bytes": 446,
+      "sha256": "28A5DD758E6B5CE4044EC64053700B3C4F89401FBE89DACB6CCFCCA94F7EE442"
+    },
+    {
+      "path": "tests/InsuranceClaims.Setup.Tests/packages.lock.json",
+      "gitState": "untracked",
+      "bytes": 16418,
+      "sha256": "7E020F7F236974B495A5E61F7B920A86738B6BF7467FE2C25CE562EF93367F2E"
+    }
+  ],
+  "baselineReferences": {
+    "docs/14-REQUIREMENTS_BASELINE.md": "92B600FB0133D44423DCD74BBE29BE9B149F1958D587FDEE814B204F3E663CC7",
+    "docs/22-ARCHITECTURE_BASELINE.md": "95DBFA9031A7039ABFF8528395B9D39E86A3640D52504C0B2C3A330660CCE0D6",
+    "docs/22-ARCHITECTURE_BASELINE_AMENDMENT_V1.1.md": "37C540017C8E27C14B4E915E0D3E7D5265868D210F7E79EBEA68980B468472E8",
+    "docs/29-DATABASE_BASELINE.md": "60BB12B09FCD5BBD00258DF79B868540FF8E49AD2B7A59ABC850290D907D2734",
+    "docs/30-TECHNOLOGY_BASELINE.md": "FF8C10EBF4396C387C00BC259B6D0A9CAE7F5FEE93783B17AA44E1A6535AE7F1",
+    "docs/tasks/PHASE-04-TECHNOLOGY_BASELINE_CANDIDATE_V1.0-R02.md": "3B7AAE55DE270E1C4062FD273FD8D6DCB609EC28C6C532C97B59B9B3971E8577"
+  }
+}

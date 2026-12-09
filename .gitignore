@@ -79,3 +79,7 @@ AGENTS.local.md
 /.codex/log/
 /.agents/local/
 /.mcp.local.json
+
+
+# TASK-031 local tool state
+/.setup/

@@ -1,0 +1,15 @@
+body {
+    font-family: system-ui, sans-serif;
+    line-height: 1.65;
+    margin: 0;
+}
+
+main {
+    max-inline-size: 48rem;
+    margin-inline: auto;
+    padding: 2rem 1rem;
+}
+
+button {
+    font: inherit;
+}
