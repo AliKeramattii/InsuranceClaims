@@ -1,5 +1,17 @@
 <Solution>
+  <Project Path="src/Modules/InsuranceClaims.Modules.Asm/InsuranceClaims.Modules.Asm.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Aud/InsuranceClaims.Modules.Aud.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Case/InsuranceClaims.Modules.Case.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Cfg/InsuranceClaims.Modules.Cfg.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Clm/InsuranceClaims.Modules.Clm.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Doc/InsuranceClaims.Modules.Doc.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Iam/InsuranceClaims.Modules.Iam.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Ntf/InsuranceClaims.Modules.Ntf.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Org/InsuranceClaims.Modules.Org.csproj" />
+  <Project Path="src/Modules/InsuranceClaims.Modules.Rpt/InsuranceClaims.Modules.Rpt.csproj" />
   <Project Path="src/Web/InsuranceClaims.Client/InsuranceClaims.Client.csproj" />
   <Project Path="src/Web/InsuranceClaims.Host/InsuranceClaims.Host.csproj" />
+  <Project Path="tests/InsuranceClaims.Architecture.Tests/InsuranceClaims.Architecture.Tests.csproj" />
+  <Project Path="tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj" />
   <Project Path="tests/InsuranceClaims.Setup.Tests/InsuranceClaims.Setup.Tests.csproj" />
 </Solution>

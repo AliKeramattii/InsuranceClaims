@@ -10,12 +10,18 @@ DECLARE @LoginSid varbinary(85);
 
 IF @Apply IS NULL OR N'$(Apply)' NOT IN (N'0', N'1')
     THROW 51000, 'Use sqlcmd -v Apply=0 for preview or Apply=1 to provision.', 1;
+DECLARE @InstanceName nvarchar(128) = COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')), N'');
+DECLARE @MajorVersion int = COALESCE(CONVERT(int, SERVERPROPERTY('ProductMajorVersion')), 0);
+DECLARE @Edition nvarchar(128) = COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('Edition')), N'');
+-- Authorized targets: the 2019 Standard baseline (ADR-243), or the development-only
+-- 2022 Express deviation (ADR-248). Both use compatibility level 150.
 IF DB_NAME() <> N'master'
-    OR COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')), N'') <> N'SQLSERVER2019'
-    OR COALESCE(CONVERT(int, SERVERPROPERTY('ProductMajorVersion')), 0) <> 15
-    OR COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('Edition')), N'') NOT LIKE N'Standard Edition%'
+    OR NOT (
+        (@InstanceName = N'SQLSERVER2019' AND @MajorVersion = 15 AND @Edition LIKE N'Standard Edition%')
+        OR (@InstanceName = N'SQLEXPRESS' AND @MajorVersion = 16 AND @Edition LIKE N'Express Edition%')
+    )
     OR COALESCE(CONVERT(nvarchar(32), CONNECTIONPROPERTY('net_transport')), N'') <> N'Shared memory'
-    THROW 51001, 'Expected the authorized local SQL Server 2019 Standard instance over Shared Memory.', 1;
+    THROW 51001, 'Expected an authorized local instance (ADR-243 or ADR-248) over Shared Memory.', 1;
 IF @@TRANCOUNT <> 0 OR (@@OPTIONS & 2) <> 0
     THROW 51002, 'Run in a new sqlcmd session with autocommit enabled.', 1;
 IF ORIGINAL_LOGIN() = @WindowsLogin

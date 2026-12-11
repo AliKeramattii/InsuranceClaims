@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "insuranceclaims.modules.iam": {
+        "type": "Project"
+      },
+      "insuranceclaims.modules.org": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../InsuranceClaims.Modules.Iam/InsuranceClaims.Modules.Iam.csproj" />
+  </ItemGroup>
+</Project>

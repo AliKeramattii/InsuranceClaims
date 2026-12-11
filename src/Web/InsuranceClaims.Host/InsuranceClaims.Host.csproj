@@ -11,6 +11,16 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../InsuranceClaims.Client/InsuranceClaims.Client.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Iam/InsuranceClaims.Modules.Iam.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Org/InsuranceClaims.Modules.Org.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Case/InsuranceClaims.Modules.Case.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Asm/InsuranceClaims.Modules.Asm.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Doc/InsuranceClaims.Modules.Doc.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Clm/InsuranceClaims.Modules.Clm.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Cfg/InsuranceClaims.Modules.Cfg.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Ntf/InsuranceClaims.Modules.Ntf.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Aud/InsuranceClaims.Modules.Aud.csproj" />
+    <ProjectReference Include="../../Modules/InsuranceClaims.Modules.Rpt/InsuranceClaims.Modules.Rpt.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server"
                       Version="[10.0.15]" />
     <InternalsVisibleTo Include="InsuranceClaims.Setup.Tests" />

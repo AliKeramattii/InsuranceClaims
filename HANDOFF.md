@@ -1,5 +1,9 @@
 # تحویل آخرین نشست InsuranceClaims
 
+## تحویل جاری · TASK-032 · ۲۰۲۶-۱۲-۱۰
+
+گام‌های ۰ و ۱ در Branch محلی `phase-06-backend` انجام شدند و Commit نشده‌اند. اقدام بعدی: مالک مراحل [آماده‌سازی SQL Express](docs/tasks/TASK-032-SQL-SETUP.md) (ADR-248) را اجرا و نتیجه وارسی و تست را گزارش کند؛ سپس گام ۲ (EF Core و Migration). نسخه سالم SDK ‏`10.0.403` و Runtime ‏`10.0.16` در `E:\dotnet403` است و برای هر ترمینال باید `DOTNET_ROOT` و `PATH` تنظیم شوند. [TASK-032](docs/tasks/TASK-032.md)
+
 ## تحویل جاری · Phase 05 · ۲۰۲۶-۱۲-۰۹
 
 **PHASE 05 CLOSED — READY FOR MANUAL CHECKPOINT.** TASK-031 و هر پنج فعالیت وزنی پذیرفته‌اند. Phase 05 **۱۰۰٪**، پروژه **۳۰٫۰۰٪** و چک‌لیست **۲۵ از ۵۰** است. مالک Checkpoint دستی، Commit و Push و شاهد تکمیل آن را طبق ADR-125 ثبت می‌کند. Phase 06 **NOT STARTED / ۰٪** و تابع مجوز جداگانه است. [گزارش خاتمه](docs/tasks/PHASE-05-CLOSURE.md) · [Manifest نهایی](docs/tasks/PHASE-05-CHECKPOINT-MANIFEST.json)

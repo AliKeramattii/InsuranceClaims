@@ -1,5 +1,14 @@
 # مجوزها و اعلان‌های وابستگی TASK-031
 
+**تغییر پس از SBOM · ۲۰۲۶-۱۲-۱۰.** برای رفع [GHSA-rqwp-67g9-2w53](https://github.com/advisories/GHSA-rqwp-67g9-2w53)، بسته `Microsoft.Extensions.Validation` با ارجاع مستقیم در Client به `10.0.16` ارتقا یافت. وابستگی‌های `Microsoft.Extensions.DependencyInjection.Abstractions`، `Microsoft.Extensions.Options` و `Microsoft.Extensions.Primitives` نیز `10.0.16` شدند. فایل SBOM زیر وضعیت پیش از این تغییر را نشان می‌دهد و صورت تازه در [TASK-032.cdx.json](TASK-032.cdx.json) ثبت شد.
+
+**وابستگی تازه TASK-032 · ۲۰۲۶-۱۲-۱۰.** `Microsoft.Data.SqlClient` نسخه `6.1.8` (همان نسخه‌ای که `Microsoft.EntityFrameworkCore.SqlServer 10.0.16` می‌خواهد) فقط در پروژه تست Integration افزوده شد. [صورت CycloneDX جدید](TASK-032.cdx.json) هر ۷۵ بسته NuGet تمام Lock Fileها را با SHA-512 و مجوز ثبت می‌کند: ۶۵ مورد MIT، ۸ مورد Apache-2.0 و ۲ مورد با **مجوز اختصاصی Microsoft**:
+
+- `Microsoft.Data.SqlClient.SNI.runtime 6.0.3`: توزیع Object Code فقط درون برنامه و با شروط توزیع و جبران خسارت متن مجوز.
+- `Microsoft.Identity.Client.NativeInterop 0.20.6`: متن مجوز محدودیت اشتراک و توزیع مستقل و شرط جمع‌آوری داده دارد.
+
+متن کامل مجوز در پوشه هر بسته در Cache است. بررسی این دو پیش از توزیع با مالک است. ممیزی NuGet در تاریخ ثبت هشدار آسیب‌پذیری نداد.
+
 صورت مواد نرم‌افزاری CycloneDX نسخه‌ها، SHA-512 آرشیوها، مجوز و گراف ۴۷ بستهٔ NuGet برای سه پروژهٔ Solution را ثبت می‌کند. بستهٔ ضمنی `Microsoft.NETCore.App.Runtime.Mono.browser-wasm` نسخهٔ `10.0.14` از `project.assets.json` ثبت شده است. میزبان SQL، سیستم عامل و Runtime مشترک نصب‌شدهٔ ماشین در دامنهٔ این فهرست NuGet قرار نمی‌گیرند. [SBOM](TASK-031.cdx.json)
 
 مجوزهای اعلام‌شده در بسته‌های رسمی MIT و Apache-2.0 هستند. استفاده تجاری و توزیع طبق متن این مجوزها مجاز است. هنگام توزیع، متن مجوز، کپی‌رایت و اعلان‌های همراه مؤلفه‌های توزیع‌شده را حفظ کن. بند ۴ Apache-2.0 الزامات اعلان تغییرات و NOTICE همراه را مشخص می‌کند. [MIT](https://opensource.org/license/mit) · [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)

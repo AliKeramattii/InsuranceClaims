@@ -6,13 +6,16 @@
 
 | پروژه یا مسیر | مسئولیت |
 | --- | --- |
-| `InsuranceClaims.slnx` | Solution سه پروژهٔ `net10.0` |
+| `InsuranceClaims.slnx` | Solution پروژه‌های `net10.0` |
+| `src/Modules/InsuranceClaims.Modules.*` | ده ماژول سمت سرور با مرز و جهت وابستگی مصوب ([TASK-032](tasks/TASK-032.md)) |
+| `tests/InsuranceClaims.Architecture.Tests` | تست خودکار مرز و وابستگی ماژول‌ها |
+| `tests/InsuranceClaims.Integration.Tests` | تست روی SQL Server واقعی؛ اجرا با `scripts/Test-SqlIntegration.ps1` در حساب `IC_Developer` |
 | `src/Web/InsuranceClaims.Host` | میزبان ASP.NET Core، پوستهٔ عمومی Static SSR، API عمومی و ورودی انتشار مشترک |
 | `src/Web/InsuranceClaims.Client` | Blazor WebAssembly، اجزای تعاملی و قراردادهای عمومی مصرف‌کنندهٔ HTTP |
 | `tests/InsuranceClaims.Setup.Tests` | آزمون Setup با xUnit v3 و Microsoft.Testing.Platform |
 | `.setup` | فضای محلی SDK، NuGet، Temp، آزمون، گزارش خام و خروجی تشخیصی |
 
-گراف پروژه‌ها از `Setup.Tests` به `Host` و از `Host` به `Client` است. Client به اسمبلی سمت سرور ارجاع ندارد. Host صفحات و دارایی‌های WASM و API را از همان مبدأ عرضه می‌کند و واحد انتشار است. مسیر عمومی `/` پوسته Static SSR است. مسیر ساختگی `/setup/runtime` در Client به‌صورت Interactive WebAssembly با `prerender: false` تعریف شده است. پیاده‌سازی صفحات حفاظت‌شده تابع IAM و کنترل منبع و Tenant در Backend و اجرای Interactive WASM بدون prerender است. اسکلت عمومی فقط وضعیت ثابت Setup را ارائه می‌دهد.
+گراف پروژه‌های وب از `Setup.Tests` به `Host` و از `Host` به `Client` و ماژول‌هاست. Client به اسمبلی سمت سرور ارجاع ندارد. Host صفحات و دارایی‌های WASM و API را از همان مبدأ عرضه می‌کند و واحد انتشار است. مسیر عمومی `/` پوسته Static SSR است. مسیر ساختگی `/setup/runtime` در Client به‌صورت Interactive WebAssembly با `prerender: false` تعریف شده است. پیاده‌سازی صفحات حفاظت‌شده تابع IAM و کنترل منبع و Tenant در Backend و اجرای Interactive WASM بدون prerender است. اسکلت عمومی فقط وضعیت ثابت Setup را ارائه می‌دهد.
 
 ## نقشه مرزهای سمت سرور
 
@@ -32,6 +35,8 @@
 | RPT | نماهای خواندنی، جست‌وجو، گزارش و Export |
 
 ## اتصال SQL محلی
+
+روی رایانه دارای SQL Server 2022 Express، نام Instance ‏`SQLEXPRESS` جایگزین `SQLSERVER2019` می‌شود. این انحراف فقط برای توسعه و آزمون است. [ADR-248](11-DECISIONS.md#adr-248--انحراف-محیط-توسعه-sql-server-2022-express) · [آماده‌سازی](tasks/TASK-032-SQL-SETUP.md)
 
 ابزار SQL را در نشست Windows حساب محلی `IC_Developer` اجرا کن. Windows Authentication و Shared Memory با `lpc:localhost\SQLSERVER2019`، رمزنگاری و اعتبارسنجی گواهی را به کار ببر. کاتالوگ توسعه `InsuranceClaims_Dev` و کاتالوگ آزمون `InsuranceClaims_Test` است. مقصد را در هر فرمان صریح تعیین کن. برای ابزارهای ODBC از `sqlcmd -E -N` و `-d` مطابق راهنمای وارسی استفاده کن. نام `localhost` با گواهی SQL نصب‌شده تطبیق دارد. مالک وارسی هر دو کاتالوگ را با حساب محدود تکمیل کرد. مجوز `VIEW DEFINITION` روی Schema `dbo` است. [راهنمای SQL](tasks/TASK-031-SQL-SETUP.md#۳-وارسی-از-نشست-واقعی-حساب-توسعه) · [شاهد پذیرش SQL](tasks/TASK-031-COMPLETION.md#وارسی-sql-پس-از-آمادهسازی-مالک)
 

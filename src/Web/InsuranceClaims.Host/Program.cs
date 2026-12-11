@@ -1,9 +1,30 @@
 using InsuranceClaims.Client;
 using InsuranceClaims.Host.Components;
 using InsuranceClaims.Host.Setup;
+using InsuranceClaims.Modules.Asm;
+using InsuranceClaims.Modules.Aud;
+using InsuranceClaims.Modules.Case;
+using InsuranceClaims.Modules.Cfg;
+using InsuranceClaims.Modules.Clm;
+using InsuranceClaims.Modules.Doc;
+using InsuranceClaims.Modules.Iam;
+using InsuranceClaims.Modules.Ntf;
+using InsuranceClaims.Modules.Org;
+using InsuranceClaims.Modules.Rpt;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents().AddInteractiveWebAssemblyComponents();
+builder.Services
+    .AddIamModule()
+    .AddOrgModule()
+    .AddCaseModule()
+    .AddAsmModule()
+    .AddDocModule()
+    .AddClmModule()
+    .AddCfgModule()
+    .AddNtfModule()
+    .AddAudModule()
+    .AddRptModule();
 
 var app = builder.Build();
 app.UseExceptionHandler(errorApp =>

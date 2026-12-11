@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "insuranceclaims.modules.asm": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Case": "[1.0.0, )",
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.case": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.doc": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Asm": "[1.0.0, )",
+          "InsuranceClaims.Modules.Case": "[1.0.0, )",
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.iam": {
+        "type": "Project"
+      },
+      "insuranceclaims.modules.org": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

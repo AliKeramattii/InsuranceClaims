@@ -10,10 +10,15 @@ DECLARE @PeerDatabaseName sysname = CASE @DatabaseName
     WHEN N'InsuranceClaims_Test' THEN N'InsuranceClaims_Dev'
 END;
 DECLARE @PeerDatabaseId int;
+DECLARE @InstanceName nvarchar(128) = COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')), N'');
+DECLARE @MajorVersion int = COALESCE(CONVERT(int, SERVERPROPERTY('ProductMajorVersion')), 0);
+DECLARE @Edition nvarchar(128) = COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('Edition')), N'');
 
-IF COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')), N'') <> N'SQLSERVER2019'
-    OR COALESCE(CONVERT(int, SERVERPROPERTY('ProductMajorVersion')), 0) <> 15
-    OR COALESCE(CONVERT(nvarchar(128), SERVERPROPERTY('Edition')), N'') NOT LIKE N'Standard Edition%'
+-- Authorized targets: ADR-243 (2019 Standard) or the development-only deviation ADR-248.
+IF NOT (
+        (@InstanceName = N'SQLSERVER2019' AND @MajorVersion = 15 AND @Edition LIKE N'Standard Edition%')
+        OR (@InstanceName = N'SQLEXPRESS' AND @MajorVersion = 16 AND @Edition LIKE N'Express Edition%')
+    )
     OR COALESCE(CONVERT(nvarchar(32), CONNECTIONPROPERTY('net_transport')), N'') <> N'Shared memory'
     OR COALESCE(CONVERT(nvarchar(32), CONNECTIONPROPERTY('auth_scheme')), N'') NOT IN (N'NTLM', N'KERBEROS')
     OR @DatabaseName NOT IN (N'InsuranceClaims_Dev', N'InsuranceClaims_Test')

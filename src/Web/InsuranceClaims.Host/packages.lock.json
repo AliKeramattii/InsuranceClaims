@@ -25,6 +25,11 @@
           "Microsoft.JSInterop.WebAssembly": "10.0.15"
         }
       },
+      "Microsoft.Extensions.Validation": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "KX83Nyn897NBgM/tHwJINWY8uPKf6F5V0CZtiJz9nqYkhzqKwGFSjc06B82ju5dCgT/6GHv0uOHjOOZ9x987+w=="
+      },
       "Microsoft.JSInterop.WebAssembly": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -33,7 +38,79 @@
       "insuranceclaims.client": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.AspNetCore.Components.WebAssembly": "[10.0.15, 10.0.15]"
+          "Microsoft.AspNetCore.Components.WebAssembly": "[10.0.15, 10.0.15]",
+          "Microsoft.Extensions.Validation": "[10.0.16, 10.0.16]"
+        }
+      },
+      "insuranceclaims.modules.asm": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Case": "[1.0.0, )",
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.aud": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.case": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.cfg": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.clm": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Asm": "[1.0.0, )",
+          "InsuranceClaims.Modules.Case": "[1.0.0, )",
+          "InsuranceClaims.Modules.Doc": "[1.0.0, )",
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.doc": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Asm": "[1.0.0, )",
+          "InsuranceClaims.Modules.Case": "[1.0.0, )",
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.iam": {
+        "type": "Project"
+      },
+      "insuranceclaims.modules.ntf": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.org": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )"
+        }
+      },
+      "insuranceclaims.modules.rpt": {
+        "type": "Project",
+        "dependencies": {
+          "InsuranceClaims.Modules.Iam": "[1.0.0, )",
+          "InsuranceClaims.Modules.Org": "[1.0.0, )"
         }
       }
     }
