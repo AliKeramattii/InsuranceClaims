@@ -1,0 +1,32 @@
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace InsuranceClaims.Modules.Org.Tenancy;
+
+/// <summary>
+/// Which memberships an account may sign in with. The conditions are those of
+/// <see cref="TenantContextAccessor"/>, which checks them again on every tenant request.
+/// </summary>
+internal sealed class StaffMembershipDirectory(OrgDbContext database, TimeProvider clock) : IStaffMembershipDirectory
+{
+    public async Task<IReadOnlyList<StaffMembership>> FindActiveAsync(
+        Guid accountId, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = clock.GetUtcNow();
+
+        return await (
+            from membership in database.Memberships
+            join organization in database.Organizations
+                on membership.OrganizationId equals organization.OrganizationId
+            where membership.AccountId == accountId
+                && membership.MembershipState == "Active"
+                && membership.EffectiveFrom != null && membership.EffectiveFrom <= now
+                && (membership.EffectiveUntil == null || now < membership.EffectiveUntil)
+                && organization.AccessState == "Active"
+            orderby organization.DisplayName, membership.MembershipId
+            select new StaffMembership(
+                membership.MembershipId, organization.OrganizationId, organization.DisplayName))
+            .ToListAsync(cancellationToken);
+    }
+}

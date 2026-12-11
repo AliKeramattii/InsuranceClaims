@@ -1,0 +1,29 @@
+namespace InsuranceClaims.Modules.Iam.Authentication;
+
+/// <summary>The approved limits (ADR-030, ADR-059, ADR-082). The database enforces the upper bounds too.</summary>
+internal static class AuthenticationPolicy
+{
+    internal const int MaxConsecutiveFailures = 5;
+    internal static readonly TimeSpan Lockout = TimeSpan.FromMinutes(15);
+
+    internal static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan OtpResendInterval = TimeSpan.FromSeconds(60);
+
+    internal static readonly TimeSpan OrganizationSessionLifetime = TimeSpan.FromHours(8);
+    internal static readonly TimeSpan OrganizationSessionIdle = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan PersonalSessionLifetime = TimeSpan.FromHours(2);
+    internal static readonly TimeSpan PersonalSessionIdle = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Sign-in and code requests allowed per client address per minute. A transient guard in front
+    /// of the durable per-account limits above; it is not one of the approved business limits.
+    /// </summary>
+    internal const int RequestsPerMinutePerAddress = 10;
+
+    internal const string RateLimitPolicy = "authentication";
+
+    internal const int MaxLoginIdentifierLength = 256;
+
+    /// <summary>Bounds the cost of hashing what an anonymous caller sends.</summary>
+    internal const int MaxPasswordLength = 128;
+}

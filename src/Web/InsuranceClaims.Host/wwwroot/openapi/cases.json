@@ -3,7 +3,7 @@
   "info": {
     "title": "InsuranceClaims Case API",
     "version": "0.1.0",
-    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. Sign-in is not available yet, so these operations currently answer 401."
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token."
   },
   "paths": {
     "/api/cases": {
@@ -50,7 +50,10 @@
       "put": {
         "operationId": "UpdateCaseAccidentFacts",
         "summary": "Replace the accident facts of a draft case of the current tenant",
-        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccidentFacts" } } }
@@ -61,7 +64,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
           },
           "400": {
-            "description": "A field is invalid",
+            "description": "A field is invalid, or code antiforgery_rejected",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },

@@ -35,6 +35,17 @@ internal static class ExpectedSchema
     internal static readonly string[] HistoryTables =
         [.. Prefixes.Select(prefix => prefix + "MigrationsHistory")];
 
+    internal static readonly IReadOnlyDictionary<string, string[]> Migrations =
+        new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["Aud_"] = ["InitialAudSchema"],
+            ["Case_"] = ["InitialCaseSchema"],
+            ["Doc_"] = ["InitialDocSchema"],
+            ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
+            ["Ops_"] = ["InitialOperationsSchema"],
+            ["Org_"] = ["InitialOrgSchema"],
+        };
+
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>
     internal static readonly string[] CrossModuleForeignKeys =
     [

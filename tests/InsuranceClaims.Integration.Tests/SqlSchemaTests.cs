@@ -21,13 +21,15 @@ public sealed class SqlSchemaTests(SqlSchemaFixture schema)
     }
 
     [Fact]
-    public async Task EveryOwner_RecordedItsInitialMigration()
+    public async Task EveryOwner_RecordedExactlyItsMigrations()
     {
-        foreach (string history in ExpectedSchema.HistoryTables)
+        foreach (string prefix in ExpectedSchema.Prefixes)
         {
-            List<string> applied = await ListAsync($"SELECT MigrationId FROM dbo.[{history}];");
+            List<string> applied = await ListAsync(
+                $"SELECT MigrationId FROM dbo.[{prefix}MigrationsHistory] ORDER BY MigrationId;");
 
-            Assert.Single(applied);
+            // The timestamp is dropped; the names and their order are fixed.
+            Assert.Equal(ExpectedSchema.Migrations[prefix], applied.Select(id => id[(id.IndexOf('_') + 1)..]));
         }
     }
 

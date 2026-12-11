@@ -10,4 +10,7 @@ public static class SessionClaimTypes
 
     /// <summary>The organization membership selected for this session. Absent in a personal session.</summary>
     public const string MembershipId = "ic:membership_id";
+
+    /// <summary>Identifier of the session record. It is not the secret held by the browser.</summary>
+    public const string SessionId = "ic:session_id";
 }

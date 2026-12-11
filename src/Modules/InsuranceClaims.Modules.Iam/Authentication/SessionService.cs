@@ -1,0 +1,157 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using InsuranceClaims.Modules.Iam.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace InsuranceClaims.Modules.Iam.Authentication;
+
+/// <summary>What a valid session stands for, read from the server record on every request.</summary>
+internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? MembershipId);
+
+/// <summary>
+/// The server-side session record is the only authority. The browser holds a random reference; the
+/// database holds its SHA-256 digest, so a copy of the table cannot be used to sign in.
+/// </summary>
+internal sealed class SessionService(IamDbContext database, TimeProvider clock)
+{
+    private const int ReferenceBytes = 32;
+
+    private const string Active = "Active";
+
+    /// <summary>
+    /// Creates a session and returns the reference, which is stored nowhere else. A membership makes
+    /// it an organization session; ORG still verifies that membership on every request.
+    /// </summary>
+    internal async Task<string> IssueAsync(
+        Guid accountId,
+        Guid? membershipId,
+        Guid? organizationId,
+        string authLevel,
+        CancellationToken cancellationToken)
+    {
+        int generation = await database.Accounts
+            .Where(x => x.AccountId == accountId && x.AccountStatus == Active)
+            .Select(x => x.SecurityGeneration)
+            .SingleAsync(cancellationToken);
+
+        bool organization = membershipId is not null;
+        DateTimeOffset now = clock.GetUtcNow();
+        byte[] reference = RandomNumberGenerator.GetBytes(ReferenceBytes);
+
+        database.ReferenceSessions.Add(new ReferenceSession
+        {
+            SessionId = Guid.NewGuid(),
+            ReferenceVerifier = SHA256.HashData(reference),
+            AccountId = accountId,
+            ContextKind = organization ? "Organization" : "Personal",
+            MembershipId = membershipId,
+            ActingOrganizationId = organizationId,
+            SessionGeneration = 1,
+            AccountGenerationAtIssue = generation,
+            AuthLevel = authLevel,
+            EstablishedAt = now,
+            AbsoluteExpiresAt = now + (organization
+                ? AuthenticationPolicy.OrganizationSessionLifetime
+                : AuthenticationPolicy.PersonalSessionLifetime),
+            LastQualifyingActivityAt = now,
+            IdleExpiresAt = now + IdleLimit(organization),
+            SessionState = Active,
+        });
+        await database.SaveChangesAsync(cancellationToken);
+
+        return Base64Url.EncodeToString(reference);
+    }
+
+    /// <summary>
+    /// Returns the identity only if the session and its account are valid now, and counts the request
+    /// as activity. A session that fails is closed so that it can never become valid again.
+    /// </summary>
+    internal async Task<SessionIdentity?> ValidateAsync(string reference, CancellationToken cancellationToken)
+    {
+        if (!TryDigest(reference, out byte[] verifier))
+        {
+            return null;
+        }
+
+        var found = await (
+            from session in database.ReferenceSessions.AsNoTracking()
+            join account in database.Accounts on session.AccountId equals account.AccountId
+            where session.ReferenceVerifier == verifier
+            select new
+            {
+                session.SessionId,
+                session.AccountId,
+                session.MembershipId,
+                session.SessionState,
+                session.AbsoluteExpiresAt,
+                session.IdleExpiresAt,
+                session.AccountGenerationAtIssue,
+                account.AccountStatus,
+                account.SecurityGeneration,
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (found is null || found.SessionState != Active)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        if (now >= found.AbsoluteExpiresAt || now >= found.IdleExpiresAt)
+        {
+            await CloseAsync(found.SessionId, "Expired", "TimeLimit", cancellationToken);
+            return null;
+        }
+
+        if (found.AccountStatus != Active || found.SecurityGeneration != found.AccountGenerationAtIssue)
+        {
+            await CloseAsync(found.SessionId, "Revoked", "AccountChanged", cancellationToken);
+            return null;
+        }
+
+        DateTimeOffset idle = now + IdleLimit(found.MembershipId is not null);
+        DateTimeOffset idleExpiresAt = idle < found.AbsoluteExpiresAt ? idle : found.AbsoluteExpiresAt;
+        int extended = await database.ReferenceSessions
+            .Where(x => x.SessionId == found.SessionId && x.SessionState == Active)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(x => x.LastQualifyingActivityAt, now)
+                    .SetProperty(x => x.IdleExpiresAt, idleExpiresAt),
+                cancellationToken);
+
+        // Zero means it was revoked while this request was being checked.
+        return extended == 1
+            ? new SessionIdentity(found.SessionId, found.AccountId, found.MembershipId)
+            : null;
+    }
+
+    /// <summary>Ends an active session. <paramref name="state"/> is Revoked, Rotated or Expired.</summary>
+    internal Task CloseAsync(Guid sessionId, string state, string reason, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = clock.GetUtcNow();
+        return database.ReferenceSessions
+            .Where(x => x.SessionId == sessionId && x.SessionState == Active)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(x => x.SessionState, state)
+                    .SetProperty(x => x.RevokedAt, now)
+                    .SetProperty(x => x.RevocationReasonCode, reason),
+                cancellationToken);
+    }
+
+    private static TimeSpan IdleLimit(bool organization) => organization
+        ? AuthenticationPolicy.OrganizationSessionIdle
+        : AuthenticationPolicy.PersonalSessionIdle;
+
+    private static bool TryDigest(string reference, out byte[] digest)
+    {
+        digest = [];
+        if (reference.Length != Base64Url.GetEncodedLength(ReferenceBytes) || !Base64Url.IsValid(reference))
+        {
+            return false;
+        }
+
+        digest = SHA256.HashData(Base64Url.DecodeFromChars(reference));
+        return true;
+    }
+}

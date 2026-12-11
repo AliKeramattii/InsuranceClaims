@@ -1,0 +1,169 @@
+using System.Security.Claims;
+using InsuranceClaims.Modules.Iam.Authentication;
+using InsuranceClaims.Modules.Iam.Contracts;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace InsuranceClaims.Modules.Iam.Api;
+
+/// <summary>Contract: wwwroot/openapi/auth.json in the host.</summary>
+internal static class AuthEndpoints
+{
+    internal const string ChallengeCookie = "__Host-ic_signin";
+
+    internal static void Map(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder auth = app.MapGroup("/api/auth");
+        auth.MapGet("antiforgery", GetAntiforgeryToken).WithName("GetAntiforgeryToken");
+        auth.MapPost("staff/sign-in", StartStaffSignInAsync)
+            .WithName("StartStaffSignIn")
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapPost("staff/otp", CompleteStaffSignInAsync)
+            .WithName("CompleteStaffSignIn")
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapPost("sign-out", SignOutAsync)
+            .WithName("SignOut")
+            .WithMetadata(new RequiresSessionMetadata());
+    }
+
+    /// <summary>The token belongs to the current identity: fetch a new one after signing in or out.</summary>
+    private static IResult GetAntiforgeryToken(HttpContext http, IAntiforgery antiforgery)
+    {
+        AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(http);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new AntiforgeryTokenResponse(tokens.RequestToken!, tokens.HeaderName!));
+    }
+
+    private static async Task<IResult> StartStaffSignInAsync(
+        StaffSignInRequest request, HttpContext http, StaffSignIn signIn, CancellationToken cancellationToken)
+    {
+        if (request.LoginIdentifier is not { Length: > 0 and <= AuthenticationPolicy.MaxLoginIdentifierLength }
+            || request.Password is not { Length: > 0 and <= AuthenticationPolicy.MaxPasswordLength }
+            || request.CaptchaResponse is not { Length: > 0 and <= 4096 })
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid_request");
+        }
+
+        SignInStart start = await signIn.StartAsync(
+            request.LoginIdentifier, request.Password, request.CaptchaResponse, request.MembershipId,
+            cancellationToken);
+
+        switch (start.Outcome)
+        {
+            case SignInOutcome.CodeSent:
+                http.Response.Cookies.Append(
+                    ChallengeCookie, start.Challenge!.Serialize(), ChallengeCookieOptions());
+                return Results.Json(
+                    new CodeSentResponse(start.Challenge.ExpiresAt), statusCode: StatusCodes.Status202Accepted);
+            case SignInOutcome.CaptchaRejected:
+                return Problem(StatusCodes.Status400BadRequest, "captcha_rejected");
+            case SignInOutcome.InvalidCredentials:
+                return Problem(StatusCodes.Status401Unauthorized, "invalid_credentials");
+            case SignInOutcome.MembershipSelectionRequired:
+                return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions:
+                [
+                    new("code", "membership_selection_required"),
+                    new("memberships", start.Memberships!
+                        .Select(x => new MembershipChoice(x.MembershipId, x.OrganizationName))
+                        .ToArray()),
+                ]);
+            case SignInOutcome.CodeRequestedTooSoon:
+                return Problem(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon");
+            case SignInOutcome.TemporarilyLocked:
+                return Problem(StatusCodes.Status429TooManyRequests, "otp_temporarily_locked");
+            default:
+                return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
+        }
+    }
+
+    private static async Task<IResult> CompleteStaffSignInAsync(
+        OtpRequest request,
+        HttpContext http,
+        StaffSignIn signIn,
+        SessionService sessions,
+        CancellationToken cancellationToken)
+    {
+        PendingChallenge? pending = PendingChallenge.Parse(http.Request.Cookies[ChallengeCookie]);
+        if (pending is null || request.Code is not string code || !OtpCodes.IsWellFormed(code))
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+        }
+
+        VerifiedStaff? staff = await signIn.CompleteAsync(pending, code, cancellationToken);
+        if (staff is null)
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+        }
+
+        // Signing in always makes a new session; one this browser already held is closed.
+        if (CurrentSessionId(http) is Guid previous)
+        {
+            await sessions.CloseAsync(previous, "Rotated", "SignedInAgain", cancellationToken);
+        }
+
+        string reference = await sessions.IssueAsync(
+            staff.AccountId, staff.Membership.MembershipId, staff.Membership.OrganizationId, "Mfa",
+            cancellationToken);
+        await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
+        http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions());
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SignOutAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        if (CurrentSessionId(http) is not Guid sessionId)
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "authentication_required");
+        }
+
+        // Resolved only now: a parameter would create data services for an anonymous caller too.
+        await http.RequestServices.GetRequiredService<SessionService>()
+            .CloseAsync(sessionId, "Revoked", "SignOut", cancellationToken);
+        await http.SignOutAsync(SessionCookie.Scheme);
+        return Results.NoContent();
+    }
+
+    private static Guid? CurrentSessionId(HttpContext http) =>
+        Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.SessionId), out Guid id) ? id : null;
+
+    private static CookieOptions ChallengeCookieOptions() => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Strict,
+        Path = "/",
+        IsEssential = true,
+        MaxAge = AuthenticationPolicy.OtpLifetime,
+    };
+
+    private static IResult Problem(int status, string code) =>
+        Results.Problem(statusCode: status, extensions: [new("code", code)]);
+}
+
+internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
+
+internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
+
+internal sealed record MembershipChoice(Guid MembershipId, string OrganizationName);
+
+/// <summary>A class, so that formatting it cannot print the password.</summary>
+internal sealed class StaffSignInRequest
+{
+    public string? LoginIdentifier { get; init; }
+
+    public string? Password { get; init; }
+
+    public string? CaptchaResponse { get; init; }
+
+    /// <summary>Needed only when the account has more than one active membership.</summary>
+    public Guid? MembershipId { get; init; }
+}
+
+internal sealed class OtpRequest
+{
+    public string? Code { get; init; }
+}

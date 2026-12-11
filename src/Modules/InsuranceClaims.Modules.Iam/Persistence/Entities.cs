@@ -40,6 +40,12 @@ internal sealed class StaffCredential
     public string? PasswordVerifier { get; set; }
 
     public int FactorVersion { get; set; }
+
+    /// <summary>Wrong passwords in a row. Five of them lock the credential until <see cref="LockedUntil"/>.</summary>
+    public int FailedSignInCount { get; set; }
+
+    public DateTimeOffset? LockedUntil { get; set; }
+
     public DateTimeOffset ChangedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];

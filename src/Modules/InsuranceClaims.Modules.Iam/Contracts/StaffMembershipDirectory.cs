@@ -1,0 +1,13 @@
+namespace InsuranceClaims.Modules.Iam.Contracts;
+
+/// <summary>
+/// IAM may not depend on ORG, so it asks through this contract which memberships an account can
+/// sign in with. ORG implements it from its current records.
+/// </summary>
+public interface IStaffMembershipDirectory
+{
+    /// <summary>Memberships that are active and in effect now, in an active organization.</summary>
+    Task<IReadOnlyList<StaffMembership>> FindActiveAsync(Guid accountId, CancellationToken cancellationToken);
+}
+
+public sealed record StaffMembership(Guid MembershipId, Guid OrganizationId, string OrganizationName);

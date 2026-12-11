@@ -39,7 +39,7 @@ public sealed class TenantApiGateTests
     public async Task SessionWithoutAMembership_Is403(string method, string path)
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync();
-        using HttpClient client = host.SignedIn(Guid.NewGuid(), membershipId: null);
+        using HttpClient client = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), membershipId: null);
 
         using HttpResponseMessage response = await SendAsync(client, method, path);
 

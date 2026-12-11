@@ -1,6 +1,17 @@
+using System.Threading.RateLimiting;
+using InsuranceClaims.Modules.Iam.Api;
+using InsuranceClaims.Modules.Iam.Authentication;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace InsuranceClaims.Modules.Iam;
 
@@ -14,7 +25,48 @@ public static class IamModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<IamDbContext>(IamDbContext.TablePrefix);
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddAuthentication(SessionCookie.Scheme)
+            .AddCookie(SessionCookie.Scheme, SessionCookie.Configure);
+        services.AddScoped<SessionService>();
+        services.AddScoped<StaffSignIn>();
+        services.AddSingleton<Passwords>();
+        services.AddSingleton<OtpCodes>();
+        services.TryAddSingleton<IOtpDelivery>(provider => DevelopmentOtpSink.Choose(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>()));
+        services.TryAddSingleton<ICaptchaVerifier, UnconfiguredCaptchaVerifier>();
+
+        services.AddRateLimiter(options =>
+        {
+            options.AddPolicy(AuthenticationPolicy.RateLimitPolicy, http =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = AuthenticationPolicy.RequestsPerMinutePerAddress,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+            options.OnRejected = async (context, _) => await Results.Problem(
+                    statusCode: StatusCodes.Status429TooManyRequests,
+                    extensions: [new("code", "rate_limited")])
+                .ExecuteAsync(context.HttpContext);
+        });
         return services;
+    }
+
+    /// <summary>
+    /// Maps sign-in, sign-out and the antiforgery token. Fails at startup if the development OTP
+    /// sink is switched on outside Development.
+    /// </summary>
+    public static IEndpointRouteBuilder MapIamEndpoints(this IEndpointRouteBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        _ = app.ServiceProvider.GetRequiredService<IOtpDelivery>();
+        AuthEndpoints.Map(app);
+        return app;
     }
 
     /// <summary>

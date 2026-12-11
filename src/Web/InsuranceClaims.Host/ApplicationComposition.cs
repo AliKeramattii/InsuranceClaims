@@ -1,4 +1,5 @@
 using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Host.Security;
 using InsuranceClaims.Host.Setup;
 using InsuranceClaims.Modules.Asm;
 using InsuranceClaims.Modules.Aud;
@@ -31,6 +32,7 @@ internal static class ApplicationComposition
             .AddAudModule()
             .AddRptModule();
         services.AddModuleDbContext<OperationsDbContext>(OperationsDbContext.TablePrefix);
+        services.AddApiAntiforgery();
         return services;
     }
 
@@ -40,9 +42,13 @@ internal static class ApplicationComposition
             errorApp.Run(context => Results.Problem(statusCode: StatusCodes.Status500InternalServerError)
                 .ExecuteAsync(context)));
         app.UseApiStatusCodes();
+        app.UseAuthentication();
+        app.UseRateLimiter();
+        app.UseApiAntiforgery();
         app.UseAntiforgery();
 
         app.MapSetupEndpoints();
+        app.MapIamEndpoints();
         app.MapCaseEndpoints();
     }
 }

@@ -1,10 +1,18 @@
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Encodings.Web;
+using System.Text.Json;
 using InsuranceClaims.Host;
+using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -17,79 +25,228 @@ using Xunit;
 namespace InsuranceClaims.Integration.Tests;
 
 /// <summary>
-/// Runs the real API pipeline on a loopback port. The only addition is a test sign-in: sessions do
-/// not exist yet, so the test registers which account and membership a session reference stands for.
+/// Runs the real API pipeline over HTTPS on a loopback port, with a throwaway certificate that only
+/// the test clients trust. With a database, sessions, cookies and CSRF are the product's own; the
+/// tests add only stand-ins for the CAPTCHA and SMS providers, a clock they can move, and a log
+/// they can read.
 /// </summary>
 internal sealed class ApiTestHost : IAsyncDisposable
 {
-    private const string Scheme = "TestSession";
-    private const string Header = "X-Test-Session";
+    private const string TestScheme = "TestSession";
+    private const string TestHeader = "X-Test-Session";
 
     private readonly WebApplication app;
-    private readonly Sessions sessions;
+    private readonly X509Certificate2 certificate;
 
-    private ApiTestHost(WebApplication app)
+    private ApiTestHost(WebApplication app, X509Certificate2 certificate, Fakes fakes)
     {
         this.app = app;
-        sessions = app.Services.GetRequiredService<Sessions>();
+        this.certificate = certificate;
+        Clock = fakes.Clock;
+        Codes = fakes.Codes;
+        Logs = fakes.Logs;
         Address = new Uri(app.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()!.Addresses.Single());
     }
 
-    private Uri Address { get; }
+    internal Uri Address { get; }
+
+    internal TestClock Clock { get; }
+
+    internal CapturedCodes Codes { get; }
+
+    internal CapturedLogs Logs { get; }
+
+    internal IServiceProvider Services => app.Services;
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     /// <summary>
-    /// Without a connection string, any request that reaches data access fails with 500, so the
-    /// tests that use this prove a refusal happens before it.
+    /// Without a database: any request that reaches data access fails with 500, so the tests that use
+    /// this prove a refusal happens before it. Only such a host accepts the test-only sign-in of
+    /// <see cref="SignedInWithoutDatabaseAsync"/>.
     /// </summary>
-    internal static async Task<ApiTestHost> StartAsync(string? connectionString = null)
+    internal static Task<ApiTestHost> StartAsync() => StartAsync(new Settings(ConnectionString: null)
     {
+        AllowTestSignIn = true,
+    });
+
+    /// <summary>Over a database: only real sessions, with stand-in providers.</summary>
+    internal static Task<ApiTestHost> StartAsync(string connectionString) =>
+        StartAsync(new Settings(connectionString) { WithProviders = true });
+
+    internal static async Task<ApiTestHost> StartAsync(Settings settings)
+    {
+        Fakes fakes = new();
+        X509Certificate2 certificate = CreateCertificate();
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
-            new WebApplicationOptions { EnvironmentName = Environments.Production });
-        builder.Configuration["ConnectionStrings:InsuranceClaims"] = connectionString ?? string.Empty;
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+            new WebApplicationOptions { EnvironmentName = settings.Environment });
+        builder.Configuration["ConnectionStrings:InsuranceClaims"] = settings.ConnectionString ?? string.Empty;
+        builder.Configuration["Authentication:OtpKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        builder.Configuration["Authentication:UseDevelopmentOtpSink"] = settings.UseDevelopmentOtpSink ? "true" : "false";
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
+        {
+            if (!settings.PlainHttp)
+            {
+                listen.UseHttps(certificate);
+            }
+        }));
         builder.Logging.ClearProviders();
-        builder.Services.AddAntiforgery();
+        builder.Logging.SetMinimumLevel(LogLevel.Trace);
+        builder.Logging.AddProvider(fakes.Logs);
+        builder.Logging.AddFilter<CapturedLogs>(null, LogLevel.Trace);
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        builder.Services.AddSingleton<TimeProvider>(fakes.Clock);
+        if (settings.WithProviders)
+        {
+            builder.Services.AddSingleton<IOtpDelivery>(fakes.Codes);
+            builder.Services.AddSingleton<ICaptchaVerifier>(new FakeCaptcha());
+        }
+
         builder.Services.AddInsuranceClaimsModules();
-        builder.Services.AddSingleton<Sessions>();
-        builder.Services.AddAuthentication(Scheme)
-            .AddScheme<AuthenticationSchemeOptions, SessionHandler>(Scheme, null);
+
+        if (settings.AllowTestSignIn)
+        {
+            builder.Services.AddSingleton<TestSessions>();
+            builder.Services.AddAuthentication(TestScheme)
+                .AddScheme<AuthenticationSchemeOptions, TestSignInHandler>(TestScheme, options =>
+                    options.ForwardDefaultSelector = http =>
+                        http.Request.Headers.ContainsKey(TestHeader) ? null : SessionCookie.Scheme);
+        }
 
         WebApplication app = builder.Build();
         app.UseInsuranceClaimsApi();
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        return new ApiTestHost(app);
+        await app.StartAsync(Cancel);
+        return new ApiTestHost(app, certificate, fakes);
     }
 
-    internal HttpClient Anonymous() => new() { BaseAddress = Address };
-
-    /// <summary>A client holding a session for the account, with the membership it selected, if any.</summary>
-    internal HttpClient SignedIn(Guid accountId, Guid? membershipId)
+    /// <summary>A browser-like client with its own cookie jar and no session.</summary>
+    internal HttpClient Anonymous(CookieContainer? cookies = null) => new(new HttpClientHandler
     {
-        string reference = Guid.NewGuid().ToString("N");
-        sessions.Items[reference] = (accountId, membershipId);
-        HttpClient client = Anonymous();
-        client.DefaultRequestHeaders.Add(Header, reference);
+        CookieContainer = cookies ?? new CookieContainer(),
+        AllowAutoRedirect = false,
+        ServerCertificateCustomValidationCallback = (_, presented, _, _) =>
+            presented?.Thumbprint == certificate.Thumbprint,
+    })
+    {
+        BaseAddress = Address,
+    };
+
+    /// <summary>Fetches the antiforgery token for whoever the client currently is and sends it from now on.</summary>
+    internal static async Task AddCsrfTokenAsync(HttpClient client)
+    {
+        JsonElement body = await client.GetFromJsonAsync<JsonElement>("/api/auth/antiforgery", Cancel);
+        string header = body.GetProperty("headerName").GetString()!;
+        client.DefaultRequestHeaders.Remove(header);
+        client.DefaultRequestHeaders.Add(header, body.GetProperty("token").GetString());
+    }
+
+    /// <summary>
+    /// A client with a real session: the record is created by the product's session service and the
+    /// cookie is the one the sign-in endpoint would set. The password and code steps are tested apart.
+    /// </summary>
+    internal async Task<HttpClient> SignedInAsync(Guid accountId, Guid? membershipId, Guid? organizationId)
+    {
+        string reference;
+        await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
+        {
+            reference = await scope.ServiceProvider.GetRequiredService<SessionService>()
+                .IssueAsync(accountId, membershipId, organizationId, "Mfa", Cancel);
+        }
+
+        CookieAuthenticationOptions options = app.Services
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(SessionCookie.Scheme);
+        string ticket = options.TicketDataFormat.Protect(
+            new AuthenticationTicket(SessionCookie.TicketFor(reference), SessionCookie.Scheme));
+        CookieContainer cookies = new();
+        cookies.Add(Address, new Cookie(SessionCookie.Name, ticket, "/") { Secure = true });
+
+        HttpClient client = Anonymous(cookies);
+        await AddCsrfTokenAsync(client);
         return client;
     }
 
-    public ValueTask DisposeAsync() => app.DisposeAsync();
+    /// <summary>
+    /// A principal without any session record, for refusals that must happen before data access.
+    /// </summary>
+    internal async Task<HttpClient> SignedInWithoutDatabaseAsync(Guid accountId, Guid? membershipId)
+    {
+        string reference = Guid.NewGuid().ToString("N");
+        app.Services.GetRequiredService<TestSessions>().Items[reference] = (accountId, membershipId);
+        HttpClient client = Anonymous();
+        client.DefaultRequestHeaders.Add(TestHeader, reference);
+        await AddCsrfTokenAsync(client);
+        return client;
+    }
 
-    private sealed class Sessions
+    public async ValueTask DisposeAsync()
+    {
+        await app.DisposeAsync();
+        certificate.Dispose();
+    }
+
+    private static X509Certificate2 CreateCertificate()
+    {
+        using RSA key = RSA.Create(2048);
+        CertificateRequest request = new("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        SubjectAlternativeNameBuilder names = new();
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        using X509Certificate2 created = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+
+        // Windows TLS cannot use a key that exists only in memory, so it is reloaded from PKCS#12.
+        return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pkcs12), password: null);
+    }
+
+    internal sealed record Settings(string? ConnectionString)
+    {
+        public string Environment { get; init; } = Environments.Production;
+
+        public bool WithProviders { get; init; }
+
+        public bool AllowTestSignIn { get; init; }
+
+        public bool UseDevelopmentOtpSink { get; init; }
+
+        public bool PlainHttp { get; init; }
+    }
+
+    private sealed class Fakes
+    {
+        public TestClock Clock { get; } = new();
+
+        public CapturedCodes Codes { get; } = new();
+
+        public CapturedLogs Logs { get; } = new();
+    }
+
+    private sealed class FakeCaptcha : ICaptchaVerifier
+    {
+        public bool IsConfigured => true;
+
+        public Task<bool> VerifyAsync(string response, CancellationToken cancellationToken) =>
+            Task.FromResult(response == SyntheticCaptcha);
+    }
+
+    internal const string SyntheticCaptcha = "synthetic-captcha-pass";
+
+    private sealed class TestSessions
     {
         public ConcurrentDictionary<string, (Guid AccountId, Guid? MembershipId)> Items { get; } = new();
     }
 
-    private sealed class SessionHandler(
+    private sealed class TestSignInHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        Sessions sessions)
+        TestSessions sessions)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            if (!sessions.Items.TryGetValue(Request.Headers[Header].ToString(), out var session))
+            if (!sessions.Items.TryGetValue(Request.Headers[TestHeader].ToString(), out var session))
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
@@ -103,5 +260,70 @@ internal sealed class ApiTestHost : IAsyncDisposable
             ClaimsPrincipal principal = new(new ClaimsIdentity(claims, Scheme.Name));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
         }
+    }
+}
+
+/// <summary>The real time, plus whatever a test has moved it forward by.</summary>
+internal sealed class TestClock : TimeProvider
+{
+    private TimeSpan ahead;
+
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + ahead;
+
+    internal void Advance(TimeSpan by) => ahead += by;
+}
+
+/// <summary>Stands in for the SMS provider and keeps the codes it was asked to send.</summary>
+internal sealed class CapturedCodes : IOtpDelivery
+{
+    private readonly ConcurrentQueue<string> sent = new();
+
+    public bool IsConfigured => true;
+
+    internal bool Fails { get; set; }
+
+    internal int Count => sent.Count;
+
+    internal string Latest => sent.Last();
+
+    public Task DeliverAsync(OtpDeliveryRequest request, CancellationToken cancellationToken)
+    {
+        if (Fails)
+        {
+            throw new InvalidOperationException($"Synthetic provider failure for {request.Code}");
+        }
+
+        sent.Enqueue(request.Code);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Every message the application logs, at every level, with its exception text.</summary>
+internal sealed class CapturedLogs : ILoggerProvider
+{
+    private readonly ConcurrentQueue<string> entries = new();
+
+    internal string All => string.Join('\n', entries);
+
+    public ILogger CreateLogger(string categoryName) => new Writer(entries, categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Writer(ConcurrentQueue<string> entries, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            entries.Enqueue($"{category}: {formatter(state, exception)} {exception}");
     }
 }

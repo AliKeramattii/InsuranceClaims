@@ -64,6 +64,9 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
                     "[CredentialState] <> 'Active' OR [PasswordVerifier] IS NOT NULL");
                 t.HasCheckConstraint("CK_Iam_StaffCredential_Revoked",
                     "[CredentialState] <> 'Revoked' OR [RevokedAt] IS NOT NULL");
+                // The fifth wrong password in a row must lock, so an unlocked credential never holds five.
+                t.HasCheckConstraint("CK_Iam_StaffCredential_Lockout",
+                    "[FailedSignInCount] >= 0 AND ([FailedSignInCount] < 5 OR [LockedUntil] IS NOT NULL)");
             });
         });
 
@@ -80,6 +83,12 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
             challenge.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
             challenge.HasOne<PhoneCredential>().WithMany().HasForeignKey(x => x.PhoneCredentialId);
             challenge.HasIndex(x => new { x.ContextBinding, x.PurposeCode, x.ChallengeState });
+            // The filtered index below would otherwise replace the one that serves the foreign key.
+            challenge.HasIndex(x => x.AccountId);
+            // Only the newest code of an account can be live for a purpose.
+            challenge.HasIndex(x => new { x.AccountId, x.PurposeCode }, "UX_Iam_AuthenticationChallenge_OneActive")
+                .IsUnique()
+                .HasFilter("[ChallengeState] = 'Active' AND [AccountId] IS NOT NULL");
             challenge.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_State",

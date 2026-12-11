@@ -129,6 +129,10 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
 
                     b.HasIndex("ContextBinding", "PurposeCode", "ChallengeState");
 
+                    b.HasIndex(new[] { "AccountId", "PurposeCode" }, "UX_Iam_AuthenticationChallenge_OneActive")
+                        .IsUnique()
+                        .HasFilter("[ChallengeState] = 'Active' AND [AccountId] IS NOT NULL");
+
                     b.ToTable("Iam_AuthenticationChallenge", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Attempts", "[FailedAttemptCount] >= 0");
@@ -325,6 +329,12 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                     b.Property<int>("FactorVersion")
                         .HasColumnType("int");
 
+                    b.Property<int>("FailedSignInCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("LoginIdentifierKey")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -357,6 +367,10 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                             t.HasCheckConstraint("CK_Iam_StaffCredential_ActiveHasPassword", "[CredentialState] <> 'Active' OR [PasswordVerifier] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_Iam_StaffCredential_ChangedAt_Utc", "DATEPART(tzoffset, [ChangedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Iam_StaffCredential_LockedUntil_Utc", "DATEPART(tzoffset, [LockedUntil]) = 0");
+
+                            t.HasCheckConstraint("CK_Iam_StaffCredential_Lockout", "[FailedSignInCount] >= 0 AND ([FailedSignInCount] < 5 OR [LockedUntil] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Iam_StaffCredential_Revoked", "[CredentialState] <> 'Revoked' OR [RevokedAt] IS NOT NULL");
 

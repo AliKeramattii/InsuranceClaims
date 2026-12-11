@@ -1,0 +1,305 @@
+using System.Net;
+using System.Net.Http.Json;
+using InsuranceClaims.Modules.Iam.Authentication;
+using InsuranceClaims.Modules.Iam.Contracts;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Xunit;
+using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
+
+namespace InsuranceClaims.Integration.Tests;
+
+/// <summary>CSRF, rate limiting, cookie settings and missing providers. No database server is needed.</summary>
+public sealed class AuthenticationGateTests
+{
+    // Never opened. A request that tried to would fail with 500 instead of the expected refusal.
+    private const string Offline = "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True";
+
+    private const string SignIn = "/api/auth/staff/sign-in";
+    private const string Otp = "/api/auth/staff/otp";
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(SignIn)]
+    [InlineData(Otp)]
+    public async Task AnonymousChange_WithoutACsrfToken_Is400(string path)
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        using HttpClient client = host.Anonymous();
+
+        using HttpResponseMessage response = await client.PostAsJsonAsync(path, SyntheticSignIn(), Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "antiforgery_rejected");
+        Assert.Equal(0, host.Codes.Count);
+    }
+
+    [Fact]
+    public async Task SignedInChange_WithoutACsrfToken_Is400()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient client = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        client.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+
+        using HttpResponseMessage response = await client.PutAsJsonAsync(
+            $"/api/cases/{Guid.NewGuid()}/accident-facts", new { manualAddress = "Synthetic address" }, Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "antiforgery_rejected");
+    }
+
+    [Fact]
+    public async Task CsrfTokenWithoutItsCookie_Is400()
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        using HttpClient owner = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(owner);
+        using HttpClient other = host.Anonymous();
+        other.DefaultRequestHeaders.Add("X-CSRF-TOKEN", owner.DefaultRequestHeaders.GetValues("X-CSRF-TOKEN"));
+
+        using HttpResponseMessage response = await other.PostAsJsonAsync(SignIn, SyntheticSignIn(), Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "antiforgery_rejected");
+    }
+
+    [Theory]
+    [InlineData("https://attacker.invalid")]
+    [InlineData("null")]
+    public async Task ChangeFromAnotherOrigin_Is400_EvenWithAValidToken(string origin)
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        using HttpClient client = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        client.DefaultRequestHeaders.Add("Origin", origin);
+
+        using HttpResponseMessage response = await client.PostAsJsonAsync(SignIn, SyntheticSignIn(), Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "antiforgery_rejected");
+    }
+
+    [Fact]
+    public async Task WithoutConfiguredProviders_SignInIsRefusedClearly()
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: false);
+        using HttpClient client = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(client);
+
+        using HttpResponseMessage response = await client.PostAsJsonAsync(SignIn, SyntheticSignIn(), Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
+        Assert.Contains("OTP delivery provider configured: False", host.Logs.All, StringComparison.Ordinal);
+        Assert.Contains("CAPTCHA provider configured: False", host.Logs.All, StringComparison.Ordinal);
+        Assert.DoesNotContain(SyntheticSignIn().Password, host.Logs.All, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RejectedCaptcha_StopsBeforeTheCredentialIsRead()
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        using HttpClient client = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(client);
+
+        using HttpResponseMessage response = await client.PostAsJsonAsync(
+            SignIn, SyntheticSignIn() with { CaptchaResponse = "synthetic-captcha-fail" }, Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "captcha_rejected");
+    }
+
+    [Theory]
+    [InlineData(SignIn)]
+    [InlineData(Otp)]
+    public async Task TooManyRequestsFromOneAddress_Are429(string path)
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: false);
+        using HttpClient client = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(client);
+
+        for (int attempt = 0; attempt < AuthenticationPolicy.RequestsPerMinutePerAddress; attempt++)
+        {
+            using HttpResponseMessage allowed = await client.PostAsJsonAsync(path, SyntheticSignIn(), Cancel);
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
+        }
+
+        using HttpResponseMessage limited = await client.PostAsJsonAsync(path, SyntheticSignIn(), Cancel);
+
+        await AssertProblemAsync(limited, HttpStatusCode.TooManyRequests, "rate_limited");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-a-challenge")]
+    public async Task CodeWithoutAStartedSignIn_Is401(string? cookie)
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        CookieContainer cookies = new();
+        using HttpClient client = host.Anonymous(cookies);
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        if (cookie is not null)
+        {
+            cookies.Add(host.Address, new Cookie("__Host-ic_signin", cookie, "/") { Secure = true });
+        }
+
+        using HttpResponseMessage response = await client.PostAsJsonAsync(Otp, new { code = "123456" }, Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "otp_rejected");
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task SignOut_WithoutASession_Is401()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient client = host.Anonymous();
+
+        using HttpResponseMessage response = await client.PostAsync("/api/auth/sign-out", null, Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
+    [Fact]
+    public async Task SessionCookie_IsHttpOnlySecureAndSameSiteStrict()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+
+        CookieAuthenticationOptions options = host.Services
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(SessionCookie.Scheme);
+
+        Assert.StartsWith("__Host-", options.Cookie.Name, StringComparison.Ordinal);
+        Assert.True(options.Cookie.HttpOnly);
+        Assert.Equal(CookieSecurePolicy.Always, options.Cookie.SecurePolicy);
+        Assert.Equal(SameSiteMode.Strict, options.Cookie.SameSite);
+        Assert.Equal("/", options.Cookie.Path);
+        Assert.Null(options.Cookie.Domain);
+    }
+
+    [Fact]
+    public async Task AntiforgeryCookie_IsHttpOnlySecureAndSameSiteStrict()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient client = host.Anonymous();
+
+        using HttpResponseMessage response = await client.GetAsync("/api/auth/antiforgery", Cancel);
+
+        string cookie = Assert.Single(response.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
+        Assert.StartsWith("__host-ic_csrf=", cookie, StringComparison.Ordinal);
+        Assert.Contains("; secure", cookie, StringComparison.Ordinal);
+        Assert.Contains("; httponly", cookie, StringComparison.Ordinal);
+        Assert.Contains("; samesite=strict", cookie, StringComparison.Ordinal);
+        Assert.Contains("; path=/", cookie, StringComparison.Ordinal);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/auth/antiforgery")]
+    [InlineData("POST", SignIn)]
+    [InlineData("POST", Otp)]
+    [InlineData("POST", "/api/auth/sign-out")]
+    public async Task OverPlainHttp_TheSignInEndpointsAreRefused(string method, string path)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
+        {
+            WithProviders = true,
+            PlainHttp = true,
+        });
+        using HttpClient client = host.Anonymous();
+        using HttpRequestMessage request = new(new HttpMethod(method), path);
+
+        using HttpResponseMessage response = await client.SendAsync(request, Cancel);
+
+        Assert.Equal("http", host.Address.Scheme);
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "https_required");
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task ByDefault_NoOtpDeliveryOrCaptchaIsConfigured()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+
+        Assert.False(host.Services.GetRequiredService<IOtpDelivery>().IsConfigured);
+        Assert.False(host.Services.GetRequiredService<ICaptchaVerifier>().IsConfigured);
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public async Task DevelopmentOtpSink_OutsideDevelopment_StopsTheStartup(string environment)
+    {
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
+            {
+                Environment = environment,
+                UseDevelopmentOtpSink = true,
+            }));
+
+        Assert.Contains("Development", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DevelopmentOtpSink_IsUsedInDevelopmentOnlyWhenSwitchedOn()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
+        {
+            Environment = Environments.Development,
+            UseDevelopmentOtpSink = true,
+        });
+
+        Assert.IsType<DevelopmentOtpSink>(host.Services.GetRequiredService<IOtpDelivery>());
+        Assert.False(host.Services.GetRequiredService<ICaptchaVerifier>().IsConfigured);
+    }
+
+    [Fact]
+    public async Task DevelopmentOtpSink_KeepsTheCodeInMemoryAndGivesItOnce()
+    {
+        DevelopmentOtpSink sink = new();
+        Guid phone = Guid.NewGuid();
+
+        await sink.DeliverAsync(new OtpDeliveryRequest(phone, new byte[] { 1 }, "012345", DateTimeOffset.UtcNow), Cancel);
+
+        Assert.True(sink.TryTake(phone, out string? code));
+        Assert.Equal("012345", code);
+        Assert.False(sink.TryTake(phone, out _));
+    }
+
+    [Fact]
+    public void Password_IsStoredOnlyAsASaltedHash()
+    {
+        Passwords passwords = new();
+        const string Password = "Synthetic-password-1";
+
+        string first = passwords.Hash(Password);
+        string second = passwords.Hash(Password);
+
+        Assert.NotEqual(first, second);
+        Assert.DoesNotContain(Password, first, StringComparison.Ordinal);
+        Assert.NotEqual(Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed, passwords.Verify(first, Password));
+        Assert.Equal(Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed, passwords.Verify(first, Password + "x"));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not base64")]
+    [InlineData("c2hvcnQ=")]
+    public void OtpKey_MissingOrTooShort_IsNotConfigured(string? key)
+    {
+        OtpCodes codes = new(new ConfigurationBuilder()
+            .AddInMemoryCollection([new(OtpCodes.KeySetting, key)])
+            .Build());
+
+        Assert.False(codes.IsConfigured);
+        Assert.Throws<InvalidOperationException>(() => codes.Verifier(Guid.NewGuid(), "123456"));
+    }
+
+    private static Task<ApiTestHost> OfflineHostAsync(bool withProviders) =>
+        ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline) { WithProviders = withProviders });
+
+    private static SyntheticRequest SyntheticSignIn() =>
+        new("synthetic.staff@example.invalid", "Synthetic-password-1", ApiTestHost.SyntheticCaptcha);
+
+    private sealed record SyntheticRequest(string LoginIdentifier, string Password, string CaptchaResponse);
+}

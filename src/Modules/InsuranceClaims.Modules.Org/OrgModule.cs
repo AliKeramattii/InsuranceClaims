@@ -1,3 +1,4 @@
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using InsuranceClaims.Modules.Org.Tenancy;
@@ -20,6 +21,7 @@ public static class OrgModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<TenantContextAccessor>();
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
+        services.AddScoped<IStaffMembershipDirectory, StaffMembershipDirectory>();
         return services;
     }
 

@@ -26,7 +26,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
 
         foreach (SeededTenant tenant in new[] { scenario.Data.A, scenario.Data.B })
         {
-            using HttpClient client = scenario.SignedIn(tenant);
+            using HttpClient client = await scenario.SignedInAsync(tenant);
 
             JsonElement body = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{tenant.CaseId}", Cancel);
 
@@ -39,7 +39,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     public async Task Read_AnotherTenantsCase_Is404_ExactlyLikeAMissingCase()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
-        using HttpClient client = scenario.SignedIn(scenario.Data.A);
+        using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
 
         using HttpResponseMessage foreign = await client.GetAsync($"/api/cases/{scenario.Data.B.CaseId}", Cancel);
         using HttpResponseMessage missing = await client.GetAsync($"/api/cases/{Guid.NewGuid()}", Cancel);
@@ -53,8 +53,8 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     public async Task List_ContainsOnlyTheCasesOfTheSessionsTenant()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
-        using HttpClient asA = scenario.SignedIn(scenario.Data.A);
-        using HttpClient asB = scenario.SignedIn(scenario.Data.B);
+        using HttpClient asA = await scenario.SignedInAsync(scenario.Data.A);
+        using HttpClient asB = await scenario.SignedInAsync(scenario.Data.B);
 
         Assert.Equal([scenario.Data.A.CaseId], await ListedAsync(asA, "/api/cases"));
         Assert.Equal([scenario.Data.B.CaseId], await ListedAsync(asB, "/api/cases"));
@@ -64,7 +64,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     public async Task Update_OwnCase_Succeeds()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
-        using HttpClient client = scenario.SignedIn(scenario.Data.A);
+        using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
 
         using HttpResponseMessage response = await client.PutAsJsonAsync(
             Facts(scenario.Data.A), new { lossKind = "Financial", manualAddress = "Synthetic new address" }, Cancel);
@@ -80,7 +80,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
         CaseRecord before = await scenario.Data.StoredCaseAsync(scenario.Data.B);
-        using HttpClient client = scenario.SignedIn(scenario.Data.A);
+        using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
 
         using HttpResponseMessage response = await client.PutAsJsonAsync(
             Facts(scenario.Data.B), new { manualAddress = "Synthetic intrusion" }, Cancel);
@@ -97,7 +97,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
         await using Scenario scenario = await Scenario.StartAsync(schema);
         SeededTenant a = scenario.Data.A;
         SeededTenant b = scenario.Data.B;
-        using HttpClient client = scenario.SignedIn(a);
+        using HttpClient client = await scenario.SignedInAsync(a);
         client.DefaultRequestHeaders.Add("X-Tenant-Id", b.Broker.TenantId.ToString());
         client.DefaultRequestHeaders.Add("X-Organization-Id", b.Broker.OrganizationId.ToString());
         string claim = $"?tenantId={b.Broker.TenantId}&ownerTenantId={b.Broker.TenantId}";
@@ -125,8 +125,10 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     public async Task SessionNamingAnotherAccountsMembership_Is403()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
-        using HttpClient client = scenario.Host.SignedIn(
-            scenario.Data.A.Broker.AccountId, scenario.Data.B.Broker.MembershipId);
+        using HttpClient client = await scenario.Host.SignedInAsync(
+            scenario.Data.A.Broker.AccountId,
+            scenario.Data.B.Broker.MembershipId,
+            scenario.Data.B.Broker.OrganizationId);
 
         using HttpResponseMessage response = await client.GetAsync("/api/cases", Cancel);
 
@@ -145,7 +147,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
         Broker broker = scenario.Data.A.Broker;
-        using HttpClient client = scenario.SignedIn(scenario.Data.A);
+        using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
         using HttpResponseMessage before = await client.GetAsync("/api/cases", Cancel);
         Assert.Equal(HttpStatusCode.OK, before.StatusCode);
 
@@ -269,8 +271,8 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
             return new Scenario(data, await ApiTestHost.StartAsync(connectionString));
         }
 
-        internal HttpClient SignedIn(SeededTenant tenant) =>
-            host.SignedIn(tenant.Broker.AccountId, tenant.Broker.MembershipId);
+        internal Task<HttpClient> SignedInAsync(SeededTenant tenant) => host.SignedInAsync(
+            tenant.Broker.AccountId, tenant.Broker.MembershipId, tenant.Broker.OrganizationId);
 
         public async ValueTask DisposeAsync()
         {

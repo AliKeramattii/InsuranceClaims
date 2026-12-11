@@ -1,3 +1,4 @@
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -14,6 +15,8 @@ public static class TenantEndpoints
     public static RouteGroupBuilder RequireTenantContext(this RouteGroupBuilder group)
     {
         ArgumentNullException.ThrowIfNull(group);
+        // The gate below answers every anonymous request with 401.
+        group.WithMetadata(new RequiresSessionMetadata());
         ((IEndpointConventionBuilder)group).Finally(endpoint =>
             endpoint.RequestDelegate = TenantContextGate.Wrap(endpoint.RequestDelegate!));
         return group;

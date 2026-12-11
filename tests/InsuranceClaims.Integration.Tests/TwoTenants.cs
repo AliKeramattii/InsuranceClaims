@@ -143,9 +143,13 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant;
-            DELETE dbo.Org_Membership WHERE OrganizationId = @organization;
+            DELETE dbo.Org_Membership WHERE OrganizationId = @organization OR AccountId = @account;
             DELETE dbo.Org_BrokerageTenant WHERE TenantId = @tenant;
             DELETE dbo.Org_Organization WHERE OrganizationId = @organization;
+            DELETE dbo.Iam_ReferenceSession WHERE AccountId = @account;
+            DELETE dbo.Iam_AuthenticationChallenge WHERE AccountId = @account;
+            DELETE dbo.Iam_StaffCredential WHERE AccountId = @account;
+            DELETE dbo.Iam_PhoneCredential WHERE AccountId = @account;
             DELETE dbo.Iam_Account WHERE AccountId = @account;
             """;
 
