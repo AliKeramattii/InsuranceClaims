@@ -1,6 +1,6 @@
 # چک‌لیست پروژه InsuranceClaims
 
-Phase 01 تا Phase 05 بسته‌اند و هرکدام **۱۰۰٪** هستند. پنج فعالیت Phase 05 در ADR-246 پذیرفته شدند و فاز در ADR-247 بسته شد. پیشرفت کل **۳۰٫۰۰٪** و چک‌لیست **۲۵ از ۵۰** است. Phase 06 **IN PROGRESS / ۰٪** است ([ADR-249](docs/11-DECISIONS.md#adr-249--آغاز-phase-06-در-task-032)). [معیارها و وزن‌ها](PLAN.md) · [خاتمهٔ Phase 05](docs/tasks/PHASE-05-CLOSURE.md)
+Phase 01 تا Phase 05 بسته‌اند و Phase 06 با موارد باز پذیرفته شده است ([ADR-255](docs/11-DECISIONS.md#adr-255--پذیرش-مشروط-phase-06))؛ هر شش فاز **۱۰۰٪** هستند. پیشرفت کل **۴۲٫۰۰٪** و چک‌لیست **۳۰ از ۵۰** است. [موارد باز Phase 06](docs/tasks/TASK-032.md#ریسکهای-باز-پذیرش-phase-06) · [معیارها و وزن‌ها](PLAN.md) · [خاتمهٔ Phase 05](docs/tasks/PHASE-05-CLOSURE.md)
 
 پذیرش نهایی فعالیت‌های ۳ و ۴ Phase 03 در ADR-182/183 و خاتمه رسمی در ADR-186 ثبت شدند. [گزارش خاتمه](docs/tasks/PHASE-03-CLOSURE.md) · [معیار مصوب](docs/tasks/PHASE-03-EXECUTION_PLAN.md#مدل-داخلی-مصوب-و-پیشرفت-مشروط)
 
@@ -48,11 +48,11 @@ Phase 01 تا Phase 05 بسته‌اند و هرکدام **۱۰۰٪** هستند
 
 ## Phase 06 — Backend Infrastructure — 12%
 
-- [ ] ساختار ماژولار و EF Core
-- [ ] Multi-Tenancy و تفکیک داده
-- [ ] Authentication و Authorization
-- [ ] API، Audit Log و مدیریت فایل
-- [ ] تست و تأیید زیرساخت
+- [x] ساختار ماژولار و EF Core
+- [x] Multi-Tenancy و تفکیک داده
+- [x] Authentication و Authorization
+- [x] API، Audit Log و مدیریت فایل
+- [x] تست و تأیید زیرساخت
 
 ## Phase 07 — Frontend Infrastructure — 8%
 

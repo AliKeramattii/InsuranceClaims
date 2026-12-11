@@ -8,8 +8,8 @@
 | ۲. Software Architecture | Completed and Closed در ADR-102، پیشرفت ۱۰۰٪ | ۱۲٪ | ۷٪ | ۵− |
 | ۳. Database Design & ERD | Completed and Closed در ADR-186، پیشرفت ۱۰۰٪ و Database Baseline V1.0 مصوب | ۱۰٪ | ۱۰٪ | ۰ |
 | ۴. Technology Stack & Libraries | CLOSED در ADR-232، ۱۰۰٪ و Technology Baseline V1.0 مصوب | ۵٪ | ۳٪ | ۲− |
-| ۵. Project Setup | IN PROGRESS، ۰٪، مجوز آغاز ADR-235 | ۵٪ | ۲٪ | ۳− |
-| ۶. Backend Infrastructure | IN PROGRESS، مجوز آغاز ADR-249 | ۱۰٪ | ۱۲٪ | ۲+ |
+| ۵. Project Setup | CLOSED در ADR-247، ۱۰۰٪ | ۵٪ | ۲٪ | ۳− |
+| ۶. Backend Infrastructure | ACCEPTED با موارد باز در ADR-255، ۱۰۰٪ | ۱۰٪ | ۱۲٪ | ۲+ |
 | ۷. Frontend Infrastructure | برنامه‌ریزی‌شده | ۸٪ | ۸٪ | ۰ |
 | ۸. Feature Development | برنامه‌ریزی‌شده | ۲۲٪ | ۳۵٪ | ۱۳+ |
 | ۹. Testing & Security | برنامه‌ریزی‌شده | ۱۰٪ | ۱۲٪ | ۲+ |
@@ -197,7 +197,7 @@ Stage F طبق ADR-155 مدل منطقی ۷۹ نامزد با D03/D07 مستقل
 
 ## ۶. زیرساخت Backend
 
-**وضعیت · ۲۰۲۶-۱۲-۱۰.** Phase 06 با مجوز مالک آغاز شده و **IN PROGRESS** است. گام‌های ۰ تا ۳ از TASK-032 انجام شده و گام‌های ۴ تا ۸ باقی است. [ADR-249](docs/11-DECISIONS.md#adr-249--آغاز-phase-06-در-task-032) · [شرح کار](docs/tasks/TASK-032.md) · [هدف تحویل](docs/11-DECISIONS.md#adr-251--هدف-تحویل-نسخه-اول-و-دامنه-مصوب-جاری)
+**وضعیت رسمی · ۲۰۲۶-۱۲-۱۰ (ثبت ۲۰۲۶-۱۲-۱۱).** Phase 06 طبق ADR-255 با موارد باز **ACCEPTED / ۱۰۰٪** است. پیشرفت کل پروژه ۳۰٫۰۰٪ + ۱۲٪ = **۴۲٫۰۰٪** و چک‌لیست **۳۰ از ۵۰** است. گام‌های ۰ تا ۸ از TASK-032 Commit شده‌اند. بازبینی مستقل، شاهد SQL Server 2019، ارائه‌دهنده‌های واقعی و اجرای مرورگر بازند. [ADR-255](docs/11-DECISIONS.md#adr-255--پذیرش-مشروط-phase-06) · [موارد باز](docs/tasks/TASK-032.md#ریسکهای-باز-پذیرش-phase-06) · [شرح کار](docs/tasks/TASK-032.md)
 
 - **هدف** فراهم کردن قابلیت‌های مشترک Backend برای توسعه برش‌های عمودی.
 - **فعالیت‌ها** زمینه Tenant، احراز و مجوز، EF Core و Migrationهای لازم، ممیزی، خطا، OpenAPI و زیرساخت فایل با تصمیم‌های مصوب.
