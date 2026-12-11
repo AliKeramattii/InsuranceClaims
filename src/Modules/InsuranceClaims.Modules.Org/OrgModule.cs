@@ -23,6 +23,7 @@ public static class OrgModule
         services.AddScoped<TenantContextAccessor>();
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
         services.AddScoped<IStaffMembershipDirectory, StaffMembershipDirectory>();
+        services.AddScoped<IFirstBrokerage, FirstBrokerage>();
         services.AddScoped<MembershipAuthorityReader>();
         services.AddScoped<IAuthorizationHandler, TenantPermissionHandler>();
         return services;

@@ -1,3 +1,4 @@
+using InsuranceClaims.Host.Bootstrap;
 using InsuranceClaims.Host.Messaging;
 using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Host.Security;
@@ -40,6 +41,7 @@ internal static class ApplicationComposition
         services.AddScoped<IOperationLedger, OperationLedger>();
         services.TryAddSingleton<IOutboxPublisher, UnconfiguredOutboxPublisher>();
         services.AddScoped<OutboxDispatcher>();
+        services.AddScoped<FirstAdminBootstrap>();
         services.AddApiAntiforgery();
         return services;
     }

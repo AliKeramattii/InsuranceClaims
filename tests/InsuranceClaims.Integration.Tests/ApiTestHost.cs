@@ -85,6 +85,9 @@ internal sealed class ApiTestHost : IAsyncDisposable
         builder.Configuration["ConnectionStrings:InsuranceClaims"] = settings.ConnectionString ?? string.Empty;
         builder.Configuration["Authentication:OtpKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         builder.Configuration["Authentication:UseDevelopmentOtpSink"] = settings.UseDevelopmentOtpSink ? "true" : "false";
+        builder.Configuration["Authentication:UseDevConsoleOtp"] = settings.UseDevConsoleOtp ? "true" : "false";
+        builder.Configuration["Authentication:UseDevTestCaptcha"] = settings.UseDevTestCaptcha ? "true" : "false";
+        builder.Configuration["Identity:PhoneProtectionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
         {
             if (!settings.PlainHttp)
@@ -227,6 +230,10 @@ internal sealed class ApiTestHost : IAsyncDisposable
         public bool AllowTestSignIn { get; init; }
 
         public bool UseDevelopmentOtpSink { get; init; }
+
+        public bool UseDevConsoleOtp { get; init; }
+
+        public bool UseDevTestCaptcha { get; init; }
 
         public bool PlainHttp { get; init; }
 

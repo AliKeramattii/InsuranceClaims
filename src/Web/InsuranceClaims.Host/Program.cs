@@ -1,6 +1,13 @@
 using InsuranceClaims.Client;
 using InsuranceClaims.Host;
+using InsuranceClaims.Host.Bootstrap;
 using InsuranceClaims.Host.Components;
+
+// One-time operator commands run instead of the web application.
+if (OperatorCommands.IsCommand(args))
+{
+    return await OperatorCommands.RunAsync(args, new SystemOperatorConsole());
+}
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents().AddInteractiveWebAssemblyComponents();
@@ -17,3 +24,4 @@ app.MapRazorComponents<App>()
     .AllowAnonymous();
 
 app.Run();
+return 0;

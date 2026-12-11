@@ -20,6 +20,7 @@ public static class AudModule
         services.AddHttpContextAccessor();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IAuditTrail, AuditTrail>();
+        services.AddScoped<IAuditHistory, AuditTrail>();
         return services;
     }
 

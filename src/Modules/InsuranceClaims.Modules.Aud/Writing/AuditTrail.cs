@@ -13,7 +13,7 @@ namespace InsuranceClaims.Modules.Aud.Writing;
 /// deletes with a trigger.
 /// </summary>
 internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor http, TimeProvider clock)
-    : IAuditTrail
+    : IAuditTrail, IAuditHistory
 {
     private const string PolicyVersion = "1";
     private const string AnonymousCaller = "AnonymousCaller";
@@ -39,8 +39,22 @@ internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor
         database.Add(Envelope(
             "A", effect.AuditKind, effect.ActionCode, effect.OutcomeCode, effect.ActorAccountId,
             effect.OwnerTenantId, effect.ActingOrganizationId, effect.ResourceKind, effect.ResourceId,
-            effect.ResourceVersion));
+            effect.ResourceVersion, effect.ServiceActor));
         await database.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasRecordAsync(
+        DbTransaction transaction, string actionCode, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        DbConnection connection = transaction.Connection
+            ?? throw new InvalidOperationException("The transaction has already ended.");
+        await using AudDbContext database = AudDbContext.Create(connection);
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+
+        // Past the tenant filter on purpose: the answer is yes or no, and no record is returned.
+        return await database.AuditEnvelopes.IgnoreQueryFilters()
+            .AnyAsync(x => x.ActionCode == actionCode, cancellationToken);
     }
 
     public async Task RecordRefusalAsync(AuditRefusal refusal, CancellationToken cancellationToken)
@@ -65,7 +79,8 @@ internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor
         Guid? organization,
         string? resourceKind,
         Guid? resourceId,
-        string? resourceVersion) => new()
+        string? resourceVersion,
+        string? serviceActor = null) => new()
         {
             AuditEventId = Guid.NewGuid(),
             AuditKind = kind,
@@ -73,7 +88,7 @@ internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor
             OperationId = Guid.NewGuid(),
             AttemptId = Guid.NewGuid(),
             ActorAccountId = actor,
-            ServiceActor = actor is null ? AnonymousCaller : null,
+            ServiceActor = actor is null ? serviceActor ?? AnonymousCaller : null,
             OwnerTenantId = tenant,
             ActingOrganizationId = organization,
             ResourceKind = resourceKind,

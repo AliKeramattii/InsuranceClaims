@@ -41,10 +41,16 @@ public static class IamModule
         services.AddScoped<StaffSignIn>();
         services.AddSingleton<Passwords>();
         services.AddSingleton<OtpCodes>();
-        services.TryAddSingleton<IOtpDelivery>(provider => DevelopmentOtpSink.Choose(
+        services.AddSingleton<PhoneProtector>();
+        services.AddScoped<IStaffEnrollment, StaffEnrollment>();
+        services.TryAddSingleton(_ => new DevConsole(Console.Out));
+        services.TryAddSingleton<IOtpDelivery>(provider => DevProviders.ChooseOtpDelivery(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>(),
+            provider.GetRequiredService<DevConsole>()));
+        services.TryAddSingleton<ICaptchaVerifier>(provider => DevProviders.ChooseCaptcha(
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IHostEnvironment>()));
-        services.TryAddSingleton<ICaptchaVerifier, UnconfiguredCaptchaVerifier>();
 
         services.AddRateLimiter(options =>
         {
@@ -63,14 +69,26 @@ public static class IamModule
         return services;
     }
 
+    /// <summary>Throws if a Dev stand-in for SMS or CAPTCHA is switched on outside Development.</summary>
+    public static void EnsureDevProvidersAreAllowed(IConfiguration configuration, IHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
+        DevProviders.EnsureAllowed(configuration, environment);
+    }
+
     /// <summary>
-    /// Maps sign-in, sign-out and the antiforgery token. Fails at startup if the development OTP
-    /// sink is switched on outside Development.
+    /// Maps sign-in, sign-out and the antiforgery token. Fails at startup if a Dev provider is
+    /// switched on outside Development.
     /// </summary>
     public static IEndpointRouteBuilder MapIamEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        EnsureDevProvidersAreAllowed(
+            app.ServiceProvider.GetRequiredService<IConfiguration>(),
+            app.ServiceProvider.GetRequiredService<IHostEnvironment>());
         _ = app.ServiceProvider.GetRequiredService<IOtpDelivery>();
+        _ = app.ServiceProvider.GetRequiredService<ICaptchaVerifier>();
         AuthEndpoints.Map(app);
         return app;
     }

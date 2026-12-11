@@ -21,20 +21,23 @@ public interface IAuditTrail
 
 /// <summary>Something that happened. Identifiers and codes only.</summary>
 /// <param name="ActionCode">What was done, for example Case.CreateDraft.</param>
-/// <param name="ActorAccountId">Who really did it.</param>
+/// <param name="ActorAccountId">Who really did it; null only when <c>ServiceActor</c> names what did.</param>
 /// <param name="OwnerTenantId">The tenant it belongs to; null only for an effect outside any tenant.</param>
 /// <param name="ActingOrganizationId">The organization the actor acted for.</param>
 /// <param name="ResourceKind">The kind of thing affected.</param>
 /// <param name="ResourceId">Its identifier.</param>
 public sealed record AuditEffect(
     string ActionCode,
-    Guid ActorAccountId,
+    Guid? ActorAccountId,
     Guid? OwnerTenantId,
     Guid? ActingOrganizationId,
     string ResourceKind,
     Guid ResourceId)
 {
     public string AuditKind { get; init; } = "BusinessEffect";
+
+    /// <summary>A code for the program that acted when no account did.</summary>
+    public string? ServiceActor { get; init; }
 
     public string OutcomeCode { get; init; } = "Succeeded";
 

@@ -2,7 +2,11 @@
 
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
-## تحویل جاری · TASK-032 گام ۶ · ۲۰۲۶-۱۲-۱۰
+## تحویل جاری · TASK-032 گام ۷ · ۲۰۲۶-۱۲-۱۱
+
+گام ۶ Commit شد (`1f73b15`) و با اجرای مالک روی SQL ‏(۲۵۰ از ۲۵۰) تأیید شد. گام ۷ (فرمان یک‌باره `bootstrap-first-admin`، ارائه‌دهنده‌های Dev و کلیدهای User Secrets، [ADR-254](docs/11-DECISIONS.md#adr-254--فرمان-نخستین-مدیر-کارگزاری-و-ارائهدهندههای-dev)) پیاده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۳۴۱ تست: ۱۸۳ موفق، ۰ ناموفق، ۱۵۸ Skip. تست‌های SQL و اجرای تعاملی فرمان **NOT EVALUATED** هستند. **اقدام بعدی مالک در ترمینال `IC_Developer`:** ۱) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۲۹۴ از ۲۹۴)؛ ۲) `scripts\Invoke-DevSetup.ps1` به ترتیب با `-Step Secrets`، `-Step Migrate` و `-Step Bootstrap` و همان `-DotnetRoot`؛ ۳) Commit. فایل خصوصی (AC-T032-10) و گام ۸ آغاز نشده‌اند. [شواهد و حدود](docs/tasks/TASK-032.md#گام-۷--فرمان-نخستین-مدیر-و-ارائهدهندههای-dev-۲۰۲۶-۱۲-۱۱)
+
+## تحویل پیشین · TASK-032 گام ۶ · ۲۰۲۶-۱۲-۱۰
 
 گام ۵ Commit شد (`ba146f6`) و با اجرای مالک روی SQL ‏(۲۰۶ از ۲۰۶) AC-T032-06 احراز شد. گام ۶ (خطای یکدست، API پیش‌نویس با `ETag` و `Idempotency-Key`، Audit تراکنشی، Outbox و تست قرارداد OpenAPI) پیاده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۲۹۷ تست: ۱۵۰ موفق، ۰ ناموفق، ۱۴۷ Skip. تست‌های SQL **NOT EVALUATED** هستند. **اقدام بعدی مالک:** ۱) اجرای `powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` در ترمینال `IC_Developer` (انتظار: ۲۵۰ موفق از ۲۵۰)، سپس Commit. ۲) تصمیم D1 تا D4 در [طرح نخستین حساب مدیر](docs/tasks/TASK-032.md#طرح-پیشنهادی-نخستین-حساب-مدیر-ساخته-نشده). گام ۷ آغاز نشده است. [شواهد و حدود](docs/tasks/TASK-032.md#گام-۶--خطا-پیشنویس-audit-و-outbox-۲۰۲۶-۱۲-۱۰)
 
