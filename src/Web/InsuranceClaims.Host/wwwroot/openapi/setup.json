@@ -23,7 +23,26 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Any failure, for example code unexpected_failure with status 500. It carries no internal detail.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "traceId"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string" },
+          "traceId": { "type": "string" }
         }
       }
     }

@@ -1,7 +1,9 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace InsuranceClaims.Modules.Iam.Authentication;
 
@@ -10,9 +12,11 @@ internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? Mem
 
 /// <summary>
 /// The server-side session record is the only authority. The browser holds a random reference; the
-/// database holds its SHA-256 digest, so a copy of the table cannot be used to sign in.
+/// database holds its SHA-256 digest, so a copy of the table cannot be used to sign in. Creating and
+/// ending a session are audited in the same transaction; neither the reference nor its digest is.
 /// </summary>
-internal sealed class SessionService(IamDbContext database, TimeProvider clock)
+internal sealed class SessionService(
+    IamDbContext database, TimeProvider clock, IAuditTrail audit, IStaffMembershipDirectory directory)
 {
     private const int ReferenceBytes = 32;
 
@@ -38,9 +42,14 @@ internal sealed class SessionService(IamDbContext database, TimeProvider clock)
         DateTimeOffset now = clock.GetUtcNow();
         byte[] reference = RandomNumberGenerator.GetBytes(ReferenceBytes);
 
+        Guid sessionId = Guid.NewGuid();
+        Guid? tenantId = await TenantOfAsync(organizationId, cancellationToken);
+
+        await using IDbContextTransaction transaction =
+            await database.Database.BeginTransactionAsync(cancellationToken);
         database.ReferenceSessions.Add(new ReferenceSession
         {
-            SessionId = Guid.NewGuid(),
+            SessionId = sessionId,
             ReferenceVerifier = SHA256.HashData(reference),
             AccountId = accountId,
             ContextKind = organization ? "Organization" : "Personal",
@@ -58,6 +67,15 @@ internal sealed class SessionService(IamDbContext database, TimeProvider clock)
             SessionState = Active,
         });
         await database.SaveChangesAsync(cancellationToken);
+        await audit.AppendAsync(
+            transaction.GetDbTransaction(),
+            new AuditEffect("Session.SignIn", accountId, tenantId, organizationId, "Session", sessionId)
+            {
+                AuditKind = "SecurityEvent",
+                OutcomeCode = authLevel,
+            },
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Base64Url.EncodeToString(reference);
     }
@@ -127,10 +145,23 @@ internal sealed class SessionService(IamDbContext database, TimeProvider clock)
     }
 
     /// <summary>Ends an active session. <paramref name="state"/> is Revoked, Rotated or Expired.</summary>
-    internal Task CloseAsync(Guid sessionId, string state, string reason, CancellationToken cancellationToken)
+    internal async Task CloseAsync(Guid sessionId, string state, string reason, CancellationToken cancellationToken)
     {
+        var session = await database.ReferenceSessions.AsNoTracking()
+            .Where(x => x.SessionId == sessionId && x.SessionState == Active)
+            .Select(x => new { x.AccountId, x.ActingOrganizationId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (session is null)
+        {
+            return;
+        }
+
+        Guid? tenantId = await TenantOfAsync(session.ActingOrganizationId, cancellationToken);
         DateTimeOffset now = clock.GetUtcNow();
-        return database.ReferenceSessions
+
+        await using IDbContextTransaction transaction =
+            await database.Database.BeginTransactionAsync(cancellationToken);
+        int closed = await database.ReferenceSessions
             .Where(x => x.SessionId == sessionId && x.SessionState == Active)
             .ExecuteUpdateAsync(
                 set => set
@@ -138,7 +169,27 @@ internal sealed class SessionService(IamDbContext database, TimeProvider clock)
                     .SetProperty(x => x.RevokedAt, now)
                     .SetProperty(x => x.RevocationReasonCode, reason),
                 cancellationToken);
+
+        // Zero means another request closed it first, and recorded that.
+        if (closed == 1)
+        {
+            await audit.AppendAsync(
+                transaction.GetDbTransaction(),
+                new AuditEffect(
+                    reason == "SignOut" ? "Session.SignOut" : "Session.Closed",
+                    session.AccountId, tenantId, session.ActingOrganizationId, "Session", sessionId)
+                {
+                    AuditKind = "SecurityEvent",
+                    OutcomeCode = reason,
+                },
+                cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
+
+    private async Task<Guid?> TenantOfAsync(Guid? organizationId, CancellationToken cancellationToken) =>
+        organizationId is Guid id ? await directory.FindTenantAsync(id, cancellationToken) : null;
 
     private static TimeSpan IdleLimit(bool organization) => organization
         ? AuthenticationPolicy.OrganizationSessionIdle

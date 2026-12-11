@@ -14,6 +14,9 @@ public interface IStaffMembershipDirectory
     /// True whenever that cannot be ruled out.
     /// </summary>
     Task<bool> RequiresMfaAsync(Guid membershipId, CancellationToken cancellationToken);
+
+    /// <summary>The tenant an organization owns, for audit records; null if it owns none.</summary>
+    Task<Guid?> FindTenantAsync(Guid organizationId, CancellationToken cancellationToken);
 }
 
 public sealed record StaffMembership(Guid MembershipId, Guid OrganizationId, string OrganizationName);

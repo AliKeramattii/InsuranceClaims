@@ -14,6 +14,12 @@ internal sealed class StaffMembershipDirectory(
     public async Task<bool> RequiresMfaAsync(Guid membershipId, CancellationToken cancellationToken) =>
         (await authority.ReadAsync(membershipId, cancellationToken)).RequiresMfa;
 
+    public Task<Guid?> FindTenantAsync(Guid organizationId, CancellationToken cancellationToken) =>
+        database.BrokerageTenants
+            .Where(x => x.OrganizationId == organizationId)
+            .Select(x => (Guid?)x.TenantId)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<StaffMembership>> FindActiveAsync(
         Guid accountId, CancellationToken cancellationToken)
     {

@@ -1,3 +1,6 @@
+using System.Buffers.Text;
+using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
@@ -12,8 +15,8 @@ namespace InsuranceClaims.Integration.Tests;
 
 /// <summary>
 /// Two synthetic brokerages, each with one member, one draft case and one document. Each member is a
-/// broker with the right to read and update cases. The rows are committed so that the API can read
-/// them on its own connections, and deleted afterwards.
+/// broker with the right to read, create and update cases. The rows are committed so that the API can
+/// read them on its own connections, and deleted afterwards. Audit records stay: nothing may delete them.
 /// </summary>
 internal sealed class TwoTenants : IAsyncDisposable
 {
@@ -44,6 +47,48 @@ internal sealed class TwoTenants : IAsyncDisposable
         await using CaseDbContext cases = CaseDbContext.Create(connectionString);
         return await cases.CaseRecords.IgnoreQueryFilters().AsNoTracking()
             .SingleAsync(x => x.CaseId == tenant.CaseId, Cancel);
+    }
+
+    /// <summary>The ETag a client would have read for the tenant's case.</summary>
+    internal async Task<string> ETagAsync(SeededTenant tenant) =>
+        $"\"{Base64Url.EncodeToString((await StoredCaseAsync(tenant)).RowVersion)}\"";
+
+    internal async Task<int> CaseCountAsync(SeededTenant tenant)
+    {
+        await using CaseDbContext cases = CaseDbContext.Create(connectionString);
+        return await cases.CaseRecords.IgnoreQueryFilters()
+            .CountAsync(x => x.OwnerTenantId == tenant.Broker.TenantId, Cancel);
+    }
+
+    internal async Task<List<CaseHistory>> HistoryAsync(Guid caseId)
+    {
+        await using CaseDbContext cases = CaseDbContext.Create(connectionString);
+        return await cases.CaseHistory.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.CaseId == caseId).OrderBy(x => x.OccurredAt).ToListAsync(Cancel);
+    }
+
+    /// <summary>Every audit record naming this member as the actor, oldest first.</summary>
+    internal async Task<List<AuditEnvelope>> AuditAsync(SeededTenant tenant)
+    {
+        await using AudDbContext audit = AudDbContext.Create(connectionString);
+        return await audit.AuditEnvelopes.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.ActorAccountId == tenant.Broker.AccountId)
+            .OrderBy(x => x.OccurredAt).ToListAsync(Cancel);
+    }
+
+    internal async Task<List<OutboxEvent>> OutboxAsync(SeededTenant tenant)
+    {
+        await using OperationsDbContext operations = OperationsDbContext.Create(connectionString);
+        return await operations.OutboxEvents.AsNoTracking()
+            .Where(x => x.OwnerTenantId == tenant.Broker.TenantId)
+            .OrderBy(x => x.StreamVersion).ToListAsync(Cancel);
+    }
+
+    internal async Task<int> ReceiptCountAsync(SeededTenant tenant)
+    {
+        await using OperationsDbContext operations = OperationsDbContext.Create(connectionString);
+        return await operations.TechnicalReceipts.IgnoreQueryFilters()
+            .CountAsync(x => x.OwnerTenantId == tenant.Broker.TenantId, Cancel);
     }
 
     /// <summary>Gives the membership a new role of this type, holding these operations.</summary>
@@ -164,7 +209,9 @@ internal sealed class TwoTenants : IAsyncDisposable
             await org.SaveChangesAsync(Cancel);
         }
 
-        await GrantRoleAsync(broker, RoleTypes.Broker, TenantOperations.ReadCase, TenantOperations.UpdateDraftCase);
+        await GrantRoleAsync(
+            broker, RoleTypes.Broker,
+            TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase);
 
         TestTenant scope = TestTenant.For(broker.TenantId);
         CaseRecord record = NewDraftCase(broker);
@@ -210,6 +257,9 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Doc_DocumentVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Ops_OutboxEvent WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Ops_TechnicalReceipt WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseHistory WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant;
             DELETE dbo.Org_MembershipRoleGrant WHERE OrganizationId = @organization
                 OR MembershipId IN (SELECT MembershipId FROM dbo.Org_Membership WHERE AccountId = @account);

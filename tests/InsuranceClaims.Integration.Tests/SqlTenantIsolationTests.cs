@@ -66,8 +66,10 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
         await using Scenario scenario = await Scenario.StartAsync(schema);
         using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
 
-        using HttpResponseMessage response = await client.PutAsJsonAsync(
-            Facts(scenario.Data.A), new { lossKind = "Financial", manualAddress = "Synthetic new address" }, Cancel);
+        using HttpResponseMessage response = await client.PutIfMatchAsync(
+            Facts(scenario.Data.A),
+            new { lossKind = "Financial", manualAddress = "Synthetic new address" },
+            await scenario.Data.ETagAsync(scenario.Data.A));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         CaseRecord stored = await scenario.Data.StoredCaseAsync(scenario.Data.A);
@@ -82,8 +84,10 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
         CaseRecord before = await scenario.Data.StoredCaseAsync(scenario.Data.B);
         using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
 
-        using HttpResponseMessage response = await client.PutAsJsonAsync(
-            Facts(scenario.Data.B), new { manualAddress = "Synthetic intrusion" }, Cancel);
+        // Even with the current version of the other tenant's case.
+        using HttpResponseMessage response = await client.PutIfMatchAsync(
+            Facts(scenario.Data.B), new { manualAddress = "Synthetic intrusion" },
+            await scenario.Data.ETagAsync(scenario.Data.B));
 
         await AssertProblemAsync(response, HttpStatusCode.NotFound, "resource_unavailable");
         CaseRecord after = await scenario.Data.StoredCaseAsync(scenario.Data.B);
@@ -104,14 +108,14 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage read = await client.GetAsync($"/api/cases/{b.CaseId}{claim}", Cancel);
         List<Guid> listed = await ListedAsync(client, "/api/cases" + claim);
-        using HttpResponseMessage intrusion = await client.PutAsJsonAsync(
+        using HttpResponseMessage intrusion = await client.PutIfMatchAsync(
             Facts(b) + claim,
             new { ownerTenantId = b.Broker.TenantId, manualAddress = "Synthetic intrusion" },
-            Cancel);
-        using HttpResponseMessage move = await client.PutAsJsonAsync(
+            await scenario.Data.ETagAsync(b));
+        using HttpResponseMessage move = await client.PutIfMatchAsync(
             Facts(a) + claim,
             new { ownerTenantId = b.Broker.TenantId, manualAddress = "Synthetic new address" },
-            Cancel);
+            await scenario.Data.ETagAsync(a));
 
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         Assert.Equal([a.CaseId], listed);

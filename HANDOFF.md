@@ -2,7 +2,11 @@
 
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
-## تحویل جاری · TASK-032 گام ۵ · ۲۰۲۶-۱۲-۱۰
+## تحویل جاری · TASK-032 گام ۶ · ۲۰۲۶-۱۲-۱۰
+
+گام ۵ Commit شد (`ba146f6`) و با اجرای مالک روی SQL ‏(۲۰۶ از ۲۰۶) AC-T032-06 احراز شد. گام ۶ (خطای یکدست، API پیش‌نویس با `ETag` و `Idempotency-Key`، Audit تراکنشی، Outbox و تست قرارداد OpenAPI) پیاده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۲۹۷ تست: ۱۵۰ موفق، ۰ ناموفق، ۱۴۷ Skip. تست‌های SQL **NOT EVALUATED** هستند. **اقدام بعدی مالک:** ۱) اجرای `powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` در ترمینال `IC_Developer` (انتظار: ۲۵۰ موفق از ۲۵۰)، سپس Commit. ۲) تصمیم D1 تا D4 در [طرح نخستین حساب مدیر](docs/tasks/TASK-032.md#طرح-پیشنهادی-نخستین-حساب-مدیر-ساخته-نشده). گام ۷ آغاز نشده است. [شواهد و حدود](docs/tasks/TASK-032.md#گام-۶--خطا-پیشنویس-audit-و-outbox-۲۰۲۶-۱۲-۱۰)
+
+## تحویل پیشین · TASK-032 گام ۵ · ۲۰۲۶-۱۲-۱۰
 
 گام ۵ (مجوز نقش و منبع با رد پیش‌فرض) پیاده شد و **Commit نشده است**. دامنه OTP به ADR-087 محدود شد و تعلیق تجاری همچنان دسترسی را کامل می‌بندد. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۲۵۳ تست: ۱۳۵ موفق، ۰ ناموفق، ۱۱۸ Skip. تست‌های SQL **NOT EVALUATED** و AC-T032-06 در انتظار است. **اقدام بعدی مالک:** اجرای `powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` در ترمینال `IC_Developer` (انتظار: ۲۰۶ موفق از ۲۰۶)، سپس Commit. گام ۶ آغاز نشده است. [شواهد و حدود](docs/tasks/TASK-032.md#گام-۵--مجوز-نقش-و-منبع-۲۰۲۶-۱۲-۱۰)
 

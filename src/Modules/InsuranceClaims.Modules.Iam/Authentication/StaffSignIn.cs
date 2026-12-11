@@ -82,7 +82,8 @@ internal sealed record VerifiedStaff(Guid AccountId, StaffMembership Membership)
 /// Staff sign-in: CAPTCHA and password, then, for a membership in the MFA scope of ADR-087, a code
 /// sent to the registered, verified phone. ORG decides the scope; a session made without the code is
 /// marked so, and is refused as soon as the membership gains a right that requires it. Failures look
-/// alike to the caller, and nothing the caller typed is ever logged.
+/// alike to the caller, and nothing the caller typed is ever logged. Every refused password or code
+/// leaves one audit record, which names the account when it is known and never anything typed.
 /// </summary>
 internal sealed partial class StaffSignIn(
     IamDbContext database,
@@ -92,6 +93,7 @@ internal sealed partial class StaffSignIn(
     ICaptchaVerifier captcha,
     IOtpDelivery delivery,
     IStaffMembershipDirectory directory,
+    IAuditTrail audit,
     ILogger<StaffSignIn> logger)
 {
     private const string Purpose = "StaffSignIn";
@@ -129,13 +131,15 @@ internal sealed partial class StaffSignIn(
             || !await ClaimPasswordAttemptAsync(credential.StaffCredentialId, cancellationToken))
         {
             passwords.SpendVerificationTime(password);
-            return new(SignInOutcome.InvalidCredentials);
+            return await RefuseAsync(
+                credential is null ? "UnknownCredential" : "CredentialLocked", credential?.AccountId,
+                cancellationToken);
         }
 
         PasswordVerificationResult result = passwords.Verify(verifier, password);
         if (result == PasswordVerificationResult.Failed)
         {
-            return new(SignInOutcome.InvalidCredentials);
+            return await RefuseAsync("WrongPassword", credential.AccountId, cancellationToken);
         }
 
         string current = result == PasswordVerificationResult.SuccessRehashNeeded
@@ -152,7 +156,7 @@ internal sealed partial class StaffSignIn(
 
         if (!await IsAccountActiveAsync(credential.AccountId, cancellationToken))
         {
-            return new(SignInOutcome.InvalidCredentials);
+            return await RefuseAsync("AccountNotActive", credential.AccountId, cancellationToken);
         }
 
         IReadOnlyList<StaffMembership> memberships =
@@ -168,7 +172,7 @@ internal sealed partial class StaffSignIn(
 
         if (chosen is null)
         {
-            return new(SignInOutcome.InvalidCredentials);
+            return await RefuseAsync("NoUsableMembership", credential.AccountId, cancellationToken);
         }
 
         if (!await directory.RequiresMfaAsync(chosen.MembershipId, cancellationToken))
@@ -178,8 +182,14 @@ internal sealed partial class StaffSignIn(
 
         PhoneCredential? phone = await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
         return phone is null
-            ? new(SignInOutcome.InvalidCredentials)
+            ? await RefuseAsync("NoVerifiedPhone", credential.AccountId, cancellationToken)
             : await IssueCodeAsync(credential.AccountId, phone, chosen.MembershipId, cancellationToken);
+    }
+
+    private async Task<SignInStart> RefuseAsync(string reason, Guid? accountId, CancellationToken cancellationToken)
+    {
+        await audit.RecordRefusalAsync(new AuditRefusal("Session.SignIn", reason, accountId), cancellationToken);
+        return new(SignInOutcome.InvalidCredentials);
     }
 
     /// <summary>
@@ -204,6 +214,8 @@ internal sealed partial class StaffSignIn(
             || !CryptographicOperations.FixedTimeEquals(expected, codes.Verifier(challenge.ChallengeId, code))
             || !await ConsumeAsync(challenge.ChallengeId, cancellationToken))
         {
+            await audit.RecordRefusalAsync(
+                new AuditRefusal("Session.SignInCode", "CodeRejected", challenge?.AccountId), cancellationToken);
             return null;
         }
 
@@ -213,10 +225,15 @@ internal sealed partial class StaffSignIn(
         StaffMembership? membership = (await directory.FindActiveAsync(accountId, cancellationToken))
             .SingleOrDefault(x => x.MembershipId == pending.MembershipId);
 
-        return credentialActive && membership is not null
-            && await IsAccountActiveAsync(accountId, cancellationToken)
-                ? new VerifiedStaff(accountId, membership)
-                : null;
+        if (credentialActive && membership is not null
+            && await IsAccountActiveAsync(accountId, cancellationToken))
+        {
+            return new VerifiedStaff(accountId, membership);
+        }
+
+        await audit.RecordRefusalAsync(
+            new AuditRefusal("Session.SignInCode", "NoLongerEligible", accountId), cancellationToken);
+        return null;
     }
 
     private Task<bool> IsAccountActiveAsync(Guid accountId, CancellationToken cancellationToken) =>

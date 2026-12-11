@@ -51,8 +51,7 @@ internal static class ApiAntiforgery
     });
 
     private static Task RefuseAsync(HttpContext context, string code) =>
-        Results.Problem(statusCode: StatusCodes.Status400BadRequest, extensions: [new("code", code)])
-            .ExecuteAsync(context);
+        new ApiProblem(StatusCodes.Status400BadRequest, code).ExecuteAsync(context);
 
     private static bool NeedsToken(HttpContext context)
     {

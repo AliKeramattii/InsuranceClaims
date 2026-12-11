@@ -1,6 +1,9 @@
 using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Aud.Writing;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace InsuranceClaims.Modules.Aud;
 
@@ -14,6 +17,9 @@ public static class AudModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<AudDbContext>(AudDbContext.TablePrefix);
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IAuditTrail, AuditTrail>();
         return services;
     }
 

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -47,18 +48,22 @@ internal sealed class OutboxEvent
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-internal sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> options) : DbContext(options)
+internal sealed class OperationsDbContext(
+    DbContextOptions<OperationsDbContext> options, ICurrentTenant? currentTenant) : DbContext(options)
 {
     internal const string TablePrefix = "Ops_";
 
     public DbSet<TechnicalReceipt> TechnicalReceipts => Set<TechnicalReceipt>();
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
 
-    internal static OperationsDbContext Create(string connectionString) =>
-        new(ModulePersistence.Options<OperationsDbContext>(connectionString, TablePrefix));
+    /// <summary>Null without a tenant; no receipt is visible then.</summary>
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
-    internal static OperationsDbContext Create(DbConnection connection) =>
-        new(ModulePersistence.Options<OperationsDbContext>(connection, TablePrefix));
+    internal static OperationsDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<OperationsDbContext>(connectionString, TablePrefix), tenant);
+
+    internal static OperationsDbContext Create(DbConnection connection, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<OperationsDbContext>(connection, TablePrefix), tenant);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +102,11 @@ internal sealed class OperationsDbContext(DbContextOptions<OperationsDbContext> 
                 "CK_Ops_OutboxEvent_DispatchState",
                 "[DispatchState] IN ('Pending','Dispatched','Unknown','Failed')"));
         });
+
+        // The outbox has no filter: only the dispatcher reads it, across tenants, and no API does.
+        modelBuilder.Entity<TechnicalReceipt>().HasQueryFilter(
+            TenantIsolation.FilterName,
+            x => CurrentTenantId != null && x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }

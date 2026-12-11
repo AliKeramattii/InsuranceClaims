@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.1.0",
-    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.UpdateDraft for the change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token."
+    "version": "0.2.0",
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record."
   },
   "paths": {
     "/api/cases": {
@@ -26,7 +26,49 @@
             }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
-          "403": { "$ref": "#/components/responses/Forbidden" }
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "CreateDraftCase",
+        "summary": "Create a draft case in the current tenant",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "A new random value for each case to be created, for example a UUID. Repeat it only to retry the same request.",
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccidentFacts" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "The new draft. A repetition with the same key and the same content gets this same answer again, with Idempotency-Replayed: true, and creates nothing.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotency-Replayed": { "description": "Present only on a repetition", "schema": { "type": "string", "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
+          },
+          "400": {
+            "description": "code invalid_request (a field is invalid), idempotency_key_required or antiforgery_rejected",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": {
+            "description": "code idempotency_conflict (the key was used with different content) or operation_in_progress (retry with the same key)",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "default": { "$ref": "#/components/responses/Failure" }
         }
       }
     },
@@ -38,11 +80,13 @@
         "responses": {
           "200": {
             "description": "The case",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
-          "404": { "$ref": "#/components/responses/ResourceUnavailable" }
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
         }
       }
     },
@@ -52,7 +96,14 @@
         "summary": "Replace the accident facts of a draft case of the current tenant",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
-          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }
+          { "$ref": "#/components/parameters/CsrfToken" },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The ETag of the version being changed, exactly as received. A wildcard, a weak tag or a list never matches.",
+            "schema": { "type": "string" }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -61,26 +112,41 @@
         "responses": {
           "200": {
             "description": "The updated case",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
           },
           "400": {
-            "description": "A field is invalid, or code antiforgery_rejected",
+            "description": "code invalid_request (a field is invalid) or antiforgery_rejected",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_draft or case_changed",
+            "description": "code case_not_draft",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
-          }
+          },
+          "412": {
+            "description": "code stale_version: the case has changed since that ETag. Read it again.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
         }
       }
     }
   },
   "components": {
     "parameters": {
-      "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "CsrfToken": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }
+    },
+    "headers": {
+      "ETag": { "description": "Strong version tag of the case", "schema": { "type": "string" } }
     },
     "responses": {
       "AuthenticationRequired": {
@@ -88,11 +154,19 @@
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
       "Forbidden": {
-        "description": "code tenant_context_unavailable (no currently valid membership of an active brokerage, which includes any suspension), mfa_required (the membership needs a session made with the one-time code) or permission_denied (it does not hold the operation)",
+        "description": "code tenant_context_unavailable (no currently valid membership of an active brokerage, which includes any suspension), mfa_required (the membership needs a session made with the one-time code) permission_denied (it does not hold the operation) or access_denied (the request matches no operation, for example a body that is not declared as JSON)",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
       "ResourceUnavailable": {
         "description": "code resource_unavailable: the case does not exist or belongs to another tenant",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "UnsupportedMedia": {
+        "description": "code unsupported_media: the body has no Content-Type. A body declared as another type than JSON matches no operation and is refused with 401 or 403.",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Failure": {
+        "description": "Any other failure, for example code unexpected_failure with status 500. It carries no internal detail; the traceId finds it in the server's log.",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       }
     },
@@ -121,12 +195,18 @@
       },
       "Problem": {
         "type": "object",
+        "required": ["type", "title", "status", "code", "traceId"],
         "properties": {
           "type": { "type": "string" },
           "title": { "type": "string" },
           "status": { "type": "integer" },
           "code": { "type": "string" },
-          "traceId": { "type": "string" }
+          "traceId": { "type": "string" },
+          "errors": {
+            "type": "object",
+            "description": "Only with invalid_request: the rule each field broke",
+            "additionalProperties": { "type": "array", "items": { "type": "string" } }
+          }
         }
       }
     }

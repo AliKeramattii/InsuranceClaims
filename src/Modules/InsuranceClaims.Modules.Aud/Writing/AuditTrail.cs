@@ -1,0 +1,88 @@
+using System.Data.Common;
+using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace InsuranceClaims.Modules.Aud.Writing;
+
+/// <summary>
+/// The only writer of audit records. It adds and never changes: the database refuses updates and
+/// deletes with a trigger.
+/// </summary>
+internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor http, TimeProvider clock)
+    : IAuditTrail
+{
+    private const string PolicyVersion = "1";
+    private const string AnonymousCaller = "AnonymousCaller";
+
+    public async Task AppendAsync(DbTransaction transaction, AuditEffect effect, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(effect);
+
+        // A request acting in a tenant can only leave evidence in that tenant.
+        if (services.GetService<ICurrentTenant>()?.Context is TenantContext tenant
+            && effect.OwnerTenantId != tenant.TenantId)
+        {
+            throw new InvalidOperationException(
+                "Tenant isolation: an audit record outside the current tenant cannot be written.");
+        }
+
+        DbConnection connection = transaction.Connection
+            ?? throw new InvalidOperationException("The transaction of the effect has already ended.");
+        await using AudDbContext database = AudDbContext.Create(connection);
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+
+        database.Add(Envelope(
+            "A", effect.AuditKind, effect.ActionCode, effect.OutcomeCode, effect.ActorAccountId,
+            effect.OwnerTenantId, effect.ActingOrganizationId, effect.ResourceKind, effect.ResourceId,
+            effect.ResourceVersion));
+        await database.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task RecordRefusalAsync(AuditRefusal refusal, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+        AudDbContext database = services.GetRequiredService<AudDbContext>();
+
+        // No tenant: a refused caller has not been shown to belong to one, and none is guessed.
+        database.Add(Envelope(
+            "C", "SecurityEvent", refusal.ActionCode, refusal.OutcomeCode, refusal.ActorAccountId,
+            null, null, null, null, null));
+        await database.SaveChangesAsync(cancellationToken);
+    }
+
+    private AuditEnvelope Envelope(
+        string evidenceClass,
+        string kind,
+        string action,
+        string outcome,
+        Guid? actor,
+        Guid? tenant,
+        Guid? organization,
+        string? resourceKind,
+        Guid? resourceId,
+        string? resourceVersion) => new()
+        {
+            AuditEventId = Guid.NewGuid(),
+            AuditKind = kind,
+            EvidenceClass = evidenceClass,
+            OperationId = Guid.NewGuid(),
+            AttemptId = Guid.NewGuid(),
+            ActorAccountId = actor,
+            ServiceActor = actor is null ? AnonymousCaller : null,
+            OwnerTenantId = tenant,
+            ActingOrganizationId = organization,
+            ResourceKind = resourceKind,
+            ResourceId = resourceId,
+            ResourceVersion = resourceVersion,
+            ActionCode = action,
+            OutcomeCode = outcome,
+            EvidencePolicyVersion = PolicyVersion,
+            CorrelationId = RequestCorrelation.Of(http.HttpContext),
+            OccurredAt = clock.GetUtcNow(),
+        };
+}

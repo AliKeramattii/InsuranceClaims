@@ -15,6 +15,7 @@ public sealed class TenantApiGateTests
     public static TheoryData<string, string> CaseOperations => new()
     {
         { "GET", "/api/cases" },
+        { "POST", "/api/cases" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111" },
         { "PUT", "/api/cases/11111111-1111-1111-1111-111111111111/accident-facts" },
     };
@@ -65,6 +66,35 @@ public sealed class TenantApiGateTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         JsonElement body = await ReadBodyAsync(response);
         Assert.Equal(code, body.GetProperty("code").GetString());
+        await AssertUniformAsync(response);
+    }
+
+    /// <summary>
+    /// The one shape of every error: these members, the two optional ones, and nothing that came from
+    /// inside the application.
+    /// </summary>
+    internal static async Task AssertUniformAsync(HttpResponseMessage response)
+    {
+        string text = await response.Content.ReadAsStringAsync(Cancel);
+        JsonElement body = await ReadBodyAsync(response);
+        string[] members = [.. body.EnumerateObject().Select(x => x.Name)];
+
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Empty(new[] { "type", "title", "status", "code", "traceId" }.Except(members));
+        Assert.Empty(members.Except(["type", "title", "status", "code", "traceId", "errors", "memberships"]));
+        Assert.Equal((int)response.StatusCode, body.GetProperty("status").GetInt32());
+        Assert.Equal(
+            "urn:insuranceclaims:problem:" + body.GetProperty("code").GetString(),
+            body.GetProperty("type").GetString());
+        Assert.NotEmpty(body.GetProperty("traceId").GetString()!);
+        foreach (string leak in new[]
+        {
+            "Exception", "   at ", ".cs:line", "InsuranceClaims.Modules", "InsuranceClaims.Host",
+            "SqlClient", "SELECT ", "Connection string",
+        })
+        {
+            Assert.DoesNotContain(leak, text, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>
@@ -77,7 +107,7 @@ public sealed class TenantApiGateTests
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path)
     {
         using HttpRequestMessage request = new(new HttpMethod(method), path);
-        if (method == "PUT")
+        if (method is "PUT" or "POST")
         {
             request.Content = JsonContent.Create(new { manualAddress = "Synthetic address" });
         }

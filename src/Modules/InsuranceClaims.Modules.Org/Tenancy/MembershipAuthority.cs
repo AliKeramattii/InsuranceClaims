@@ -26,7 +26,7 @@ internal sealed record MembershipAuthority(
     /// otherwise.
     /// </summary>
     private static readonly TenantOperation[] PasswordOnlyOperations =
-        [TenantOperations.ReadCase, TenantOperations.UpdateDraftCase];
+        [TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase];
 
     internal bool Allows(TenantOperation operation) => Permissions.Any(held =>
         Matches(held, operation) && operation.RoleTypes.Contains(held.RoleType, StringComparer.Ordinal));

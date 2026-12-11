@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -574,6 +575,93 @@ public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
         Assert.Equal(1, scenario.Host.Codes.Count);
         Assert.Empty(await scenario.SessionsAsync());
     }
+
+    [Fact]
+    public async Task SigningInAndOut_AreAudited_WithTheTenantAndTheActor()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        CookieContainer cookies = new();
+        using HttpClient client = await s.SignInCompletelyAsync(cookies);
+        Guid sessionId = Assert.Single(await s.SessionsAsync()).SessionId;
+
+        using HttpResponseMessage signedOut = await client.PostAsync(SignOutPath, null, Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
+        List<AuditEnvelope> audit = await s.Data.AuditAsync(s.Data.A);
+        Assert.Equal(["Session.SignIn", "Session.SignOut"], audit.Select(x => x.ActionCode));
+        Assert.Equal(["Mfa", "SignOut"], audit.Select(x => x.OutcomeCode));
+        Assert.All(audit, x =>
+        {
+            Assert.Equal("A", x.EvidenceClass);
+            Assert.Equal(s.Data.A.Broker.TenantId, x.OwnerTenantId);
+            Assert.Equal(s.Data.A.Broker.OrganizationId, x.ActingOrganizationId);
+            Assert.Equal(sessionId, x.ResourceId);
+            Assert.NotEmpty(x.CorrelationId);
+        });
+    }
+
+    [Fact]
+    public async Task RefusedPasswordsAndCodes_AreAudited_AndFoundByTheTraceIdOfTheAnswer()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient browser = await s.BrowserAsync();
+
+        using HttpResponseMessage wrong = await s.SignInAsync(browser, password: "Synthetic-wrong-password");
+        using HttpResponseMessage unknown = await s.SignInAsync(browser, login: "synthetic-nobody@example.invalid");
+        using HttpResponseMessage started = await s.SignInAsync(browser);
+        using HttpResponseMessage badCode = await SendCodeAsync(browser, Different(s.Host.Codes.Latest));
+
+        List<AuditEnvelope> audit = await s.Data.AuditAsync(s.Data.A);
+        Assert.Equal(["WrongPassword", "CodeRejected"], audit.Select(x => x.OutcomeCode));
+        Assert.All(audit, x => Assert.Equal("C", x.EvidenceClass));
+        Assert.Equal(await TraceIdAsync(wrong), audit[0].CorrelationId);
+        Assert.Equal(await TraceIdAsync(badCode), audit[1].CorrelationId);
+
+        // An unknown login has no account to name, and what was typed is not kept.
+        string trace = await TraceIdAsync(unknown);
+        await using AudDbContext store = AudDbContext.Create(schema.RequireConnectionString());
+        AuditEnvelope anonymous = await store.AuditEnvelopes.IgnoreQueryFilters()
+            .SingleAsync(x => x.CorrelationId == trace, Cancel);
+        Assert.Null(anonymous.ActorAccountId);
+        Assert.Equal("AnonymousCaller", anonymous.ServiceActor);
+        Assert.Equal("UnknownCredential", anonymous.OutcomeCode);
+    }
+
+    [Fact]
+    public async Task NoAuditRecord_HoldsAPasswordCodeLoginOrToken()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        CookieContainer cookies = new();
+        using HttpClient browser = await s.BrowserAsync(cookies);
+        using HttpResponseMessage wrong = await s.SignInAsync(browser, password: "Synthetic-wrong-password");
+        using HttpResponseMessage started = await s.SignInAsync(browser);
+        string challengeCookie = cookies.GetCookies(s.Host.Address)["__Host-ic_signin"]!.Value;
+        string code = s.Host.Codes.Latest;
+        using HttpResponseMessage completed = await SendCodeAsync(browser, code);
+        string sessionCookie = cookies.GetCookies(s.Host.Address)[SessionCookie.Name]!.Value;
+        await ApiTestHost.AddCsrfTokenAsync(browser);
+        string csrf = browser.DefaultRequestHeaders.GetValues("X-CSRF-TOKEN").Single();
+        using HttpResponseMessage signedOut = await browser.PostAsync(SignOutPath, null, Cancel);
+        byte[] verifier = Assert.Single(await s.SessionsAsync()).ReferenceVerifier;
+
+        List<AuditEnvelope> audit = await s.Data.AuditAsync(s.Data.A);
+        string stored = JsonSerializer.Serialize(audit);
+
+        Assert.Equal(3, audit.Count);
+        foreach (string secret in new[]
+        {
+            s.Password, "Synthetic-wrong-password", s.Login, challengeCookie, sessionCookie, csrf,
+            Convert.ToHexString(verifier), Convert.ToBase64String(verifier),
+        })
+        {
+            Assert.DoesNotContain(secret, stored, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.DoesNotMatch($"(?<![0-9A-Za-z-]){Regex.Escape(code)}(?![0-9A-Za-z-])", stored);
+    }
+
+    private static async Task<string> TraceIdAsync(HttpResponseMessage response) =>
+        (await ReadBodyAsync(response)).GetProperty("traceId").GetString()!;
 
     private static StaffCredential NewCredential(Guid accountId, string login, string verifier, int failures = 0) => new()
     {

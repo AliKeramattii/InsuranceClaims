@@ -18,7 +18,7 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
 {
     private static readonly TenantOperation[] CaseOperations =
-        [TenantOperations.ReadCase, TenantOperations.UpdateDraftCase];
+        [TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -35,7 +35,7 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
     [Theory]
     [InlineData(RoleTypes.Broker)]
     [InlineData(RoleTypes.Operator)]
-    public async Task BrokerAndOperator_MayReadAndUpdateTheirCases(string roleType)
+    public async Task BrokerAndOperator_MayReadCreateAndUpdateTheirCases(string roleType)
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
         await scenario.ReplaceRolesAsync(roleType, CaseOperations);
@@ -43,10 +43,12 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage list = await client.GetAsync("/api/cases", Cancel);
         using HttpResponseMessage read = await client.GetAsync(Case(scenario.Data.A), Cancel);
-        using HttpResponseMessage update = await UpdateAsync(client, scenario.Data.A);
+        using HttpResponseMessage create = await CreateAsync(client);
+        using HttpResponseMessage update = await UpdateAsync(scenario, client, scenario.Data.A);
 
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
     }
 
@@ -86,17 +88,20 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
     }
 
     [Fact]
-    public async Task TheRightToRead_DoesNotAllowUpdating()
+    public async Task TheRightToRead_DoesNotAllowCreatingOrUpdating()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
         await scenario.ReplaceRolesAsync(RoleTypes.Broker, TenantOperations.ReadCase);
         using HttpClient client = await scenario.SignedInAsync();
 
         using HttpResponseMessage read = await client.GetAsync(Case(scenario.Data.A), Cancel);
-        using HttpResponseMessage update = await UpdateAsync(client, scenario.Data.A);
+        using HttpResponseMessage create = await CreateAsync(client);
+        using HttpResponseMessage update = await UpdateAsync(scenario, client, scenario.Data.A);
 
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        await AssertProblemAsync(create, HttpStatusCode.Forbidden, "permission_denied");
         await AssertProblemAsync(update, HttpStatusCode.Forbidden, "permission_denied");
+        Assert.Equal(1, await scenario.Data.CaseCountAsync(scenario.Data.A));
         Assert.Equal(scenario.Data.A.Address, (await scenario.Data.StoredCaseAsync(scenario.Data.A)).ManualAddress);
     }
 
@@ -107,7 +112,7 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
         using HttpClient client = await scenario.SignedInAsync();
 
         using HttpResponseMessage read = await client.GetAsync(Case(scenario.Data.B), Cancel);
-        using HttpResponseMessage update = await UpdateAsync(client, scenario.Data.B);
+        using HttpResponseMessage update = await UpdateAsync(scenario, client, scenario.Data.B);
 
         await AssertProblemAsync(read, HttpStatusCode.NotFound, "resource_unavailable");
         await AssertProblemAsync(update, HttpStatusCode.NotFound, "resource_unavailable");
@@ -154,7 +159,7 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
     [InlineData("UPDATE dbo.Org_MembershipRoleGrant SET EffectiveFrom = NULL WHERE OrganizationId = @id;", 1)]
     [InlineData("UPDATE dbo.Org_OrganizationRole SET RoleState = 'Retired' WHERE OrganizationId = @id;", 1)]
     [InlineData("UPDATE dbo.Org_OrganizationRole SET RolePolicyVersion = 2 WHERE OrganizationId = @id;", 1)]
-    [InlineData("UPDATE dbo.Org_RolePermission SET EffectiveUntil = '2026-01-02T00:00:00+00:00' WHERE OrganizationId = @id;", 2)]
+    [InlineData("UPDATE dbo.Org_RolePermission SET EffectiveUntil = '2026-01-02T00:00:00+00:00' WHERE OrganizationId = @id;", 3)]
     public async Task LosingTheRight_ClosesTheNextRequest(string change, int rows)
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
@@ -200,11 +205,21 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
 
     private static string Case(SeededTenant tenant) => $"/api/cases/{tenant.CaseId}";
 
-    private static Task<HttpResponseMessage> UpdateAsync(HttpClient client, SeededTenant tenant) =>
-        client.PutAsJsonAsync(
-            $"{Case(tenant)}/accident-facts", new { manualAddress = "Synthetic new address" }, Cancel);
+    /// <summary>With the current version, so that only authorization can stop it.</summary>
+    private static async Task<HttpResponseMessage> UpdateAsync(
+        Scenario scenario, HttpClient client, SeededTenant tenant) =>
+        await client.PutIfMatchAsync(
+            $"{Case(tenant)}/accident-facts", new { manualAddress = "Synthetic new address" },
+            await scenario.Data.ETagAsync(tenant));
 
-    /// <summary>List, read and update of the member's own case are refused alike, and nothing changes.</summary>
+    private static Task<HttpResponseMessage> CreateAsync(HttpClient client) =>
+        client.PostWithKeyAsync(
+            "/api/cases", new { manualAddress = "Synthetic new case" }, Guid.NewGuid().ToString("N"));
+
+    /// <summary>
+    /// List, read, create and update are refused alike, and nothing changes. An anonymous client has no
+    /// antiforgery token, and is answered 401 for the missing session, not 400 for the token.
+    /// </summary>
     private static async Task AssertEverythingRefusedAsync(
         Scenario scenario, HttpClient client, HttpStatusCode status, string code)
     {
@@ -212,11 +227,14 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage list = await client.GetAsync("/api/cases", Cancel);
         using HttpResponseMessage read = await client.GetAsync(Case(scenario.Data.A), Cancel);
-        using HttpResponseMessage update = await UpdateAsync(client, scenario.Data.A);
+        using HttpResponseMessage create = await CreateAsync(client);
+        using HttpResponseMessage update = await UpdateAsync(scenario, client, scenario.Data.A);
 
         await AssertProblemAsync(list, status, code);
         await AssertProblemAsync(read, status, code);
+        await AssertProblemAsync(create, status, code);
         await AssertProblemAsync(update, status, code);
+        Assert.Equal(1, await scenario.Data.CaseCountAsync(scenario.Data.A));
         Assert.Equal(before.RowVersion, (await scenario.Data.StoredCaseAsync(scenario.Data.A)).RowVersion);
     }
 

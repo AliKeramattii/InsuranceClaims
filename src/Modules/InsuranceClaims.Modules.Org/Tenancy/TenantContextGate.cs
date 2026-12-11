@@ -34,5 +34,5 @@ internal static class TenantContextGate
     };
 
     private static Task RefuseAsync(HttpContext http, int status, string code) =>
-        Results.Problem(statusCode: status, extensions: [new("code", code)]).ExecuteAsync(http);
+        new ApiProblem(status, code).ExecuteAsync(http);
 }

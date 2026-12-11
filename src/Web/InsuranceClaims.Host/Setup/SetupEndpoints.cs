@@ -1,3 +1,5 @@
+using InsuranceClaims.Modules.Iam.Contracts;
+
 namespace InsuranceClaims.Host.Setup;
 
 internal static class SetupEndpoints
@@ -11,7 +13,7 @@ internal static class SetupEndpoints
             api.UseStatusCodePages(status =>
             {
                 HttpContext context = status.HttpContext;
-                return Results.Problem(statusCode: context.Response.StatusCode).ExecuteAsync(context);
+                return new ApiProblem(context.Response.StatusCode).ExecuteAsync(context);
             });
         });
     }

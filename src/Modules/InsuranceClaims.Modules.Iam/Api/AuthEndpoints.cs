@@ -76,13 +76,7 @@ internal static class AuthEndpoints
             case SignInOutcome.InvalidCredentials:
                 return Problem(StatusCodes.Status401Unauthorized, "invalid_credentials");
             case SignInOutcome.MembershipSelectionRequired:
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, extensions:
-                [
-                    new("code", "membership_selection_required"),
-                    new("memberships", start.Memberships!
-                        .Select(x => new MembershipChoice(x.MembershipId, x.OrganizationName))
-                        .ToArray()),
-                ]);
+                return ApiProblem.MembershipSelectionRequired(start.Memberships!);
             case SignInOutcome.CodeRequestedTooSoon:
                 return Problem(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon");
             case SignInOutcome.TemporarilyLocked:
@@ -162,15 +156,12 @@ internal static class AuthEndpoints
         MaxAge = AuthenticationPolicy.OtpLifetime,
     };
 
-    private static IResult Problem(int status, string code) =>
-        Results.Problem(statusCode: status, extensions: [new("code", code)]);
+    private static ApiProblem Problem(int status, string code) => new(status, code);
 }
 
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
-
-internal sealed record MembershipChoice(Guid MembershipId, string OrganizationName);
 
 /// <summary>A class, so that formatting it cannot print the password.</summary>
 internal sealed class StaffSignInRequest

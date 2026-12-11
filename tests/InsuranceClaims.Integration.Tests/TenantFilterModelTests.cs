@@ -18,11 +18,10 @@ public sealed class TenantFilterModelTests
     private const string Offline = "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True";
 
     /// <summary>
-    /// Tables that carry an owner but have no read path yet. They must be given their own scoping
-    /// before one is added.
+    /// The outbox carries an owner but is read only by the dispatcher, across tenants. It must be
+    /// given its own scoping before an API reads it.
     /// </summary>
-    private static readonly string[] NotYetReadable =
-        ["Aud_AuditEnvelope", "Ops_OutboxEvent", "Ops_TechnicalReceipt"];
+    private static readonly string[] SystemOnly = ["Ops_OutboxEvent"];
 
     [Fact]
     public void EveryTenantOwnedEntity_HasTheTenantFilter()
@@ -37,11 +36,14 @@ public sealed class TenantFilterModelTests
         List<IEntityType> owned = new DbContext[] { aud, cases, doc, iam, ops, org }
             .SelectMany(context => context.Model.GetEntityTypes())
             .Where(entity => entity.FindProperty("OwnerTenantId") is not null)
-            .Where(entity => !NotYetReadable.Contains(entity.GetTableName()))
+            .Where(entity => !SystemOnly.Contains(entity.GetTableName()))
             .ToList();
 
         Assert.Equal(
-            ["Case_CaseHistory", "Case_CaseRecord", "Doc_Document", "Doc_DocumentVersion", "Doc_FileObject"],
+            [
+                "Aud_AuditEnvelope", "Case_CaseHistory", "Case_CaseRecord", "Doc_Document",
+                "Doc_DocumentVersion", "Doc_FileObject", "Ops_TechnicalReceipt",
+            ],
             owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
         Assert.All(owned, entity => Assert.True(
             entity.FindDeclaredQueryFilter("Tenant") is not null,
@@ -54,6 +56,8 @@ public sealed class TenantFilterModelTests
         TestTenant tenant = TestTenant.For(Guid.NewGuid());
         using CaseDbContext cases = CaseDbContext.Create(Offline, tenant);
         using DocDbContext doc = DocDbContext.Create(Offline, tenant);
+        using AudDbContext aud = AudDbContext.Create(Offline, tenant);
+        using OperationsDbContext ops = OperationsDbContext.Create(Offline, tenant);
 
         string[] queries =
         [
@@ -62,6 +66,8 @@ public sealed class TenantFilterModelTests
             doc.Documents.ToQueryString(),
             doc.DocumentVersions.ToQueryString(),
             doc.FileObjects.ToQueryString(),
+            aud.AuditEnvelopes.ToQueryString(),
+            ops.TechnicalReceipts.ToQueryString(),
         ];
 
         Assert.All(queries, sql =>

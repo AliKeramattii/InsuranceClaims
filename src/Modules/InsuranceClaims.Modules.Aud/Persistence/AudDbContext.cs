@@ -1,4 +1,5 @@
 using System.Data.Common;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -30,18 +31,22 @@ internal sealed class AuditEnvelope
     public DateTimeOffset OccurredAt { get; set; }
 }
 
-internal sealed class AudDbContext(DbContextOptions<AudDbContext> options) : DbContext(options)
+internal sealed class AudDbContext(DbContextOptions<AudDbContext> options, ICurrentTenant? currentTenant)
+    : DbContext(options)
 {
     internal const string TablePrefix = "Aud_";
     internal const string AppendOnlyTrigger = "TR_Aud_AuditEnvelope_AppendOnly";
 
     public DbSet<AuditEnvelope> AuditEnvelopes => Set<AuditEnvelope>();
 
-    internal static AudDbContext Create(string connectionString) =>
-        new(ModulePersistence.Options<AudDbContext>(connectionString, TablePrefix));
+    /// <summary>Null without a tenant; reads then return nothing.</summary>
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
-    internal static AudDbContext Create(DbConnection connection) =>
-        new(ModulePersistence.Options<AudDbContext>(connection, TablePrefix));
+    internal static AudDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<AudDbContext>(connectionString, TablePrefix), tenant);
+
+    internal static AudDbContext Create(DbConnection connection, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<AudDbContext>(connection, TablePrefix), tenant);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -69,6 +74,11 @@ internal sealed class AudDbContext(DbContextOptions<AudDbContext> options) : DbC
                     "[EvidenceClass] <> 'C' OR [OutcomeCode] IS NOT NULL");
             });
         });
+
+        // A read sees only the current tenant; records that belong to no tenant are never visible here.
+        modelBuilder.Entity<AuditEnvelope>().HasQueryFilter(
+            TenantIsolation.FilterName,
+            x => CurrentTenantId != null && x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }

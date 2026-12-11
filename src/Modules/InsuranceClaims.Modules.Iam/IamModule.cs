@@ -57,10 +57,8 @@ public static class IamModule
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }));
-            options.OnRejected = async (context, _) => await Results.Problem(
-                    statusCode: StatusCodes.Status429TooManyRequests,
-                    extensions: [new("code", "rate_limited")])
-                .ExecuteAsync(context.HttpContext);
+            options.OnRejected = async (context, _) =>
+                await new ApiProblem(StatusCodes.Status429TooManyRequests).ExecuteAsync(context.HttpContext);
         });
         return services;
     }

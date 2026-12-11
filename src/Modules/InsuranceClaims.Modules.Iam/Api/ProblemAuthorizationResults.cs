@@ -1,3 +1,4 @@
+using InsuranceClaims.Modules.Iam.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Http;
@@ -26,6 +27,6 @@ internal sealed class ProblemAuthorizationResults : IAuthorizationMiddlewareResu
             : (StatusCodes.Status403Forbidden,
                 authorizeResult.AuthorizationFailure?.FailureReasons.FirstOrDefault()?.Message ?? "access_denied");
 
-        return Results.Problem(statusCode: status, extensions: [new("code", code)]).ExecuteAsync(context);
+        return new ApiProblem(status, code).ExecuteAsync(context);
     }
 }

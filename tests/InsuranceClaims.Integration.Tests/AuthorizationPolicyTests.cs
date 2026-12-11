@@ -38,6 +38,7 @@ public sealed class AuthorizationPolicyTests
         [
             $"GET /api/auth/antiforgery -> {Anonymous}",
             "GET /api/cases/ -> Case.Read",
+            "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",
             $"GET /api/setup/status -> {Anonymous}",
             $"POST /api/auth/sign-out -> {AccessPolicies.SignedIn}",
@@ -106,9 +107,14 @@ public sealed class AuthorizationPolicyTests
     {
         MembershipAuthority authority = new(
             [roleType],
-            [Held(roleType, TenantOperations.ReadCase), Held(roleType, TenantOperations.UpdateDraftCase)]);
+            [
+                Held(roleType, TenantOperations.ReadCase),
+                Held(roleType, TenantOperations.CreateDraftCase),
+                Held(roleType, TenantOperations.UpdateDraftCase),
+            ]);
 
         Assert.Equal(allowed, authority.Allows(TenantOperations.ReadCase));
+        Assert.Equal(allowed, authority.Allows(TenantOperations.CreateDraftCase));
         Assert.Equal(allowed, authority.Allows(TenantOperations.UpdateDraftCase));
     }
 
@@ -123,6 +129,7 @@ public sealed class AuthorizationPolicyTests
 
         Assert.False(roleOnly.Allows(TenantOperations.ReadCase));
         Assert.False(readOnly.Allows(TenantOperations.UpdateDraftCase));
+        Assert.False(readOnly.Allows(TenantOperations.CreateDraftCase));
         Assert.False(otherKind.Allows(TenantOperations.ReadCase));
     }
 
@@ -147,7 +154,11 @@ public sealed class AuthorizationPolicyTests
         HeldPermission payment = new(RoleTypes.Broker, "Synthetic.RecordPayment", "Case");
         MembershipAuthority ordinary = new(
             [RoleTypes.Broker],
-            [Held(RoleTypes.Broker, TenantOperations.ReadCase), Held(RoleTypes.Broker, TenantOperations.UpdateDraftCase)]);
+            [
+                Held(RoleTypes.Broker, TenantOperations.ReadCase),
+                Held(RoleTypes.Broker, TenantOperations.CreateDraftCase),
+                Held(RoleTypes.Broker, TenantOperations.UpdateDraftCase),
+            ]);
 
         Assert.False(ordinary.RequiresMfa);
         Assert.True(new MembershipAuthority([RoleTypes.Broker], [.. ordinary.Permissions, payment]).RequiresMfa);

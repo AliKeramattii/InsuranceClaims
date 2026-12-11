@@ -105,6 +105,13 @@ internal sealed class ApiTestHost : IAsyncDisposable
         }
 
         builder.Services.AddInsuranceClaimsModules();
+        settings.ConfigureServices?.Invoke(builder.Services);
+        if (settings.ServeStaticAssets)
+        {
+            builder.Configuration[WebHostDefaults.StaticWebAssetsKey] =
+                Path.Combine(AppContext.BaseDirectory, "InsuranceClaims.Host.staticwebassets.runtime.json");
+            builder.WebHost.UseStaticWebAssets();
+        }
 
         if (settings.AllowTestSignIn)
         {
@@ -117,6 +124,14 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
         WebApplication app = builder.Build();
         app.UseInsuranceClaimsApi();
+        if (settings.ServeStaticAssets)
+        {
+            // As Program.cs does, from the manifest the host project built.
+            app.MapStaticAssets(
+                Path.Combine(AppContext.BaseDirectory, "InsuranceClaims.Host.staticwebassets.endpoints.json"))
+                .AllowAnonymous();
+        }
+
         settings.ExtraEndpoints?.Invoke(app);
         await app.StartAsync(Cancel);
         return new ApiTestHost(app, certificate, fakes);
@@ -217,6 +232,12 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
         /// <summary>Endpoints a test adds to the product's own, mapped the way a new feature would.</summary>
         public Action<IEndpointRouteBuilder>? ExtraEndpoints { get; init; }
+
+        /// <summary>Registrations made after the product's own, to inject a failure or a stand-in.</summary>
+        public Action<IServiceCollection>? ConfigureServices { get; init; }
+
+        /// <summary>Also serve the host's static files, which include the OpenAPI contracts.</summary>
+        public bool ServeStaticAssets { get; init; }
     }
 
     private sealed class Fakes
