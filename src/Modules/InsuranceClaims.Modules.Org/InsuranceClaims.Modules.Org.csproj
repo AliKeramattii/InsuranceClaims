@@ -2,4 +2,5 @@
   <ItemGroup>
     <ProjectReference Include="../InsuranceClaims.Modules.Iam/InsuranceClaims.Modules.Iam.csproj" />
   </ItemGroup>
+  <Import Project="../../Shared/Persistence/Persistence.props" />
 </Project>

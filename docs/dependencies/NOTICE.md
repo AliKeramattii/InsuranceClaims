@@ -1,5 +1,7 @@
 # مجوزها و اعلان‌های وابستگی TASK-031
 
+**گام ۲ TASK-032 · ۲۰۲۶-۱۲-۱۰.** `Microsoft.EntityFrameworkCore.SqlServer` نسخه `10.0.16` به Host و ماژول‌های IAM، ORG، CASE، DOC و AUD افزوده شد. [صورت CycloneDX](TASK-032.cdx.json) بازتولید شد و اکنون ۷۹ بسته دارد: ۶۹ مورد MIT، ۸ مورد Apache-2.0 و همان دو مورد با مجوز اختصاصی Microsoft. بسته‌های تازه همگی MIT هستند. ممیزی NuGet هشدار آسیب‌پذیری نداد. شمارش بند بعد وضعیت پیش از گام ۲ است.
+
 **تغییر پس از SBOM · ۲۰۲۶-۱۲-۱۰.** برای رفع [GHSA-rqwp-67g9-2w53](https://github.com/advisories/GHSA-rqwp-67g9-2w53)، بسته `Microsoft.Extensions.Validation` با ارجاع مستقیم در Client به `10.0.16` ارتقا یافت. وابستگی‌های `Microsoft.Extensions.DependencyInjection.Abstractions`، `Microsoft.Extensions.Options` و `Microsoft.Extensions.Primitives` نیز `10.0.16` شدند. فایل SBOM زیر وضعیت پیش از این تغییر را نشان می‌دهد و صورت تازه در [TASK-032.cdx.json](TASK-032.cdx.json) ثبت شد.
 
 **وابستگی تازه TASK-032 · ۲۰۲۶-۱۲-۱۰.** `Microsoft.Data.SqlClient` نسخه `6.1.8` (همان نسخه‌ای که `Microsoft.EntityFrameworkCore.SqlServer 10.0.16` می‌خواهد) فقط در پروژه تست Integration افزوده شد. [صورت CycloneDX جدید](TASK-032.cdx.json) هر ۷۵ بسته NuGet تمام Lock Fileها را با SHA-512 و مجوز ثبت می‌کند: ۶۵ مورد MIT، ۸ مورد Apache-2.0 و ۲ مورد با **مجوز اختصاصی Microsoft**:

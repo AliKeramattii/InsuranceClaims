@@ -6,6 +6,8 @@
     <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Local connection strings live in User Secrets, never in the repository. -->
+    <UserSecretsId>InsuranceClaims.Host</UserSecretsId>
     <DisableImplicitLibraryPacksFolder>true</DisableImplicitLibraryPacksFolder>
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
   </PropertyGroup>
@@ -25,4 +27,5 @@
                       Version="[10.0.15]" />
     <InternalsVisibleTo Include="InsuranceClaims.Setup.Tests" />
   </ItemGroup>
+  <Import Project="../../Shared/Persistence/Persistence.props" />
 </Project>

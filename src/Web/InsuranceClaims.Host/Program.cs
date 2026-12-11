@@ -1,5 +1,6 @@
 using InsuranceClaims.Client;
 using InsuranceClaims.Host.Components;
+using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Host.Setup;
 using InsuranceClaims.Modules.Asm;
 using InsuranceClaims.Modules.Aud;
@@ -11,6 +12,7 @@ using InsuranceClaims.Modules.Iam;
 using InsuranceClaims.Modules.Ntf;
 using InsuranceClaims.Modules.Org;
 using InsuranceClaims.Modules.Rpt;
+using InsuranceClaims.Shared.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents().AddInteractiveWebAssemblyComponents();
@@ -25,6 +27,7 @@ builder.Services
     .AddNtfModule()
     .AddAudModule()
     .AddRptModule();
+builder.Services.AddModuleDbContext<OperationsDbContext>(OperationsDbContext.TablePrefix);
 
 var app = builder.Build();
 app.UseExceptionHandler(errorApp =>

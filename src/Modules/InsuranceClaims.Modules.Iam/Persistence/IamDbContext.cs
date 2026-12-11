@@ -1,0 +1,130 @@
+using System.Data.Common;
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace InsuranceClaims.Modules.Iam.Persistence;
+
+internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbContext(options)
+{
+    internal const string TablePrefix = "Iam_";
+
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<PhoneCredential> PhoneCredentials => Set<PhoneCredential>();
+    public DbSet<StaffCredential> StaffCredentials => Set<StaffCredential>();
+    public DbSet<AuthenticationChallenge> AuthenticationChallenges => Set<AuthenticationChallenge>();
+    public DbSet<ReferenceSession> ReferenceSessions => Set<ReferenceSession>();
+
+    internal static IamDbContext Create(string connectionString) =>
+        new(ModulePersistence.Options<IamDbContext>(connectionString, TablePrefix));
+
+    internal static IamDbContext Create(DbConnection connection) =>
+        new(ModulePersistence.Options<IamDbContext>(connection, TablePrefix));
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Account>(account =>
+        {
+            account.HasKey(x => x.AccountId);
+            account.Property(x => x.AccountStatus).IsCode();
+            account.ToTable(t => t.HasCheckConstraint(
+                "CK_Iam_Account_Status", "[AccountStatus] IN ('Active','Suspended','Inactive')"));
+        });
+
+        modelBuilder.Entity<PhoneCredential>(phone =>
+        {
+            phone.HasKey(x => x.PhoneCredentialId);
+            phone.Property(x => x.ProtectedPhone).HasMaxLength(512);
+            phone.Property(x => x.NormalizedPhoneKey).IsDigest();
+            phone.Property(x => x.BindingState).IsCode();
+            phone.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+            phone.HasOne<PhoneCredential>().WithMany().HasForeignKey(x => x.SupersedesPhoneCredentialId);
+            // Not unique: the rule for a number claimed by two accounts is still open (Q-027).
+            phone.HasIndex(x => x.NormalizedPhoneKey);
+            phone.ToTable(t => t.HasCheckConstraint(
+                "CK_Iam_PhoneCredential_State",
+                "[BindingState] IN ('Current','Conflicted','Superseded','Revoked')"));
+        });
+
+        modelBuilder.Entity<StaffCredential>(staff =>
+        {
+            staff.HasKey(x => x.StaffCredentialId);
+            staff.Property(x => x.LoginIdentifierKey).HasMaxLength(256);
+            staff.Property(x => x.CredentialState).IsCode();
+            staff.Property(x => x.PasswordVerifier).HasMaxLength(512).IsUnicode(false);
+            staff.Property(x => x.RowVersion).IsRowVersion();
+            staff.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+            // One live credential per login identifier, so a login can never resolve to two accounts (K-05).
+            staff.HasIndex(x => x.LoginIdentifierKey).IsUnique().HasFilter("[RevokedAt] IS NULL");
+            staff.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Iam_StaffCredential_State",
+                    "[CredentialState] IN ('Active','Suspended','Revoked')");
+                t.HasCheckConstraint("CK_Iam_StaffCredential_ActiveHasPassword",
+                    "[CredentialState] <> 'Active' OR [PasswordVerifier] IS NOT NULL");
+                t.HasCheckConstraint("CK_Iam_StaffCredential_Revoked",
+                    "[CredentialState] <> 'Revoked' OR [RevokedAt] IS NOT NULL");
+            });
+        });
+
+        modelBuilder.Entity<AuthenticationChallenge>(challenge =>
+        {
+            challenge.HasKey(x => x.ChallengeId);
+            challenge.Property(x => x.PurposeCode).IsCode();
+            challenge.Property(x => x.ContextBinding).IsDigest();
+            challenge.Property(x => x.FactorEvidenceRef).HasMaxLength(256).IsUnicode(false);
+            challenge.Property(x => x.CaptchaResultRef).HasMaxLength(256).IsUnicode(false);
+            challenge.Property(x => x.OtpVerifier).IsDigest();
+            challenge.Property(x => x.ChallengeState).IsCode();
+            challenge.Property(x => x.RowVersion).IsRowVersion();
+            challenge.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+            challenge.HasOne<PhoneCredential>().WithMany().HasForeignKey(x => x.PhoneCredentialId);
+            challenge.HasIndex(x => new { x.ContextBinding, x.PurposeCode, x.ChallengeState });
+            challenge.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_State",
+                    "[ChallengeState] IN ('Active','Consumed','Revoked','Expired')");
+                // An OTP lives at most five minutes.
+                t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Lifetime",
+                    "[ExpiresAt] > [IssuedAt] AND [ExpiresAt] <= DATEADD(minute, 5, [IssuedAt])");
+                t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Attempts", "[FailedAttemptCount] >= 0");
+                t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Consumed",
+                    "([ChallengeState] = 'Consumed' AND [ConsumedAt] IS NOT NULL) OR ([ChallengeState] <> 'Consumed' AND [ConsumedAt] IS NULL)");
+            });
+        });
+
+        modelBuilder.Entity<ReferenceSession>(session =>
+        {
+            session.HasKey(x => x.SessionId);
+            session.Property(x => x.ReferenceVerifier).IsDigest();
+            session.Property(x => x.ContextKind).IsCode();
+            session.Property(x => x.AuthLevel).IsCode();
+            session.Property(x => x.SessionState).IsCode();
+            session.Property(x => x.RevocationReasonCode).IsCode(64);
+            session.Property(x => x.RowVersion).IsRowVersion();
+            session.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+            session.HasIndex(x => x.ReferenceVerifier).IsUnique();
+            session.HasIndex(x => new { x.AccountId, x.SessionState });
+            session.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Iam_ReferenceSession_State",
+                    "[SessionState] IN ('Active','Rotated','Expired','Revoked')");
+                // A personal session carries no membership; an organization session carries exactly one (K-06).
+                // The platform context is added with the feature that needs it.
+                t.HasCheckConstraint("CK_Iam_ReferenceSession_Context",
+                    "([ContextKind] = 'Personal' AND [MembershipId] IS NULL AND [ActingOrganizationId] IS NULL) OR ([ContextKind] = 'Organization' AND [MembershipId] IS NOT NULL AND [ActingOrganizationId] IS NOT NULL)");
+                // Absolute ceiling: personal 2 hours, organization 8 hours (ADR-082).
+                t.HasCheckConstraint("CK_Iam_ReferenceSession_Lifetime",
+                    "[AbsoluteExpiresAt] > [EstablishedAt] AND [AbsoluteExpiresAt] <= DATEADD(hour, CASE [ContextKind] WHEN 'Personal' THEN 2 ELSE 8 END, [EstablishedAt]) AND [IdleExpiresAt] <= [AbsoluteExpiresAt]");
+            });
+        });
+
+        modelBuilder.ApplyModuleConventions(TablePrefix);
+    }
+}
+
+internal sealed class IamDbContextFactory : IDesignTimeDbContextFactory<IamDbContext>
+{
+    public IamDbContext CreateDbContext(string[] args) =>
+        IamDbContext.Create(ModulePersistence.DesignTimeConnectionString);
+}

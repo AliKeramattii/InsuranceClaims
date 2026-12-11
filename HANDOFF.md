@@ -2,7 +2,7 @@
 
 ## تحویل جاری · TASK-032 · ۲۰۲۶-۱۲-۱۰
 
-گام‌های ۰ و ۱ در Branch محلی `phase-06-backend` انجام شدند و Commit نشده‌اند. اقدام بعدی: مالک مراحل [آماده‌سازی SQL Express](docs/tasks/TASK-032-SQL-SETUP.md) (ADR-248) را اجرا و نتیجه وارسی و تست را گزارش کند؛ سپس گام ۲ (EF Core و Migration). نسخه سالم SDK ‏`10.0.403` و Runtime ‏`10.0.16` در `E:\dotnet403` است و برای هر ترمینال باید `DOTNET_ROOT` و `PATH` تنظیم شوند. [TASK-032](docs/tasks/TASK-032.md)
+گام‌های ۰ و ۱ و آماده‌سازی SQL در Commit ‏`be2003b` هستند. مالک وارسی SQL (`ExitCode=0` روی هر دو پایگاه) و تست Integration (۲۳ از ۲۳) را با `IC_Developer` گزارش کرد. گام ۲ (EF Core 10، ۲۰ جدول، Migration اولیه) پیاده‌سازی شده و Commit نشده است: Build بدون خطا، ۷۵ تست موفق و ۴۴ تست SQL ‏Skip. **اقدام بعدی:** مالک در ترمینال `IC_Developer` دستور `powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` را اجرا کند (انتظار: ۷۲ موفق، بدون Skip)؛ پس از آن گام ۳ (زمینه Tenant). نسخه سالم SDK ‏`10.0.403` در `E:\dotnet403` است. [TASK-032](docs/tasks/TASK-032.md)
 
 ## تحویل جاری · Phase 05 · ۲۰۲۶-۱۲-۰۹
 

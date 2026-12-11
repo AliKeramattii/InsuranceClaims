@@ -1,0 +1,43 @@
+namespace InsuranceClaims.Modules.Case.Persistence;
+
+// Fields follow docs/tasks/TASK-025-DATA_DICTIONARY.md (26:172, 26:173 as a component, 26:179).
+
+internal sealed class CaseRecord
+{
+    /// <summary>Owning brokerage tenant. Part of the key and never changed.</summary>
+    public Guid OwnerTenantId { get; set; }
+
+    public Guid CaseId { get; set; }
+    public required string RegistrationRoute { get; set; }
+    public Guid RegisteringAccountId { get; set; }
+    public Guid? RegisteringOrganizationId { get; set; }
+    public required string State { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RegisteredAt { get; set; }
+
+    // Accident facts: a component of the case record (decision D01). All optional while Draft.
+    public string? AccidentKind { get; set; }
+    public string? LossKind { get; set; }
+    public DateTimeOffset? AccidentOccurredAt { get; set; }
+    public string? ManualAddress { get; set; }
+
+    /// <summary>Concurrency version, exposed as the ETag.</summary>
+    public byte[] RowVersion { get; set; } = [];
+}
+
+internal sealed class CaseHistory
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid ChangeId { get; set; }
+    public required string ChangeKind { get; set; }
+    public string? BeforeState { get; set; }
+    public required string AfterState { get; set; }
+
+    /// <summary>Previous and new values of corrected data. Sensitive; never logged.</summary>
+    public string? BeforeAfterFacts { get; set; }
+
+    public Guid ActorAccountId { get; set; }
+    public Guid? ActingOrganizationId { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+}

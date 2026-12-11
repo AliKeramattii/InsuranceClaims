@@ -1383,3 +1383,19 @@ TASK-031 با وضعیت **PARTIAL DELIVERY / BLOCKED** تحویل شد. اسک�
 - `scripts/Test-SqlIntegration.ps1` نام Instance را تشخیص می‌دهد.
 
 [راهنمای اجرا](docs/tasks/TASK-032-SQL-SETUP.md)
+
+## TASK-032 — گام ۲: EF Core و Migration اولیه
+
+| مشخصه | مقدار |
+| --- | --- |
+| تاریخ | ۲۰۲۶-۱۲-۱۰ |
+| مرحله | Phase 06 · IN PROGRESS · ۰٪ (پروژه ۳۰٫۰۰٪ بدون تغییر) |
+| وضعیت اجرا | پیاده‌سازی شد. اعمال Migration و تست موتور SQL **NOT EVALUATED** تا اجرای مالک. |
+| پذیرش مالک | در انتظار |
+
+- شاهد مالک برای محیط: وارسی SQL با `ExitCode=0` روی هر دو پایگاه و تست Integration پیشین ۲۳ از ۲۳ با `IC_Developer`.
+- EF Core ‏`10.0.16`، ۲۰ جدول در `dbo` با پیشوند مالک، شش Migration اولیه و تریگر Append-only برای Audit.
+- Restore قفل‌شده با ممیزی موفق؛ Build ‏Release با صفر خطا و هشدار؛ تست: ۷۵ موفق، ۰ ناموفق، ۴۴ Skip (نیازمند SQL Server).
+- SBOM بازتولید شد (۷۹ بسته). بسته‌های افزوده‌شده MIT هستند.
+
+[شرح گام ۲](docs/tasks/TASK-032.md#وضعیت-گامها)

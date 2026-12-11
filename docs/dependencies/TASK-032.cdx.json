@@ -228,24 +228,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
-      "name": "Microsoft.Bcl.AsyncInterfaces",
-      "version": "6.0.0",
-      "purl": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "221a05a0c910f7a87b620d8f3831ed392b4eb95d112bee274d35f27009ad2a26445de9d7cd235fe6fb4a03f2550874bda3be3dddd96edaf9c0852a9c23d7b099"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@8.0.0",
       "name": "Microsoft.Bcl.AsyncInterfaces",
       "version": "8.0.0",
@@ -302,14 +284,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@9.0.21",
-      "name": "Microsoft.Extensions.Caching.Abstractions",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@9.0.21",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore@10.0.16",
+      "name": "Microsoft.EntityFrameworkCore",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore@10.0.16",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "8efc1f4998a8763b0f4c11ad5f89824d8150606174be90b18538bc7ce667b2d3dd3e57038b052535579ab9a8a596f96ed946786f926f169207589651af6cd41d"
+          "content": "872edb75583c275d87c3b445c7bb36627784c24aecb26b8ed80cb210a9fbe384ee240ca9df340e088db659117a2d1fd3ecbafa626fd8b8bafa700d1e73acdad9"
         }
       ],
       "licenses": [
@@ -320,14 +302,104 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.Caching.Memory@9.0.21",
-      "name": "Microsoft.Extensions.Caching.Memory",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/Microsoft.Extensions.Caching.Memory@9.0.21",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@10.0.16",
+      "name": "Microsoft.EntityFrameworkCore.Abstractions",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@10.0.16",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "43e5ac648c4116d3e5eeb6082bb8d85ae420d8edfd9e0d3d6a5b9cdc0086952ae2878f9e389dafc6b47e91601deb9a9c5e3b74099172d0b4dccf48e2f5e7c844"
+          "content": "7b42f6ad9179d9f5fe11fe6b588173c2d7a047f73841bb7654f6304e21f611656f6fa7d7250593b54f77469f560ea0c23f1a0b7c42579fd0999287ae4bab7c1c"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@10.0.16",
+      "name": "Microsoft.EntityFrameworkCore.Analyzers",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "98c4c92e5363862fcb8560093409f93d4d3e3af35b149ebfb8a6340ad90dd5c9df3dbf96bdf82c6c3215adb544d46b525ff04e36fb8684da95934685078312db"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@10.0.16",
+      "name": "Microsoft.EntityFrameworkCore.Relational",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7d398842fa34dd852fc53a82f2e535c86c0d4191ce42d7e138ee33767b71ed1a1cff0bbb423dc63d69b719f14f6e5045793396d88e5fd7fd4c2a18f2ca137180"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@10.0.16",
+      "name": "Microsoft.EntityFrameworkCore.SqlServer",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f648e88dd80e5095881ff999154b1088c53f12792f48ed93546a6dcf668c998527af19bbb28b8dadf2658e65a7e5bfab0a0ae8854da4fd6455ba30cfbbcfe00f"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@10.0.16",
+      "name": "Microsoft.Extensions.Caching.Abstractions",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "264f1ccee350dc139b7eb562e626f101b4785114fb63d29ddf2a8333f8d80c7b01e687f88513ff68aef8b41ed46f08c5bdac07b19e9b06a28f24baa8cffeda32"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
+      "name": "Microsoft.Extensions.Caching.Memory",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fdafd7209a6800bb7a3b8e939cfe25d8df3b911e1893504a42d47adc200e60bea01c366a3af707daa0bee4e65d1fa07e5d49a0c053f33270c52d470fd64d3a75"
         }
       ],
       "licenses": [
@@ -364,6 +436,24 @@
         {
           "alg": "SHA-512",
           "content": "64161b1543424b42a798338220889549e7e8892776839af2bc75ce2db448ec88a37c2a881cf7334502640bce75cbfee79a8814750c17447838a46f362c4d1f2e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
+      "name": "Microsoft.Extensions.Configuration.Abstractions",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "85993eef1f7aa05a1abeb73787024d232f00ce7642d4f999629957a979be1366ac38c0f1be027411a7c5d5957dd584381d84290519162d88da3bea256b709866"
         }
       ],
       "licenses": [
@@ -446,14 +536,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
-      "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.16",
+      "name": "Microsoft.Extensions.DependencyInjection",
       "version": "10.0.16",
-      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.16",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "308fc3cb41db89ff19b95826c93d20a56aaad92e06a58ebeb0964034f89feff0d8249122afd4ab90c33ca523845fc38656cb195d738b19d124febc15ed3de8dc"
+          "content": "78713f643d7fbcc0c2efd789455cbd38f7e1d769631348bcfc13db7763e22380e537123edb7703e46a15cd307d87dbc764484acc875f6ac5b9bdebafb4e6fcdf"
         }
       ],
       "licenses": [
@@ -464,14 +554,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@9.0.21",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
       "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@9.0.21",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "53157aa525a7480b4605ea7cef60bdb117f217982f09cfa2576bfcb952d9cd7d32aa161cd31017bb610265aaa87209ccc2981b90cfab7d168a181f4f7b83b3a3"
+          "content": "308fc3cb41db89ff19b95826c93d20a56aaad92e06a58ebeb0964034f89feff0d8249122afd4ab90c33ca523845fc38656cb195d738b19d124febc15ed3de8dc"
         }
       ],
       "licenses": [
@@ -590,6 +680,24 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Logging@10.0.16",
+      "name": "Microsoft.Extensions.Logging",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.Logging@10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6e899d2d354510790f4913976e082720638fd6929d964522d644cf274c17e4bbcf15f33f39bc093a15997536a59188c408af3dfc3fa34f9281f87ed41608a178"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
       "name": "Microsoft.Extensions.Logging.Abstractions",
       "version": "10.0.15",
@@ -608,14 +716,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@9.0.21",
+      "bom-ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
       "name": "Microsoft.Extensions.Logging.Abstractions",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@9.0.21",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "f4244c5c00052aec8cd411f1a4b0de6c0f9819dd22295a393f24187270b44d7734ec8d63bd1b47ed87c86cce508718bd73810b99a523a169c10b35a6c5308f9b"
+          "content": "fbe1cdfab9f1cb2407e68509b3a60515b4a5f1afbde33291717567b8c9b6d9402ab43bc58fe2b2d5299b8aaf21f6f805ac640f620c1a2b7069f8bbbd589ced17"
         }
       ],
       "licenses": [
@@ -634,24 +742,6 @@
         {
           "alg": "SHA-512",
           "content": "c4ddd33bf03e5c21a5bc527dbeeb684366d3127f0eace4cda066e5422e57e3bacae0853a36c0e0d78cd0369d42a2167a450cc89a36a088bb56e09c913d3692a5"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.Options@9.0.21",
-      "name": "Microsoft.Extensions.Options",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/Microsoft.Extensions.Options@9.0.21",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "ed58a10118640fbbe28fb076394be6bb1ceab59ec92332ec745088d8e3ebbfe6d7b33bf7ce9ed9f7307269fe0d38bae20a3f03ff8e02d06d2c3a38dd6fa863eb"
         }
       ],
       "licenses": [
@@ -688,24 +778,6 @@
         {
           "alg": "SHA-512",
           "content": "62fe8fa2c8d920745af959f0753a32cadd242b20d5a29177bcaf1682c0be2e2d436b88c5be59491a43dbf67c33fc779e8eed85b111c8bd8afb022e81680a8075"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:nuget/Microsoft.Extensions.Primitives@9.0.21",
-      "name": "Microsoft.Extensions.Primitives",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/Microsoft.Extensions.Primitives@9.0.21",
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "880e4110c84ed27ef7a889d97d52b546dd81209bd62db872babf3827f04cb0e5eae617e6f1d1fb055e493e021c40203be6cabc068f2a4af544faf522cf0a41ea"
         }
       ],
       "licenses": [
@@ -1186,14 +1258,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:nuget/System.Security.Cryptography.Pkcs@9.0.21",
+      "bom-ref": "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.13",
       "name": "System.Security.Cryptography.Pkcs",
-      "version": "9.0.21",
-      "purl": "pkg:nuget/System.Security.Cryptography.Pkcs@9.0.21",
+      "version": "10.0.13",
+      "purl": "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.13",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "38aa08e0c0f5c65e58b03feb1caebb133980d9b18e3779508d724c36d5a1fd9dab7d63b213e11659d7416e81a001e8f67cfa70351ed522509154c02961f0d3ea"
+          "content": "287ebdda7d50947e352c62c28add71012c60f50124cbd558f0d383bfa83357f7941c55d54ef4432c9cacb0c19a3314bd59f217c899d22e0c5e23c3fcf9d74b8a"
         }
       ],
       "licenses": [
@@ -1396,6 +1468,7 @@
         "pkg:nuget/Microsoft.AspNetCore.Metadata@10.0.15",
         "pkg:nuget/Microsoft.Extensions.Diagnostics@10.0.15",
         "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Options@10.0.16"
       ]
     },
@@ -1423,6 +1496,7 @@
         "pkg:nuget/Microsoft.AspNetCore.Components.Forms@10.0.15",
         "pkg:nuget/Microsoft.AspNetCore.Components@10.0.15",
         "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Primitives@10.0.16",
         "pkg:nuget/Microsoft.JSInterop@10.0.15"
       ]
@@ -1434,6 +1508,7 @@
         "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
         "pkg:nuget/Microsoft.Extensions.Configuration.Json@10.0.15",
         "pkg:nuget/Microsoft.Extensions.Logging@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Logging@10.0.16",
         "pkg:nuget/Microsoft.JSInterop.WebAssembly@10.0.15"
       ]
     },
@@ -1448,10 +1523,6 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
-      "dependsOn": []
-    },
-    {
       "ref": "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@8.0.0",
       "dependsOn": []
     },
@@ -1461,7 +1532,7 @@
         "pkg:nuget/Azure.Core@1.50.0",
         "pkg:nuget/Azure.Identity@1.17.1",
         "pkg:nuget/Microsoft.Data.SqlClient.SNI.runtime@6.0.3",
-        "pkg:nuget/Microsoft.Extensions.Caching.Memory@9.0.21",
+        "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
         "pkg:nuget/Microsoft.Identity.Client.Broker@4.84.2",
         "pkg:nuget/Microsoft.Identity.Client@4.84.2",
         "pkg:nuget/Microsoft.IdentityModel.JsonWebTokens@7.7.1",
@@ -1469,7 +1540,7 @@
         "pkg:nuget/Microsoft.SqlServer.Server@1.0.0",
         "pkg:nuget/System.Configuration.ConfigurationManager@9.0.21",
         "pkg:nuget/System.IdentityModel.Tokens.Jwt@7.7.1",
-        "pkg:nuget/System.Security.Cryptography.Pkcs@9.0.21"
+        "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.13"
       ]
     },
     {
@@ -1477,25 +1548,63 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@9.0.21",
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore@10.0.16",
       "dependsOn": [
-        "pkg:nuget/Microsoft.Extensions.Primitives@9.0.21"
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Logging@10.0.16"
       ]
     },
     {
-      "ref": "pkg:nuget/Microsoft.Extensions.Caching.Memory@9.0.21",
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Abstractions@10.0.16",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Analyzers@10.0.16",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@10.0.16",
       "dependsOn": [
-        "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@9.0.21",
-        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@9.0.21",
-        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@9.0.21",
-        "pkg:nuget/Microsoft.Extensions.Options@9.0.21",
-        "pkg:nuget/Microsoft.Extensions.Primitives@9.0.21"
+        "pkg:nuget/Microsoft.EntityFrameworkCore@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Logging@10.0.16"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.EntityFrameworkCore.SqlServer@10.0.16",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Data.SqlClient@6.1.8",
+        "pkg:nuget/Microsoft.EntityFrameworkCore.Relational@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Logging@10.0.16",
+        "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.13"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@10.0.16",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.16"
+      ]
+    },
+    {
+      "ref": "pkg:nuget/Microsoft.Extensions.Caching.Memory@10.0.16",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Caching.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.16"
       ]
     },
     {
       "ref": "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Primitives@10.0.16"
       ]
     },
@@ -1506,9 +1615,16 @@
       ]
     },
     {
+      "ref": "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.Primitives@10.0.16"
+      ]
+    },
+    {
       "ref": "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15"
       ]
     },
@@ -1516,6 +1632,7 @@
       "ref": "pkg:nuget/Microsoft.Extensions.Configuration.FileExtensions@10.0.15",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
         "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15",
         "pkg:nuget/Microsoft.Extensions.FileProviders.Physical@10.0.15",
@@ -1526,6 +1643,7 @@
       "ref": "pkg:nuget/Microsoft.Extensions.Configuration.Json@10.0.15",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Configuration.FileExtensions@10.0.15",
         "pkg:nuget/Microsoft.Extensions.Configuration@10.0.15",
         "pkg:nuget/Microsoft.Extensions.FileProviders.Abstractions@10.0.15"
@@ -1538,11 +1656,13 @@
       ]
     },
     {
-      "ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
-      "dependsOn": []
+      "ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.16",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16"
+      ]
     },
     {
-      "ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@9.0.21",
+      "ref": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
       "dependsOn": []
     },
     {
@@ -1587,15 +1707,23 @@
       ]
     },
     {
+      "ref": "pkg:nuget/Microsoft.Extensions.Logging@10.0.16",
+      "dependsOn": [
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
+        "pkg:nuget/Microsoft.Extensions.Options@10.0.16"
+      ]
+    },
+    {
       "ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.15",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16"
       ]
     },
     {
-      "ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@9.0.21",
+      "ref": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
       "dependsOn": [
-        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@9.0.21"
+        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16"
       ]
     },
     {
@@ -1606,16 +1734,10 @@
       ]
     },
     {
-      "ref": "pkg:nuget/Microsoft.Extensions.Options@9.0.21",
-      "dependsOn": [
-        "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@9.0.21",
-        "pkg:nuget/Microsoft.Extensions.Primitives@9.0.21"
-      ]
-    },
-    {
       "ref": "pkg:nuget/Microsoft.Extensions.Options.ConfigurationExtensions@10.0.15",
       "dependsOn": [
         "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.15",
+        "pkg:nuget/Microsoft.Extensions.Configuration.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Configuration.Binder@10.0.15",
         "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions@10.0.16",
         "pkg:nuget/Microsoft.Extensions.Options@10.0.16",
@@ -1624,10 +1746,6 @@
     },
     {
       "ref": "pkg:nuget/Microsoft.Extensions.Primitives@10.0.16",
-      "dependsOn": []
-    },
-    {
-      "ref": "pkg:nuget/Microsoft.Extensions.Primitives@9.0.21",
       "dependsOn": []
     },
     {
@@ -1748,7 +1866,7 @@
     {
       "ref": "pkg:nuget/System.ClientModel@1.8.0",
       "dependsOn": [
-        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@9.0.21",
+        "pkg:nuget/Microsoft.Extensions.Logging.Abstractions@10.0.16",
         "pkg:nuget/System.Memory.Data@8.0.1"
       ]
     },
@@ -1775,7 +1893,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:nuget/System.Security.Cryptography.Pkcs@9.0.21",
+      "ref": "pkg:nuget/System.Security.Cryptography.Pkcs@10.0.13",
       "dependsOn": []
     },
     {
@@ -1793,7 +1911,6 @@
     {
       "ref": "pkg:nuget/xunit.v3.common@3.2.2",
       "dependsOn": [
-        "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@6.0.0",
         "pkg:nuget/Microsoft.Bcl.AsyncInterfaces@8.0.0"
       ]
     },

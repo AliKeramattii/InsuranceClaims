@@ -9,6 +9,7 @@
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Web/InsuranceClaims.Host/InsuranceClaims.Host.csproj" />
     <PackageReference Include="Microsoft.Data.SqlClient"
                       Version="[6.1.8]" />
     <PackageReference Include="xunit.v3.mtp-v2"

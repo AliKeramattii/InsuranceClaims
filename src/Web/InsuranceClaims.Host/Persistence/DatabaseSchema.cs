@@ -1,0 +1,49 @@
+using InsuranceClaims.Modules.Aud;
+using InsuranceClaims.Modules.Case;
+using InsuranceClaims.Modules.Doc;
+using InsuranceClaims.Modules.Iam;
+using InsuranceClaims.Modules.Org;
+using InsuranceClaims.Shared.Persistence;
+
+namespace InsuranceClaims.Host.Persistence;
+
+/// <summary>
+/// The one ordered path that builds the database. Owners are applied in dependency order because
+/// foreign keys follow the approved module matrix. The application never migrates on startup.
+/// </summary>
+internal static class DatabaseSchema
+{
+    private static readonly Func<string, string?, CancellationToken, Task>[] InDependencyOrder =
+    [
+        IamModule.MigrateIamSchemaAsync,
+        OrgModule.MigrateOrgSchemaAsync,
+        CaseModule.MigrateCaseSchemaAsync,
+        DocModule.MigrateDocSchemaAsync,
+        AudModule.MigrateAudSchemaAsync,
+        MigrateOperationsSchemaAsync,
+    ];
+
+    internal static async Task MigrateAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        foreach (Func<string, string?, CancellationToken, Task> migrate in InDependencyOrder)
+        {
+            await migrate(connectionString, null, cancellationToken);
+        }
+    }
+
+    /// <summary>Drops every table the migrations created. For disposable test databases only.</summary>
+    internal static async Task RevertAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        foreach (Func<string, string?, CancellationToken, Task> migrate in InDependencyOrder.Reverse())
+        {
+            await migrate(connectionString, "0", cancellationToken);
+        }
+    }
+
+    private static Task MigrateOperationsSchemaAsync(
+        string connectionString,
+        string? targetMigration,
+        CancellationToken cancellationToken) =>
+        ModulePersistence.MigrateAsync(
+            OperationsDbContext.Create(connectionString), targetMigration, cancellationToken);
+}

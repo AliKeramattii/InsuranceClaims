@@ -1,0 +1,82 @@
+using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Doc.Persistence;
+using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Xunit;
+
+namespace InsuranceClaims.Integration.Tests;
+
+/// <summary>Checks on the EF model and migrations that need no database server.</summary>
+public sealed class SchemaModelTests
+{
+    // Never opened: building a model or comparing it with a snapshot does not connect.
+    private const string Offline = "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True";
+
+    public static TheoryData<string> Owners => [.. ExpectedSchema.Prefixes];
+
+    [Theory]
+    [MemberData(nameof(Owners))]
+    public void Migrations_MatchTheCurrentModel(string prefix)
+    {
+        using DbContext context = Create(prefix);
+
+        Assert.NotEmpty(context.Database.GetMigrations());
+        Assert.False(
+            context.Database.HasPendingModelChanges(),
+            $"The {prefix} model changed without a migration.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Owners))]
+    public void Tables_AreInDboWithTheOwnerPrefix(string prefix)
+    {
+        using DbContext context = Create(prefix);
+
+        Assert.All(context.Model.GetEntityTypes(), entity =>
+        {
+            Assert.Equal("dbo", entity.GetSchema());
+            Assert.StartsWith(prefix, entity.GetTableName(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Model_ContainsExactlyThePhase06Tables()
+    {
+        List<string> tables = [];
+        foreach (string prefix in ExpectedSchema.Prefixes)
+        {
+            using DbContext context = Create(prefix);
+            tables.AddRange(context.Model.GetEntityTypes().Select(entity => entity.GetTableName()!));
+        }
+
+        Assert.Equal(ExpectedSchema.Tables, tables.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Owners))]
+    public void Columns_UseNoFloatingPointOrMoneyType(string prefix)
+    {
+        using DbContext context = Create(prefix);
+
+        foreach (IProperty property in context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()))
+        {
+            string type = property.GetColumnType();
+            Assert.DoesNotContain(type, (string[])["float", "real", "money", "smallmoney"]);
+        }
+    }
+
+    private static DbContext Create(string prefix) => prefix switch
+    {
+        "Aud_" => AudDbContext.Create(Offline),
+        "Case_" => CaseDbContext.Create(Offline),
+        "Doc_" => DocDbContext.Create(Offline),
+        "Iam_" => IamDbContext.Create(Offline),
+        "Ops_" => OperationsDbContext.Create(Offline),
+        "Org_" => OrgDbContext.Create(Offline),
+        _ => throw new ArgumentOutOfRangeException(nameof(prefix), prefix, "Unknown table owner."),
+    };
+}

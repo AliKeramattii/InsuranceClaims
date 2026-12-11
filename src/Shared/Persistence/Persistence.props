@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Imported by every project that owns tables. The sources are linked, not shared as an assembly,
+    so each owner gets its own internal copy and module boundaries stay unchanged.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer"
+                      Version="[10.0.16]" />
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs"
+             LinkBase="Persistence/Shared" />
+    <InternalsVisibleTo Include="InsuranceClaims.Integration.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,6 @@
 # TASK-032 — زیرساخت Backend (Phase 06)
 
-**اجرا:** IN PROGRESS · گام‌های ۰ و ۱ انجام شد  
+**اجرا:** IN PROGRESS · گام‌های ۰ و ۱ انجام شد؛ گام ۲ پیاده‌سازی شد و اجرای آن روی SQL Server در انتظار مالک است  
 **تأیید انسانی طرح:** تأییدشده در ۲۰۲۶-۱۲-۱۰  
 **تاریخ آغاز:** ۲۰۲۶-۱۲-۱۰  
 **مهلت اعلام‌شده:** یکشنبه ۲۰۲۶-۱۲-۱۳  
@@ -98,7 +98,7 @@
 
 ### محیط SQL (۲۰۲۶-۱۲-۱۰)
 
-مالک استفاده از SQL Server 2022 Express همین رایانه را برای توسعه و آزمون تصویب کرد ([ADR-248](../11-DECISIONS.md#adr-248--انحراف-محیط-توسعه-sql-server-2022-express)). اسکریپت آماده‌سازی و راهنما تهیه شدند و اجرای آن‌ها با مالک است. وضعیت: **در انتظار اجرای مالک**. [راهنمای اجرا](TASK-032-SQL-SETUP.md)
+مالک استفاده از SQL Server 2022 Express همین رایانه را برای توسعه و آزمون تصویب کرد ([ADR-248](../11-DECISIONS.md#adr-248--انحراف-محیط-توسعه-sql-server-2022-express)). مالک آماده‌سازی را اجرا و در ۲۰۲۶-۱۲-۱۰ گزارش کرد: اسکریپت وارسی روی هر دو پایگاه با `ExitCode=0` و `Test-SqlIntegration.ps1` با ۲۳ موفق از ۲۳ و بدون Skip، با حساب `IC_Developer` (پیش از افزودن تست‌های گام ۲). [راهنمای اجرا](TASK-032-SQL-SETUP.md)
 
 دستور اجرای تست‌های SQL در ترمینال `IC_Developer`، از ریشه مخزن:
 
@@ -108,11 +108,47 @@ powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1
 
 اسکریپت Instance ‏`SQLSERVER2019` یا `SQLEXPRESS` را تشخیص می‌دهد. اگر SDK روی `PATH` نیست، پارامتر `-DotnetRoot E:\dotnet403` و برای Instance دیگر پارامتر `-Server` افزوده شود.
 
+### گام ۲ — EF Core و Migration اولیه (۲۰۲۶-۱۲-۱۰)
+
+**وضعیت:** پیاده‌سازی و بررسی بدون سرور انجام شد. اعمال Migration روی `InsuranceClaims_Test` و تست‌های موتور **NOT EVALUATED** تا اجرای مالک.
+
+- `Microsoft.EntityFrameworkCore.SqlServer` نسخه `10.0.16`. هر مالک جدول `DbContext`، Migration و جدول تاریخچه خود را دارد. تنظیمات مشترک در `src/Shared/Persistence` به‌صورت منبع پیوندی است تا مرز ماژول‌ها تغییر نکند.
+- ۲۰ جدول از ۷۹ جدول نامزد، همه در `dbo`:
+
+| مالک | جدول‌ها |
+| --- | --- |
+| IAM | `Iam_Account`، `Iam_PhoneCredential`، `Iam_StaffCredential`، `Iam_AuthenticationChallenge`، `Iam_ReferenceSession` |
+| ORG | `Org_Organization`، `Org_BrokerageTenant`، `Org_Membership`، `Org_OrganizationRole`، `Org_Permission`، `Org_RolePermission`، `Org_MembershipRoleGrant` |
+| CASE | `Case_CaseRecord`، `Case_CaseHistory` |
+| DOC | `Doc_Document`، `Doc_DocumentVersion`، `Doc_FileObject` |
+| AUD | `Aud_AuditEnvelope` |
+| Host | `Ops_TechnicalReceipt`، `Ops_OutboxEvent` |
+
+- قیود پایگاه داده: زمان رخداد فقط با Offset صفر؛ بدون Float و Money؛ بدون حذف آبشاری؛ کلید مرکب Tenant در داده پرونده و سند؛ سقف عمر نشست (۲ و ۸ ساعت) و OTP (۵ دقیقه)؛ فایل بدون شاهد بازرسی `Available` نمی‌شود؛ تریگر Append-only روی Audit.
+- کلیدهای خارجی بین ماژول‌ها دستی در Migration افزوده شدند (۸ مورد) و فقط در جهت ماتریس مصوب‌اند. IAM به ORG وابسته نیست، پس `MembershipId` و `ActingOrganizationId` نشست کلید خارجی ندارند. Audit و رکوردهای `Ops_` کلید خارجی ندارند.
+- مسیر واحد ساخت پایگاه داده `DatabaseSchema.MigrateAsync` است. تست‌ها از همین مسیر استفاده می‌کنند و برنامه هنگام راه‌اندازی Migration اجرا نمی‌کند.
+- اتصال برنامه از `ConnectionStrings:InsuranceClaims` در User Secrets خوانده می‌شود. مقداری تنظیم نشده است و در نبود آن دسترسی به داده fail-closed است.
+- مجوز لازم همان مجوز موجود `IC_Developer` است (`CREATE TABLE` و حقوق Schema ‏`dbo`)؛ `db_owner` لازم نیست.
+
+**شاهد (بدون اتصال SQL):**
+
+| بررسی | نتیجه |
+| --- | --- |
+| Restore قفل‌شده با `NU1900–NU1905` به‌عنوان خطا | موفق |
+| Build ‏Release کل Solution | صفر خطا، صفر هشدار |
+| `dotnet test -c Release` | ۱۱۹ تست: ۷۵ موفق، ۰ ناموفق، ۴۴ Skip |
+| پروژه Integration | ۷۲ تست: ۲۸ موفق، ۴۴ Skip (نیازمند SQL Server) |
+| SQL تولیدشده برای Up و Down | تجزیه با ScriptDom ‏(`TSql150Parser`) بدون خطای نحوی |
+
+۴۴ تست Skip شامل ۱۴ تست محیط و ۳۰ تست تازه Schema و قیود است. تست برگشت‌پذیری، جدول‌های `InsuranceClaims_Test` را حذف و دوباره می‌سازد. داده تست‌ها ساختگی است و در تراکنش Rollback می‌شود.
+
+**ساخت Migration بعدی:** بسته `Microsoft.EntityFrameworkCore.Design` موقتاً به Host افزوده شود، `dotnet ef migrations add` با `--context` و `--project` مالک اجرا شود و سپس بسته و تغییر Lock File برگردانده شوند. ویرایش‌های دستی Migration موجود حفظ شوند.
+
 ## ریسک‌ها و موانع
 
 | مورد | اثر | اقدام و مسئول |
 | --- | --- | --- |
-| محیط SQL روی رایانه فعلی هنوز آماده نشده است. | تست SQL و Migration (گام ۲ به بعد) اجرا نمی‌شود. | مالک [راهنمای آماده‌سازی](TASK-032-SQL-SETUP.md) را اجرا کند. |
+| Migration گام ۲ هنوز روی SQL Server اجرا نشده است. | AC-T032-02 **NOT EVALUATED**. | مالک دستور تست SQL را در ترمینال `IC_Developer` اجرا و نتیجه را گزارش کند. |
 | محیط توسعه SQL Server 2022 Express است، نه 2019 (ADR-248). | شاهد تست رفتار موتور 2019 را اثبات نمی‌کند. | پیش از پذیرش گیت‌های وابسته، اجرا روی 2019. |
 | دو وابستگی بومی `SqlClient` مجوز اختصاصی Microsoft دارند. | شرایط توزیع جدا از MIT. | بررسی مالک پیش از توزیع. [اعلان‌ها](../dependencies/NOTICE.md) |
 | هر دو محیط شناخته‌شده SQL در وضعیت RTM هستند (`15.0.2000.5` و `16.0.1000.6`). | گیت آزمون موتور و Provider. | مالک Instance وضعیت وصله امنیتی را بررسی کند. |
