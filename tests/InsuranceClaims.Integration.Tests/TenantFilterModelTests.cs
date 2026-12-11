@@ -1,0 +1,101 @@
+using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Doc.Persistence;
+using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Xunit;
+using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
+
+namespace InsuranceClaims.Integration.Tests;
+
+/// <summary>Fails when the tenant filter or the write check is removed. Needs no database server.</summary>
+public sealed class TenantFilterModelTests
+{
+    // Never opened: SQL is only generated, and a refused save does not reach the server.
+    private const string Offline = "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True";
+
+    /// <summary>
+    /// Tables that carry an owner but have no read path yet. They must be given their own scoping
+    /// before one is added.
+    /// </summary>
+    private static readonly string[] NotYetReadable =
+        ["Aud_AuditEnvelope", "Ops_OutboxEvent", "Ops_TechnicalReceipt"];
+
+    [Fact]
+    public void EveryTenantOwnedEntity_HasTheTenantFilter()
+    {
+        using AudDbContext aud = AudDbContext.Create(Offline);
+        using CaseDbContext cases = CaseDbContext.Create(Offline);
+        using DocDbContext doc = DocDbContext.Create(Offline);
+        using IamDbContext iam = IamDbContext.Create(Offline);
+        using OperationsDbContext ops = OperationsDbContext.Create(Offline);
+        using OrgDbContext org = OrgDbContext.Create(Offline);
+
+        List<IEntityType> owned = new DbContext[] { aud, cases, doc, iam, ops, org }
+            .SelectMany(context => context.Model.GetEntityTypes())
+            .Where(entity => entity.FindProperty("OwnerTenantId") is not null)
+            .Where(entity => !NotYetReadable.Contains(entity.GetTableName()))
+            .ToList();
+
+        Assert.Equal(
+            ["Case_CaseHistory", "Case_CaseRecord", "Doc_Document", "Doc_DocumentVersion", "Doc_FileObject"],
+            owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
+        Assert.All(owned, entity => Assert.True(
+            entity.FindDeclaredQueryFilter("Tenant") is not null,
+            $"{entity.GetTableName()} has no tenant filter."));
+    }
+
+    [Fact]
+    public void EveryTenantQuery_IsSentWithTheTenantCondition()
+    {
+        TestTenant tenant = TestTenant.For(Guid.NewGuid());
+        using CaseDbContext cases = CaseDbContext.Create(Offline, tenant);
+        using DocDbContext doc = DocDbContext.Create(Offline, tenant);
+
+        string[] queries =
+        [
+            cases.CaseRecords.ToQueryString(),
+            cases.CaseHistory.ToQueryString(),
+            doc.Documents.ToQueryString(),
+            doc.DocumentVersions.ToQueryString(),
+            doc.FileObjects.ToQueryString(),
+        ];
+
+        Assert.All(queries, sql =>
+        {
+            Assert.Contains("WHERE", sql, StringComparison.Ordinal);
+            Assert.Contains("[OwnerTenantId] = @", sql, StringComparison.Ordinal);
+            Assert.Contains(tenant.Context!.TenantId.ToString(), sql, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Fact]
+    public async Task Save_ForAnotherTenant_IsRefusedBeforeReachingTheDatabase()
+    {
+        Broker other = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await using CaseDbContext cases = CaseDbContext.Create(Offline, TestTenant.For(Guid.NewGuid()));
+        cases.Add(NewDraftCase(other));
+
+        await AssertRefusedAsync(cases);
+    }
+
+    [Fact]
+    public async Task Save_WithoutATenant_IsRefused()
+    {
+        await using DocDbContext doc = DocDbContext.Create(Offline);
+        doc.Add(NewQuarantinedFile(Guid.NewGuid(), Guid.NewGuid()));
+
+        await AssertRefusedAsync(doc);
+    }
+
+    private static async Task AssertRefusedAsync(DbContext context)
+    {
+        InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("Tenant isolation:", refusal.Message, StringComparison.Ordinal);
+    }
+}

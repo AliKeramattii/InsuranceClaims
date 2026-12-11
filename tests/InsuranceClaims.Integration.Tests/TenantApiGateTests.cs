@@ -1,0 +1,87 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Xunit;
+
+namespace InsuranceClaims.Integration.Tests;
+
+/// <summary>
+/// Requests that must be refused before any data access. The host has no database configured, so
+/// no database server is needed.
+/// </summary>
+public sealed class TenantApiGateTests
+{
+    public static TheoryData<string, string> CaseOperations => new()
+    {
+        { "GET", "/api/cases" },
+        { "GET", "/api/cases/11111111-1111-1111-1111-111111111111" },
+        { "PUT", "/api/cases/11111111-1111-1111-1111-111111111111/accident-facts" },
+    };
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [MemberData(nameof(CaseOperations))]
+    public async Task WithoutASession_Is401_EvenWhenTheClientNamesATenant(string method, string path)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient client = host.Anonymous();
+        client.DefaultRequestHeaders.Add("X-Tenant-Id", Guid.NewGuid().ToString());
+
+        using HttpResponseMessage response = await SendAsync(client, method, path);
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseOperations))]
+    public async Task SessionWithoutAMembership_Is403(string method, string path)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient client = host.SignedIn(Guid.NewGuid(), membershipId: null);
+
+        using HttpResponseMessage response = await SendAsync(client, method, path);
+
+        await AssertProblemAsync(response, HttpStatusCode.Forbidden, "tenant_context_unavailable");
+    }
+
+    [Fact]
+    public async Task WithoutASession_AMalformedBodyIsNotEvenRead()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient client = host.Anonymous();
+        using StringContent body = new("{ not json", Encoding.UTF8, "application/json");
+
+        using HttpResponseMessage response = await client.PutAsync(
+            "/api/cases/11111111-1111-1111-1111-111111111111/accident-facts", body, Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
+    internal static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        JsonElement body = await ReadBodyAsync(response);
+        Assert.Equal(code, body.GetProperty("code").GetString());
+    }
+
+    /// <summary>
+    /// Can be called repeatedly on one response. Reading the content as a stream, as
+    /// ReadFromJsonAsync does, closes that stream and makes the next such read fail.
+    /// </summary>
+    internal static async Task<JsonElement> ReadBodyAsync(HttpResponseMessage response) =>
+        JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(Cancel));
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string method, string path)
+    {
+        using HttpRequestMessage request = new(new HttpMethod(method), path);
+        if (method == "PUT")
+        {
+            request.Content = JsonContent.Create(new { manualAddress = "Synthetic address" });
+        }
+
+        return await client.SendAsync(request, Cancel);
+    }
+}

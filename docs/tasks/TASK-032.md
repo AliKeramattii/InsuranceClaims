@@ -1,6 +1,6 @@
 # TASK-032 — زیرساخت Backend (Phase 06)
 
-**اجرا:** IN PROGRESS · گام‌های ۰ و ۱ انجام شد؛ گام ۲ پیاده‌سازی شد و اجرای آن روی SQL Server در انتظار مالک است  
+**اجرا:** IN PROGRESS · گام‌های ۰ تا ۲ انجام شد؛ گام ۳ پیاده‌سازی شد و تست‌های SQL آن در انتظار اجرای مالک است  
 **تأیید انسانی طرح:** تأییدشده در ۲۰۲۶-۱۲-۱۰  
 **تاریخ آغاز:** ۲۰۲۶-۱۲-۱۰  
 **مهلت اعلام‌شده:** یکشنبه ۲۰۲۶-۱۲-۱۳  
@@ -47,7 +47,7 @@
 | شناسه | معیار | شاهد | مرجع |
 | --- | --- | --- | --- |
 | AC-T032-01 | هر ماژول مرز خودش را دارد و جهت وابستگی مصوب رعایت می‌شود. دسترسی مستقیم به Persistence ماژول دیگر وجود ندارد. | تست خودکار وابستگی | [معماری ماژول‌ها](../16-MODULE_ARCHITECTURE.md#جهت-وابستگی-و-قراردادها) |
-| AC-T032-02 | Migration اولیه روی `InsuranceClaims_Test` با حساب `IC_Developer` اعمال می‌شود. مبلغ بدون Float و زمان رخداد UTC است. | خروجی اجرای Migration و تست | ADR-243، ADR-044 |
+| AC-T032-02 | Migration اولیه روی `InsuranceClaims_Test` با حساب `IC_Developer` اعمال می‌شود. مبلغ بدون Float و زمان رخداد UTC است. | خروجی اجرای Migration و تست. **احراز شد** (۲۰۲۶-۱۲-۱۰، [شاهد](#گام-۲--ef-core-و-migration-اولیه-۲۰۲۶-۱۲-۱۰)) | ADR-243، ADR-044 |
 | AC-T032-03 | Tenant از مرجع Backend تعیین می‌شود. خواندن، فهرست و نوشتن متقاطع دو Tenant رد می‌شود و مقدار Route/Header/Body اختیار نمی‌دهد. | تست روی SQL Server واقعی | [ماتریس جداسازی](../17-TENANT_IDENTITY_SECURITY_ARCHITECTURE.md#ماتریس-جداسازی-tenant) |
 | AC-T032-04 | نشست مرجع‌دار با Cookie دارای Secure و HttpOnly، سقف و بی‌کاری طبق زمینه، ابطال مؤثر در درخواست بعدی و Antiforgery برای عمل تغییردهنده. | تست HTTP | ADR-082، [نشست و ابطال](../17-TENANT_IDENTITY_SECURITY_ARCHITECTURE.md#نشست-و-ابطال) |
 | AC-T032-05 | ورود کارمند با رمز (Password Hash) و OTP، محدودیت ۵ خطا و ۱۵ دقیقه. CAPTCHA و SMS پشت Adapter و در نبود ارائه‌دهنده fail-closed‌اند. | تست واحد و HTTP با Fake فقط در تست | ADR-087، ADR-201 |
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1
 
 ### گام ۲ — EF Core و Migration اولیه (۲۰۲۶-۱۲-۱۰)
 
-**وضعیت:** پیاده‌سازی و بررسی بدون سرور انجام شد. اعمال Migration روی `InsuranceClaims_Test` و تست‌های موتور **NOT EVALUATED** تا اجرای مالک.
+**وضعیت:** انجام شد. **AC-T032-02 احراز شد:** مالک در ۲۰۲۶-۱۲-۱۰ گزارش کرد `Test-SqlIntegration.ps1` با حساب `IC_Developer` با ۷۲ موفق از ۷۲ و بدون Skip اجرا شد؛ این اجرا شامل اعمال Migration روی `InsuranceClaims_Test` و تست‌های Schema و قیود است (Commit ‏`a52bd72`). شاهد روی SQL Server 2022 Express با سطح سازگاری ۱۵۰ است (ADR-248).
 
 - `Microsoft.EntityFrameworkCore.SqlServer` نسخه `10.0.16`. هر مالک جدول `DbContext`، Migration و جدول تاریخچه خود را دارد. تنظیمات مشترک در `src/Shared/Persistence` به‌صورت منبع پیوندی است تا مرز ماژول‌ها تغییر نکند.
 - ۲۰ جدول از ۷۹ جدول نامزد، همه در `dbo`:
@@ -130,7 +130,7 @@ powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1
 - اتصال برنامه از `ConnectionStrings:InsuranceClaims` در User Secrets خوانده می‌شود. مقداری تنظیم نشده است و در نبود آن دسترسی به داده fail-closed است.
 - مجوز لازم همان مجوز موجود `IC_Developer` است (`CREATE TABLE` و حقوق Schema ‏`dbo`)؛ `db_owner` لازم نیست.
 
-**شاهد (بدون اتصال SQL):**
+**شاهد پیش از اجرای مالک (بدون اتصال SQL):**
 
 | بررسی | نتیجه |
 | --- | --- |
@@ -144,11 +144,55 @@ powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1
 
 **ساخت Migration بعدی:** بسته `Microsoft.EntityFrameworkCore.Design` موقتاً به Host افزوده شود، `dotnet ef migrations add` با `--context` و `--project` مالک اجرا شود و سپس بسته و تغییر Lock File برگردانده شوند. ویرایش‌های دستی Migration موجود حفظ شوند.
 
+### گام ۳ — زمینه Tenant و جداسازی (۲۰۲۶-۱۲-۱۰)
+
+**وضعیت:** پیاده‌سازی و بررسی بدون سرور انجام شد. تست‌های SQL این گام **NOT EVALUATED** تا اجرای مالک؛ بنابراین AC-T032-03 هنوز احراز نشده است.
+
+**تعیین Tenant** فقط در Backend انجام می‌شود:
+
+- Principal احرازشده فقط شناسه حساب و عضویت منتخب را دارد (`SessionClaimTypes` در IAM). Route، Query، Header و Body خوانده نمی‌شوند.
+- ORG در هر درخواست عضویت را با پایگاه داده تطبیق می‌دهد: متعلق به همان حساب، `Active`، دارای `EffectiveFrom` و در بازه اثر، در سازمان کارگزاری `Active`. در غیر این صورت `403 tenant_context_unavailable`.
+- این کنترل پیش از خواندن Body و ساخت سرویس‌های داده اجرا می‌شود. بدون احراز هویت پاسخ `401 authentication_required` است.
+
+**اعمال جداسازی** در CASE و DOC:
+
+- فیلتر نام‌دار `Tenant` روی هر پنج Entity دارای مالک. بدون زمینه Tenant هیچ ردیفی دیده نمی‌شود.
+- فیلتر نوشتن را پوشش نمی‌دهد؛ هر `SaveChanges` ردیف خارج از Tenant جاری را رد می‌کند.
+- Endpointها شرط Tenant جداگانه ندارند تا حذف فیلتر در تست آشکار شود.
+
+**API** ([قرارداد OpenAPI](../../src/Web/InsuranceClaims.Host/wwwroot/openapi/cases.json)): `GET /api/cases`، `GET /api/cases/{caseId}` و `PUT /api/cases/{caseId}/accident-facts`. پرونده Tenant دیگر و پرونده ناموجود هر دو `404 resource_unavailable` می‌دهند. ورود هنوز وجود ندارد، پس در برنامه واقعی هر سه مسیر `401` می‌دهند.
+
+**شاهد (بدون اتصال SQL):**
+
+| بررسی | نتیجه |
+| --- | --- |
+| Restore قفل‌شده با `NU1900–NU1905` به‌عنوان خطا | موفق؛ وابستگی تازه‌ای افزوده نشد |
+| Build ‏Release کل Solution | صفر خطا، صفر هشدار |
+| `dotnet test -c Release` | ۱۴۹ تست: ۸۶ موفق، ۰ ناموفق، ۶۳ Skip |
+| پروژه Integration | ۱۰۲ تست: ۳۹ موفق، ۶۳ Skip (نیازمند SQL Server) |
+| آزمون منفی: حذف موقت فیلتر CASE | دو تست `TenantFilterModelTests` شکست خوردند و `Case_CaseRecord` و `Case_CaseHistory` را نام بردند؛ فایل برگردانده شد |
+| اجرای Host واقعی | `/api/cases` بدون نشست `401`؛ `/api/setup/status` و `/` ‏`200` |
+
+اجرای Host نقصی را آشکار کرد: کنترل Tenant ابتدا Endpoint Filter بود و درخواست ناشناس پیش از آن به ساخت `DbContext` می‌رسید و `500` می‌گرفت. کنترل به پیچیدن کل Endpoint منتقل شد و تست‌های ورودی اکنون Host را بدون رشته اتصال اجرا می‌کنند.
+
+**تست‌های SQL در انتظار اجرا** (۱۹ مورد تازه، دو Tenant ساختگی): خواندن، فهرست و ویرایش متقاطع؛ برابری پاسخ با منبع ناموجود؛ بی‌اثر بودن Tenant اعلامی Client؛ عضویت حساب دیگر؛ لغو، انقضا و تعلیق در درخواست بعدی؛ شاهد منفی `IgnoreQueryFilters`؛ سند و فایل؛ `ExecuteUpdate/Delete`؛ رد ذخیره ردیف دیگر. داده این تست‌ها Commit و پس از هر تست حذف می‌شود.
+
+**اجرای نخست مالک روی SQL (۲۰۲۶-۱۲-۱۰):** ۱۰۱ موفق از ۱۰۲. `Read_AnotherTenantsCase_Is404_ExactlyLikeAMissingCase` با `ObjectDisposedException` شکست خورد: دو Helper تست بدنه یک پاسخ را دوبار به‌صورت Stream می‌خواندند. خطا بدون SQL بازتولید و با خواندن بدنه به‌صورت رشته رفع شد؛ Assertionها و کد محصول تغییر نکردند. پس از رفع: Restore قفل‌شده و Build موفق، ۸۶ تست غیر SQL موفق. اجرای دوباره مالک در انتظار است.
+
+**حدود این گام:**
+
+- احراز هویت و نشست در گام ۴ است. تست‌ها یک طرح ورود فقط‌تستی دارند.
+- مجوز نقش و منبع در گام ۵ است؛ فعلاً هر عضو فعال Tenant همان حقوق را دارد. وضعیت حساب IAM باید در اعتبارسنجی نشست گام ۴ سنجیده شود.
+- هر نوع تعلیق سازمان دسترسی را می‌بندد. این از قاعده تعلیق تجاری سخت‌گیرانه‌تر است و ادامه محدود کار جاری تصمیم نشده است.
+- مسیر ویرایش هنوز Antiforgery (گام ۴)، `ETag/If-Match`، Audit و تاریخچه پرونده (گام ۶) ندارد.
+- `Aud_AuditEnvelope`، `Ops_TechnicalReceipt` و `Ops_OutboxEvent` فیلتر ندارند و مسیر خواندن هم ندارند. پیش از افزودن خواندن باید دامنه‌بندی شوند.
+- `IgnoreQueryFilters` و SQL خام فیلتر را دور می‌زنند و در کد محصول استفاده نشده‌اند.
+
 ## ریسک‌ها و موانع
 
 | مورد | اثر | اقدام و مسئول |
 | --- | --- | --- |
-| Migration گام ۲ هنوز روی SQL Server اجرا نشده است. | AC-T032-02 **NOT EVALUATED**. | مالک دستور تست SQL را در ترمینال `IC_Developer` اجرا و نتیجه را گزارش کند. |
+| تست‌های SQL گام ۳ هنوز به‌طور کامل موفق ثبت نشده‌اند (۱۰۱ از ۱۰۲؛ خطای تست رفع شد). | AC-T032-03 **NOT EVALUATED**. | مالک دستور تست SQL را در ترمینال `IC_Developer` اجرا و نتیجه را گزارش کند. |
 | محیط توسعه SQL Server 2022 Express است، نه 2019 (ADR-248). | شاهد تست رفتار موتور 2019 را اثبات نمی‌کند. | پیش از پذیرش گیت‌های وابسته، اجرا روی 2019. |
 | دو وابستگی بومی `SqlClient` مجوز اختصاصی Microsoft دارند. | شرایط توزیع جدا از MIT. | بررسی مالک پیش از توزیع. [اعلان‌ها](../dependencies/NOTICE.md) |
 | هر دو محیط شناخته‌شده SQL در وضعیت RTM هستند (`15.0.2000.5` و `16.0.1000.6`). | گیت آزمون موتور و Provider. | مالک Instance وضعیت وصله امنیتی را بررسی کند. |

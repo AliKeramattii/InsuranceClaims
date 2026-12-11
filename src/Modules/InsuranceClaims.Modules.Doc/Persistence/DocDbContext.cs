@@ -1,11 +1,13 @@
 using System.Data.Common;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
 namespace InsuranceClaims.Modules.Doc.Persistence;
 
-internal sealed class DocDbContext(DbContextOptions<DocDbContext> options) : DbContext(options)
+internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurrentTenant? currentTenant)
+    : DbContext(options)
 {
     internal const string TablePrefix = "Doc_";
 
@@ -13,11 +15,28 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options) : DbC
     public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
     public DbSet<FileObject> FileObjects => Set<FileObject>();
 
-    internal static DocDbContext Create(string connectionString) =>
-        new(ModulePersistence.Options<DocDbContext>(connectionString, TablePrefix));
+    /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
-    internal static DocDbContext Create(DbConnection connection) =>
-        new(ModulePersistence.Options<DocDbContext>(connection, TablePrefix));
+    /// <summary>A context without a tenant, for migrations and checks that need none.</summary>
+    internal static DocDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<DocDbContext>(connectionString, TablePrefix), tenant);
+
+    internal static DocDbContext Create(DbConnection connection, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<DocDbContext>(connection, TablePrefix), tenant);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -71,6 +90,14 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options) : DbC
                     "[AvailabilityState] <> 'Available' OR ([ByteLength] IS NOT NULL AND [ValidatedMediaType] IS NOT NULL AND [ContentSha256] IS NOT NULL AND [InspectionEvidenceRef] IS NOT NULL)");
             });
         });
+
+        // Every read of tenant data is limited to the current tenant (AC-T032-03).
+        modelBuilder.Entity<Document>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<DocumentVersion>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<FileObject>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }

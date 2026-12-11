@@ -29,6 +29,9 @@ internal sealed class SyntheticUnitOfWork : IAsyncDisposable
 
     internal SqlTransaction Transaction { get; }
 
+    /// <summary>The tenant the CASE and DOC contexts act in.</summary>
+    internal TestTenant Tenant { get; } = new();
+
     internal IamDbContext Iam { get; private set; } = null!;
 
     internal OrgDbContext Org { get; private set; } = null!;
@@ -52,8 +55,8 @@ internal sealed class SyntheticUnitOfWork : IAsyncDisposable
         SyntheticUnitOfWork work = new(connection, transaction);
         work.Iam = await work.EnlistAsync(IamDbContext.Create(connection));
         work.Org = await work.EnlistAsync(OrgDbContext.Create(connection));
-        work.Case = await work.EnlistAsync(CaseDbContext.Create(connection));
-        work.Doc = await work.EnlistAsync(DocDbContext.Create(connection));
+        work.Case = await work.EnlistAsync(CaseDbContext.Create(connection, work.Tenant));
+        work.Doc = await work.EnlistAsync(DocDbContext.Create(connection, work.Tenant));
         work.Aud = await work.EnlistAsync(AudDbContext.Create(connection));
         work.Ops = await work.EnlistAsync(OperationsDbContext.Create(connection));
         return work;
@@ -145,6 +148,7 @@ internal sealed class SyntheticUnitOfWork : IAsyncDisposable
 
     internal async Task<CaseRecord> AddDraftCaseAsync(Broker broker)
     {
+        Tenant.Use(broker.TenantId);
         CaseRecord record = NewDraftCase(broker);
         Case.Add(record);
         await Case.SaveChangesAsync(Cancel);
@@ -164,6 +168,7 @@ internal sealed class SyntheticUnitOfWork : IAsyncDisposable
     /// <summary>A document with one version, which is not yet marked as current.</summary>
     internal async Task<(Document Document, DocumentVersion Version)> AddDocumentAsync(CaseRecord record, Broker broker)
     {
+        Tenant.Use(record.OwnerTenantId);
         FileObject file = NewQuarantinedFile(record.OwnerTenantId, record.CaseId);
         Document document = new()
         {

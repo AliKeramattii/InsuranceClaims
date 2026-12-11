@@ -1,6 +1,9 @@
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
+using InsuranceClaims.Modules.Org.Tenancy;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace InsuranceClaims.Modules.Org;
 
@@ -14,6 +17,9 @@ public static class OrgModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<OrgDbContext>(OrgDbContext.TablePrefix);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<TenantContextAccessor>();
+        services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
         return services;
     }
 

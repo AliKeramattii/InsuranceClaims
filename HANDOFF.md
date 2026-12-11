@@ -2,7 +2,7 @@
 
 ## تحویل جاری · TASK-032 · ۲۰۲۶-۱۲-۱۰
 
-گام‌های ۰ و ۱ و آماده‌سازی SQL در Commit ‏`be2003b` هستند. مالک وارسی SQL (`ExitCode=0` روی هر دو پایگاه) و تست Integration (۲۳ از ۲۳) را با `IC_Developer` گزارش کرد. گام ۲ (EF Core 10، ۲۰ جدول، Migration اولیه) پیاده‌سازی شده و Commit نشده است: Build بدون خطا، ۷۵ تست موفق و ۴۴ تست SQL ‏Skip. **اقدام بعدی:** مالک در ترمینال `IC_Developer` دستور `powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` را اجرا کند (انتظار: ۷۲ موفق، بدون Skip)؛ پس از آن گام ۳ (زمینه Tenant). نسخه سالم SDK ‏`10.0.403` در `E:\dotnet403` است. [TASK-032](docs/tasks/TASK-032.md)
+گام‌های ۰ تا ۲ Commit شده‌اند (`be2003b`، `a52bd72`). مالک اجرای گام ۲ را با `IC_Developer` گزارش کرد (۷۲ از ۷۲، بدون Skip) و AC-T032-02 احراز شد. گام ۳ (زمینه Tenant و جداسازی) پیاده‌سازی شده و Commit نشده است: Build بدون خطا، ۸۶ تست موفق و ۶۳ تست SQL ‏Skip. اجرای نخست مالک روی SQL ‏۱۰۱ از ۱۰۲ بود؛ خطای خواندن دوباره بدنه پاسخ در تست رفع شد. **اقدام بعدی:** مالک در ترمینال `IC_Developer` دستور `powershell -ExecutionPolicy Bypass -File scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` را اجرا کند (انتظار: ۱۰۲ موفق، بدون Skip)؛ پس از آن گام ۴ (نشست و ورود). نسخه سالم SDK ‏`10.0.403` در `E:\dotnet403` است. [TASK-032](docs/tasks/TASK-032.md)
 
 ## تحویل جاری · Phase 05 · ۲۰۲۶-۱۲-۰۹
 

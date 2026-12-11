@@ -1,0 +1,131 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Case API",
+    "version": "0.1.0",
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. Sign-in is not available yet, so these operations currently answer 401."
+  },
+  "paths": {
+    "/api/cases": {
+      "get": {
+        "operationId": "ListCases",
+        "summary": "List the newest cases of the current tenant (at most 100)",
+        "responses": {
+          "200": {
+            "description": "Cases of the current tenant only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Case" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/TenantContextUnavailable" }
+        }
+      }
+    },
+    "/api/cases/{caseId}": {
+      "get": {
+        "operationId": "GetCase",
+        "summary": "Read one case of the current tenant",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": {
+            "description": "The case",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/TenantContextUnavailable" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/accident-facts": {
+      "put": {
+        "operationId": "UpdateCaseAccidentFacts",
+        "summary": "Replace the accident facts of a draft case of the current tenant",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccidentFacts" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated case",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
+          },
+          "400": {
+            "description": "A field is invalid",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/TenantContextUnavailable" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": {
+            "description": "code case_not_draft or case_changed",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    },
+    "responses": {
+      "AuthenticationRequired": {
+        "description": "code authentication_required",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "TenantContextUnavailable": {
+        "description": "code tenant_context_unavailable: the session has no currently valid membership of an active brokerage",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "ResourceUnavailable": {
+        "description": "code resource_unavailable: the case does not exist or belongs to another tenant",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "Case": {
+        "type": "object",
+        "required": ["caseId", "state", "createdAt"],
+        "properties": {
+          "caseId": { "type": "string", "format": "uuid" },
+          "state": { "type": "string", "enum": ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "accidentKind": { "type": ["string", "null"] },
+          "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
+          "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
+          "manualAddress": { "type": ["string", "null"] }
+        }
+      },
+      "AccidentFacts": {
+        "type": "object",
+        "properties": {
+          "accidentKind": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9]{1,64}$" },
+          "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
+          "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
+          "manualAddress": { "type": ["string", "null"], "maxLength": 1000 }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string" },
+          "traceId": { "type": "string" }
+        }
+      }
+    }
+  }
+}

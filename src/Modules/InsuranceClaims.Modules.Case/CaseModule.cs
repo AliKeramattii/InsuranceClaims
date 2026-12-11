@@ -1,5 +1,9 @@
+using InsuranceClaims.Modules.Case.Api;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Case;
@@ -15,6 +19,14 @@ public static class CaseModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<CaseDbContext>(CaseDbContext.TablePrefix);
         return services;
+    }
+
+    /// <summary>Maps the case API. Every endpoint is limited to the tenant of the session.</summary>
+    public static IEndpointRouteBuilder MapCaseEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        CaseEndpoints.Map(endpoints.MapGroup("/api/cases").RequireTenantContext());
+        return endpoints;
     }
 
     /// <summary>

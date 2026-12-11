@@ -1,11 +1,13 @@
 using System.Data.Common;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
 namespace InsuranceClaims.Modules.Case.Persistence;
 
-internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options) : DbContext(options)
+internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICurrentTenant? currentTenant)
+    : DbContext(options)
 {
     internal const string TablePrefix = "Case_";
 
@@ -14,11 +16,28 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options) : D
     public DbSet<CaseRecord> CaseRecords => Set<CaseRecord>();
     public DbSet<CaseHistory> CaseHistory => Set<CaseHistory>();
 
-    internal static CaseDbContext Create(string connectionString) =>
-        new(ModulePersistence.Options<CaseDbContext>(connectionString, TablePrefix));
+    /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
-    internal static CaseDbContext Create(DbConnection connection) =>
-        new(ModulePersistence.Options<CaseDbContext>(connection, TablePrefix));
+    /// <summary>A context without a tenant, for migrations and checks that need none.</summary>
+    internal static CaseDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<CaseDbContext>(connectionString, TablePrefix), tenant);
+
+    internal static CaseDbContext Create(DbConnection connection, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<CaseDbContext>(connection, TablePrefix), tenant);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,6 +77,12 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options) : D
                 "CK_Case_CaseHistory_States",
                 $"[AfterState] IN {States} AND ([BeforeState] IS NULL OR [BeforeState] IN {States})"));
         });
+
+        // Every read of tenant data is limited to the current tenant (AC-T032-03).
+        modelBuilder.Entity<CaseRecord>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<CaseHistory>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }

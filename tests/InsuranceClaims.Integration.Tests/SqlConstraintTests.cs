@@ -81,7 +81,7 @@ public sealed class SqlConstraintTests(SqlSchemaFixture schema)
 
         // Nothing was committed, so the effect is gone as a whole.
         await using CaseDbContext after = CaseDbContext.Create(schema.RequireConnectionString());
-        Assert.False(await after.CaseRecords.AnyAsync(x => x.CaseId == caseId, Cancel));
+        Assert.False(await after.CaseRecords.IgnoreQueryFilters().AnyAsync(x => x.CaseId == caseId, Cancel));
     }
 
     [Fact]
@@ -119,7 +119,9 @@ public sealed class SqlConstraintTests(SqlSchemaFixture schema)
     {
         await using SyntheticUnitOfWork work = await BeginAsync(schema);
         Broker broker = await work.AddBrokerAsync();
-        work.Case.Add(NewDraftCase(broker with { TenantId = Guid.NewGuid() }));
+        Guid unknownTenant = Guid.NewGuid();
+        work.Tenant.Use(unknownTenant);
+        work.Case.Add(NewDraftCase(broker with { TenantId = unknownTenant }));
 
         await AssertRejectedByAsync(work.Case, "FK_Case_CaseRecord_Org_BrokerageTenant_OwnerTenantId");
     }
@@ -131,6 +133,8 @@ public sealed class SqlConstraintTests(SqlSchemaFixture schema)
         Broker brokerA = await work.AddBrokerAsync();
         Broker brokerB = await work.AddBrokerAsync();
         CaseRecord caseOfA = await work.AddDraftCaseAsync(brokerA);
+        // B writes within its own tenant, so only the database can see that the case is not B's.
+        work.Tenant.Use(brokerB.TenantId);
         work.Case.Add(NewHistory(brokerB.TenantId, caseOfA.CaseId, brokerB.AccountId));
 
         await AssertRejectedByAsync(work.Case, "FK_Case_CaseHistory_Case_CaseRecord");
@@ -143,6 +147,7 @@ public sealed class SqlConstraintTests(SqlSchemaFixture schema)
         Broker brokerA = await work.AddBrokerAsync();
         Broker brokerB = await work.AddBrokerAsync();
         CaseRecord caseOfA = await work.AddDraftCaseAsync(brokerA);
+        work.Tenant.Use(brokerB.TenantId);
         work.Doc.Add(NewQuarantinedFile(brokerB.TenantId, caseOfA.CaseId));
 
         await AssertRejectedByAsync(work.Doc, "FK_Doc_FileObject_Case_CaseRecord_OwnerTenantId_CaseId");
@@ -301,7 +306,7 @@ public sealed class SqlConstraintTests(SqlSchemaFixture schema)
         await using SyntheticUnitOfWork work = await BeginAsync(schema);
         Broker broker = await work.AddBrokerAsync();
         CaseRecord created = await work.AddDraftCaseAsync(broker);
-        CaseDbContext other = await work.EnlistAsync(CaseDbContext.Create(work.Connection));
+        CaseDbContext other = await work.EnlistAsync(CaseDbContext.Create(work.Connection, work.Tenant));
         CaseRecord staleCopy = await other.CaseRecords.SingleAsync(x => x.CaseId == created.CaseId, Cancel);
 
         created.ManualAddress = "Synthetic address 1";

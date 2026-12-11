@@ -1,0 +1,13 @@
+namespace InsuranceClaims.Modules.Iam.Contracts;
+
+/// <summary>
+/// Claims of an authenticated principal. Only the backend's authentication handler may issue them,
+/// from its own session record; nothing the client sends is copied into them.
+/// </summary>
+public static class SessionClaimTypes
+{
+    public const string AccountId = "ic:account_id";
+
+    /// <summary>The organization membership selected for this session. Absent in a personal session.</summary>
+    public const string MembershipId = "ic:membership_id";
+}

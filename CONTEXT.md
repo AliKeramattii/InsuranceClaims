@@ -2,7 +2,7 @@
 
 ## آغاز Phase 06 · TASK-032 · ۲۰۲۶-۱۲-۱۰
 
-مالک محصول شروع Phase 06 را مجاز کرد. Phase 06 **IN PROGRESS / ۰٪**، پروژه **۳۰٫۰۰٪** و چک‌لیست **۲۵ از ۵۰** است. طرح و وزن‌ها تأیید شدند. گام‌های ۰ و ۱ و محیط SQL Server 2022 Express (ADR-248) در Commit ‏`be2003b` هستند و مالک آن محیط را با `IC_Developer` وارسی کرد. گام ۲ در Branch ‏`phase-06-backend` پیاده‌سازی شده و Commit نشده است: EF Core 10 با ۲۰ جدول در `dbo`، Migration جدا برای هر مالک و تست‌های Schema. اعمال Migration روی SQL Server **NOT EVALUATED** تا اجرای مالک. [TASK-032](docs/tasks/TASK-032.md)
+مالک محصول شروع Phase 06 را مجاز کرد. Phase 06 **IN PROGRESS / ۰٪**، پروژه **۳۰٫۰۰٪** و چک‌لیست **۲۵ از ۵۰** است. طرح و وزن‌ها تأیید شدند. گام‌های ۰ تا ۲ در Branch ‏`phase-06-backend` Commit شده‌اند و AC-T032-02 با اجرای مالک روی `InsuranceClaims_Test` احراز شد (۷۲ از ۷۲). گام ۳ پیاده‌سازی شده و Commit نشده است: Tenant فقط از عضویت تأییدشده در Backend تعیین می‌شود، CASE و DOC فیلتر و کنترل نوشتن Tenant دارند و API پرونده برای Tenant دیگر `404` می‌دهد. تست‌های SQL گام ۳ **NOT EVALUATED** تا اجرای مالک. [TASK-032](docs/tasks/TASK-032.md)
 
 ## وضعیت رسمی · خاتمه Phase 05 · ۲۰۲۶-۱۲-۰۹
 
