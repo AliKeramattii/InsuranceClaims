@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AccessDenied" xml:space="preserve"><value>دسترسی به این صفحه مجاز نیست.</value></data>
+  <data name="BackHome" xml:space="preserve"><value>بازگشت به خانه</value></data>
+  <data name="BrandPlaceholder" xml:space="preserve"><value>نام سامانه</value></data>
+  <data name="Captcha" xml:space="preserve"><value>پاسخ CAPTCHA</value></data>
+  <data name="ChooseMembership" xml:space="preserve"><value>سازمان را انتخاب کنید</value></data>
+  <data name="ErrorReference" xml:space="preserve"><value>کد پیگیری</value></data>
+  <data name="Loading" xml:space="preserve"><value>در حال بارگذاری…</value></data>
+  <data name="LoginIdentifier" xml:space="preserve"><value>نام کاربری</value></data>
+  <data name="NavCases" xml:space="preserve"><value>پرونده‌ها</value></data>
+  <data name="NavHome" xml:space="preserve"><value>خانه</value></data>
+  <data name="NavReports" xml:space="preserve"><value>گزارش‌ها</value></data>
+  <data name="NavSettings" xml:space="preserve"><value>تنظیمات</value></data>
+  <data name="NavigationLabel" xml:space="preserve"><value>منوی اصلی</value></data>
+  <data name="NotBuiltYet" xml:space="preserve"><value>این بخش هنوز ساخته نشده است.</value></data>
+  <data name="NotFoundTitle" xml:space="preserve"><value>صفحه پیدا نشد</value></data>
+  <data name="Organization" xml:space="preserve"><value>سازمان</value></data>
+  <data name="OtpCode" xml:space="preserve"><value>کد شش‌رقمی</value></data>
+  <data name="OtpFormat" xml:space="preserve"><value>کد باید شش رقم باشد.</value></data>
+  <data name="OtpHelp" xml:space="preserve"><value>کدی را که برایتان ارسال شد وارد کنید. کد پنج دقیقه اعتبار دارد.</value></data>
+  <data name="OtpSubmit" xml:space="preserve"><value>ورود</value></data>
+  <data name="OtpTitle" xml:space="preserve"><value>کد یک‌بارمصرف</value></data>
+  <data name="Password" xml:space="preserve"><value>رمز عبور</value></data>
+  <data name="RequiredFields" xml:space="preserve"><value>همه فیلدها را کامل کنید.</value></data>
+  <data name="RuntimeCheckButton" xml:space="preserve"><value>بررسی اجرا</value></data>
+  <data name="RuntimeCheckFailed" xml:space="preserve"><value>محیط اجرای پیش‌بینی‌نشده</value></data>
+  <data name="RuntimeCheckPassed" xml:space="preserve"><value>تعامل در WebAssembly اجرا شد</value></data>
+  <data name="RuntimeCheckReady" xml:space="preserve"><value>آمادهٔ بررسی</value></data>
+  <data name="RuntimeCheckTitle" xml:space="preserve"><value>آزمون اجرای مرورگر</value></data>
+  <data name="SignInSubmit" xml:space="preserve"><value>ادامه</value></data>
+  <data name="SignInTitle" xml:space="preserve"><value>ورود کارکنان</value></data>
+  <data name="SignOut" xml:space="preserve"><value>خروج</value></data>
+  <data name="SkipToContent" xml:space="preserve"><value>پرش به محتوا</value></data>
+  <data name="StartOver" xml:space="preserve"><value>شروع دوباره</value></data>
+  <data name="Working" xml:space="preserve"><value>در حال انجام…</value></data>
+  <data name="Error_antiforgery_rejected" xml:space="preserve"><value>درخواست پذیرفته نشد. صفحه را دوباره بارگذاری کنید.</value></data>
+  <data name="Error_authentication_required" xml:space="preserve"><value>نشست شما پایان یافته است. دوباره وارد شوید.</value></data>
+  <data name="Error_authentication_unavailable" xml:space="preserve"><value>ورود در حال حاضر در دسترس نیست.</value></data>
+  <data name="Error_captcha_rejected" xml:space="preserve"><value>پاسخ CAPTCHA پذیرفته نشد.</value></data>
+  <data name="Error_https_required" xml:space="preserve"><value>ورود فقط با اتصال امن (HTTPS) ممکن است.</value></data>
+  <data name="Error_invalid_credentials" xml:space="preserve"><value>نام کاربری یا رمز عبور درست نیست، یا ورود به این حساب فعلاً ممکن نیست.</value></data>
+  <data name="Error_invalid_request" xml:space="preserve"><value>اطلاعات واردشده معتبر نیست.</value></data>
+  <data name="Error_network" xml:space="preserve"><value>ارتباط با سرور برقرار نشد.</value></data>
+  <data name="Error_otp_rejected" xml:space="preserve"><value>کد پذیرفته نشد. اگر منقضی شده است، دوباره شروع کنید.</value></data>
+  <data name="Error_otp_requested_too_soon" xml:space="preserve"><value>برای دریافت کد تازه یک دقیقه صبر کنید.</value></data>
+  <data name="Error_otp_temporarily_locked" xml:space="preserve"><value>پس از چند کد نادرست، دریافت کد تا پانزده دقیقه ممکن نیست.</value></data>
+  <data name="Error_rate_limited" xml:space="preserve"><value>تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.</value></data>
+  <data name="Error_unknown" xml:space="preserve"><value>خطایی رخ داد. دوباره تلاش کنید.</value></data>
+</root>

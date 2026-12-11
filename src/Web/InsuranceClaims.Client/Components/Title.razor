@@ -1,0 +1,10 @@
+<PageTitle>@Text · @(Brand.ProductName ?? UiText.BrandPlaceholder)</PageTitle>
+<h1 tabindex="-1">@Text</h1>
+
+@code {
+    [CascadingParameter]
+    public BrandSettings Brand { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = default!;
+}

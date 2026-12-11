@@ -2,7 +2,15 @@
 
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
-## تحویل جاری · پذیرش Phase 06 · ۲۰۲۶-۱۲-۱۰ (ثبت ۲۰۲۶-۱۲-۱۱)
+## تحویل جاری · TASK-033 بازنشانی رمز Development · ۲۰۲۶-۱۲-۱۱
+
+مالک رمز مدیر Dev را به یاد نداشت (گزارش مالک: ورود با `WrongPassword` رد می‌شود، ۳ تلاش ناموفق، بدون قفل). فرمان فقط‌توسعه `reset-staff-password` ‏(`Invoke-DevSetup.ps1 -Step ResetPassword`) افزوده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۰۶ تست: ۳۰۲ موفق، ۰ ناموفق، ۲۰۴ Skip. تست‌های SQL و اجرای فرمان روی پایگاه Dev **NOT EVALUATED** هستند. **اقدام بعدی مالک:** ۱) توقف برنامه در حال اجرا؛ ۲) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۴۰۸ از ۴۰۸)؛ ۳) `scripts\Invoke-DevSetup.ps1 -Step ResetPassword -DotnetRoot E:\dotnet403`؛ ۴) `scripts\Start-DevApp.ps1 -DotnetRoot E:\dotnet403` و ورود؛ ۵) Commit. [جزئیات](docs/tasks/TASK-033.md#بازنشانی-رمز-کارکنان-در-development--۲۰۲۶-۱۲-۱۱-commit-نشده)
+
+## تحویل پیشین · TASK-033 گام ۱ · ۲۰۲۶-۱۲-۱۱
+
+گام ۱ از [TASK-033](docs/tasks/TASK-033.md) (پوسته Blazor، RTL، ورود کارکنان و خروج، نگهبان مسیرها) پیاده شد و **Commit نشده است**. اجرای مرورگر دو ایراد را نشان داد که رفع شدند. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۴۸۸ تست: ۲۹۲ موفق، ۰ ناموفق، ۱۹۶ Skip. تست‌های SQL و ورود کامل در مرورگر **NOT EVALUATED** هستند. [Design System](docs/31-UI_DESIGN_SYSTEM.md) پیشنهاد شده و منتظر تأیید مالک است. درصد رسمی Phase 07 برابر **۰٪** و پروژه **۴۲٫۰۰٪**. **اقدام بعدی مالک:** ۱) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۳۹۰ از ۳۹۰)؛ ۲) `scripts\Start-DevApp.ps1 -DotnetRoot E:\dotnet403` و ورود مدیر Dev؛ ۳) تأیید یا اصلاح Design System؛ ۴) Commit. گام ۲ آغاز نشده است.
+
+## تحویل پیشین · پذیرش Phase 06 · ۲۰۲۶-۱۲-۱۰ (ثبت ۲۰۲۶-۱۲-۱۱)
 
 مالک Phase 06 را با موارد باز پذیرفت ([ADR-255](docs/11-DECISIONS.md#adr-255--پذیرش-مشروط-phase-06)). Phase 06 **ACCEPTED / ۱۰۰٪**، پروژه **۴۲٫۰۰٪**، چک‌لیست **۳۰ از ۵۰**. آخرین کد `a15369b` است و مالک SQL را ۳۷۴ از ۳۷۴ گزارش کرد. این نشست فقط مستندات را تغییر داد؛ تغییرات **Commit نشده‌اند**. **اقدام بعدی:** ۱) Commit و Push مستندات توسط مالک؛ ۲) آغاز Phase 07 (ADR-253) با صفحه ورود و ارزیابی مرورگر. چهار ریسک باز مسئول و موعد دارند: [ریسک‌های باز](docs/tasks/TASK-032.md#ریسکهای-باز-پذیرش-phase-06).
 

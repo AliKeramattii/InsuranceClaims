@@ -1,0 +1,16 @@
+@* A refusal in words the user can act on, and the id support can search the log for. *@
+@if (Error is not null)
+{
+    <div class="alert" role="alert">
+        <p>@UiText.ForProblem(Error.Code)</p>
+        @if (Error.TraceId is not null)
+        {
+            <p class="alert-reference">@UiText.ErrorReference: <bdi dir="ltr">@Error.TraceId</bdi></p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public ApiError? Error { get; set; }
+}

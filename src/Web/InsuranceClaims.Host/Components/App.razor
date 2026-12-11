@@ -1,17 +1,29 @@
+@inject IConfiguration Configuration
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
+    @* No favicon yet (it is a brand setting): this stops the browser asking for a file that is not there. *@
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <ImportMap />
-    <HeadOutlet />
+    <HeadOutlet @rendermode="Browser" />
 </head>
-<body>
-    <main>
-        <Routes />
-    </main>
+<body style="@BrandSettings.ColorVariables(Configuration["Branding:PrimaryColor"], Configuration["Branding:AccentColor"])">
+    <Routes @rendermode="Browser"
+            ProductName="@Brand.ProductName"
+            LogoPath="@Brand.LogoPath" />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 </html>
+
+@code {
+    // The interface runs in the browser and is not rendered on the server: no page content is
+    // produced before the API has confirmed who is asking.
+    private static readonly IComponentRenderMode Browser = new InteractiveWebAssemblyRenderMode(prerender: false);
+
+    private BrandSettings Brand => BrandSettings.From(
+        Configuration["Branding:ProductName"], Configuration["Branding:LogoPath"]);
+}

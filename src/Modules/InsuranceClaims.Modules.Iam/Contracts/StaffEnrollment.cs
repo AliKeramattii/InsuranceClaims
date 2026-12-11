@@ -37,12 +37,9 @@ public interface IStaffEnrollment
 public sealed class PendingEnrollment
 {
     /// <summary>Wrong codes after which this enrollment is finished.</summary>
-    public const int MaxAttempts = 5;
+    public const int MaxAttempts = OperatorCode.MaxAttempts;
 
-    private readonly byte[] code;
-    private readonly TimeProvider clock;
-    private readonly DateTimeOffset expiresAt;
-    private int failures;
+    private readonly OperatorCode code;
 
     internal PendingEnrollment(
         string loginIdentifierKey,
@@ -59,17 +56,15 @@ public sealed class PendingEnrollment
         PhoneCredentialId = phoneCredentialId;
         ProtectedPhone = protectedPhone;
         PhoneKey = phoneKey;
-        this.code = Encoding.ASCII.GetBytes(code);
-        this.expiresAt = expiresAt;
-        this.clock = clock;
+        this.code = new OperatorCode(code, expiresAt, clock);
     }
 
     public Guid AccountId { get; } = Guid.NewGuid();
 
-    public bool PhoneConfirmed => ConfirmedAt is not null;
+    public bool PhoneConfirmed => code.ConfirmedAt is not null;
 
     /// <summary>False once the code has expired or too many wrong ones were tried.</summary>
-    public bool CanStillBeConfirmed => !PhoneConfirmed && failures < MaxAttempts && clock.GetUtcNow() < expiresAt;
+    public bool CanStillBeConfirmed => code.CanStillBeConfirmed;
 
     internal string LoginIdentifierKey { get; }
 
@@ -81,9 +76,28 @@ public sealed class PendingEnrollment
 
     internal byte[] PhoneKey { get; }
 
+    internal DateTimeOffset? ConfirmedAt => code.ConfirmedAt;
+
+    public bool ConfirmPhone(string typedCode) => code.Confirm(typedCode);
+}
+
+/// <summary>
+/// The one-time code of an operator command, held in memory while the command runs. It is confirmed
+/// once, before it expires, and is dead after five wrong tries.
+/// </summary>
+internal sealed class OperatorCode(string code, DateTimeOffset expiresAt, TimeProvider clock)
+{
+    internal const int MaxAttempts = 5;
+
+    private readonly byte[] expected = Encoding.ASCII.GetBytes(code);
+    private int failures;
+
     internal DateTimeOffset? ConfirmedAt { get; private set; }
 
-    public bool ConfirmPhone(string typedCode)
+    internal bool CanStillBeConfirmed =>
+        ConfirmedAt is null && failures < MaxAttempts && clock.GetUtcNow() < expiresAt;
+
+    internal bool Confirm(string typedCode)
     {
         ArgumentNullException.ThrowIfNull(typedCode);
         if (!CanStillBeConfirmed)
@@ -91,7 +105,7 @@ public sealed class PendingEnrollment
             return false;
         }
 
-        if (!CryptographicOperations.FixedTimeEquals(code, Encoding.ASCII.GetBytes(typedCode)))
+        if (!CryptographicOperations.FixedTimeEquals(expected, Encoding.ASCII.GetBytes(typedCode)))
         {
             failures++;
             return false;

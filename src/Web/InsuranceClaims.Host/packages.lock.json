@@ -48,6 +48,11 @@
           "Microsoft.Identity.Client.Extensions.Msal": "4.78.0"
         }
       },
+      "Microsoft.AspNetCore.Components.Authorization": {
+        "type": "Transitive",
+        "resolved": "10.0.15",
+        "contentHash": "dAaM1HXVcnVkZGdATMRNTlEPPemqKaIvTUrPVBy9yLrXDpealF7cdaccv6cQkU/JP8GYOcK6dbG0QepmLrihCw=="
+      },
       "Microsoft.AspNetCore.Components.WebAssembly": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -246,6 +251,7 @@
       "insuranceclaims.client": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.AspNetCore.Components.Authorization": "[10.0.15, 10.0.15]",
           "Microsoft.AspNetCore.Components.WebAssembly": "[10.0.15, 10.0.15]",
           "Microsoft.Extensions.Validation": "[10.0.16, 10.0.16]"
         }

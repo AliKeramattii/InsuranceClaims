@@ -80,8 +80,13 @@ internal sealed class ApiTestHost : IAsyncDisposable
     {
         Fakes fakes = new();
         X509Certificate2 certificate = CreateCertificate();
-        WebApplicationBuilder builder = WebApplication.CreateBuilder(
-            new WebApplicationOptions { EnvironmentName = settings.Environment });
+        // The interface finds its files by the application's name, so a host that serves it takes the
+        // product's name; the settings below override anything that name could load from the machine.
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = settings.Environment,
+            ApplicationName = settings.ServeUi ? typeof(ApplicationComposition).Assembly.GetName().Name : null,
+        });
         builder.Configuration["ConnectionStrings:InsuranceClaims"] = settings.ConnectionString ?? string.Empty;
         builder.Configuration["Authentication:OtpKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         builder.Configuration["Authentication:UseDevelopmentOtpSink"] = settings.UseDevelopmentOtpSink ? "true" : "false";
@@ -111,8 +116,18 @@ internal sealed class ApiTestHost : IAsyncDisposable
         }
 
         builder.Services.AddInsuranceClaimsModules();
+        if (settings.ServeUi)
+        {
+            builder.Services.AddInsuranceClaimsUi();
+        }
+
+        foreach ((string key, string value) in settings.Configuration)
+        {
+            builder.Configuration[key] = value;
+        }
+
         settings.ConfigureServices?.Invoke(builder.Services);
-        if (settings.ServeStaticAssets)
+        if (settings.ServeStaticAssets || settings.ServeUi)
         {
             builder.Configuration[WebHostDefaults.StaticWebAssetsKey] =
                 Path.Combine(AppContext.BaseDirectory, "InsuranceClaims.Host.staticwebassets.runtime.json");
@@ -130,12 +145,17 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
         WebApplication app = builder.Build();
         app.UseInsuranceClaimsApi();
-        if (settings.ServeStaticAssets)
+        if (settings.ServeStaticAssets && !settings.ServeUi)
         {
             // As Program.cs does, from the manifest the host project built.
             app.MapStaticAssets(
                 Path.Combine(AppContext.BaseDirectory, "InsuranceClaims.Host.staticwebassets.endpoints.json"))
                 .AllowAnonymous();
+        }
+
+        if (settings.ServeUi)
+        {
+            app.MapInsuranceClaimsUi();
         }
 
         settings.ExtraEndpoints?.Invoke(app);
@@ -254,6 +274,11 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
         /// <summary>Also serve the host's static files, which include the OpenAPI contracts.</summary>
         public bool ServeStaticAssets { get; init; }
+
+        /// <summary>Serve the interface as well, with its static files, as the host does.</summary>
+        public bool ServeUi { get; init; }
+
+        public Dictionary<string, string> Configuration { get; init; } = [];
     }
 
     private sealed class Fakes

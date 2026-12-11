@@ -1,0 +1,57 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject NavigationManager Navigation
+
+<a class="skip-link" href="@(Navigation.Uri + "#content")">@UiText.SkipToContent</a>
+<header class="app-header">
+    <BrandMark />
+    <AuthorizeView>
+        <Authorized>
+            <nav aria-label="@UiText.NavigationLabel">
+                <NavLink href="" Match="NavLinkMatch.All">@UiText.NavHome</NavLink>
+                <NavLink href="cases">@UiText.NavCases</NavLink>
+                <NavLink href="reports">@UiText.NavReports</NavLink>
+                <NavLink href="settings">@UiText.NavSettings</NavLink>
+            </nav>
+            <div class="app-user">
+                @if (context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value is string organization)
+                {
+                    <span class="organization">@UiText.Organization: <bdi>@organization</bdi></span>
+                }
+                <button type="button" id="sign-out" disabled="@signingOut" @onclick="SignOutAsync">@UiText.SignOut</button>
+            </div>
+        </Authorized>
+    </AuthorizeView>
+</header>
+<main id="content">
+    <ProblemAlert Error="error" />
+    @Body
+</main>
+
+@code {
+    private bool signingOut;
+    private ApiError? error;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+
+    // A session that ended on the server is noticed at the next page, not only at the next reload.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) =>
+        _ = InvokeAsync(Session.RefreshAsync);
+
+    private async Task SignOutAsync()
+    {
+        signingOut = true;
+        error = await Api.SignOutAsync();
+        signingOut = false;
+
+        // Only a confirmed sign-out leaves the page; a full load drops everything held in memory.
+        if (error is null)
+        {
+            Navigation.NavigateTo("sign-in", forceLoad: true);
+        }
+    }
+}

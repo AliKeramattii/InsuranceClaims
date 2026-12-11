@@ -4,11 +4,14 @@
 #                     Secrets. An existing value is never replaced.
 #   -Step Migrate     creates or updates the tables of InsuranceClaims_Dev.
 #   -Step Bootstrap   creates the first brokerage administrator. Works only once.
+#   -Step ResetPassword
+#                     sets a new password for one staff login, after a one-time code for its verified
+#                     phone. Ends that account's sessions. Development only; not part of first setup.
 # No password or key is printed, and none is stored in the repository.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Secrets', 'Migrate', 'Bootstrap')]
+    [ValidateSet('Secrets', 'Migrate', 'Bootstrap', 'ResetPassword')]
     [string]$Step,
     # Detected when omitted: SQLSERVER2019 (baseline, ADR-243), else SQLEXPRESS (ADR-248).
     [string]$Server,
@@ -104,7 +107,11 @@ try {
         exit 0
     }
 
-    $verb = if ($Step -eq 'Migrate') { 'migrate-database' } else { 'bootstrap-first-admin' }
+    $verb = @{
+        Migrate       = 'migrate-database'
+        Bootstrap     = 'bootstrap-first-admin'
+        ResetPassword = 'reset-staff-password'
+    }[$Step]
     dotnet restore $project --locked-mode
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     dotnet build $project -c Release --no-restore --nologo -v quiet

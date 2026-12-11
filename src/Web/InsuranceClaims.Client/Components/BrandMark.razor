@@ -1,0 +1,12 @@
+<span class="brand">
+    @if (Brand.LogoPath is not null)
+    {
+        <img class="brand-logo" src="@Brand.LogoPath" alt="" />
+    }
+    <span class="brand-name">@(Brand.ProductName ?? UiText.BrandPlaceholder)</span>
+</span>
+
+@code {
+    [CascadingParameter]
+    public BrandSettings Brand { get; set; } = default!;
+}

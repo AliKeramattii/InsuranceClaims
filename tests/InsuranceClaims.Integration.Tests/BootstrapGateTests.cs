@@ -113,6 +113,7 @@ public sealed class BootstrapGateTests
     [Theory]
     [InlineData("bootstrap-first-admin", "--password", "Synthetic-typed-secret")]
     [InlineData("bootstrap-first-admin", "Synthetic-typed-secret")]
+    [InlineData("reset-staff-password", "--password", "Synthetic-typed-secret")]
     [InlineData("Synthetic-typed-secret")]
     public async Task Command_TakesNothingElseFromTheCommandLine_AndDoesNotRepeatIt(params string[] args)
     {

@@ -37,6 +37,7 @@ public sealed class AuthorizationPolicyTests
         string[] expected =
         [
             $"GET /api/auth/antiforgery -> {Anonymous}",
+            $"GET /api/auth/session -> {AccessPolicies.SignedIn}",
             "GET /api/cases/ -> Case.Read",
             "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",

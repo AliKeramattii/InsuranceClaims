@@ -1,4 +1,6 @@
+using InsuranceClaims.Client;
 using InsuranceClaims.Host.Bootstrap;
+using InsuranceClaims.Host.Components;
 using InsuranceClaims.Host.Messaging;
 using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Host.Security;
@@ -42,8 +44,27 @@ internal static class ApplicationComposition
         services.TryAddSingleton<IOutboxPublisher, UnconfiguredOutboxPublisher>();
         services.AddScoped<OutboxDispatcher>();
         services.AddScoped<FirstAdminBootstrap>();
+        services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
         return services;
+    }
+
+    internal static void AddInsuranceClaimsUi(this IServiceCollection services) =>
+        services.AddRazorComponents().AddInteractiveWebAssemblyComponents();
+
+    /// <summary>
+    /// The interface and its files. They are public; what the interface shows comes from the API,
+    /// which checks every request. Both are mapped in one group of their own: Blazor adds an endpoint
+    /// for the list of those files, which only a group can make public (without it nothing starts in
+    /// the browser), and which exists only when the files are mapped beside the components.
+    /// </summary>
+    internal static void MapInsuranceClaimsUi(this WebApplication app)
+    {
+        RouteGroupBuilder ui = app.MapGroup(string.Empty).AllowAnonymous();
+        ui.MapStaticAssets();
+        ui.MapRazorComponents<App>()
+            .AddInteractiveWebAssemblyRenderMode()
+            .AddAdditionalAssemblies(typeof(ClientAssemblyMarker).Assembly);
     }
 
     internal static void UseInsuranceClaimsApi(this WebApplication app)

@@ -1,0 +1,18 @@
+using InsuranceClaims.Client.Auth;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace InsuranceClaims.Client;
+
+/// <summary>The services of the interface, used by the browser and by the component tests.</summary>
+public static class ClientServices
+{
+    public static IServiceCollection AddInsuranceClaimsClient(this IServiceCollection services)
+    {
+        services.AddScoped<AuthApi>();
+        services.AddScoped<SessionAuthenticationStateProvider>();
+        services.AddScoped<AuthenticationStateProvider>(
+            provider => provider.GetRequiredService<SessionAuthenticationStateProvider>());
+        return services;
+    }
+}

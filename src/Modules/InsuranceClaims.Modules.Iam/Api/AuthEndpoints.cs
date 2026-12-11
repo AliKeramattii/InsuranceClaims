@@ -29,6 +29,10 @@ internal static class AuthEndpoints
             .WithName("CompleteStaffSignIn")
             .AllowAnonymous()
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapGet("session", GetSessionAsync)
+            .WithName("GetSession")
+            .RequireAuthorization(AccessPolicies.SignedIn)
+            .WithMetadata(new RequiresSessionMetadata());
         auth.MapPost("sign-out", SignOutAsync)
             .WithName("SignOut")
             .RequireAuthorization(AccessPolicies.SignedIn)
@@ -41,6 +45,36 @@ internal static class AuthEndpoints
         AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(http);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new AntiforgeryTokenResponse(tokens.RequestToken!, tokens.HeaderName!));
+    }
+
+    /// <summary>
+    /// What the interface needs to know about the caller's own session, and nothing it could act with:
+    /// no identifier, role or permission. Refused when the session's membership is no longer active.
+    /// </summary>
+    private static async Task<IResult> GetSessionAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        if (CurrentSessionId(http) is null
+            || !Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.AccountId), out Guid accountId))
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "authentication_required");
+        }
+
+        string? organizationName = null;
+        if (Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.MembershipId), out Guid membershipId))
+        {
+            // Resolved only now: a parameter would create data services for an anonymous caller too.
+            IReadOnlyList<StaffMembership> memberships = await http.RequestServices
+                .GetRequiredService<IStaffMembershipDirectory>()
+                .FindActiveAsync(accountId, cancellationToken);
+            organizationName = memberships.SingleOrDefault(x => x.MembershipId == membershipId)?.OrganizationName;
+            if (organizationName is null)
+            {
+                return Problem(StatusCodes.Status403Forbidden, "access_denied");
+            }
+        }
+
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new SessionResponse(http.User.FindFirstValue(SessionClaimTypes.AuthLevel)!, organizationName));
     }
 
     private static async Task<IResult> StartStaffSignInAsync(
@@ -162,6 +196,8 @@ internal static class AuthEndpoints
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
+
+internal sealed record SessionResponse(string AuthLevel, string? OrganizationName);
 
 /// <summary>A class, so that formatting it cannot print the password.</summary>
 internal sealed class StaffSignInRequest

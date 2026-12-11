@@ -1,21 +1,18 @@
 @page "/setup/runtime"
-@using Microsoft.AspNetCore.Components.Web
-@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
+@attribute [AllowAnonymous]
 
-<PageTitle>آزمون اجرای مرورگر</PageTitle>
-
-<h1>آزمون اجرای مرورگر</h1>
-<button id="wasm-check-button" @onclick="CheckRuntime">بررسی اجرا</button>
+<Title Text="@UiText.RuntimeCheckTitle" />
+<button type="button" id="wasm-check-button" @onclick="CheckRuntime">@UiText.RuntimeCheckButton</button>
 <p id="wasm-check-result" role="status" data-runtime="@runtime">@message</p>
 
 @code {
     private string runtime = "pending";
-    private string message = "آمادهٔ بررسی";
+    private string message = UiText.RuntimeCheckReady;
 
     private void CheckRuntime()
     {
         bool isBrowser = OperatingSystem.IsBrowser();
         runtime = isBrowser ? "browser-wasm" : "unexpected";
-        message = isBrowser ? "تعامل در WebAssembly اجرا شد" : "محیط اجرای پیش‌بینی‌نشده";
+        message = isBrowser ? UiText.RuntimeCheckPassed : UiText.RuntimeCheckFailed;
     }
 }

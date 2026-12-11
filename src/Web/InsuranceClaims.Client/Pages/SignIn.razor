@@ -1,0 +1,192 @@
+@page "/sign-in"
+@attribute [AllowAnonymous]
+@layout SignInLayout
+@inject AuthApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject NavigationManager Navigation
+
+<Title Text="@(codeRequired ? UiText.OtpTitle : UiText.SignInTitle)" />
+
+<ProblemAlert Error="error" />
+@if (hint is not null)
+{
+    <p class="alert" role="alert">@hint</p>
+}
+
+@if (!codeRequired)
+{
+    <form id="credentials-form" @onsubmit="SubmitCredentialsAsync" @onsubmit:preventDefault novalidate>
+        <label for="login">@UiText.LoginIdentifier</label>
+        <input id="login" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="256" required
+               @bind="login" @bind:event="oninput" />
+
+        <label for="password">@UiText.Password</label>
+        <input id="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required
+               @bind="password" @bind:event="oninput" />
+
+        <label for="captcha">@UiText.Captcha</label>
+        <input id="captcha" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="4096" required
+               @bind="captcha" @bind:event="oninput" />
+
+        @if (memberships is not null)
+        {
+            <fieldset>
+                <legend>@UiText.ChooseMembership</legend>
+                @foreach (MembershipChoice choice in memberships)
+                {
+                    <label class="choice">
+                        <input type="radio" name="membership" value="@choice.MembershipId"
+                               checked="@(membershipId == choice.MembershipId)"
+                               @onchange="() => membershipId = choice.MembershipId" />
+                        <bdi>@choice.OrganizationName</bdi>
+                    </label>
+                }
+            </fieldset>
+        }
+
+        <button type="submit" disabled="@busy">@(busy ? UiText.Working : UiText.SignInSubmit)</button>
+    </form>
+}
+else
+{
+    <form id="code-form" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
+        <p>@UiText.OtpHelp</p>
+        <label for="code">@UiText.OtpCode</label>
+        <input id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required
+               @bind="code" @bind:event="oninput" />
+
+        <button type="submit" disabled="@busy">@(busy ? UiText.Working : UiText.OtpSubmit)</button>
+        <button type="button" class="secondary" id="start-over" disabled="@busy" @onclick="StartOver">@UiText.StartOver</button>
+    </form>
+}
+
+@code {
+    private string login = string.Empty;
+    private string password = string.Empty;
+    private string captcha = string.Empty;
+    private string code = string.Empty;
+    private Guid? membershipId;
+    private IReadOnlyList<MembershipChoice>? memberships;
+    private bool codeRequired;
+    private bool busy;
+    private ApiError? error;
+    private string? hint;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState state = await Session.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Leave();
+        }
+    }
+
+    private async Task SubmitCredentialsAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        Clear();
+        if (string.IsNullOrWhiteSpace(login) || password.Length == 0 || string.IsNullOrWhiteSpace(captcha)
+            || (memberships is not null && membershipId is null))
+        {
+            hint = UiText.RequiredFields;
+            return;
+        }
+
+        busy = true;
+        SignInResult result = await Api.SignInAsync(login.Trim(), password, captcha.Trim(), membershipId);
+        busy = false;
+
+        switch (result.Step)
+        {
+            case SignInStep.SignedIn:
+                await FinishAsync();
+                break;
+            case SignInStep.CodeRequired:
+                // Not needed any more; the browser keeps the challenge in its own cookie.
+                password = string.Empty;
+                captcha = string.Empty;
+                codeRequired = true;
+                break;
+            case SignInStep.MembershipRequired:
+                memberships = result.Memberships;
+                break;
+            default:
+                // A CAPTCHA answer is spent once it has been sent.
+                captcha = string.Empty;
+                error = result.Error;
+                break;
+        }
+    }
+
+    private async Task SubmitCodeAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        Clear();
+        string digits = LatinDigits(code.Trim());
+        if (digits.Length != 6 || !digits.All(char.IsAsciiDigit))
+        {
+            hint = UiText.OtpFormat;
+            return;
+        }
+
+        busy = true;
+        error = await Api.CompleteSignInAsync(digits);
+        busy = false;
+        code = string.Empty;
+        if (error is null)
+        {
+            await FinishAsync();
+        }
+    }
+
+    private void StartOver()
+    {
+        Clear();
+        codeRequired = false;
+        code = string.Empty;
+        memberships = null;
+        membershipId = null;
+    }
+
+    private async Task FinishAsync()
+    {
+        await Session.RefreshAsync();
+        AuthenticationState state = await Session.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+        {
+            Leave();
+        }
+        else
+        {
+            StartOver();
+            error = new ApiError(ApiError.Unknown);
+        }
+    }
+
+    private void Leave() => Navigation.NavigateTo(ReturnPath.Safe(ReturnUrl), replace: true);
+
+    private void Clear()
+    {
+        error = null;
+        hint = null;
+    }
+
+    /// <summary>Persian and Arabic keyboards type their own digits.</summary>
+    private static string LatinDigits(string value) => string.Concat(value.Select(c => c switch
+    {
+        >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
+        >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
+        _ => c,
+    }));
+}

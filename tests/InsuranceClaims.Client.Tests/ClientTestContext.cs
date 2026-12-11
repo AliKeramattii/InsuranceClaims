@@ -1,0 +1,116 @@
+using System.Net;
+using System.Text;
+using Bunit;
+using Bunit.TestDoubles;
+using InsuranceClaims.Client;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace InsuranceClaims.Client.Tests;
+
+/// <summary>
+/// The client's own services over a scripted server, so each answer the API can give is shown to the
+/// component exactly as the contract writes it. The real server is exercised by the integration tests.
+/// </summary>
+public abstract class ClientTestContext : BunitContext
+{
+    protected ClientTestContext()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // The framework's real authorization, replacing the test library's placeholder.
+        ServiceCollection authorization = new();
+        authorization.AddAuthorizationCore();
+        foreach (ServiceDescriptor service in authorization)
+        {
+            Services.Add(service);
+        }
+
+        Services.AddSingleton(new HttpClient(Server) { BaseAddress = new Uri("https://localhost/") });
+        Services.AddInsuranceClaimsClient();
+    }
+
+    private protected ScriptedServer Server { get; } = new();
+
+    protected BunitNavigationManager Navigation => Services.GetRequiredService<BunitNavigationManager>();
+
+    protected string Path => new Uri(Navigation.Uri).PathAndQuery;
+}
+
+internal sealed record Sent(HttpMethod Method, string Path, string? CsrfToken, string Body);
+
+internal sealed class ScriptedServer : HttpMessageHandler
+{
+    private const string Session = "/api/auth/session";
+
+    private readonly Dictionary<string, Queue<Func<HttpResponseMessage>>> answers = [];
+
+    internal List<Sent> Requests { get; } = [];
+
+    internal bool SignedIn { get; set; }
+
+    internal bool Unreachable { get; set; }
+
+    internal IEnumerable<Sent> Posts => Requests.Where(x => x.Method == HttpMethod.Post);
+
+    internal void Answer(string path, HttpStatusCode status, string? problemOrJson = null, bool signsIn = false)
+    {
+        if (!answers.TryGetValue(path, out Queue<Func<HttpResponseMessage>>? queue))
+        {
+            answers[path] = queue = new();
+        }
+
+        queue.Enqueue(() =>
+        {
+            SignedIn |= signsIn;
+            return Response(status, problemOrJson);
+        });
+    }
+
+    internal static string Problem(int status, string code) =>
+        $$"""{"type":"urn:insuranceclaims:problem:{{code}}","title":"Synthetic title","status":{{status}},"code":"{{code}}","traceId":"synthetic-trace-1"}""";
+
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string path = request.RequestUri!.AbsolutePath;
+        Requests.Add(new Sent(
+            request.Method,
+            path,
+            request.Headers.TryGetValues("X-CSRF-TOKEN", out IEnumerable<string>? values) ? values.Single() : null,
+            request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken)));
+
+        if (Unreachable)
+        {
+            throw new HttpRequestException("Synthetic network failure with internal detail");
+        }
+
+        if (path == "/api/auth/antiforgery")
+        {
+            return Response(HttpStatusCode.OK, """{"token":"synthetic-csrf","headerName":"X-CSRF-TOKEN"}""");
+        }
+
+        if (path == Session)
+        {
+            return SignedIn
+                ? Response(HttpStatusCode.OK, """{"authLevel":"Mfa","organizationName":"Synthetic brokerage"}""")
+                : Response(HttpStatusCode.Unauthorized, Problem(401, "authentication_required"));
+        }
+
+        return answers[path].Dequeue()();
+    }
+
+    private static HttpResponseMessage Response(HttpStatusCode status, string? body)
+    {
+        HttpResponseMessage response = new(status);
+        if (body is not null)
+        {
+            response.Content = new StringContent(
+                body,
+                Encoding.UTF8,
+                (int)status >= 400 && body.StartsWith('{') ? "application/problem+json" : "application/json");
+        }
+
+        return response;
+    }
+}

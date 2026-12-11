@@ -1566,3 +1566,11 @@ TASK-031 با وضعیت **PARTIAL DELIVERY / BLOCKED** تحویل شد. اسک�
 - تغییر فقط مستنداتی است.
 
 [ADR-255](docs/11-DECISIONS.md#adr-255--پذیرش-مشروط-phase-06)
+
+## TASK-033 — گام ۱، پوسته رابط و ورود کارکنان (۲۰۲۶-۱۲-۱۱)
+
+گام ۱ از [TASK-033](docs/tasks/TASK-033.md) (پوسته Blazor، RTL، ورود کارکنان و خروج، نگهبان مسیرها) پیاده شد و **Commit نشده است**. اجرای مرورگر دو ایراد را نشان داد که رفع شدند. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۴۸۸ تست: ۲۹۲ موفق، ۰ ناموفق، ۱۹۶ Skip. تست‌های SQL و ورود کامل در مرورگر **NOT EVALUATED** هستند. [Design System](docs/31-UI_DESIGN_SYSTEM.md) پیشنهاد شده و منتظر تأیید مالک است. درصد رسمی Phase 07 برابر **۰٪** و پروژه **۴۲٫۰۰٪**. [شواهد](docs/tasks/TASK-033.md#شواهد)
+
+## TASK-033 — بازنشانی رمز کارکنان در Development (۲۰۲۶-۱۲-۱۱)
+
+مالک رمز مدیر Dev را به یاد نداشت (گزارش مالک: ورود با `WrongPassword` رد می‌شود، ۳ تلاش ناموفق، بدون قفل). فرمان فقط‌توسعه `reset-staff-password` ‏(`Invoke-DevSetup.ps1 -Step ResetPassword`) افزوده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۰۶ تست: ۳۰۲ موفق، ۰ ناموفق، ۲۰۴ Skip. تست‌های SQL و اجرای فرمان روی پایگاه Dev **NOT EVALUATED** هستند. [شواهد](docs/tasks/TASK-033.md#بازنشانی-رمز-کارکنان-در-development--۲۰۲۶-۱۲-۱۱-commit-نشده)

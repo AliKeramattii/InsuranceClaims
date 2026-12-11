@@ -1,0 +1,203 @@
+using System.Net;
+using System.Reflection;
+using Bunit;
+using InsuranceClaims.Client.Auth;
+using InsuranceClaims.Client.Branding;
+using InsuranceClaims.Client.Pages;
+using InsuranceClaims.Client.Resources;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
+using Xunit;
+
+namespace InsuranceClaims.Client.Tests;
+
+/// <summary>Route guard, sign-out, brand and texts of the shell.</summary>
+public sealed class ShellTests : ClientTestContext
+{
+    [Theory]
+    [InlineData("/", "%2F")]
+    [InlineData("/cases", "%2Fcases")]
+    [InlineData("/reports", "%2Freports")]
+    [InlineData("/settings", "%2Fsettings")]
+    public void WithoutASession_AProtectedPage_LeadsToSignIn(string address, string returnUrl)
+    {
+        Navigation.NavigateTo(address);
+
+        IRenderedComponent<Routes> page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal($"/sign-in?returnUrl={returnUrl}", Path));
+        page.WaitForElement("#credentials-form");
+        Assert.Empty(page.FindAll("nav"));
+        Assert.Empty(page.FindAll("#sign-out"));
+    }
+
+    [Fact]
+    public void WhenTheServerCannotConfirmASession_TheUserIsTreatedAsSignedOut()
+    {
+        Server.Unreachable = true;
+        Navigation.NavigateTo("/cases");
+
+        IRenderedComponent<Routes> page = Render<Routes>();
+
+        page.WaitForElement("#credentials-form");
+        Assert.Empty(page.FindAll("nav"));
+    }
+
+    /// <summary>A page added later is protected unless someone adds it here on purpose.</summary>
+    [Fact]
+    public void EveryPage_NeedsASession_ExceptTheListedOnes()
+    {
+        Type[] pages = [.. typeof(ClientAssemblyMarker).Assembly.GetTypes()
+            .Where(x => x.GetCustomAttributes<RouteAttribute>().Any())];
+
+        string[] open = [.. pages
+            .Where(x => x.GetCustomAttribute<AllowAnonymousAttribute>() is not null)
+            .Select(x => x.Name)
+            .Order(StringComparer.Ordinal)];
+
+        Assert.Equal([nameof(NotFound), nameof(RuntimeCheck), nameof(SignIn)], open);
+        Assert.All(pages, x => Assert.NotNull(x.GetCustomAttribute<AuthorizeAttribute>()));
+    }
+
+    [Fact]
+    public void ASignedInUser_SeesThePage_TheMenu_AndTheOrganization()
+    {
+        Server.SignedIn = true;
+        Navigation.NavigateTo("/reports");
+
+        IRenderedComponent<Routes> page = Render<Routes>();
+
+        page.WaitForElement("#sign-out");
+        Assert.Equal(UiText.NavReports, page.Find("h1").TextContent);
+        Assert.Equal(4, page.FindAll("nav a").Count);
+        Assert.Contains("Synthetic brokerage", page.Markup);
+        // A skeleton route says so and shows no sample data.
+        Assert.Contains(UiText.NotBuiltYet, page.Markup);
+    }
+
+    [Fact]
+    public void ASignedInUser_OpeningSignIn_IsSentHome()
+    {
+        Server.SignedIn = true;
+        Navigation.NavigateTo("/sign-in");
+
+        IRenderedComponent<Routes> page = Render<Routes>();
+
+        page.WaitForAssertion(() => Assert.Equal("/", Path));
+    }
+
+    [Fact]
+    public void SignOut_SendsTheToken_AndReloadsTheSignInPage()
+    {
+        Server.SignedIn = true;
+        Server.Answer("/api/auth/sign-out", HttpStatusCode.NoContent);
+        Navigation.NavigateTo("/cases");
+
+        // Seen as it happens: the test library does not really reload, so the history is written over.
+        bool? fullLoad = null;
+        Navigation.LocationChanged += (_, change) =>
+        {
+            if (change.Location.EndsWith("/sign-in", StringComparison.Ordinal))
+            {
+                fullLoad ??= Navigation.History.First().Options.ForceLoad;
+            }
+        };
+        IRenderedComponent<Routes> page = Render<Routes>();
+        page.WaitForElement("#sign-out");
+
+        page.Find("#sign-out").Click();
+
+        // A full load: in the browser this starts the application again, with nothing kept in memory.
+        page.WaitForAssertion(() => Assert.True(fullLoad));
+        Assert.Equal("synthetic-csrf", Assert.Single(Server.Posts).CsrfToken);
+    }
+
+    [Fact]
+    public void AFailedSignOut_DoesNotPretendToHaveSignedOut()
+    {
+        Server.SignedIn = true;
+        Server.Answer("/api/auth/sign-out", HttpStatusCode.BadRequest, ScriptedServer.Problem(400, "antiforgery_rejected"));
+        Navigation.NavigateTo("/cases");
+        IRenderedComponent<Routes> page = Render<Routes>();
+        page.WaitForElement("#sign-out");
+
+        page.Find("#sign-out").Click();
+
+        page.WaitForElement("[role=alert]");
+        Assert.Contains(UiText.ForProblem("antiforgery_rejected"), page.Find("[role=alert]").TextContent);
+        Assert.Equal("/cases", Path);
+    }
+
+    [Fact]
+    public void ASessionThatEnded_IsNoticedAtTheNextPage()
+    {
+        Server.SignedIn = true;
+        Navigation.NavigateTo("/cases");
+        IRenderedComponent<Routes> page = Render<Routes>();
+        page.WaitForElement("#sign-out");
+
+        Server.SignedIn = false;
+        page.InvokeAsync(() => Navigation.NavigateTo("/reports"));
+
+        page.WaitForElement("#credentials-form");
+    }
+
+    [Fact]
+    public void AConfiguredBrand_ReplacesThePlaceholder()
+    {
+        Navigation.NavigateTo("/sign-in");
+
+        IRenderedComponent<Routes> page = Render<Routes>(parameters => parameters
+            .Add(x => x.ProductName, "Synthetic brand")
+            .Add(x => x.LogoPath, "/brand/logo.svg"));
+
+        page.WaitForElement(".brand-logo");
+        Assert.Equal("/brand/logo.svg", page.Find(".brand-logo").GetAttribute("src"));
+        Assert.Equal("Synthetic brand", page.Find(".brand-name").TextContent);
+        Assert.DoesNotContain(UiText.BrandPlaceholder, page.Markup);
+    }
+
+    [Theory]
+    [InlineData("https://elsewhere.invalid/logo.png")]
+    [InlineData("//elsewhere.invalid/logo.png")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:image/png;base64,AAAA")]
+    [InlineData("/brand/../../secret.png")]
+    [InlineData("/brand/logo.html")]
+    public void ALogoThatIsNotAnImageOfThisSite_IsIgnored(string path) =>
+        Assert.Null(BrandSettings.From("Synthetic", path).LogoPath);
+
+    [Theory]
+    [InlineData("#222831", null, "--brand-primary:#222831;")]
+    [InlineData("#003366", "#F97316", "--brand-primary:#003366;--brand-accent:#F97316;")]
+    // White text on it would not be readable.
+    [InlineData("#FDBA74", null, null)]
+    [InlineData("red;} body{display:none", "url(x)", null)]
+    [InlineData("#222831\n", null, null)]
+    [InlineData("", "", null)]
+    public void OnlySafeAndReadableColours_AreApplied(string? primary, string? accent, string? expected) =>
+        Assert.Equal(expected, BrandSettings.ColorVariables(primary, accent));
+
+    [Theory]
+    [InlineData("/cases", "/cases")]
+    [InlineData("/cases?page=2", "/cases?page=2")]
+    [InlineData(null, "/")]
+    [InlineData("", "/")]
+    [InlineData("cases", "/")]
+    [InlineData("https://elsewhere.invalid", "/")]
+    [InlineData("//elsewhere.invalid", "/")]
+    [InlineData("/\\elsewhere.invalid", "/")]
+    [InlineData("/\t/elsewhere.invalid", "/")]
+    [InlineData("/sign-in?returnUrl=%2F", "/")]
+    public void OnlyALocalPath_IsAReturnAddress(string? value, string expected) =>
+        Assert.Equal(expected, ReturnPath.Safe(value));
+
+    [Fact]
+    public void EveryTextProperty_HasAPersianText()
+    {
+        PropertyInfo[] texts = typeof(UiText).GetProperties(BindingFlags.Public | BindingFlags.Static);
+
+        Assert.NotEmpty(texts);
+        Assert.All(texts, x => Assert.False(string.IsNullOrWhiteSpace((string?)x.GetValue(null)), x.Name));
+    }
+}

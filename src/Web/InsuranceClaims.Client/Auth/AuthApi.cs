@@ -1,0 +1,181 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace InsuranceClaims.Client.Auth;
+
+/// <summary>What the server says about the current session.</summary>
+public sealed record SessionInfo(string AuthLevel, string? OrganizationName);
+
+/// <summary>A refusal: the stable code of the problem document and the id that finds it in the log.</summary>
+public sealed record ApiError(string Code, string? TraceId = null)
+{
+    public const string Network = "network";
+
+    public const string Unknown = "unknown";
+}
+
+public sealed record MembershipChoice(Guid MembershipId, string OrganizationName);
+
+public enum SignInStep
+{
+    SignedIn,
+    CodeRequired,
+    MembershipRequired,
+    Failed,
+}
+
+public sealed record SignInResult(
+    SignInStep Step, ApiError? Error = null, IReadOnlyList<MembershipChoice>? Memberships = null);
+
+/// <summary>
+/// The authentication API (wwwroot/openapi/auth.json in the host), called from the same origin: the
+/// browser keeps the HttpOnly cookies and sends them itself, so this code never sees the session.
+/// </summary>
+public sealed class AuthApi(HttpClient http)
+{
+    private const string MembershipSelectionCode = "membership_selection_required";
+
+    /// <summary>The current session, or null when there is none or it cannot be confirmed.</summary>
+    public async Task<SessionInfo?> GetSessionAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await http.GetAsync("api/auth/session", cancellationToken);
+            return response.StatusCode == HttpStatusCode.OK
+                ? await response.Content.ReadFromJsonAsync<SessionInfo>(cancellationToken)
+                : null;
+        }
+        catch (Exception error) when (IsTransportFailure(error, cancellationToken))
+        {
+            return null;
+        }
+    }
+
+    public async Task<SignInResult> SignInAsync(
+        string loginIdentifier,
+        string password,
+        string captchaResponse,
+        Guid? membershipId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await PostAsync(
+                "api/auth/staff/sign-in",
+                JsonContent.Create(new { loginIdentifier, password, captchaResponse, membershipId }),
+                cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NoContent)
+            {
+                return new SignInResult(SignInStep.SignedIn);
+            }
+
+            if (response.StatusCode == HttpStatusCode.Accepted)
+            {
+                return new SignInResult(SignInStep.CodeRequired);
+            }
+
+            JsonElement? problem = await ReadProblemAsync(response, cancellationToken);
+            ApiError error = ErrorOf(problem);
+            return error.Code == MembershipSelectionCode && MembershipsOf(problem!.Value) is { Count: > 0 } choices
+                ? new SignInResult(SignInStep.MembershipRequired, Memberships: choices)
+                : new SignInResult(SignInStep.Failed, error);
+        }
+        catch (Exception error) when (IsTransportFailure(error, cancellationToken))
+        {
+            return new SignInResult(SignInStep.Failed, new ApiError(ApiError.Network));
+        }
+    }
+
+    /// <summary>Null when the code was accepted and the session has begun.</summary>
+    public Task<ApiError?> CompleteSignInAsync(string code, CancellationToken cancellationToken = default) =>
+        ExpectNoContentAsync("api/auth/staff/otp", JsonContent.Create(new { code }), cancellationToken);
+
+    /// <summary>Null when the session has ended.</summary>
+    public async Task<ApiError?> SignOutAsync(CancellationToken cancellationToken = default)
+    {
+        ApiError? error = await ExpectNoContentAsync("api/auth/sign-out", null, cancellationToken);
+
+        // There was no session left to end.
+        return error?.Code == "authentication_required" ? null : error;
+    }
+
+    private async Task<ApiError?> ExpectNoContentAsync(
+        string path, HttpContent? content, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await PostAsync(path, content, cancellationToken);
+            return response.StatusCode == HttpStatusCode.NoContent
+                ? null
+                : ErrorOf(await ReadProblemAsync(response, cancellationToken));
+        }
+        catch (Exception error) when (IsTransportFailure(error, cancellationToken))
+        {
+            return new ApiError(ApiError.Network);
+        }
+    }
+
+    /// <summary>
+    /// The antiforgery token belongs to the current identity, which signing in or out changes, so it
+    /// is fetched for each request and kept nowhere. A refusal of the fetch is returned as the answer.
+    /// </summary>
+    private async Task<HttpResponseMessage> PostAsync(
+        string path, HttpContent? content, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage issued = await http.GetAsync("api/auth/antiforgery", cancellationToken);
+        if (issued.StatusCode != HttpStatusCode.OK)
+        {
+            return issued;
+        }
+
+        using (issued)
+        {
+            JsonElement token = await issued.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+            using HttpRequestMessage request = new(HttpMethod.Post, path) { Content = content };
+            request.Headers.Add(
+                token.GetProperty("headerName").GetString()!, token.GetProperty("token").GetString());
+            return await http.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private static async Task<JsonElement?> ReadProblemAsync(
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentType?.MediaType != "application/problem+json")
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<JsonElement>(
+                await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static ApiError ErrorOf(JsonElement? problem) =>
+        problem is { ValueKind: JsonValueKind.Object } body && Text(body, "code") is string code
+            ? new ApiError(code, Text(body, "traceId"))
+            : new ApiError(ApiError.Unknown);
+
+    private static List<MembershipChoice> MembershipsOf(JsonElement problem) =>
+        problem.TryGetProperty("memberships", out JsonElement list) && list.ValueKind == JsonValueKind.Array
+            ? [.. list.EnumerateArray().Select(x => new MembershipChoice(
+                x.GetProperty("membershipId").GetGuid(), x.GetProperty("organizationName").GetString()!))]
+            : [];
+
+    private static string? Text(JsonElement body, string name) =>
+        body.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    /// <summary>No answer, a timeout, or an answer that is not what the contract says.</summary>
+    private static bool IsTransportFailure(Exception error, CancellationToken cancellationToken) =>
+        error is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
+        || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+}

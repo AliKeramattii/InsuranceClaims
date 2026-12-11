@@ -13,18 +13,20 @@ internal static class OperatorCommands
 {
     internal const string MigrateVerb = "migrate-database";
     internal const string BootstrapVerb = "bootstrap-first-admin";
+    internal const string ResetPasswordVerb = "reset-staff-password";
 
     /// <summary>A first argument that is not an option is meant as a command, even if misspelled.</summary>
     internal static bool IsCommand(string[] args) => args.Length > 0 && !args[0].StartsWith('-');
 
     internal static async Task<int> RunAsync(string[] args, IOperatorConsole console)
     {
-        bool known = args[0] is MigrateVerb or BootstrapVerb;
+        bool known = args[0] is MigrateVerb or BootstrapVerb or ResetPasswordVerb;
         bool onlyEnvironment = args.Length == 1 || (args.Length == 3 && args[1] == "--environment");
         if (!known || !onlyEnvironment)
         {
             // The arguments are not repeated: someone may have typed a secret there.
-            console.WriteLine($"Usage: {MigrateVerb} | {BootstrapVerb}  [--environment Development]");
+            console.WriteLine(
+                $"Usage: {MigrateVerb} | {BootstrapVerb} | {ResetPasswordVerb}  [--environment Development]");
             return 2;
         }
 
@@ -53,6 +55,18 @@ internal static class OperatorCommands
         }
 
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        if (args[0] == ResetPasswordVerb)
+        {
+            PasswordResetResult reset = await scope.ServiceProvider.GetRequiredService<StaffPasswordResetCommand>()
+                .RunAsync(console, CancellationToken.None);
+            return reset switch
+            {
+                PasswordResetResult.Reset => 0,
+                PasswordResetResult.Failed => 1,
+                _ => 2,
+            };
+        }
+
         BootstrapResult result = await scope.ServiceProvider.GetRequiredService<FirstAdminBootstrap>()
             .RunAsync(console, CancellationToken.None);
         return result switch

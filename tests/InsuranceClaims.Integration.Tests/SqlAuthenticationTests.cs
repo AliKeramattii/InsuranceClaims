@@ -663,7 +663,7 @@ public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
     private static async Task<string> TraceIdAsync(HttpResponseMessage response) =>
         (await ReadBodyAsync(response)).GetProperty("traceId").GetString()!;
 
-    private static StaffCredential NewCredential(Guid accountId, string login, string verifier, int failures = 0) => new()
+    internal static StaffCredential NewCredential(Guid accountId, string login, string verifier, int failures = 0) => new()
     {
         StaffCredentialId = Guid.NewGuid(),
         AccountId = accountId,

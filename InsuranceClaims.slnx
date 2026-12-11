@@ -12,6 +12,7 @@
   <Project Path="src/Web/InsuranceClaims.Client/InsuranceClaims.Client.csproj" />
   <Project Path="src/Web/InsuranceClaims.Host/InsuranceClaims.Host.csproj" />
   <Project Path="tests/InsuranceClaims.Architecture.Tests/InsuranceClaims.Architecture.Tests.csproj" />
+  <Project Path="tests/InsuranceClaims.Client.Tests/InsuranceClaims.Client.Tests.csproj" />
   <Project Path="tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj" />
   <Project Path="tests/InsuranceClaims.Setup.Tests/InsuranceClaims.Setup.Tests.csproj" />
 </Solution>

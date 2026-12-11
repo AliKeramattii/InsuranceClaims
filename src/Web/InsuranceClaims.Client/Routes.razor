@@ -1,0 +1,37 @@
+<CascadingValue Value="brand" IsFixed="true">
+    <CascadingAuthenticationState>
+        <Router AppAssembly="typeof(ClientAssemblyMarker).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+                    <Authorizing>
+                        <p role="status">@UiText.Loading</p>
+                    </Authorizing>
+                    <NotAuthorized>
+                        @if (context.User.Identity?.IsAuthenticated == true)
+                        {
+                            <p role="alert">@UiText.AccessDenied</p>
+                        }
+                        else
+                        {
+                            <RedirectToSignIn />
+                        }
+                    </NotAuthorized>
+                </AuthorizeRouteView>
+                <FocusOnNavigate RouteData="routeData" Selector="h1" />
+            </Found>
+        </Router>
+    </CascadingAuthenticationState>
+</CascadingValue>
+
+@code {
+    private BrandSettings brand = default!;
+
+    // Plain strings: they cross from the server to the browser without a type the linker could trim.
+    [Parameter]
+    public string? ProductName { get; set; }
+
+    [Parameter]
+    public string? LogoPath { get; set; }
+
+    protected override void OnInitialized() => brand = BrandSettings.From(ProductName, LogoPath);
+}
