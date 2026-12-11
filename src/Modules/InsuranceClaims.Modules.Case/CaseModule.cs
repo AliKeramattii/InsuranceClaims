@@ -1,4 +1,6 @@
 using InsuranceClaims.Modules.Case.Api;
+using InsuranceClaims.Modules.Case.Cases;
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
@@ -18,6 +20,7 @@ public static class CaseModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<CaseDbContext>(CaseDbContext.TablePrefix);
+        services.AddScoped<ICaseDirectory, CaseDirectory>();
         return services;
     }
 

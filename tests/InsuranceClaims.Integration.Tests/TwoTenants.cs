@@ -254,6 +254,7 @@ internal sealed class TwoTenants : IAsyncDisposable
     {
         const string Delete =
             """
+            UPDATE dbo.Doc_Document SET CurrentVersionId = NULL WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_DocumentVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;

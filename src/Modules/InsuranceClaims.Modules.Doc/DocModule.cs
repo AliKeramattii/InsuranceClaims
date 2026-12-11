@@ -1,6 +1,15 @@
+using InsuranceClaims.Modules.Doc.Api;
+using InsuranceClaims.Modules.Doc.Contracts;
+using InsuranceClaims.Modules.Doc.Files;
 using InsuranceClaims.Modules.Doc.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace InsuranceClaims.Modules.Doc;
 
@@ -14,7 +23,38 @@ public static class DocModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<DocDbContext>(DocDbContext.TablePrefix);
+        services.TryAddSingleton<IPrivateFileStore>(provider => DevFileProviders.ChooseStore(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>()));
+        services.TryAddSingleton<IFileScanner>(provider => DevFileProviders.ChooseScanner(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>()));
         return services;
+    }
+
+    /// <summary>Throws if a Dev stand-in for file storage or scanning is switched on outside Development.</summary>
+    public static void EnsureDevProvidersAreAllowed(IConfiguration configuration, IHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
+        DevFileProviders.EnsureAllowed(configuration, environment);
+    }
+
+    /// <summary>
+    /// Maps the private attachments of a case. Fails at startup if a Dev provider is switched on
+    /// outside Development.
+    /// </summary>
+    public static IEndpointRouteBuilder MapDocEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        EnsureDevProvidersAreAllowed(
+            endpoints.ServiceProvider.GetRequiredService<IConfiguration>(),
+            endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>());
+        _ = endpoints.ServiceProvider.GetRequiredService<IPrivateFileStore>();
+        _ = endpoints.ServiceProvider.GetRequiredService<IFileScanner>();
+        AttachmentEndpoints.Map(
+            endpoints.MapGroup("/api/cases/{caseId:guid}/attachments").RequireTenantContext());
+        return endpoints;
     }
 
     /// <summary>

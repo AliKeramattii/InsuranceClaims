@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.2.0",
-    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record."
+    "version": "0.3.0",
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them."
   },
   "paths": {
     "/api/cases": {
@@ -138,6 +138,122 @@
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
+    },
+    "/api/cases/{caseId}/attachments": {
+      "get": {
+        "operationId": "ListCaseAttachments",
+        "summary": "List the attachments of a case of the current tenant, newest first (at most 100). Needs Case.Read.",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": {
+            "description": "Descriptions only, never the content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Attachment" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "UploadCaseAttachment",
+        "summary": "Attach a file to a draft case of the current tenant. Needs Case.UpdateDraft.",
+        "description": "The request body is the file itself, not a form. A new file is in quarantine; it becomes Available only when the scanner reports it clean. A repeated request attaches a second copy.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          {
+            "name": "Content-Disposition",
+            "in": "header",
+            "required": true,
+            "description": "Names the file, for example attachment; filename=\"report.pdf\" or, for other than ASCII, filename*=UTF-8''... The extension must belong to the Content-Type.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 10485760 bytes. The content must be what Content-Type says.",
+          "content": {
+            "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+            "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+            "image/png": { "schema": { "type": "string", "format": "binary" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored. state tells whether it can be downloaded already.",
+            "headers": { "Location": { "description": "Where the content will be downloadable", "schema": { "type": "string" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Attachment" } } }
+          },
+          "400": {
+            "description": "code invalid_request (no usable file name, or an empty file) or antiforgery_rejected",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": {
+            "description": "code case_not_draft",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "413": {
+            "description": "code payload_limit: the file is larger than 10485760 bytes",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "415": {
+            "description": "code unsupported_media: the type is not PDF, JPEG or PNG, or the file name or the content does not match it",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "503": {
+            "description": "code file_storage_unavailable or file_scanner_unavailable: no provider is configured, or the store failed. Nothing was stored.",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/attachments/{attachmentId}/content": {
+      "get": {
+        "operationId": "DownloadCaseAttachment",
+        "summary": "Download an attachment that passed inspection. Needs Case.Read.",
+        "description": "The download is recorded in the audit trail before any byte is sent. The whole file is sent; Range is ignored. There is no public or signed URL.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "name": "attachmentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment, with Cache-Control: no-store and X-Content-Type-Options: nosniff",
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/png": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": {
+            "description": "code file_quarantined: not inspected yet, or rejected",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "503": {
+            "description": "code file_storage_unavailable: no store is configured, or the stored file is missing or changed",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
     }
   },
   "components": {
@@ -158,7 +274,7 @@
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
       "ResourceUnavailable": {
-        "description": "code resource_unavailable: the case does not exist or belongs to another tenant",
+        "description": "code resource_unavailable: the case or attachment does not exist or belongs to another tenant",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
       "UnsupportedMedia": {
@@ -191,6 +307,18 @@
           "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
           "manualAddress": { "type": ["string", "null"], "maxLength": 1000 }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "required": ["attachmentId", "state", "createdAt"],
+        "properties": {
+          "attachmentId": { "type": "string", "format": "uuid" },
+          "fileName": { "type": ["string", "null"], "maxLength": 200 },
+          "mediaType": { "type": ["string", "null"], "enum": ["application/pdf", "image/jpeg", "image/png", null] },
+          "sizeBytes": { "type": ["integer", "null"] },
+          "state": { "type": "string", "enum": ["Quarantined", "Available"] },
+          "createdAt": { "type": "string", "format": "date-time" }
         }
       },
       "Problem": {

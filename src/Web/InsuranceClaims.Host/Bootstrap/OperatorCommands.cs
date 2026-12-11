@@ -1,4 +1,5 @@
 using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Modules.Doc;
 using InsuranceClaims.Modules.Iam;
 using Microsoft.Data.SqlClient;
 
@@ -35,6 +36,7 @@ internal static class OperatorCommands
         try
         {
             IamModule.EnsureDevProvidersAreAllowed(builder.Configuration, builder.Environment);
+            DocModule.EnsureDevProvidersAreAllowed(builder.Configuration, builder.Environment);
         }
         catch (InvalidOperationException refusal)
         {

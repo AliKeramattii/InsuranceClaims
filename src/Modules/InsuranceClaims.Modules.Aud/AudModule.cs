@@ -21,6 +21,7 @@ public static class AudModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IAuditTrail, AuditTrail>();
         services.AddScoped<IAuditHistory, AuditTrail>();
+        services.AddScoped<IDisclosureAudit, AuditTrail>();
         return services;
     }
 

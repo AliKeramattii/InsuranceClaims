@@ -2,7 +2,11 @@
 
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
-## تحویل جاری · TASK-032 گام ۷ · ۲۰۲۶-۱۲-۱۱
+## تحویل جاری · TASK-032 گام ۸ · ۲۰۲۶-۱۲-۱۱
+
+گام ۷ Commit شد (`7c13513`)؛ مالک SQL را ۲۹۴ از ۲۹۴ و ساخت نخستین مدیر را روی پایگاه Development گزارش کرد. گام ۸ (پیوست خصوصی، قرنطینه، Audit B و بازبینی پایانی) پیاده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۴۲۱ تست: ۲۲۹ موفق، ۰ ناموفق، ۱۹۲ Skip. AC-T032-10 و بخش SQL ‏AC-T032-12 **NOT EVALUATED** هستند. **اقدام بعدی مالک در ترمینال `IC_Developer`:** ۱) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۳۷۴ از ۳۷۴)؛ ۲) `scripts\Invoke-DevSetup.ps1 -Step Secrets -DotnetRoot E:\dotnet403` (دو تنظیم تازه فایل)؛ ۳) Commit و پذیرش. Migration تازه نیست. [شواهد، بازبینی پایانی و حدود](docs/tasks/TASK-032.md#گام-۸--فایل-خصوصی-قرنطینه-و-بازبینی-پایانی-۲۰۲۶-۱۲-۱۱)
+
+## تحویل پیشین · TASK-032 گام ۷ · ۲۰۲۶-۱۲-۱۱
 
 گام ۶ Commit شد (`1f73b15`) و با اجرای مالک روی SQL ‏(۲۵۰ از ۲۵۰) تأیید شد. گام ۷ (فرمان یک‌باره `bootstrap-first-admin`، ارائه‌دهنده‌های Dev و کلیدهای User Secrets، [ADR-254](docs/11-DECISIONS.md#adr-254--فرمان-نخستین-مدیر-کارگزاری-و-ارائهدهندههای-dev)) پیاده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۳۴۱ تست: ۱۸۳ موفق، ۰ ناموفق، ۱۵۸ Skip. تست‌های SQL و اجرای تعاملی فرمان **NOT EVALUATED** هستند. **اقدام بعدی مالک در ترمینال `IC_Developer`:** ۱) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۲۹۴ از ۲۹۴)؛ ۲) `scripts\Invoke-DevSetup.ps1` به ترتیب با `-Step Secrets`، `-Step Migrate` و `-Step Bootstrap` و همان `-DotnetRoot`؛ ۳) Commit. فایل خصوصی (AC-T032-10) و گام ۸ آغاز نشده‌اند. [شواهد و حدود](docs/tasks/TASK-032.md#گام-۷--فرمان-نخستین-مدیر-و-ارائهدهندههای-dev-۲۰۲۶-۱۲-۱۱)
 

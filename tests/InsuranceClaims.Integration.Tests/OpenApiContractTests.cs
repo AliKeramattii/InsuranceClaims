@@ -125,7 +125,9 @@ public sealed class OpenApiContractTests
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),
-                operation.Path.Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
+                operation.Path
+                    .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 
             using HttpResponseMessage response = await client.SendAsync(request, Cancel);
 

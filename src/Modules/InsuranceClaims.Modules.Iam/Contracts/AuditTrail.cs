@@ -19,6 +19,15 @@ public interface IAuditTrail
     Task RecordRefusalAsync(AuditRefusal refusal, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Class B: that protected data is about to be shown. It is stored durably before this returns; if it
+/// throws, the caller must not disclose anything.
+/// </summary>
+public interface IDisclosureAudit
+{
+    Task RecordDisclosureAsync(AuditEffect disclosure, CancellationToken cancellationToken);
+}
+
 /// <summary>Something that happened. Identifiers and codes only.</summary>
 /// <param name="ActionCode">What was done, for example Case.CreateDraft.</param>
 /// <param name="ActorAccountId">Who really did it; null only when <c>ServiceActor</c> names what did.</param>

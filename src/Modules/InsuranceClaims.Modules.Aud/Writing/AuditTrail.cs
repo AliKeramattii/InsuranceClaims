@@ -13,7 +13,7 @@ namespace InsuranceClaims.Modules.Aud.Writing;
 /// deletes with a trigger.
 /// </summary>
 internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor http, TimeProvider clock)
-    : IAuditTrail, IAuditHistory
+    : IAuditTrail, IAuditHistory, IDisclosureAudit
 {
     private const string PolicyVersion = "1";
     private const string AnonymousCaller = "AnonymousCaller";
@@ -23,23 +23,25 @@ internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(effect);
 
-        // A request acting in a tenant can only leave evidence in that tenant.
-        if (services.GetService<ICurrentTenant>()?.Context is TenantContext tenant
-            && effect.OwnerTenantId != tenant.TenantId)
-        {
-            throw new InvalidOperationException(
-                "Tenant isolation: an audit record outside the current tenant cannot be written.");
-        }
+        EnsureOwnTenant(effect);
 
         DbConnection connection = transaction.Connection
             ?? throw new InvalidOperationException("The transaction of the effect has already ended.");
         await using AudDbContext database = AudDbContext.Create(connection);
         await database.Database.UseTransactionAsync(transaction, cancellationToken);
 
-        database.Add(Envelope(
-            "A", effect.AuditKind, effect.ActionCode, effect.OutcomeCode, effect.ActorAccountId,
-            effect.OwnerTenantId, effect.ActingOrganizationId, effect.ResourceKind, effect.ResourceId,
-            effect.ResourceVersion, effect.ServiceActor));
+        database.Add(Envelope("A", effect));
+        await database.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task RecordDisclosureAsync(AuditEffect disclosure, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(disclosure);
+        EnsureOwnTenant(disclosure);
+
+        // Committed on its own, so it exists whatever happens to the answer afterwards.
+        AudDbContext database = services.GetRequiredService<AudDbContext>();
+        database.Add(Envelope("B", disclosure));
         await database.SaveChangesAsync(cancellationToken);
     }
 
@@ -68,6 +70,22 @@ internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor
             null, null, null, null, null));
         await database.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>A request acting in a tenant can only leave evidence in that tenant.</summary>
+    private void EnsureOwnTenant(AuditEffect effect)
+    {
+        if (services.GetService<ICurrentTenant>()?.Context is TenantContext tenant
+            && effect.OwnerTenantId != tenant.TenantId)
+        {
+            throw new InvalidOperationException(
+                "Tenant isolation: an audit record outside the current tenant cannot be written.");
+        }
+    }
+
+    private AuditEnvelope Envelope(string evidenceClass, AuditEffect effect) => Envelope(
+        evidenceClass, effect.AuditKind, effect.ActionCode, effect.OutcomeCode, effect.ActorAccountId,
+        effect.OwnerTenantId, effect.ActingOrganizationId, effect.ResourceKind, effect.ResourceId,
+        effect.ResourceVersion, effect.ServiceActor);
 
     private AuditEnvelope Envelope(
         string evidenceClass,

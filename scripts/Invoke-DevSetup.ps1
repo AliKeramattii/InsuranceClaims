@@ -1,6 +1,7 @@
 # One step of preparing the Development database. Run from an IC_Developer terminal, in this order:
 #   -Step Secrets     writes the connection string, two new random keys and the Dev provider
-#                     switches into this account's User Secrets. An existing value is never replaced.
+#                     switches (SMS, CAPTCHA, file store, file scanner) into this account's User
+#                     Secrets. An existing value is never replaced.
 #   -Step Migrate     creates or updates the tables of InsuranceClaims_Dev.
 #   -Step Bootstrap   creates the first brokerage administrator. Works only once.
 # No password or key is printed, and none is stored in the repository.
@@ -68,6 +69,8 @@ try {
             'Identity:PhoneProtectionKey'       = { New-RandomKey }
             'Authentication:UseDevConsoleOtp'   = { 'true' }
             'Authentication:UseDevTestCaptcha'  = { 'true' }
+            'Files:UseDevLocalStore'            = { 'true' }
+            'Files:UseDevScanner'               = { 'true' }
         }
         $added = [ordered]@{}
         foreach ($name in $wanted.Keys) {

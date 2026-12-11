@@ -67,5 +67,6 @@ internal static class ApplicationComposition
         app.MapSetupEndpoints();
         app.MapIamEndpoints();
         app.MapCaseEndpoints();
+        app.MapDocEndpoints();
     }
 }

@@ -88,6 +88,9 @@ internal sealed class ApiTestHost : IAsyncDisposable
         builder.Configuration["Authentication:UseDevConsoleOtp"] = settings.UseDevConsoleOtp ? "true" : "false";
         builder.Configuration["Authentication:UseDevTestCaptcha"] = settings.UseDevTestCaptcha ? "true" : "false";
         builder.Configuration["Identity:PhoneProtectionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        builder.Configuration["Files:UseDevLocalStore"] = settings.UseDevFileStore ? "true" : "false";
+        builder.Configuration["Files:UseDevScanner"] = settings.UseDevScanner ? "true" : "false";
+        builder.Configuration["Files:DevStorePath"] = settings.DevStorePath;
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
         {
             if (!settings.PlainHttp)
@@ -234,6 +237,12 @@ internal sealed class ApiTestHost : IAsyncDisposable
         public bool UseDevConsoleOtp { get; init; }
 
         public bool UseDevTestCaptcha { get; init; }
+
+        public bool UseDevFileStore { get; init; }
+
+        public bool UseDevScanner { get; init; }
+
+        public string? DevStorePath { get; init; }
 
         public bool PlainHttp { get; init; }
 
