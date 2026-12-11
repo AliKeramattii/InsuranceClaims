@@ -3,7 +3,7 @@
   "info": {
     "title": "InsuranceClaims Case API",
     "version": "0.1.0",
-    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token."
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.UpdateDraft for the change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token."
   },
   "paths": {
     "/api/cases": {
@@ -26,7 +26,7 @@
             }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
-          "403": { "$ref": "#/components/responses/TenantContextUnavailable" }
+          "403": { "$ref": "#/components/responses/Forbidden" }
         }
       }
     },
@@ -41,7 +41,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
-          "403": { "$ref": "#/components/responses/TenantContextUnavailable" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" }
         }
       }
@@ -68,7 +68,7 @@
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
-          "403": { "$ref": "#/components/responses/TenantContextUnavailable" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
             "description": "code case_not_draft or case_changed",
@@ -87,8 +87,8 @@
         "description": "code authentication_required",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
-      "TenantContextUnavailable": {
-        "description": "code tenant_context_unavailable: the session has no currently valid membership of an active brokerage",
+      "Forbidden": {
+        "description": "code tenant_context_unavailable (no currently valid membership of an active brokerage, which includes any suspension), mfa_required (the membership needs a session made with the one-time code) or permission_denied (it does not hold the operation)",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
       "ResourceUnavailable": {

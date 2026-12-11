@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -522,6 +523,58 @@ public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
         await AssertRejectedByAsync(work.Iam, "UX_Iam_AuthenticationChallenge_OneActive");
     }
 
+    [Fact]
+    public async Task OutsideTheMfaScope_ThePasswordSignsIn_UntilARightRequiresTheCode()
+    {
+        await using Scenario scenario = await Scenario.StartAsync(schema, administrator: false);
+        CookieContainer cookies = new();
+        using HttpClient client = await scenario.BrowserAsync(cookies);
+
+        using HttpResponseMessage signedIn = await scenario.SignInAsync(client);
+        using HttpResponseMessage cases = await client.GetAsync("/api/cases", Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, signedIn.StatusCode);
+        AssertProtectedCookie(signedIn, "__host-ic_session=");
+        Assert.Equal(HttpStatusCode.OK, cases.StatusCode);
+        Assert.Equal(0, scenario.Host.Codes.Count);
+        Assert.Empty(await scenario.ChallengesAsync());
+        Assert.Equal("Password", Assert.Single(await scenario.SessionsAsync()).AuthLevel);
+
+        await scenario.Data.GrantRoleAsync(scenario.Data.A.Broker, RoleTypes.BrokerageAdmin);
+        using HttpResponseMessage promoted = await client.GetAsync("/api/cases", Cancel);
+
+        await AssertProblemAsync(promoted, HttpStatusCode.Forbidden, "mfa_required");
+    }
+
+    [Fact]
+    public async Task OutsideTheMfaScope_AWrongPasswordStillSignsNobodyIn()
+    {
+        await using Scenario scenario = await Scenario.StartAsync(schema, administrator: false);
+        using HttpClient client = await scenario.BrowserAsync();
+
+        using HttpResponseMessage response = await scenario.SignInAsync(client, password: scenario.Password + "x");
+
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "invalid_credentials");
+        Assert.Empty(await scenario.SessionsAsync());
+    }
+
+    [Fact]
+    public async Task ASensitivePermission_MakesTheCodeRequired()
+    {
+        await using Scenario scenario = await Scenario.StartAsync(schema, administrator: false);
+        await scenario.Data.GrantRoleAsync(
+            scenario.Data.A.Broker,
+            RoleTypes.Broker,
+            new TenantOperation("Synthetic.RecordPayment", "Case", RoleTypes.Broker));
+        using HttpClient client = await scenario.BrowserAsync();
+
+        using HttpResponseMessage response = await scenario.SignInAsync(client);
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(1, scenario.Host.Codes.Count);
+        Assert.Empty(await scenario.SessionsAsync());
+    }
+
     private static StaffCredential NewCredential(Guid accountId, string login, string verifier, int failures = 0) => new()
     {
         StaffCredentialId = Guid.NewGuid(),
@@ -550,7 +603,10 @@ public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
         Assert.Contains("; path=/", cookie, StringComparison.Ordinal);
     }
 
-    /// <summary>Two committed tenants, the member of tenant A able to sign in, and a running API.</summary>
+    /// <summary>
+    /// Two committed tenants, the member of tenant A able to sign in, and a running API. Unless a test
+    /// asks otherwise that member is also an administrator, so signing in needs the SMS code.
+    /// </summary>
     private sealed class Scenario : IAsyncDisposable
     {
         private readonly string connectionString;
@@ -571,10 +627,15 @@ public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
         /// <summary>Generated for each run; no password is written in the repository.</summary>
         internal string Password { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
 
-        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema)
+        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema, bool administrator = true)
         {
             string connectionString = schema.RequireConnectionString();
             TwoTenants data = await TwoTenants.SeedAsync(connectionString);
+            if (administrator)
+            {
+                await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin);
+            }
+
             Scenario scenario = new(connectionString, data, await ApiTestHost.StartAsync(connectionString));
             await scenario.AddStaffCredentialsAsync();
             return scenario;

@@ -1,0 +1,184 @@
+using System.Net;
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Modules.Org.Tenancy;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
+
+namespace InsuranceClaims.Integration.Tests;
+
+/// <summary>
+/// Which policy each endpoint has, that an endpoint without one is found and refused, and the rules
+/// that turn roles and permissions into rights. No database server is needed.
+/// </summary>
+public sealed class AuthorizationPolicyTests
+{
+    private const string Anonymous = "anonymous";
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// Adding, removing or opening up an endpoint fails this test until the list is changed on purpose.
+    /// </summary>
+    [Fact]
+    public async Task EveryEndpoint_HasExactlyItsExpectedPolicy()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+
+        string[] actual = [.. Endpoints(host)
+            .Select(endpoint => $"{Describe(endpoint)} -> {PolicyOf(endpoint) ?? "NONE"}")
+            .Order(StringComparer.Ordinal)];
+
+        string[] expected =
+        [
+            $"GET /api/auth/antiforgery -> {Anonymous}",
+            "GET /api/cases/ -> Case.Read",
+            "GET /api/cases/{caseId:guid} -> Case.Read",
+            $"GET /api/setup/status -> {Anonymous}",
+            $"POST /api/auth/sign-out -> {AccessPolicies.SignedIn}",
+            $"POST /api/auth/staff/otp -> {Anonymous}",
+            $"POST /api/auth/staff/sign-in -> {Anonymous}",
+            "PUT /api/cases/{caseId:guid}/accident-facts -> Case.UpdateDraft",
+        ];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), actual);
+    }
+
+    /// <summary>A bare RequireAuthorization() names no policy and counts as none.</summary>
+    [Fact]
+    public async Task AnEndpointWithoutAPolicy_IsDetected()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            ExtraEndpoints = app =>
+            {
+                app.MapGet("/api/synthetic/forgotten", () => "synthetic");
+                app.MapGet("/api/synthetic/unnamed", () => "synthetic").RequireAuthorization();
+            },
+        });
+
+        string[] unprotected = [.. Endpoints(host)
+            .Where(endpoint => PolicyOf(endpoint) is null)
+            .Select(Describe)
+            .Order(StringComparer.Ordinal)];
+
+        Assert.Equal(["GET /api/synthetic/forgotten", "GET /api/synthetic/unnamed"], unprotected);
+    }
+
+    [Fact]
+    public async Task AnEndpointWithoutAPolicy_IsRefusedToEveryone()
+    {
+        bool reached = false;
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ExtraEndpoints = app => app.MapGet("/api/synthetic/forgotten", () =>
+            {
+                reached = true;
+                return "synthetic";
+            }),
+        });
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient signedIn = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+
+        using HttpResponseMessage unknown = await anonymous.GetAsync("/api/synthetic/forgotten", Cancel);
+        using HttpResponseMessage known = await signedIn.GetAsync("/api/synthetic/forgotten", Cancel);
+
+        await AssertProblemAsync(unknown, HttpStatusCode.Unauthorized, "authentication_required");
+        await AssertProblemAsync(known, HttpStatusCode.Forbidden, "access_denied");
+        Assert.False(reached);
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, true)]
+    [InlineData(RoleTypes.Operator, true)]
+    [InlineData(RoleTypes.Assessor, false)]
+    [InlineData(RoleTypes.BrokerageAdmin, false)]
+    [InlineData(RoleTypes.InsuranceCompanyAdmin, false)]
+    [InlineData(RoleTypes.InsuranceClaimsOperator, false)]
+    [InlineData("SyntheticRole", false)]
+    [InlineData("broker", false)]
+    public void OnlyBrokersAndOperators_MayHoldCaseOperations(string roleType, bool allowed)
+    {
+        MembershipAuthority authority = new(
+            [roleType],
+            [Held(roleType, TenantOperations.ReadCase), Held(roleType, TenantOperations.UpdateDraftCase)]);
+
+        Assert.Equal(allowed, authority.Allows(TenantOperations.ReadCase));
+        Assert.Equal(allowed, authority.Allows(TenantOperations.UpdateDraftCase));
+    }
+
+    [Fact]
+    public void ARoleAlone_OrAPermissionForSomethingElse_AllowsNothing()
+    {
+        MembershipAuthority roleOnly = new([RoleTypes.Broker], []);
+        MembershipAuthority readOnly = new([RoleTypes.Broker], [Held(RoleTypes.Broker, TenantOperations.ReadCase)]);
+        MembershipAuthority otherKind = new(
+            [RoleTypes.Broker],
+            [new HeldPermission(RoleTypes.Broker, TenantOperations.ReadCase.Code, "Document")]);
+
+        Assert.False(roleOnly.Allows(TenantOperations.ReadCase));
+        Assert.False(readOnly.Allows(TenantOperations.UpdateDraftCase));
+        Assert.False(otherKind.Allows(TenantOperations.ReadCase));
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, false)]
+    [InlineData(RoleTypes.Operator, false)]
+    [InlineData(RoleTypes.Assessor, false)]
+    [InlineData(RoleTypes.InsuranceClaimsOperator, false)]
+    [InlineData(RoleTypes.BrokerageAdmin, true)]
+    [InlineData(RoleTypes.InsuranceCompanyAdmin, true)]
+    [InlineData("SyntheticRole", true)]
+    public void Mfa_IsRequiredForAdministratorsAndUnknownRoles(string roleType, bool required)
+    {
+        Assert.Equal(required, new MembershipAuthority([roleType], []).RequiresMfa);
+        // One such role is enough, whatever else the member also is.
+        Assert.Equal(required, new MembershipAuthority([RoleTypes.Broker, roleType], []).RequiresMfa);
+    }
+
+    [Fact]
+    public void Mfa_IsRequiredForAnyOperationNotKnownToBeHarmless_AndForAMemberWithoutRoles()
+    {
+        HeldPermission payment = new(RoleTypes.Broker, "Synthetic.RecordPayment", "Case");
+        MembershipAuthority ordinary = new(
+            [RoleTypes.Broker],
+            [Held(RoleTypes.Broker, TenantOperations.ReadCase), Held(RoleTypes.Broker, TenantOperations.UpdateDraftCase)]);
+
+        Assert.False(ordinary.RequiresMfa);
+        Assert.True(new MembershipAuthority([RoleTypes.Broker], [.. ordinary.Permissions, payment]).RequiresMfa);
+        Assert.True(new MembershipAuthority([], []).RequiresMfa);
+    }
+
+    private static HeldPermission Held(string roleType, TenantOperation operation) =>
+        new(roleType, operation.Code, operation.ResourceKind);
+
+    private static IEnumerable<RouteEndpoint> Endpoints(ApiTestHost host) =>
+        host.Services.GetRequiredService<EndpointDataSource>().Endpoints.Cast<RouteEndpoint>();
+
+    private static string Describe(RouteEndpoint endpoint) =>
+        $"{string.Join(',', endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["ANY"])} {endpoint.RoutePattern.RawText}";
+
+    /// <summary>The single policy an endpoint states, or null if it states none or several.</summary>
+    private static string? PolicyOf(Endpoint endpoint)
+    {
+        List<string> stated = [.. endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()
+            .SelectMany(policy => policy.Requirements.OfType<TenantPermissionRequirement>())
+            .Select(requirement => requirement.Operation.Code)];
+        if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        {
+            stated.Add(Anonymous);
+        }
+
+        if (endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(x => x.Policy == AccessPolicies.SignedIn))
+        {
+            stated.Add(AccessPolicies.SignedIn);
+        }
+
+        return stated.Count == 1 ? stated[0] : null;
+    }
+}

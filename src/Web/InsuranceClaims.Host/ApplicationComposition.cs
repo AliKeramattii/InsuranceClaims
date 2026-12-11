@@ -45,6 +45,7 @@ internal static class ApplicationComposition
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseApiAntiforgery();
+        app.UseAuthorization();
         app.UseAntiforgery();
 
         app.MapSetupEndpoints();

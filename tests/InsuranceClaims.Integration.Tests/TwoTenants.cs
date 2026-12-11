@@ -1,6 +1,7 @@
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -10,8 +11,9 @@ using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
 namespace InsuranceClaims.Integration.Tests;
 
 /// <summary>
-/// Two synthetic brokerages, each with one member, one draft case and one document. The rows are
-/// committed so that the API can read them on its own connections, and deleted afterwards.
+/// Two synthetic brokerages, each with one member, one draft case and one document. Each member is a
+/// broker with the right to read and update cases. The rows are committed so that the API can read
+/// them on its own connections, and deleted afterwards.
 /// </summary>
 internal sealed class TwoTenants : IAsyncDisposable
 {
@@ -44,13 +46,77 @@ internal sealed class TwoTenants : IAsyncDisposable
             .SingleAsync(x => x.CaseId == tenant.CaseId, Cancel);
     }
 
-    internal async Task ExecuteAsync(string sql, Guid id)
+    /// <summary>Gives the membership a new role of this type, holding these operations.</summary>
+    internal async Task GrantRoleAsync(Broker broker, string roleType, params TenantOperation[] operations)
+    {
+        await using OrgDbContext org = OrgDbContext.Create(connectionString);
+        OrganizationRole role = new()
+        {
+            RoleId = Guid.NewGuid(),
+            OrganizationId = broker.OrganizationId,
+            RoleTypeCode = roleType,
+            RolePolicyVersion = 1,
+            RoleState = "Active",
+        };
+        org.Add(role);
+        org.Add(new MembershipRoleGrant
+        {
+            RoleGrantId = Guid.NewGuid(),
+            OrganizationId = broker.OrganizationId,
+            MembershipId = broker.MembershipId,
+            RoleId = role.RoleId,
+            GrantState = "Active",
+            EffectiveFrom = Now,
+        });
+
+        foreach (TenantOperation operation in operations)
+        {
+            // An organization defines each permission once and links it to any number of roles.
+            Permission? permission = await org.Permissions.SingleOrDefaultAsync(
+                x => x.OrganizationId == broker.OrganizationId && x.OperationCode == operation.Code
+                    && x.PermittedResourceKind == operation.ResourceKind,
+                Cancel);
+            if (permission is null)
+            {
+                permission = new Permission
+                {
+                    PermissionId = Guid.NewGuid(),
+                    OrganizationId = broker.OrganizationId,
+                    OperationCode = operation.Code,
+                    PermittedResourceKind = operation.ResourceKind,
+                    PermissionPolicyVersion = 1,
+                };
+                org.Add(permission);
+            }
+
+            org.Add(new RolePermission
+            {
+                RolePermissionId = Guid.NewGuid(),
+                OrganizationId = broker.OrganizationId,
+                RoleId = role.RoleId,
+                PermissionId = permission.PermissionId,
+                RoleVersion = role.RolePolicyVersion,
+            });
+        }
+
+        await org.SaveChangesAsync(Cancel);
+    }
+
+    internal async Task RevokeRolesAsync(Broker broker)
+    {
+        await using OrgDbContext org = OrgDbContext.Create(connectionString);
+        await org.MembershipRoleGrants
+            .Where(x => x.MembershipId == broker.MembershipId)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.GrantState, "Revoked"), Cancel);
+    }
+
+    internal async Task ExecuteAsync(string sql, Guid id, int rows = 1)
     {
         await using SqlConnection connection = new(connectionString);
         await connection.OpenAsync(Cancel);
         await using SqlCommand command = new(sql, connection);
         command.Parameters.AddWithValue("@id", id);
-        Assert.Equal(1, await command.ExecuteNonQueryAsync(Cancel));
+        Assert.Equal(rows, await command.ExecuteNonQueryAsync(Cancel));
     }
 
     private async Task<SeededTenant> AddTenantAsync(string address)
@@ -98,6 +164,8 @@ internal sealed class TwoTenants : IAsyncDisposable
             await org.SaveChangesAsync(Cancel);
         }
 
+        await GrantRoleAsync(broker, RoleTypes.Broker, TenantOperations.ReadCase, TenantOperations.UpdateDraftCase);
+
         TestTenant scope = TestTenant.For(broker.TenantId);
         CaseRecord record = NewDraftCase(broker);
         record.ManualAddress = address;
@@ -143,6 +211,11 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Org_MembershipRoleGrant WHERE OrganizationId = @organization
+                OR MembershipId IN (SELECT MembershipId FROM dbo.Org_Membership WHERE AccountId = @account);
+            DELETE dbo.Org_RolePermission WHERE OrganizationId = @organization;
+            DELETE dbo.Org_OrganizationRole WHERE OrganizationId = @organization;
+            DELETE dbo.Org_Permission WHERE OrganizationId = @organization;
             DELETE dbo.Org_Membership WHERE OrganizationId = @organization OR AccountId = @account;
             DELETE dbo.Org_BrokerageTenant WHERE TenantId = @tenant;
             DELETE dbo.Org_Organization WHERE OrganizationId = @organization;

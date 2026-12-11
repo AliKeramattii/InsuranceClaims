@@ -12,6 +12,7 @@ namespace InsuranceClaims.Modules.Iam.Authentication;
 internal enum SignInOutcome
 {
     CodeSent,
+    SignedIn,
     Unavailable,
     CaptchaRejected,
     InvalidCredentials,
@@ -23,7 +24,8 @@ internal enum SignInOutcome
 internal sealed record SignInStart(
     SignInOutcome Outcome,
     PendingChallenge? Challenge = null,
-    IReadOnlyList<StaffMembership>? Memberships = null);
+    IReadOnlyList<StaffMembership>? Memberships = null,
+    VerifiedStaff? Staff = null);
 
 /// <summary>
 /// What the browser that started a sign-in must present with the code. The random secret ties the
@@ -77,10 +79,10 @@ internal sealed class PendingChallenge
 internal sealed record VerifiedStaff(Guid AccountId, StaffMembership Membership);
 
 /// <summary>
-/// Staff sign-in: CAPTCHA and password, then a code sent to the registered, verified phone
-/// (ADR-087). Every staff member needs the code; narrowing that to the roles that require MFA needs
-/// the permission evaluator and is not done here. Failures look alike to the caller, and nothing
-/// the caller typed is ever logged.
+/// Staff sign-in: CAPTCHA and password, then, for a membership in the MFA scope of ADR-087, a code
+/// sent to the registered, verified phone. ORG decides the scope; a session made without the code is
+/// marked so, and is refused as soon as the membership gains a right that requires it. Failures look
+/// alike to the caller, and nothing the caller typed is ever logged.
 /// </summary>
 internal sealed partial class StaffSignIn(
     IamDbContext database,
@@ -148,8 +150,7 @@ internal sealed partial class StaffSignIn(
                     .SetProperty(x => x.PasswordVerifier, current),
                 cancellationToken);
 
-        PhoneCredential? phone = await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
-        if (phone is null || !await IsAccountActiveAsync(credential.AccountId, cancellationToken))
+        if (!await IsAccountActiveAsync(credential.AccountId, cancellationToken))
         {
             return new(SignInOutcome.InvalidCredentials);
         }
@@ -165,7 +166,18 @@ internal sealed partial class StaffSignIn(
             ? memberships.SingleOrDefault()
             : memberships.SingleOrDefault(x => x.MembershipId == membershipId);
 
-        return chosen is null
+        if (chosen is null)
+        {
+            return new(SignInOutcome.InvalidCredentials);
+        }
+
+        if (!await directory.RequiresMfaAsync(chosen.MembershipId, cancellationToken))
+        {
+            return new(SignInOutcome.SignedIn, Staff: new VerifiedStaff(credential.AccountId, chosen));
+        }
+
+        PhoneCredential? phone = await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
+        return phone is null
             ? new(SignInOutcome.InvalidCredentials)
             : await IssueCodeAsync(credential.AccountId, phone, chosen.MembershipId, cancellationToken);
     }

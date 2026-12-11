@@ -13,4 +13,7 @@ public static class SessionClaimTypes
 
     /// <summary>Identifier of the session record. It is not the secret held by the browser.</summary>
     public const string SessionId = "ic:session_id";
+
+    /// <summary>One of <see cref="AuthLevels"/>, as recorded when the session was created.</summary>
+    public const string AuthLevel = "ic:auth_level";
 }

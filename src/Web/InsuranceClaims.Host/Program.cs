@@ -9,9 +9,11 @@ builder.Services.AddInsuranceClaimsModules();
 var app = builder.Build();
 app.UseInsuranceClaimsApi();
 
-app.MapStaticAssets();
+// The UI itself is public; what it shows comes from the API, which checks every request.
+app.MapStaticAssets().AllowAnonymous();
 app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()
-    .AddAdditionalAssemblies(typeof(ClientAssemblyMarker).Assembly);
+    .AddAdditionalAssemblies(typeof(ClientAssemblyMarker).Assembly)
+    .AllowAnonymous();
 
 app.Run();

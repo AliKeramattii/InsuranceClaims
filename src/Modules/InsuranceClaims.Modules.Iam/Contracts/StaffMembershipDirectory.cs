@@ -8,6 +8,12 @@ public interface IStaffMembershipDirectory
 {
     /// <summary>Memberships that are active and in effect now, in an active organization.</summary>
     Task<IReadOnlyList<StaffMembership>> FindActiveAsync(Guid accountId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the membership's current roles and permissions require the SMS code (ADR-087).
+    /// True whenever that cannot be ruled out.
+    /// </summary>
+    Task<bool> RequiresMfaAsync(Guid membershipId, CancellationToken cancellationToken);
 }
 
 public sealed record StaffMembership(Guid MembershipId, Guid OrganizationId, string OrganizationName);

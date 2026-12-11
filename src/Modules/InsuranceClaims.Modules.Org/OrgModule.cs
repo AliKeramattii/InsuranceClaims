@@ -3,6 +3,7 @@ using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using InsuranceClaims.Modules.Org.Tenancy;
 using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -22,6 +23,8 @@ public static class OrgModule
         services.AddScoped<TenantContextAccessor>();
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
         services.AddScoped<IStaffMembershipDirectory, StaffMembershipDirectory>();
+        services.AddScoped<MembershipAuthorityReader>();
+        services.AddScoped<IAuthorizationHandler, TenantPermissionHandler>();
         return services;
     }
 

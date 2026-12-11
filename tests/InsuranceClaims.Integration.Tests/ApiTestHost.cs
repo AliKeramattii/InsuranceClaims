@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -116,6 +117,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
         WebApplication app = builder.Build();
         app.UseInsuranceClaimsApi();
+        settings.ExtraEndpoints?.Invoke(app);
         await app.StartAsync(Cancel);
         return new ApiTestHost(app, certificate, fakes);
     }
@@ -145,13 +147,14 @@ internal sealed class ApiTestHost : IAsyncDisposable
     /// A client with a real session: the record is created by the product's session service and the
     /// cookie is the one the sign-in endpoint would set. The password and code steps are tested apart.
     /// </summary>
-    internal async Task<HttpClient> SignedInAsync(Guid accountId, Guid? membershipId, Guid? organizationId)
+    internal async Task<HttpClient> SignedInAsync(
+        Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel = AuthLevels.Mfa)
     {
         string reference;
         await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
         {
             reference = await scope.ServiceProvider.GetRequiredService<SessionService>()
-                .IssueAsync(accountId, membershipId, organizationId, "Mfa", Cancel);
+                .IssueAsync(accountId, membershipId, organizationId, authLevel, Cancel);
         }
 
         CookieAuthenticationOptions options = app.Services
@@ -211,6 +214,9 @@ internal sealed class ApiTestHost : IAsyncDisposable
         public bool UseDevelopmentOtpSink { get; init; }
 
         public bool PlainHttp { get; init; }
+
+        /// <summary>Endpoints a test adds to the product's own, mapped the way a new feature would.</summary>
+        public Action<IEndpointRouteBuilder>? ExtraEndpoints { get; init; }
     }
 
     private sealed class Fakes

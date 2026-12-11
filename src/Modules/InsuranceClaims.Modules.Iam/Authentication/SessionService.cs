@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InsuranceClaims.Modules.Iam.Authentication;
 
 /// <summary>What a valid session stands for, read from the server record on every request.</summary>
-internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? MembershipId);
+internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? MembershipId, string AuthLevel);
 
 /// <summary>
 /// The server-side session record is the only authority. The browser holds a random reference; the
@@ -82,6 +82,7 @@ internal sealed class SessionService(IamDbContext database, TimeProvider clock)
                 session.SessionId,
                 session.AccountId,
                 session.MembershipId,
+                session.AuthLevel,
                 session.SessionState,
                 session.AbsoluteExpiresAt,
                 session.IdleExpiresAt,
@@ -121,7 +122,7 @@ internal sealed class SessionService(IamDbContext database, TimeProvider clock)
 
         // Zero means it was revoked while this request was being checked.
         return extended == 1
-            ? new SessionIdentity(found.SessionId, found.AccountId, found.MembershipId)
+            ? new SessionIdentity(found.SessionId, found.AccountId, found.MembershipId, found.AuthLevel)
             : null;
     }
 

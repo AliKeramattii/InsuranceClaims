@@ -14,10 +14,17 @@ internal sealed class TenantContextAccessor(OrgDbContext database, TimeProvider 
 
     /// <summary>
     /// The membership must belong to the account, be active and in effect now, and be in an active
-    /// brokerage. Any suspension denies access; narrower rules for continuing work are not decided here.
+    /// brokerage. Every suspension denies access, the commercial one too: continuing current work under
+    /// it (ADR-051) needs a case-by-case grant that does not exist yet, so nothing can satisfy it.
+    /// Verified once per request.
     /// </summary>
     internal async Task<bool> EstablishAsync(Guid accountId, Guid membershipId, CancellationToken cancellationToken)
     {
+        if (Context is not null && Context.AccountId == accountId && Context.MembershipId == membershipId)
+        {
+            return true;
+        }
+
         Context = null;
         DateTimeOffset now = clock.GetUtcNow();
 

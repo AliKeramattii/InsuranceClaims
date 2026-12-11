@@ -1,4 +1,5 @@
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -17,9 +18,15 @@ internal static class CaseEndpoints
 
     internal static void Map(RouteGroupBuilder cases)
     {
-        cases.MapGet("", ListAsync).WithName("ListCases");
-        cases.MapGet("{caseId:guid}", GetAsync).WithName("GetCase");
-        cases.MapPut("{caseId:guid}/accident-facts", UpdateAccidentFactsAsync).WithName("UpdateCaseAccidentFacts");
+        cases.MapGet("", ListAsync)
+            .WithName("ListCases")
+            .RequirePermission(TenantOperations.ReadCase);
+        cases.MapGet("{caseId:guid}", GetAsync)
+            .WithName("GetCase")
+            .RequirePermission(TenantOperations.ReadCase);
+        cases.MapPut("{caseId:guid}/accident-facts", UpdateAccidentFactsAsync)
+            .WithName("UpdateCaseAccidentFacts")
+            .RequirePermission(TenantOperations.UpdateDraftCase);
     }
 
     private static async Task<IResult> ListAsync(CaseDbContext database, CancellationToken cancellationToken)

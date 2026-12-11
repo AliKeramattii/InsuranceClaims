@@ -19,7 +19,8 @@ internal static class SetupEndpoints
     internal static void MapSetupEndpoints(this WebApplication app)
     {
         app.MapGet("/api/setup/status", () => TypedResults.Ok(new SetupStatusDto("ready")))
-            .WithName("GetSetupStatus");
+            .WithName("GetSetupStatus")
+            .AllowAnonymous();
     }
 
     private sealed record SetupStatusDto(string Status);

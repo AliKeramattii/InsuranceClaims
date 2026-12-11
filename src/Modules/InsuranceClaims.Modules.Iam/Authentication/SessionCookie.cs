@@ -68,6 +68,7 @@ internal static class SessionCookie
         [
             new(SessionClaimTypes.SessionId, session.SessionId.ToString()),
             new(SessionClaimTypes.AccountId, session.AccountId.ToString()),
+            new(SessionClaimTypes.AuthLevel, session.AuthLevel),
         ];
         if (session.MembershipId is Guid membershipId)
         {

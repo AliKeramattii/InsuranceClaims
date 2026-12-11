@@ -1,0 +1,39 @@
+namespace InsuranceClaims.Modules.Org.Contracts;
+
+/// <summary>Role types of a membership (docs/04-ROLES_PERMISSIONS.md).</summary>
+public static class RoleTypes
+{
+    public const string BrokerageAdmin = "BrokerageAdmin";
+    public const string Broker = "Broker";
+    public const string Operator = "Operator";
+    public const string Assessor = "Assessor";
+    public const string InsuranceCompanyAdmin = "InsuranceCompanyAdmin";
+    public const string InsuranceClaimsOperator = "InsuranceClaimsOperator";
+}
+
+/// <summary>
+/// One action on one kind of resource, and the role types that may ever hold it. A permission linked
+/// to any other role type grants nothing.
+/// </summary>
+public sealed class TenantOperation(string code, string resourceKind, params string[] roleTypes)
+{
+    public string Code { get; } = code;
+
+    public string ResourceKind { get; } = resourceKind;
+
+    public IReadOnlyList<string> RoleTypes { get; } = roleTypes;
+}
+
+/// <summary>
+/// Every operation the product knows. The role types follow the general case data row of
+/// docs/13-PROPOSED_DATA_ACCESS.md: an assessor sees a case only through an offer or assignment, which
+/// is not built yet, and an administrator has no case access by position alone.
+/// </summary>
+public static class TenantOperations
+{
+    public static TenantOperation ReadCase { get; } =
+        new("Case.Read", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    public static TenantOperation UpdateDraftCase { get; } =
+        new("Case.UpdateDraft", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+}

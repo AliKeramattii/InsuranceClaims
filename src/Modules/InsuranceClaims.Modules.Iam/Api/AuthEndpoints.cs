@@ -18,15 +18,20 @@ internal static class AuthEndpoints
     internal static void Map(IEndpointRouteBuilder app)
     {
         RouteGroupBuilder auth = app.MapGroup("/api/auth");
-        auth.MapGet("antiforgery", GetAntiforgeryToken).WithName("GetAntiforgeryToken");
+        auth.MapGet("antiforgery", GetAntiforgeryToken)
+            .WithName("GetAntiforgeryToken")
+            .AllowAnonymous();
         auth.MapPost("staff/sign-in", StartStaffSignInAsync)
             .WithName("StartStaffSignIn")
+            .AllowAnonymous()
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapPost("staff/otp", CompleteStaffSignInAsync)
             .WithName("CompleteStaffSignIn")
+            .AllowAnonymous()
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapPost("sign-out", SignOutAsync)
             .WithName("SignOut")
+            .RequireAuthorization(AccessPolicies.SignedIn)
             .WithMetadata(new RequiresSessionMetadata());
     }
 
@@ -39,7 +44,11 @@ internal static class AuthEndpoints
     }
 
     private static async Task<IResult> StartStaffSignInAsync(
-        StaffSignInRequest request, HttpContext http, StaffSignIn signIn, CancellationToken cancellationToken)
+        StaffSignInRequest request,
+        HttpContext http,
+        StaffSignIn signIn,
+        SessionService sessions,
+        CancellationToken cancellationToken)
     {
         if (request.LoginIdentifier is not { Length: > 0 and <= AuthenticationPolicy.MaxLoginIdentifierLength }
             || request.Password is not { Length: > 0 and <= AuthenticationPolicy.MaxPasswordLength }
@@ -54,6 +63,9 @@ internal static class AuthEndpoints
 
         switch (start.Outcome)
         {
+            case SignInOutcome.SignedIn:
+                await BeginSessionAsync(http, sessions, start.Staff!, AuthLevels.Password, cancellationToken);
+                return Results.NoContent();
             case SignInOutcome.CodeSent:
                 http.Response.Cookies.Append(
                     ChallengeCookie, start.Challenge!.Serialize(), ChallengeCookieOptions());
@@ -99,18 +111,28 @@ internal static class AuthEndpoints
             return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
         }
 
-        // Signing in always makes a new session; one this browser already held is closed.
+        await BeginSessionAsync(http, sessions, staff, AuthLevels.Mfa, cancellationToken);
+        return Results.NoContent();
+    }
+
+    /// <summary>Signing in always makes a new session; one this browser already held is closed.</summary>
+    private static async Task BeginSessionAsync(
+        HttpContext http,
+        SessionService sessions,
+        VerifiedStaff staff,
+        string authLevel,
+        CancellationToken cancellationToken)
+    {
         if (CurrentSessionId(http) is Guid previous)
         {
             await sessions.CloseAsync(previous, "Rotated", "SignedInAgain", cancellationToken);
         }
 
         string reference = await sessions.IssueAsync(
-            staff.AccountId, staff.Membership.MembershipId, staff.Membership.OrganizationId, "Mfa",
+            staff.AccountId, staff.Membership.MembershipId, staff.Membership.OrganizationId, authLevel,
             cancellationToken);
         await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
         http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions());
-        return Results.NoContent();
     }
 
     private static async Task<IResult> SignOutAsync(HttpContext http, CancellationToken cancellationToken)

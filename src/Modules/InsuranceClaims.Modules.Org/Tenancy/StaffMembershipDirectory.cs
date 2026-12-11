@@ -8,8 +8,12 @@ namespace InsuranceClaims.Modules.Org.Tenancy;
 /// Which memberships an account may sign in with. The conditions are those of
 /// <see cref="TenantContextAccessor"/>, which checks them again on every tenant request.
 /// </summary>
-internal sealed class StaffMembershipDirectory(OrgDbContext database, TimeProvider clock) : IStaffMembershipDirectory
+internal sealed class StaffMembershipDirectory(
+    OrgDbContext database, TimeProvider clock, MembershipAuthorityReader authority) : IStaffMembershipDirectory
 {
+    public async Task<bool> RequiresMfaAsync(Guid membershipId, CancellationToken cancellationToken) =>
+        (await authority.ReadAsync(membershipId, cancellationToken)).RequiresMfa;
+
     public async Task<IReadOnlyList<StaffMembership>> FindActiveAsync(
         Guid accountId, CancellationToken cancellationToken)
     {

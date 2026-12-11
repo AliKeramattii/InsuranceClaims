@@ -4,6 +4,7 @@ using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -29,6 +30,13 @@ public static class IamModule
 
         services.AddAuthentication(SessionCookie.Scheme)
             .AddCookie(SessionCookie.Scheme, SessionCookie.Configure);
+        // Deny by default: an endpoint without a policy of its own gets the fallback, which nobody passes.
+        services.AddAuthorization(options =>
+        {
+            options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build();
+            options.AddPolicy(AccessPolicies.SignedIn, policy => policy.RequireAuthenticatedUser());
+        });
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResults>();
         services.AddScoped<SessionService>();
         services.AddScoped<StaffSignIn>();
         services.AddSingleton<Passwords>();

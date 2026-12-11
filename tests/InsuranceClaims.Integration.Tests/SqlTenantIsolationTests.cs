@@ -143,6 +143,7 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     [InlineData("UPDATE dbo.Org_Membership SET EffectiveFrom = NULL WHERE MembershipId = @id;", true)]
     [InlineData("UPDATE dbo.Org_Organization SET AccessState = 'Inactive' WHERE OrganizationId = @id;", false)]
     [InlineData("UPDATE dbo.Org_Organization SET AccessState = 'Suspended', SuspensionKind = 'Security' WHERE OrganizationId = @id;", false)]
+    [InlineData("UPDATE dbo.Org_Organization SET AccessState = 'Suspended', SuspensionKind = 'Commercial' WHERE OrganizationId = @id;", false)]
     public async Task LosingTheMembership_ClosesTheNextRequest(string change, bool onMembership)
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
