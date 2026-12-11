@@ -9,7 +9,7 @@
 | ۳. Database Design & ERD | Completed and Closed در ADR-186، پیشرفت ۱۰۰٪ و Database Baseline V1.0 مصوب | ۱۰٪ | ۱۰٪ | ۰ |
 | ۴. Technology Stack & Libraries | CLOSED در ADR-232، ۱۰۰٪ و Technology Baseline V1.0 مصوب | ۵٪ | ۳٪ | ۲− |
 | ۵. Project Setup | IN PROGRESS، ۰٪، مجوز آغاز ADR-235 | ۵٪ | ۲٪ | ۳− |
-| ۶. Backend Infrastructure | برنامه‌ریزی‌شده | ۱۰٪ | ۱۲٪ | ۲+ |
+| ۶. Backend Infrastructure | IN PROGRESS، مجوز آغاز ADR-249 | ۱۰٪ | ۱۲٪ | ۲+ |
 | ۷. Frontend Infrastructure | برنامه‌ریزی‌شده | ۸٪ | ۸٪ | ۰ |
 | ۸. Feature Development | برنامه‌ریزی‌شده | ۲۲٪ | ۳۵٪ | ۱۳+ |
 | ۹. Testing & Security | برنامه‌ریزی‌شده | ۱۰٪ | ۱۲٪ | ۲+ |
@@ -196,6 +196,8 @@ Stage F طبق ADR-155 مدل منطقی ۷۹ نامزد با D03/D07 مستقل
 - **معیار تکمیل** ساخت و اجرای محلی هر دو پروژه با دستور مستند واقعاً انجام و نتیجه ثبت شود.
 
 ## ۶. زیرساخت Backend
+
+**وضعیت · ۲۰۲۶-۱۲-۱۰.** Phase 06 با مجوز مالک آغاز شده و **IN PROGRESS** است. گام‌های ۰ تا ۳ از TASK-032 انجام شده و گام‌های ۴ تا ۸ باقی است. [ADR-249](docs/11-DECISIONS.md#adr-249--آغاز-phase-06-در-task-032) · [شرح کار](docs/tasks/TASK-032.md) · [هدف تحویل](docs/11-DECISIONS.md#adr-251--هدف-تحویل-نسخه-اول-و-دامنه-مصوب-جاری)
 
 - **هدف** فراهم کردن قابلیت‌های مشترک Backend برای توسعه برش‌های عمودی.
 - **فعالیت‌ها** زمینه Tenant، احراز و مجوز، EF Core و Migrationهای لازم، ممیزی، خطا، OpenAPI و زیرساخت فایل با تصمیم‌های مصوب.

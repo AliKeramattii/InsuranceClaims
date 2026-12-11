@@ -1,6 +1,6 @@
 # چک‌لیست پروژه InsuranceClaims
 
-Phase 01 تا Phase 05 بسته‌اند و هرکدام **۱۰۰٪** هستند. پنج فعالیت Phase 05 در ADR-246 پذیرفته شدند و فاز در ADR-247 بسته شد. پیشرفت کل **۳۰٫۰۰٪** و چک‌لیست **۲۵ از ۵۰** است. Phase 06 **NOT STARTED / ۰٪** است. [معیارها و وزن‌ها](PLAN.md) · [خاتمهٔ Phase 05](docs/tasks/PHASE-05-CLOSURE.md)
+Phase 01 تا Phase 05 بسته‌اند و هرکدام **۱۰۰٪** هستند. پنج فعالیت Phase 05 در ADR-246 پذیرفته شدند و فاز در ADR-247 بسته شد. پیشرفت کل **۳۰٫۰۰٪** و چک‌لیست **۲۵ از ۵۰** است. Phase 06 **IN PROGRESS / ۰٪** است ([ADR-249](docs/11-DECISIONS.md#adr-249--آغاز-phase-06-در-task-032)). [معیارها و وزن‌ها](PLAN.md) · [خاتمهٔ Phase 05](docs/tasks/PHASE-05-CLOSURE.md)
 
 پذیرش نهایی فعالیت‌های ۳ و ۴ Phase 03 در ADR-182/183 و خاتمه رسمی در ADR-186 ثبت شدند. [گزارش خاتمه](docs/tasks/PHASE-03-CLOSURE.md) · [معیار مصوب](docs/tasks/PHASE-03-EXECUTION_PLAN.md#مدل-داخلی-مصوب-و-پیشرفت-مشروط)
 

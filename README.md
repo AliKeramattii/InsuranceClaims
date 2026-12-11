@@ -4,9 +4,9 @@
 
 ## وضعیت پروژه
 
-مهندسی نیازمندی‌ها رسماً تکمیل شد و مالک محصول Requirements Baseline V1.0 را تصویب کرد. پیشرفت رسمی Phase 01 برابر ۱۰۰٪ و کل پروژه ۸٪ است. Phase 02 آغاز نشده و منتظر مجوز صریح و جداگانه مالک محصول است. [خط مبنای رسمی](docs/14-REQUIREMENTS_BASELINE.md) · [گزارش خاتمه](docs/tasks/PHASE-01-CLOSURE.md) · [نقشه راه](PLAN.md)
+Phase 01 تا Phase 05 (نیازمندی‌ها، معماری، طراحی پایگاه داده، انتخاب فناوری و راه‌اندازی پروژه) بسته‌اند و پیشرفت رسمی کل پروژه ۳۰٪ است. Phase 06 (زیرساخت Backend) در جریان است: مرز ماژول‌ها، EF Core و Migration اولیه و جداسازی Tenant پیاده شده‌اند. ورود و نشست کاربر و رابط کاربری محصول هنوز ساخته نشده‌اند. [وضعیت جاری](CONTEXT.md) · [شرح کار جاری](docs/tasks/TASK-032.md) · [نقشه راه](PLAN.md) · [خط مبنای نیازمندی‌ها](docs/14-REQUIREMENTS_BASELINE.md)
 
-Frontend بر پایه Blazor WebAssembly روی .NET 10 و مدل B توسعه می‌یابد. Blazor Web App از میزبان ASP.NET Core و پروژه Client با Interactive WebAssembly، ورودی هم‌مبدأ و انتشار هماهنگ استفاده می‌کند. Backend یک Modular Monolith چندمستأجری با Vertical Slice است. REST API با OpenAPI مستند می‌شود و EF Core 10 داده را در پایگاه رابطه‌ای Shared Database / Shared Schema مدیریت می‌کند. انتخاب موتور و ابزارهای تکمیلی در مراحل مقصد و با تأیید مالک محصول انجام می‌شود. [اصلاحیه مؤثر V1.1](docs/22-ARCHITECTURE_BASELINE_AMENDMENT_V1.1.md) · [وضعیت جاری پروژه](CONTEXT.md)
+Frontend بر پایه Blazor WebAssembly روی .NET 10 و مدل B توسعه می‌یابد. Blazor Web App از میزبان ASP.NET Core و پروژه Client با Interactive WebAssembly، ورودی هم‌مبدأ و انتشار هماهنگ استفاده می‌کند. Backend یک Modular Monolith چندمستأجری با Vertical Slice است. REST API با OpenAPI مستند می‌شود و EF Core 10 داده را در پایگاه رابطه‌ای Shared Database / Shared Schema مدیریت می‌کند. موتور پایگاه داده Microsoft SQL Server است ([ADR-191](docs/11-DECISIONS.md#adr-191--انتخاب-موتور-microsoft-sql-server)) و سایر ابزارها طبق [خط مبنای فناوری](docs/30-TECHNOLOGY_BASELINE.md) انتخاب شده‌اند. [اصلاحیه مؤثر V1.1](docs/22-ARCHITECTURE_BASELINE_AMENDMENT_V1.1.md) · [وضعیت جاری پروژه](CONTEXT.md)
 
 انتخاب‌های پایه و حدود آن‌ها در `ADR-001` تا `ADR-005` ثبت شده‌اند. مرجع جاری Frontend در بندهای معین ماتریس از V1.1 و ADR-147/148 خوانده می‌شود. [دفتر تصمیم‌ها](docs/11-DECISIONS.md)
 
@@ -21,8 +21,11 @@ Frontend بر پایه Blazor WebAssembly روی .NET 10 و مدل B توسعه 
 | [docs/](docs/) | مستندات محصول، نیازمندی‌ها و تصمیم‌ها |
 | [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md) | گردش همکاری، اجرای Task و بازبینی مستقل |
 | [docs/tasks/](docs/tasks/) و [docs/reviews/](docs/reviews/) | شرح کارها و گزارش‌های بازبینی مستقل |
-| [backend/](backend/) | محل توسعه Backend پس از تأیید مرحله راه‌اندازی |
-| [frontend/](frontend/) | محل توسعه Frontend پس از تأیید مرحله راه‌اندازی |
+| [src/Web/](src/Web/) | Host ‏ASP.NET Core ‏(API) و Client ‏Blazor WebAssembly |
+| [src/Modules/](src/Modules/) | ده ماژول Backend |
+| [src/Shared/](src/Shared/) | کد مشترک Persistence |
+| [tests/](tests/) | تست‌های معماری، Setup و Integration |
+| [scripts/](scripts/) | آماده‌سازی SQL محلی و اجرای تست‌های SQL |
 
 ## مسیر مطالعه
 
