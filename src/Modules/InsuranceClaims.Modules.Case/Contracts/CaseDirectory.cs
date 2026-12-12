@@ -13,4 +13,8 @@ public interface ICaseDirectory
 {
     /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
     Task<CaseStatus?> FindAsync(Guid caseId, CancellationToken cancellationToken);
+
+    /// <summary>True if every one of these is a party of that case of the current tenant.</summary>
+    Task<bool> AreAllPartiesAsync(
+        Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken);
 }

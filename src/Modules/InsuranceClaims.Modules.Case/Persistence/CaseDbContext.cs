@@ -21,6 +21,10 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
     public DbSet<CasePartyRole> CasePartyRoles => Set<CasePartyRole>();
     public DbSet<CaseInsurancePolicy> CaseInsurancePolicies => Set<CaseInsurancePolicy>();
 
+    public DbSet<CaseReview> CaseReviews => Set<CaseReview>();
+
+    public DbSet<CaseDuplicate> CaseDuplicates => Set<CaseDuplicate>();
+
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
@@ -128,6 +132,28 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
                 "[Side] IN ('InjuredParty','AtFaultParty') AND [Coverage] IN ('ThirdParty','Body')"));
         });
 
+        modelBuilder.Entity<CaseReview>(review =>
+        {
+            review.HasKey(x => new { x.OwnerTenantId, x.CaseId });
+            review.Property(x => x.Note).HasMaxLength(500);
+            review.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CaseDuplicate>(duplicate =>
+        {
+            duplicate.HasKey(x => new { x.OwnerTenantId, x.CaseId });
+            duplicate.Property(x => x.Reason).HasMaxLength(500);
+            // Both ends belong to the same tenant.
+            duplicate.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            duplicate.HasOne<CaseRecord>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.OriginalCaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            duplicate.ToTable(t => t.HasCheckConstraint(
+                "CK_Case_CaseDuplicate_NotItself", "[CaseId] <> [OriginalCaseId]"));
+        });
+
         modelBuilder.Entity<CaseHistory>(history =>
         {
             history.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.ChangeId });
@@ -155,6 +181,12 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
         modelBuilder.Entity<CasePartyRole>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<CaseInsurancePolicy>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+
+        modelBuilder.Entity<CaseReview>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+
+        modelBuilder.Entity<CaseDuplicate>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);

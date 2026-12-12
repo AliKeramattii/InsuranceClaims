@@ -30,6 +30,9 @@ internal sealed record MembershipAuthority(
             TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
             // The same data class as a draft: names and mobile numbers of the case.
             TenantOperations.UpdateCaseDetails,
+            // Decided by the project lead: review, duplicates and document requests need no second factor.
+            TenantOperations.ConfirmCaseReview, TenantOperations.ResolveDuplicateCase,
+            TenantOperations.ReadDocumentRequests, TenantOperations.ManageDocumentRequests,
         ];
 
     internal bool Allows(TenantOperation operation) => Permissions.Any(held =>

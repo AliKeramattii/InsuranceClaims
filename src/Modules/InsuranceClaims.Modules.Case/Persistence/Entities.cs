@@ -81,6 +81,30 @@ internal sealed class CaseInsurancePolicy
     public DateOnly? ValidTo { get; set; }
 }
 
+/// <summary>
+/// The human confirmation that a case is ready for assessment. A case without one is not confirmed.
+/// It is not a case state.
+/// </summary>
+internal sealed class CaseReview
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public DateTimeOffset ConfirmedAt { get; set; }
+    public Guid ConfirmedByAccountId { get; set; }
+    public string? Note { get; set; }
+}
+
+/// <summary>The decision that a case is the same accident as another of the tenant. Nothing is merged.</summary>
+internal sealed class CaseDuplicate
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid OriginalCaseId { get; set; }
+    public required string Reason { get; set; }
+    public DateTimeOffset DecidedAt { get; set; }
+    public Guid DecidedByAccountId { get; set; }
+}
+
 internal sealed class CaseHistory
 {
     public Guid OwnerTenantId { get; set; }

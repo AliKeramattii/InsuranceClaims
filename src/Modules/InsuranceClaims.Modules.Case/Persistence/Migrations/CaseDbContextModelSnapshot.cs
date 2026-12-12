@@ -23,6 +23,40 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseDuplicate", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("DecidedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OriginalCaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("OwnerTenantId", "CaseId");
+
+                    b.HasIndex("OwnerTenantId", "OriginalCaseId");
+
+                    b.ToTable("Case_CaseDuplicate", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_CaseDuplicate_DecidedAt_Utc", "DATEPART(tzoffset, [DecidedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_CaseDuplicate_NotItself", "[CaseId] <> [OriginalCaseId]");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseHistory", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -264,6 +298,32 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseReview", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ConfirmedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("OwnerTenantId", "CaseId");
+
+                    b.ToTable("Case_CaseReview", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_CaseReview_ConfirmedAt_Utc", "DATEPART(tzoffset, [ConfirmedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseVehicle", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -291,6 +351,21 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Case_CaseVehicle_Shape", "[Position] BETWEEN 1 AND 10 AND LEN([VehicleModel]) > 0");
                         });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseDuplicate", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "OriginalCaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseHistory", b =>
@@ -325,6 +400,15 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseParty", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "PartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseReview", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

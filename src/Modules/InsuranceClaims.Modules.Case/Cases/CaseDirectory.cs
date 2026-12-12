@@ -15,4 +15,12 @@ internal sealed class CaseDirectory(CaseDbContext database) : ICaseDirectory
             .SingleOrDefaultAsync(cancellationToken);
         return state is null ? null : new CaseStatus(state == "Draft", state);
     }
+
+    public async Task<bool> AreAllPartiesAsync(
+        Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken)
+    {
+        Guid[] wanted = [.. partyIds.Distinct()];
+        return await database.CaseParties.CountAsync(
+            x => x.CaseId == caseId && wanted.Contains(x.PartyId), cancellationToken) == wanted.Length;
+    }
 }

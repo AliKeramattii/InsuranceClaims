@@ -9,13 +9,17 @@ internal static class ExpectedSchema
     internal static readonly string[] Tables =
     [
         "Aud_AuditEnvelope",
+        "Case_CaseDuplicate",
         "Case_CaseHistory",
         "Case_CaseInsurancePolicy",
         "Case_CaseParty",
         "Case_CasePartyRole",
         "Case_CaseRecord",
+        "Case_CaseReview",
         "Case_CaseVehicle",
         "Doc_Document",
+        "Doc_DocumentRequest",
+        "Doc_DocumentRequestItem",
         "Doc_DocumentVersion",
         "Doc_FileObject",
         "Iam_Account",
@@ -43,21 +47,26 @@ internal static class ExpectedSchema
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Aud_"] = ["InitialAudSchema"],
-            ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies"],
-            ["Doc_"] = ["InitialDocSchema"],
+            ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies", "AddCaseReview", "AddCaseDuplicate"],
+            ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],
-            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails"],
+            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>
     internal static readonly string[] CrossModuleForeignKeys =
     [
+        "Case_CaseDuplicate(DecidedByAccountId) -> Iam_Account",
         "Case_CaseHistory(ActorAccountId) -> Iam_Account",
         "Case_CaseRecord(OwnerTenantId) -> Org_BrokerageTenant",
         "Case_CaseRecord(RegisteringAccountId) -> Iam_Account",
         "Case_CaseRecord(RegisteringOrganizationId) -> Org_Organization",
+        "Case_CaseReview(ConfirmedByAccountId) -> Iam_Account",
         "Doc_Document(OwnerTenantId,CaseId) -> Case_CaseRecord",
+        "Doc_DocumentRequest(CancelledByAccountId) -> Iam_Account",
+        "Doc_DocumentRequest(CreatedByAccountId) -> Iam_Account",
+        "Doc_DocumentRequest(OwnerTenantId,CaseId) -> Case_CaseRecord",
         "Doc_DocumentVersion(CreatedByAccountId) -> Iam_Account",
         "Doc_FileObject(OwnerTenantId,CaseId) -> Case_CaseRecord",
         "Org_Membership(AccountId) -> Iam_Account",

@@ -44,6 +44,19 @@ public static class TenantOperations
     public static TenantOperation UpdateCaseDetails { get; } =
         new("Case.UpdateDetails", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
+    /// <summary>The human confirmation that a case is ready for assessment.</summary>
+    public static TenantOperation ConfirmCaseReview { get; } =
+        new("Case.ConfirmReview", "Case", Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ResolveDuplicateCase { get; } =
+        new("Case.ResolveDuplicate", "Case", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation ReadDocumentRequests { get; } =
+        new("DocumentRequest.Read", "DocumentRequest", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ManageDocumentRequests { get; } =
+        new("DocumentRequest.Manage", "DocumentRequest", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 

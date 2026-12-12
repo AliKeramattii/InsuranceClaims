@@ -58,9 +58,11 @@ public sealed class OpenApiContractTests
             string[] headers = operation.RequiredHeaders;
 
             Assert.Equal(endpoint.Method != "GET", headers.Contains("X-CSRF-TOKEN"));
-            bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember";
+            bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember"
+                or "ConfirmCaseReview" or "MarkCaseDuplicate" or "CancelDocumentRequest";
             Assert.Equal(versioned, headers.Contains("If-Match"));
-            Assert.Equal(endpoint.Name is "CreateDraftCase" or "AddMember", headers.Contains("Idempotency-Key"));
+            Assert.Equal(endpoint.Name is "CreateDraftCase" or "AddMember" or "CreateDocumentRequest",
+                headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)
             {
@@ -129,6 +131,7 @@ public sealed class OpenApiContractTests
                 new HttpMethod(operation.Method),
                 operation.Path
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{requestId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 

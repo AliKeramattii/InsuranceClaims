@@ -60,6 +60,94 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentRequest", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CancelledByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "CreatedAt");
+
+                    b.ToTable("Doc_DocumentRequest", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Doc_DocumentRequest_CancelledAt_Utc", "DATEPART(tzoffset, [CancelledAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Doc_DocumentRequest_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Doc_DocumentRequest_State", "([State] = 'Open' AND [CancelledAt] IS NULL) OR ([State] = 'Cancelled' AND [CancelledAt] IS NOT NULL AND [CancellationReason] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentRequestItem", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("RecipientPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "ItemId");
+
+                    b.ToTable("Doc_DocumentRequestItem", "dbo");
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentVersion", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -177,6 +265,15 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Doc_FileObject_State", "[AvailabilityState] IN ('Reserved','Inspecting','Available','Quarantined','Missing','Failed')");
                         });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentRequestItem", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Doc.Persistence.DocumentRequest", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentVersion", b =>

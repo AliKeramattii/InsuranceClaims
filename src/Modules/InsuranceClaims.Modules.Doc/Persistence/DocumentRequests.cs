@@ -1,0 +1,32 @@
+namespace InsuranceClaims.Modules.Doc.Persistence;
+
+/// <summary>A request for documents or information on a case (26:186). Cancelled requests are kept.</summary>
+internal sealed class DocumentRequest
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public required string State { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid CreatedByAccountId { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public Guid? CancelledByAccountId { get; set; }
+    public string? CancellationReason { get; set; }
+
+    /// <summary>Concurrency version, exposed as the ETag.</summary>
+    public byte[] RowVersion { get; set; } = [];
+}
+
+internal sealed class DocumentRequestItem
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public Guid ItemId { get; set; }
+    public int Position { get; set; }
+    public required string Description { get; set; }
+    public string? Category { get; set; }
+
+    /// <summary>A party of the case when the request was made. The party belongs to another module.</summary>
+    public Guid? RecipientPartyId { get; set; }
+}

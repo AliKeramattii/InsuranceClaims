@@ -14,13 +14,20 @@ internal static class RoleDefinitions
         [TenantOperations.ReadMembers, TenantOperations.ManageMembers, TenantOperations.AssignRoles];
 
     /// <summary>An assessor holds nothing: a case is reached only through an offer or assignment.</summary>
-    internal static IReadOnlyList<TenantOperation> Of(string assignableRole) =>
-        assignableRole is RoleTypes.Broker or RoleTypes.Operator
-            ? [
-                TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
-                TenantOperations.UpdateCaseDetails,
-            ]
-            : [];
+    internal static IReadOnlyList<TenantOperation> Of(string assignableRole) => assignableRole switch
+    {
+        RoleTypes.Broker => [.. CaseWork, TenantOperations.ResolveDuplicateCase],
+        RoleTypes.Operator => [.. CaseWork, TenantOperations.ConfirmCaseReview],
+        _ => [],
+    };
+
+    /// <summary>What a broker and an operator both do on a case.</summary>
+    private static IReadOnlyList<TenantOperation> CaseWork =>
+    [
+        TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
+        TenantOperations.UpdateCaseDetails, TenantOperations.ReadDocumentRequests,
+        TenantOperations.ManageDocumentRequests,
+    ];
 
     /// <summary>
     /// The organization's role of this type that holds exactly what <see cref="Of"/> says, or a new one.
