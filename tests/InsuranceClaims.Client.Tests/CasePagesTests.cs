@@ -81,6 +81,34 @@ public sealed class CasePagesTests : ClientTestContext
     }
 
     [Fact]
+    public async Task CreatingAgainAfterSuccess_SendsANewIdempotencyKeyForTheSameFacts()
+    {
+        const string secondId = "11111111-2222-3333-4444-666666666666";
+        string secondCase = Case().Replace(CaseId.ToString(), secondId, StringComparison.Ordinal);
+        Server.Answer("/api/cases", HttpStatusCode.Created, Case(), eTag: "\"v1\"");
+        Server.Answer("/api/cases", HttpStatusCode.Created, secondCase, eTag: "\"v2\"");
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer($"/api/cases/{secondId}", HttpStatusCode.OK, secondCase, eTag: "\"v2\"");
+        Server.Answer($"/api/cases/{secondId}/attachments", HttpStatusCode.OK, """{"items":[]}""");
+        IRenderedComponent<Routes> page = Open("/cases/new");
+
+        page.WaitForElement("#accident-kind").Input("collision");
+        page.Find("#case-form").Submit();
+        page.WaitForAssertion(() => Assert.Equal($"/cases/{CaseId}", Path));
+
+        await page.InvokeAsync(() => Navigation.NavigateTo("/cases/new"));
+        page.WaitForElement("#accident-kind").Input("collision");
+        page.Find("#case-form").Submit();
+        page.WaitForAssertion(() => Assert.Equal($"/cases/{secondId}", Path));
+
+        Sent[] posts = Server.Posts.ToArray();
+        Assert.Equal(2, posts.Length);
+        Assert.Equal(posts[0].Body, posts[1].Body);
+        Assert.NotEqual(posts[0].IdempotencyKey, posts[1].IdempotencyKey);
+    }
+
+    [Fact]
     public void ARejectedField_IsNamedNextToItsInput_WithoutTheServersText()
     {
         Server.Answer(

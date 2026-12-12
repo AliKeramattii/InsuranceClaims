@@ -345,6 +345,8 @@ else
         {
             if (IsNew)
             {
+                attemptKey = null;
+                attemptFingerprint = null;
                 Navigation.NavigateTo($"/cases/{result.Value!.CaseId}");
                 return;
             }

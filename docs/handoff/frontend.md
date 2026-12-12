@@ -6,9 +6,9 @@
 - از UI و Design System فعلی استفاده کن. همه APIها هم‌مبدأ، صفحات protected بدون prerender. نقش/tenant فقط نمایش UI نیست، Backend مرجع است. مبلغ ریال دقیق و نمایش تومان، تاریخ جلالی، RTL و responsive.
 - بعد از اعضا، CASE/DOC و صف اپراتور، ارزیاب/گزارش، بیمه‌گر، مالی و خاتمه. همزمان با عاطفه بر اساس OpenAPI قرارداد پیشنهادی صفحه را بساز؛ قبل از تحویل API واقعی یا وضعیت blocked صریح.
 
-## گزارش جاری (علی پس از هر برش جایگزین کند)
-- Branch / SHA: نیازمند احراز
-- Capability: P0-01/02
-- Contract SHA / UI routes: در انتظار
-- Build / Client tests / Browser real vs mock: در انتظار
-- Blocker / next step / message to ATEFEH: در انتظار
+## گزارش جاری — 2026-12-13
+- `dev/frontend` روی `c8dbce2` است. در پایان بررسی، `origin/develop` به `39aa7dc` رسید و دو کامیت جلوتر بود. شواهد P0-01/02 مربوط به `c8dbce2` با اصلاح محلی کلید ثبتِ پیش‌نویس تازه پس از پاسخ موفق است. قراردادهای نسخهٔ آزموده‌شده در `auth.json`، `members.json` و `cases.json` هستند.
+- SDK `10.0.403`، Restore قفل‌شده و Release Build موفق شدند. Client با API شبیه‌سازی‌شده ۱۱۸ PASS داشت. کل Solution برابر ۴۴۸ PASS، صفر FAIL و ۲۴۶ SKIP بود.
+- Chrome روی `https://localhost:7443` با Host واقعی و بدون اتصال SQL، ورود فارسی/RTL در عرض‌های ۳۶۰، ۷۶۸ و ۱۲۸۰، دو برند، WebAssembly، هدایت صفحات محافظت‌شده و پاسخ‌های `401` را تأیید کرد. OTP و گردش احرازشدهٔ خانه، اعضا، پرونده و مدارک به آزمون SQL نیاز دارند.
+- `SQLEXPRESS` فعال است و اثرانگشت گواهی تنظیم نشده است. سه اجرای قبلی در `SqlConnection.Open()` با خطای اعتماد به زنجیرهٔ گواهی متوقف شدند. پیش‌بررسی فعلی به حساب `IC_Developer` نیاز دارد. گزینهٔ مرورگر در `scripts/Test-SqlIntegration.ps1 -Browser` است.
+- برش پیشنهادی بعدی P0-03، صف بررسی اولیه و جزئیات پروندهٔ اپراتور بر اساس `cases.json` در `39aa7dc` است. قرارداد `CONTRACT_READY` است و اتصال واقعی به پیاده‌سازی Backend وابسته است.
