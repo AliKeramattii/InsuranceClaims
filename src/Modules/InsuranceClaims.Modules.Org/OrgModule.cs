@@ -1,9 +1,12 @@
 using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Api;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using InsuranceClaims.Modules.Org.Tenancy;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,6 +30,14 @@ public static class OrgModule
         services.AddScoped<MembershipAuthorityReader>();
         services.AddScoped<IAuthorizationHandler, TenantPermissionHandler>();
         return services;
+    }
+
+    /// <summary>Maps the administration of the members of a brokerage.</summary>
+    public static IEndpointRouteBuilder MapOrgEndpoints(this IEndpointRouteBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
+        return app;
     }
 
     /// <summary>

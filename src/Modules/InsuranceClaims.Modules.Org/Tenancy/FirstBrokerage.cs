@@ -71,6 +71,52 @@ internal sealed class FirstBrokerage(TimeProvider clock) : IFirstBrokerage
         return grantId;
     }
 
+    public async Task<IReadOnlyList<AdministratorGrant>> GrantMemberAdministrationAsync(
+        DbTransaction transaction, Guid accountId, CancellationToken cancellationToken)
+    {
+        await using OrgDbContext database = await EnlistAsync(transaction, cancellationToken);
+        DateTimeOffset now = clock.GetUtcNow();
+        var administrators = await (
+            from membership in database.Memberships
+            join organization in database.Organizations
+                on membership.OrganizationId equals organization.OrganizationId
+            join tenant in database.BrokerageTenants
+                on organization.OrganizationId equals tenant.OrganizationId
+            join grant in database.MembershipRoleGrants on membership.MembershipId equals grant.MembershipId
+            join role in database.OrganizationRoles on grant.RoleId equals role.RoleId
+            where membership.AccountId == accountId
+                && membership.MembershipState == Active
+                && membership.EffectiveFrom != null && membership.EffectiveFrom <= now
+                && (membership.EffectiveUntil == null || now < membership.EffectiveUntil)
+                && organization.AccessState == Active
+                && grant.GrantState == Active
+                && grant.EffectiveFrom != null && grant.EffectiveFrom <= now
+                && (grant.EffectiveUntil == null || now < grant.EffectiveUntil)
+                && role.RoleTypeCode == RoleTypes.BrokerageAdmin && role.RoleState == Active
+            select new
+            {
+                organization.OrganizationId,
+                tenant.TenantId,
+                grant.RoleGrantId,
+                role.RoleId,
+                role.RolePolicyVersion,
+            })
+            .ToListAsync(cancellationToken);
+
+        List<AdministratorGrant> results = [];
+        foreach (var administrator in administrators)
+        {
+            bool added = await RoleDefinitions.LinkAsync(
+                database, administrator.OrganizationId, administrator.RoleId, administrator.RolePolicyVersion,
+                RoleDefinitions.MemberAdministration, cancellationToken);
+            await database.SaveChangesAsync(cancellationToken);
+            results.Add(new AdministratorGrant(
+                administrator.OrganizationId, administrator.TenantId, administrator.RoleGrantId, added));
+        }
+
+        return results;
+    }
+
     private static Guid AddRole(
         OrgDbContext database,
         Guid organizationId,

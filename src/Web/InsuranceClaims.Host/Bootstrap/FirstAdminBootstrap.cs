@@ -35,6 +35,7 @@ internal sealed class FirstAdminBootstrap(
 {
     internal const string AdminAction = "Bootstrap.FirstBrokerageAdmin";
     internal const string BrokerAction = "Bootstrap.BrokerRoleGrant";
+    internal const string MemberAdministrationAction = "Bootstrap.MemberAdministrationGrant";
     internal const string ServiceActor = "BootstrapCommand";
 
     internal const int MinimumPasswordLength = 12;
@@ -160,6 +161,13 @@ internal sealed class FirstAdminBootstrap(
 
         Guid brokerGrantId = await brokerages.GrantBrokerCaseAccessAsync(transaction, brokerage, cancellationToken);
         await audit.AppendAsync(transaction, Evidence(BrokerAction, brokerage, brokerGrantId), cancellationToken);
+
+        foreach (AdministratorGrant grant in
+            await brokerages.GrantMemberAdministrationAsync(transaction, pending.AccountId, cancellationToken))
+        {
+            await audit.AppendAsync(
+                transaction, Evidence(MemberAdministrationAction, brokerage, grant.RoleGrantId), cancellationToken);
+        }
 
         await transaction.CommitAsync(cancellationToken);
         console.WriteLine("Done. The brokerage administrator was created, with a separate broker role for cases.");

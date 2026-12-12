@@ -21,6 +21,18 @@ public interface IFirstBrokerage
     /// </summary>
     Task<Guid> GrantBrokerCaseAccessAsync(
         DbTransaction transaction, NewBrokerage brokerage, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives the administrator role the account holds the rights to read and manage members and to
+    /// assign roles, in every brokerage where the account is an administrator now. Empty if it is one
+    /// nowhere. Rights already held are left as they are.
+    /// </summary>
+    Task<IReadOnlyList<AdministratorGrant>> GrantMemberAdministrationAsync(
+        DbTransaction transaction, Guid accountId, CancellationToken cancellationToken);
 }
+
+/// <param name="RoleGrantId">The administrator grant whose role carries the rights.</param>
+/// <param name="Added">False if the role already held all of them.</param>
+public sealed record AdministratorGrant(Guid OrganizationId, Guid TenantId, Guid RoleGrantId, bool Added);
 
 public sealed record NewBrokerage(Guid OrganizationId, Guid TenantId, Guid MembershipId, Guid AdminGrantId);

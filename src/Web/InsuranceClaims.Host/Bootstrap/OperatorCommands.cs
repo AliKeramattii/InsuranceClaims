@@ -14,19 +14,23 @@ internal static class OperatorCommands
     internal const string MigrateVerb = "migrate-database";
     internal const string BootstrapVerb = "bootstrap-first-admin";
     internal const string ResetPasswordVerb = "reset-staff-password";
+    internal const string CreateStaffAccountVerb = "create-staff-account";
+    internal const string GrantMemberAdministrationVerb = "grant-member-administration";
 
     /// <summary>A first argument that is not an option is meant as a command, even if misspelled.</summary>
     internal static bool IsCommand(string[] args) => args.Length > 0 && !args[0].StartsWith('-');
 
     internal static async Task<int> RunAsync(string[] args, IOperatorConsole console)
     {
-        bool known = args[0] is MigrateVerb or BootstrapVerb or ResetPasswordVerb;
+        bool known = args[0] is MigrateVerb or BootstrapVerb or ResetPasswordVerb
+            or CreateStaffAccountVerb or GrantMemberAdministrationVerb;
         bool onlyEnvironment = args.Length == 1 || (args.Length == 3 && args[1] == "--environment");
         if (!known || !onlyEnvironment)
         {
             // The arguments are not repeated: someone may have typed a secret there.
             console.WriteLine(
-                $"Usage: {MigrateVerb} | {BootstrapVerb} | {ResetPasswordVerb}  [--environment Development]");
+                $"Usage: {MigrateVerb} | {BootstrapVerb} | {ResetPasswordVerb} | {CreateStaffAccountVerb} | "
+                + $"{GrantMemberAdministrationVerb}  [--environment Development]");
             return 2;
         }
 
@@ -63,6 +67,32 @@ internal static class OperatorCommands
             {
                 PasswordResetResult.Reset => 0,
                 PasswordResetResult.Failed => 1,
+                _ => 2,
+            };
+        }
+
+        if (args[0] == CreateStaffAccountVerb)
+        {
+            StaffAccountResult created = await ActivatorUtilities
+                .CreateInstance<StaffAccountCommand>(scope.ServiceProvider)
+                .RunAsync(console, CancellationToken.None);
+            return created switch
+            {
+                StaffAccountResult.Created => 0,
+                StaffAccountResult.Failed => 1,
+                _ => 2,
+            };
+        }
+
+        if (args[0] == GrantMemberAdministrationVerb)
+        {
+            MemberAdministrationResult granted = await ActivatorUtilities
+                .CreateInstance<MemberAdministrationCommand>(scope.ServiceProvider)
+                .RunAsync(console, CancellationToken.None);
+            return granted switch
+            {
+                MemberAdministrationResult.Granted or MemberAdministrationResult.AlreadyHeld => 0,
+                MemberAdministrationResult.Failed => 1,
                 _ => 2,
             };
         }

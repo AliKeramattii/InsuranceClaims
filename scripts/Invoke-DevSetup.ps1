@@ -7,11 +7,17 @@
 #   -Step ResetPassword
 #                     sets a new password for one staff login, after a one-time code for its verified
 #                     phone. Ends that account's sessions. Development only; not part of first setup.
+#   -Step CreateStaffAccount
+#                     creates a staff account with a verified phone and no membership, for an
+#                     administrator to add. Development only.
+#   -Step GrantMemberAdmin
+#                     gives an existing brokerage administrator the rights to manage members, for a
+#                     brokerage bootstrapped before the command did so itself. Development only.
 # No password or key is printed, and none is stored in the repository.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Secrets', 'Migrate', 'Bootstrap', 'ResetPassword')]
+    [ValidateSet('Secrets', 'Migrate', 'Bootstrap', 'ResetPassword', 'CreateStaffAccount', 'GrantMemberAdmin')]
     [string]$Step,
     # Detected when omitted: SQLSERVER2019 (baseline, ADR-243), else SQLEXPRESS (ADR-248).
     [string]$Server,
@@ -111,6 +117,8 @@ try {
         Migrate       = 'migrate-database'
         Bootstrap     = 'bootstrap-first-admin'
         ResetPassword = 'reset-staff-password'
+        CreateStaffAccount = 'create-staff-account'
+        GrantMemberAdmin   = 'grant-member-administration'
     }[$Step]
     dotnet restore $project --locked-mode
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
