@@ -1,10 +1,17 @@
 @inherits LayoutComponentBase
 
+<HeadContent>
+    <link rel="stylesheet" href="sign-in.css" />
+</HeadContent>
+
 <div class="signin" data-brand style="@Brand.Colors">
     <main id="content" class="signin-card">
-        <div class="signin-brand">
-            <BrandMark />
-        </div>
+        <header class="signin-brand">
+            <div class="signin-brand-lockup">
+                <BrandMark />
+                <p class="signin-brand-subtitle">@UiText.SignInSubtitle</p>
+            </div>
+        </header>
         <div class="signin-body">
             @Body
         </div>
