@@ -22,6 +22,7 @@ public sealed class UiHostTests
     [InlineData("/cases")]
     [InlineData("/reports")]
     [InlineData("/settings")]
+    [InlineData("/b/test-a/sign-in")]
     public async Task EveryRoute_ServesTheRightToLeftShell_WithoutAnyPageContent(string path)
     {
         await using ApiTestHost host = await HostAsync();
@@ -35,6 +36,55 @@ public sealed class UiHostTests
         Assert.Contains("webassembly", html);
         // Nothing is rendered on the server: pages appear in the browser, after the session is known.
         Assert.DoesNotContain("<h1", html);
+    }
+
+    [Theory]
+    [InlineData("/sign-in")]
+    [InlineData("/api/auth/session")]
+    [InlineData("/app.css")]
+    public async Task EveryAnswer_CarriesTheSecurityHeaders(string path)
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient browser = host.Anonymous();
+
+        using HttpResponseMessage response = await browser.GetAsync(path, Cancel);
+
+        string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("default-src 'self'", policy);
+        Assert.Contains("frame-ancestors 'none'", policy);
+        Assert.Contains("object-src 'none'", policy);
+        // Nothing may come from another origin, and no script may be written inline.
+        Assert.DoesNotContain("http", policy);
+        Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", policy);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
+        Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+    }
+
+    [Fact]
+    public async Task ThePage_AllowsItsOwnInlineScriptsByHash_AndNothingElse()
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient browser = host.Anonymous();
+        using HttpRequestMessage request = new(HttpMethod.Get, "/sign-in");
+        request.Headers.Accept.ParseAdd("text/html");
+
+        using HttpResponseMessage response = await browser.SendAsync(request, Cancel);
+        string html = await response.Content.ReadAsStringAsync(Cancel);
+        string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+
+        MatchCollection inline = Regex.Matches(html, @"<script(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>", RegexOptions.Singleline);
+        Assert.NotEmpty(inline);
+        foreach (Match script in inline)
+        {
+            string hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(script.Groups[1].Value)));
+            Assert.Contains($"'sha256-{hash}'", policy);
+        }
+
+        Assert.DoesNotContain("'unsafe-inline' ", policy.Split("style-src-attr")[0]);
+        Assert.DoesNotContain("<style", html);
+        Assert.Equal(response.Content.Headers.ContentLength, System.Text.Encoding.UTF8.GetByteCount(html));
     }
 
     [Fact]
@@ -93,6 +143,8 @@ public sealed class UiHostTests
     [InlineData("_framework/dotnet.js")]
     [InlineData("_framework/blazor.web.js")]
     [InlineData("app.css")]
+    [InlineData("tokens.css")]
+    [InlineData("shell.js")]
     public async Task ABrowserThatAcceptsCompression_GetsTheWholeFile(string asset)
     {
         await using ApiTestHost host = await HostAsync();

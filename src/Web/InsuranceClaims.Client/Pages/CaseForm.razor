@@ -1,0 +1,354 @@
+@page "/cases/new"
+@page "/cases/{CaseId:guid}"
+@using System.Globalization
+@inject CaseApi Api
+@inject TimeZoneService Zone
+@inject NavigationManager Navigation
+
+<Title Text="@(IsNew ? UiText.CaseNewTitle : (readOnly ? UiText.CaseViewTitle : UiText.CaseEditTitle))" />
+
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (loadError is not null)
+{
+    @if (loadError.Code == "resource_unavailable")
+    {
+        <StatePanel Icon="IconName.Search" Heading="@UiText.NotFoundHeading" Text="@UiText.CaseNotFoundHelp">
+            <a class="button button-secondary" href="/cases">@UiText.BackToCases</a>
+        </StatePanel>
+    }
+    else if (loadError.Code == "access_denied")
+    {
+        <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.ForProblem(loadError.Code)" Role="alert">
+            <a class="button button-secondary" href="/cases">@UiText.BackToCases</a>
+        </StatePanel>
+    }
+    else
+    {
+        <ProblemAlert Error="loadError" />
+        <button type="button" id="retry" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
+    }
+}
+else
+{
+    <ProblemAlert Error="error" />
+    @if (stale)
+    {
+        <div class="alert" role="alert">
+            <Icon Name="IconName.Alert" />
+            <div>
+                <p>@UiText.CaseStaleHelp</p>
+                <button type="button" id="reload-latest" class="button button-secondary" @onclick="LoadAsync">@UiText.CaseReloadLatest</button>
+            </div>
+        </div>
+    }
+    @if (savedMessage is not null)
+    {
+        <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@savedMessage</p></div>
+    }
+    @if (readOnly)
+    {
+        <p class="field-hint">@UiText.CaseNotDraft</p>
+    }
+
+    <form id="case-form" class="form form-wide" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
+        <div class="field">
+            <label for="accident-kind">@UiText.FieldAccidentKind</label>
+            <input id="accident-kind" class="input" dir="ltr" maxlength="64" autocomplete="off" spellcheck="false"
+                   disabled="@readOnly" @bind="accidentKind" @bind:event="oninput"
+                   aria-invalid="@Invalid(CaseApi.FieldAccidentKind)"
+                   aria-describedby="@Describe("accident-kind", CaseApi.FieldAccidentKind)" />
+            <p id="accident-kind-hint" class="field-hint">@UiText.FieldAccidentKindHelp</p>
+            @if (Has(CaseApi.FieldAccidentKind))
+            {
+                <p id="accident-kind-error" class="field-error">@FieldError(UiText.InvalidAccidentKind)</p>
+            }
+        </div>
+
+        <div class="field">
+            <label for="loss-kind">@UiText.FieldLossKind</label>
+            <select id="loss-kind" class="input" disabled="@readOnly" @bind="lossKind"
+                    aria-invalid="@Invalid(CaseApi.FieldLossKind)"
+                    aria-describedby="@(Has(CaseApi.FieldLossKind) ? "loss-kind-error" : null)">
+                <option value="">@UiText.LossUnset</option>
+                <option value="Financial">@UiText.LossFinancial</option>
+                <option value="Bodily">@UiText.LossBodily</option>
+                <option value="Both">@UiText.LossBoth</option>
+            </select>
+            @if (Has(CaseApi.FieldLossKind))
+            {
+                <p id="loss-kind-error" class="field-error">@FieldError(UiText.InvalidLossKind)</p>
+            }
+        </div>
+
+        <div class="field">
+            <label for="occurred-at">@UiText.FieldOccurredAt</label>
+            <input id="occurred-at" class="input" type="datetime-local" dir="ltr" disabled="@readOnly"
+                   value="@occurredAt" @onchange="OnOccurredChanged" aria-invalid="@Invalid(OccurredAtField)"
+                   aria-describedby="@(Has(OccurredAtField) ? "occurred-at-error" : null)" />
+            @if (Has(OccurredAtField))
+            {
+                <p id="occurred-at-error" class="field-error">@OccurredAtError()</p>
+            }
+        </div>
+
+        <div class="field">
+            <label for="manual-address">@UiText.FieldManualAddress</label>
+            <textarea id="manual-address" class="input input-area" rows="4" maxlength="1000" disabled="@readOnly"
+                      @bind="manualAddress" @bind:event="oninput"
+                      aria-invalid="@Invalid(CaseApi.FieldManualAddress)"
+                      aria-describedby="@Describe("manual-address", CaseApi.FieldManualAddress)"></textarea>
+            <p id="manual-address-hint" class="field-hint">@UiText.FieldManualAddressHelp</p>
+            @if (Has(CaseApi.FieldManualAddress))
+            {
+                <p id="manual-address-error" class="field-error">@FieldError(UiText.InvalidManualAddress)</p>
+            }
+        </div>
+
+        <div class="actions">
+            @if (!readOnly)
+            {
+                <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                    @if (busy)
+                    {
+                        <span class="spinner" aria-hidden="true"></span>
+                        @UiText.Working
+                    }
+                    else
+                    {
+                        @(IsNew ? UiText.CaseCreateDraft : UiText.CaseSaveDraft)
+                    }
+                </button>
+            }
+            @if (!readOnly && !IsNew)
+            {
+                <button type="button" id="register" class="button button-secondary" disabled="@busy" @onclick="RegisterAsync">@UiText.CaseRegister</button>
+            }
+            <a class="button button-secondary" href="/cases">@UiText.BackToCases</a>
+        </div>
+        @if (!readOnly && !IsNew)
+        {
+            <p class="field-hint">@UiText.CaseRegisterHelp</p>
+        }
+    </form>
+}
+
+@code {
+    private const string OccurredAtField = "accidentOccurredAt";
+    private const string LocalFormat = "yyyy-MM-ddTHH:mm";
+
+    private bool loading = true;
+    private bool busy;
+    private bool stale;
+    private bool readOnly;
+    private ApiError? loadError;
+    private ApiError? error;
+    private string? savedMessage;
+    private HashSet<string> invalid = [];
+
+    private string? eTag;
+    private string accidentKind = string.Empty;
+    private string lossKind = string.Empty;
+    private string occurredAt = string.Empty;
+    private string manualAddress = string.Empty;
+
+    // One key for one set of values: a retry after a lost answer reuses it, so the server returns the
+    // case it already made; changed values are a different request and get a new key.
+    private string? attemptKey;
+    private string? attemptFingerprint;
+
+    [Parameter]
+    public Guid? CaseId { get; set; }
+
+    private bool IsNew => CaseId is null;
+
+    private void OnOccurredChanged(ChangeEventArgs e) => occurredAt = e.Value?.ToString() ?? string.Empty;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        stale = false;
+        error = null;
+        loadError = null;
+        savedMessage = null;
+        invalid = [];
+        if (CaseId is null)
+        {
+            readOnly = false;
+            eTag = null;
+            accidentKind = lossKind = occurredAt = manualAddress = string.Empty;
+            loading = false;
+            return;
+        }
+
+        CaseResult<CaseItem> result = await Api.GetAsync(CaseId.Value);
+        if (!result.Succeeded)
+        {
+            loadError = result.Error;
+        }
+        else
+        {
+            Fill(result.Value!, result.ETag);
+        }
+
+        loading = false;
+    }
+
+    private void Fill(CaseItem item, string? tag)
+    {
+        eTag = tag;
+        readOnly = item.State != CaseLabels.DraftState;
+        accidentKind = item.AccidentKind ?? string.Empty;
+        lossKind = item.LossKind ?? string.Empty;
+        manualAddress = item.ManualAddress ?? string.Empty;
+        occurredAt = item.AccidentOccurredAt is { } moment
+            ? moment.ToOffset(Zone.Offset).DateTime.ToString(LocalFormat, CultureInfo.InvariantCulture)
+            : string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (busy || readOnly)
+        {
+            return;
+        }
+
+        registering = false;
+        error = null;
+        stale = false;
+        savedMessage = null;
+        invalid = [];
+        DateTimeOffset? moment = null;
+        if (occurredAt.Length > 0)
+        {
+            if (!DateTime.TryParseExact(
+                    occurredAt, LocalFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
+            {
+                invalid.Add(OccurredAtField);
+                return;
+            }
+
+            moment = new DateTimeOffset(local, Zone.Offset);
+        }
+
+        CaseFacts facts = new(
+            accidentKind.Length > 0 ? accidentKind : null,
+            lossKind.Length > 0 ? lossKind : null,
+            moment,
+            manualAddress.Length > 0 ? manualAddress : null);
+
+        busy = true;
+        CaseResult<CaseItem> result;
+        try
+        {
+            if (CaseId is { } id)
+            {
+                result = await Api.UpdateAsync(id, facts, eTag!);
+            }
+            else
+            {
+                string fingerprint = $"{facts.AccidentKind}|{facts.LossKind}|{facts.AccidentOccurredAt:O}|{facts.ManualAddress}";
+                if (attemptKey is null || attemptFingerprint != fingerprint)
+                {
+                    attemptKey = Guid.NewGuid().ToString("N");
+                    attemptFingerprint = fingerprint;
+                }
+
+                result = await Api.CreateAsync(facts, attemptKey);
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (result.Succeeded)
+        {
+            if (IsNew)
+            {
+                Navigation.NavigateTo($"/cases/{result.Value!.CaseId}");
+                return;
+            }
+
+            Fill(result.Value!, result.ETag);
+            savedMessage = UiText.CaseSaved;
+            return;
+        }
+
+        if (result.IsStale)
+        {
+            stale = true;
+            return;
+        }
+
+        error = result.Error;
+        invalid = [.. result.InvalidFields ?? []];
+    }
+
+    private bool registering;
+    private bool futureTime;
+
+    private string FieldError(string text) => registering ? UiText.FieldRequiredToRegister : text;
+
+    private string OccurredAtError() => registering
+        ? (futureTime ? UiText.FieldOccurredAtFuture : UiText.FieldRequiredToRegister)
+        : UiText.InvalidOccurredAt;
+
+    /// <summary>Saves what is on the form, then registers that version: the server checks completeness.</summary>
+    private async Task RegisterAsync()
+    {
+        if (busy || readOnly || CaseId is not { } id)
+        {
+            return;
+        }
+
+        registering = false;
+        await SaveAsync();
+        if (savedMessage is null || error is not null || stale || invalid.Count > 0)
+        {
+            return;
+        }
+
+        busy = true;
+        CaseResult<CaseItem> result;
+        try
+        {
+            result = await Api.RegisterAsync(id, eTag!);
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (result.Succeeded)
+        {
+            Fill(result.Value!, result.ETag);
+            savedMessage = UiText.CaseRegistered;
+            return;
+        }
+
+        savedMessage = null;
+        if (result.IsStale)
+        {
+            stale = true;
+            return;
+        }
+
+        registering = true;
+        futureTime = occurredAt.Length > 0 && result.InvalidFields?.Contains(OccurredAtField) == true
+            && DateTime.TryParseExact(occurredAt, LocalFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime asked)
+            && new DateTimeOffset(asked, Zone.Offset) > DateTimeOffset.UtcNow;
+        error = result.Error;
+        invalid = [.. result.InvalidFields ?? []];
+    }
+
+    private bool Has(string field) => invalid.Contains(field);
+
+    private string? Invalid(string field) => Has(field) ? "true" : null;
+
+    private string Describe(string id, string field) => Has(field) ? $"{id}-hint {id}-error" : $"{id}-hint";
+}

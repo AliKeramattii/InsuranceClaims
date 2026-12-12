@@ -4,35 +4,82 @@
 @inject SessionAuthenticationStateProvider Session
 @inject NavigationManager Navigation
 
-<a class="skip-link" href="@(Navigation.Uri + "#content")">@UiText.SkipToContent</a>
-<header class="app-header">
-    <BrandMark />
-    <AuthorizeView>
-        <Authorized>
-            <nav aria-label="@UiText.NavigationLabel">
-                <NavLink href="" Match="NavLinkMatch.All">@UiText.NavHome</NavLink>
-                <NavLink href="cases">@UiText.NavCases</NavLink>
-                <NavLink href="reports">@UiText.NavReports</NavLink>
-                <NavLink href="settings">@UiText.NavSettings</NavLink>
-            </nav>
-            <div class="app-user">
-                @if (context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value is string organization)
-                {
-                    <span class="organization">@UiText.Organization: <bdi>@organization</bdi></span>
-                }
-                <button type="button" id="sign-out" disabled="@signingOut" @onclick="SignOutAsync">@UiText.SignOut</button>
+<AuthorizeView>
+    <Authorized>
+        @{
+            // The brokerage of the session decides, whatever address the user came in by.
+            BrandSettings brand = Session.Brand ?? PlatformBrand;
+            string? organization = context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value;
+        }
+        <CascadingValue Value="brand">
+            <div class="shell" data-brand style="@brand.Colors">
+                <a class="skip-link" data-behind-drawer href="@(Navigation.Uri.Split('#')[0] + "#content")">@UiText.SkipToContent</a>
+
+                <div id="nav-drawer" class="sidebar" popover data-drawer data-label="@UiText.NavigationLabel">
+                    <div class="sidebar-head">
+                        <BrandMark />
+                        <button type="button" class="icon-button drawer-close" popovertarget="nav-drawer"
+                                popovertargetaction="hide" aria-label="@UiText.CloseMenu" autofocus>
+                            <Icon Name="IconName.Close" />
+                        </button>
+                    </div>
+                    <nav class="nav" aria-label="@UiText.NavigationLabel">
+                        <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="IconName.Home" />@UiText.NavHome</NavLink>
+                        <NavLink class="nav-link" href="cases"><Icon Name="IconName.Folder" />@UiText.NavCases</NavLink>
+                        <NavLink class="nav-link" href="reports"><Icon Name="IconName.Chart" />@UiText.NavReports</NavLink>
+                        <NavLink class="nav-link" href="settings"><Icon Name="IconName.Settings" />@UiText.NavSettings</NavLink>
+                    </nav>
+                    @if (organization is not null)
+                    {
+                        <p class="sidebar-organization">@UiText.Organization: <bdi>@organization</bdi></p>
+                    }
+                </div>
+
+                <div class="shell-main" data-behind-drawer>
+                    <header class="topbar">
+                        <button type="button" class="icon-button menu-button" popovertarget="nav-drawer" aria-label="@UiText.OpenMenu">
+                            <Icon Name="IconName.Menu" />
+                        </button>
+                        <span class="topbar-brand"><BrandMark /></span>
+                        <div class="topbar-user">
+                            @if (organization is not null)
+                            {
+                                <span class="organization">@UiText.Organization: <bdi>@organization</bdi></span>
+                            }
+                            <button type="button" id="sign-out" class="button button-secondary sign-out"
+                                    disabled="@signingOut" aria-busy="@(signingOut ? "true" : "false")" @onclick="SignOutAsync">
+                                @if (signingOut)
+                                {
+                                    <span class="spinner" aria-hidden="true"></span>
+                                }
+                                @UiText.SignOut
+                            </button>
+                        </div>
+                    </header>
+                    <main id="content" class="page" tabindex="-1">
+                        <ProblemAlert Error="error" />
+                        @Body
+                    </main>
+                </div>
             </div>
-        </Authorized>
-    </AuthorizeView>
-</header>
-<main id="content">
-    <ProblemAlert Error="error" />
-    @Body
-</main>
+        </CascadingValue>
+    </Authorized>
+    <NotAuthorized>
+        <div class="plain">
+            <header class="plain-header"><BrandMark /></header>
+            <main id="content" class="page">
+                @Body
+            </main>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
 
 @code {
     private bool signingOut;
     private ApiError? error;
+
+    [CascadingParameter]
+    public BrandSettings PlatformBrand { get; set; } = default!;
 
     protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
 
@@ -45,13 +92,15 @@
     private async Task SignOutAsync()
     {
         signingOut = true;
+        error = null;
+        string signInAddress = (Session.Brand ?? PlatformBrand).Key is string key ? $"b/{key}/sign-in" : "sign-in";
         error = await Api.SignOutAsync();
         signingOut = false;
 
         // Only a confirmed sign-out leaves the page; a full load drops everything held in memory.
         if (error is null)
         {
-            Navigation.NavigateTo("sign-in", forceLoad: true);
+            Navigation.NavigateTo(signInAddress, forceLoad: true);
         }
     }
 }

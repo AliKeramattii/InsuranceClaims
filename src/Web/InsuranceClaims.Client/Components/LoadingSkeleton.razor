@@ -1,0 +1,35 @@
+@* The shape of the page that is on its way: the sign-in card, or a page of the application. Sighted
+   users see the shape, others hear the sentence. *@
+@if (SignIn)
+{
+    <div class="skeleton-signin" role="status" data-app-loading="@AppLoading">
+        <span class="visually-hidden">@UiText.Loading</span>
+        <div class="skeleton-card" aria-hidden="true">
+            <div class="skeleton skeleton-block"></div>
+            <div class="skeleton skeleton-title"></div>
+            <div class="skeleton skeleton-line"></div>
+            <div class="skeleton skeleton-line"></div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="skeleton-page" role="status" data-app-loading="@AppLoading">
+        <span class="visually-hidden">@UiText.Loading</span>
+        <div class="skeleton skeleton-title" aria-hidden="true"></div>
+        <div class="skeleton skeleton-block" aria-hidden="true"></div>
+        <div class="skeleton skeleton-line" aria-hidden="true"></div>
+        <div class="skeleton skeleton-line" aria-hidden="true"></div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool SignIn { get; set; }
+
+    /// <summary>False for the copy the server writes, which the application's own then replaces.</summary>
+    [Parameter]
+    public bool InApplication { get; set; } = true;
+
+    private string? AppLoading => InApplication ? "true" : null;
+}

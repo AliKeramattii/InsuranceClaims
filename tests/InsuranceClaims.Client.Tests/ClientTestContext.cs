@@ -37,7 +37,8 @@ public abstract class ClientTestContext : BunitContext
     protected string Path => new Uri(Navigation.Uri).PathAndQuery;
 }
 
-internal sealed record Sent(HttpMethod Method, string Path, string? CsrfToken, string Body);
+internal sealed record Sent(
+    HttpMethod Method, string Path, string? CsrfToken, string Body, string? IdempotencyKey = null, string? IfMatch = null);
 
 internal sealed class ScriptedServer : HttpMessageHandler
 {
@@ -51,9 +52,12 @@ internal sealed class ScriptedServer : HttpMessageHandler
 
     internal bool Unreachable { get; set; }
 
+    /// <summary>The brand object of the session answer, as JSON; none when null.</summary>
+    internal string? SessionBrand { get; set; }
+
     internal IEnumerable<Sent> Posts => Requests.Where(x => x.Method == HttpMethod.Post);
 
-    internal void Answer(string path, HttpStatusCode status, string? problemOrJson = null, bool signsIn = false)
+    internal void Answer(string path, HttpStatusCode status, string? problemOrJson = null, bool signsIn = false, string? eTag = null)
     {
         if (!answers.TryGetValue(path, out Queue<Func<HttpResponseMessage>>? queue))
         {
@@ -63,7 +67,13 @@ internal sealed class ScriptedServer : HttpMessageHandler
         queue.Enqueue(() =>
         {
             SignedIn |= signsIn;
-            return Response(status, problemOrJson);
+            HttpResponseMessage response = Response(status, problemOrJson);
+            if (eTag is not null)
+            {
+                response.Headers.TryAddWithoutValidation("ETag", eTag);
+            }
+
+            return response;
         });
     }
 
@@ -78,7 +88,9 @@ internal sealed class ScriptedServer : HttpMessageHandler
             request.Method,
             path,
             request.Headers.TryGetValues("X-CSRF-TOKEN", out IEnumerable<string>? values) ? values.Single() : null,
-            request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken)));
+            request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken),
+            request.Headers.TryGetValues("Idempotency-Key", out IEnumerable<string>? keys) ? keys.Single() : null,
+            request.Headers.TryGetValues("If-Match", out IEnumerable<string>? match) ? match.Single() : null));
 
         if (Unreachable)
         {
@@ -93,7 +105,9 @@ internal sealed class ScriptedServer : HttpMessageHandler
         if (path == Session)
         {
             return SignedIn
-                ? Response(HttpStatusCode.OK, """{"authLevel":"Mfa","organizationName":"Synthetic brokerage"}""")
+                ? Response(
+                    HttpStatusCode.OK,
+                    $$"""{"authLevel":"Mfa","organizationName":"Synthetic brokerage","brand":{{SessionBrand ?? "null"}}}""")
                 : Response(HttpStatusCode.Unauthorized, Problem(401, "authentication_required"));
         }
 

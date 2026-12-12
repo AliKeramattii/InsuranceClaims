@@ -13,6 +13,38 @@ public static class UiText
 
     public static string AccessDenied => Get();
 
+    public static string AccessDeniedTitle => Get();
+
+    public static string CaptchaRequired => Get();
+
+    public static string CloseMenu => Get();
+
+    public static string EmptyTitle => Get();
+
+    public static string FatalError => Get();
+
+    public static string LoginRequired => Get();
+
+    public static string NotFoundHeading => Get();
+
+    public static string NotFoundHelp => Get();
+
+    public static string OpenMenu => Get();
+
+    public static string PasswordRequired => Get();
+
+    public static string Reload => Get();
+
+    public static string ShowPassword => Get();
+
+    public static string StepCode => Get();
+
+    public static string StepDone => Get();
+
+    public static string StepPassword => Get();
+
+    public static string StepsLabel => Get();
+
     public static string BackHome => Get();
 
     public static string BrandPlaceholder => Get();
@@ -83,6 +115,104 @@ public static class UiText
     /// The message for a problem code of the API. A code without a text of its own gets the general
     /// message: nothing the server sent is ever shown as it is.
     /// </summary>
+    public static string CasesLead => Get();
+
+    public static string CasesEmpty => Get();
+
+    public static string CasesEmptyHelp => Get();
+
+    public static string CaseNew => Get();
+
+    public static string CaseNewTitle => Get();
+
+    public static string CaseEditTitle => Get();
+
+    public static string CaseViewTitle => Get();
+
+    public static string CasesTableCaption => Get();
+
+    public static string ColumnCreated => Get();
+
+    public static string ColumnKind => Get();
+
+    public static string ColumnLoss => Get();
+
+    public static string ColumnState => Get();
+
+    public static string ColumnOpen => Get();
+
+    public static string OpenCase => Get();
+
+    public static string StateDraft => Get();
+
+    public static string StateOther => Get();
+
+    public static string LossFinancial => Get();
+
+    public static string LossBodily => Get();
+
+    public static string LossBoth => Get();
+
+    public static string LossUnset => Get();
+
+    public static string ValueUnset => Get();
+
+    public static string FieldAccidentKind => Get();
+
+    public static string FieldAccidentKindHelp => Get();
+
+    public static string FieldLossKind => Get();
+
+    public static string FieldOccurredAt => Get();
+
+    public static string FieldManualAddress => Get();
+
+    public static string FieldManualAddressHelp => Get();
+
+    public static string InvalidAccidentKind => Get();
+
+    public static string InvalidLossKind => Get();
+
+    public static string InvalidManualAddress => Get();
+
+    public static string InvalidOccurredAt => Get();
+
+    public static string CaseSaveDraft => Get();
+
+    public static string CaseCreateDraft => Get();
+
+    public static string CaseSaved => Get();
+
+    public static string CaseCreated => Get();
+
+    public static string StateOpen => Get();
+
+    public static string CaseRegister => Get();
+
+    public static string CaseRegisterHelp => Get();
+
+    public static string CaseRegistered => Get();
+
+    public static string FieldRequiredToRegister => Get();
+
+    public static string FieldOccurredAtFuture => Get();
+
+    public static string BackToCases => Get();
+
+    public static string CaseNotDraft => Get();
+
+    public static string CaseLoadFailed => Get();
+
+    public static string Retry => Get();
+
+    public static string CaseStaleHelp => Get();
+
+    public static string CaseReloadLatest => Get();
+
+    public static string FormLoading => Get();
+
+    public static string CaseNotFoundHelp => Get();
+
     public static string ForProblem(string code) =>
         Texts.GetString("Error_" + code) ?? Texts.GetString("Error_unknown")!;
 

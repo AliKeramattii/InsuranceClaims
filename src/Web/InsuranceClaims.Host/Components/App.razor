@@ -1,20 +1,34 @@
-@inject IConfiguration Configuration
+@inject BrandCatalog Brands
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    @* No favicon yet (it is a brand setting): this stops the browser asking for a file that is not there. *@
-    <link rel="icon" href="data:," />
+    @* The brand's logo as the tab icon. Without one, an empty icon: no request for a file that is not there. *@
+    <link rel="icon" href="@(settings.LogoPath ?? "data:,")" />
+    <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="@Assets["tokens.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <ImportMap />
     <HeadOutlet @rendermode="Browser" />
 </head>
-<body style="@BrandSettings.ColorVariables(Configuration["Branding:PrimaryColor"], Configuration["Branding:AccentColor"])">
+<body style="@settings.Colors">
+    <div class="boot">
+        <LoadingSkeleton SignIn="@Http.Request.Path.Value!.EndsWith("/sign-in", StringComparison.OrdinalIgnoreCase)"
+                         InApplication="false" />
+    </div>
     <Routes @rendermode="Browser"
-            ProductName="@Brand.ProductName"
-            LogoPath="@Brand.LogoPath" />
+            ProductName="@brand.ProductName"
+            LogoPath="@brand.LogoPath"
+            PrimaryColor="@brand.PrimaryColor"
+            AccentColor="@brand.AccentColor"
+            BrandKey="@brand.Key" />
+    <div id="blazor-error-ui" class="alert" role="alert">
+        <span>@UiText.FatalError</span>
+        <a class="reload" href="">@UiText.Reload</a>
+    </div>
+    <script src="@Assets["shell.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 </html>
@@ -24,6 +38,16 @@
     // produced before the API has confirmed who is asking.
     private static readonly IComponentRenderMode Browser = new InteractiveWebAssemblyRenderMode(prerender: false);
 
-    private BrandSettings Brand => BrandSettings.From(
-        Configuration["Branding:ProductName"], Configuration["Branding:LogoPath"]);
+    private OrganizationBrand brand = default!;
+    private BrandSettings settings = default!;
+
+    [CascadingParameter]
+    public HttpContext Http { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        brand = Brands.ForPath(Http.Request.Path);
+        settings = BrandSettings.From(
+            brand.ProductName, brand.LogoPath, brand.PrimaryColor, brand.AccentColor, brand.Key);
+    }
 }

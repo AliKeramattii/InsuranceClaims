@@ -1,4 +1,73 @@
 @page "/cases"
+@inject CaseApi Api
+@inject TimeZoneService Zone
 
 <Title Text="@UiText.NavCases" />
-<p>@UiText.NotBuiltYet</p>
+
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (error is not null)
+{
+    <ProblemAlert Error="error" />
+    <button type="button" id="retry" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
+}
+else
+{
+    <p class="lead">@UiText.CasesLead</p>
+    <div class="toolbar">
+        <a class="button" href="/cases/new">@UiText.CaseNew</a>
+    </div>
+
+    @if (items is { Count: 0 })
+    {
+        <StatePanel Icon="IconName.Folder" Heading="@UiText.CasesEmpty" Text="@UiText.CasesEmptyHelp" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <caption class="visually-hidden">@UiText.CasesTableCaption</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@UiText.ColumnCreated</th>
+                        <th scope="col">@UiText.ColumnKind</th>
+                        <th scope="col">@UiText.ColumnLoss</th>
+                        <th scope="col">@UiText.ColumnState</th>
+                        <th scope="col"><span class="visually-hidden">@UiText.ColumnOpen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (CaseItem item in items!)
+                    {
+                        <tr>
+                            <td>@PersianDate.Of(item.CreatedAt, Zone.Offset)</td>
+                            <td dir="ltr"><bdi>@(item.AccidentKind ?? UiText.ValueUnset)</bdi></td>
+                            <td>@CaseLabels.Loss(item.LossKind)</td>
+                            <td>@CaseLabels.State(item.State)</td>
+                            <td><a href="/cases/@item.CaseId" aria-label="@UiText.OpenCase">@UiText.OpenCase</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private ApiError? error;
+    private IReadOnlyList<CaseItem>? items;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        CaseResult<IReadOnlyList<CaseItem>> result = await Api.ListAsync();
+        error = result.Error;
+        items = result.Value;
+        loading = false;
+    }
+}

@@ -2,7 +2,7 @@
 @attribute [AllowAnonymous]
 
 <Title Text="@UiText.RuntimeCheckTitle" />
-<button type="button" id="wasm-check-button" @onclick="CheckRuntime">@UiText.RuntimeCheckButton</button>
+<button type="button" class="button" id="wasm-check-button" @onclick="CheckRuntime">@UiText.RuntimeCheckButton</button>
 <p id="wasm-check-result" role="status" data-runtime="@runtime">@message</p>
 
 @code {

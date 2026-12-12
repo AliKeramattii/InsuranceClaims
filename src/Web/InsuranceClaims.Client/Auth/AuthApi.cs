@@ -5,7 +5,11 @@ using System.Text.Json;
 namespace InsuranceClaims.Client.Auth;
 
 /// <summary>What the server says about the current session.</summary>
-public sealed record SessionInfo(string AuthLevel, string? OrganizationName);
+public sealed record SessionInfo(string AuthLevel, string? OrganizationName, BrandInfo? Brand = null);
+
+/// <summary>The brand of the session's organization, as the server has it configured.</summary>
+public sealed record BrandInfo(
+    string? Key, string? ProductName, string? LogoPath, string? PrimaryColor, string? AccentColor);
 
 /// <summary>A refusal: the stable code of the problem document and the id that finds it in the log.</summary>
 public sealed record ApiError(string Code, string? TraceId = null)
@@ -120,8 +124,17 @@ public sealed class AuthApi(HttpClient http)
     /// The antiforgery token belongs to the current identity, which signing in or out changes, so it
     /// is fetched for each request and kept nowhere. A refusal of the fetch is returned as the answer.
     /// </summary>
-    private async Task<HttpResponseMessage> PostAsync(
-        string path, HttpContent? content, CancellationToken cancellationToken)
+    private Task<HttpResponseMessage> PostAsync(
+        string path, HttpContent? content, CancellationToken cancellationToken) =>
+        SendProtectedAsync(HttpMethod.Post, path, content, null, cancellationToken);
+
+    /// <summary>A change request with its antiforgery token; shared with the business APIs of the client.</summary>
+    internal async Task<HttpResponseMessage> SendProtectedAsync(
+        HttpMethod method,
+        string path,
+        HttpContent? content,
+        Action<HttpRequestMessage>? configure,
+        CancellationToken cancellationToken)
     {
         HttpResponseMessage issued = await http.GetAsync("api/auth/antiforgery", cancellationToken);
         if (issued.StatusCode != HttpStatusCode.OK)
@@ -132,14 +145,15 @@ public sealed class AuthApi(HttpClient http)
         using (issued)
         {
             JsonElement token = await issued.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-            using HttpRequestMessage request = new(HttpMethod.Post, path) { Content = content };
+            using HttpRequestMessage request = new(method, path) { Content = content };
             request.Headers.Add(
                 token.GetProperty("headerName").GetString()!, token.GetProperty("token").GetString());
+            configure?.Invoke(request);
             return await http.SendAsync(request, cancellationToken);
         }
     }
 
-    private static async Task<JsonElement?> ReadProblemAsync(
+    internal static async Task<JsonElement?> ReadProblemAsync(
         HttpResponseMessage response, CancellationToken cancellationToken)
     {
         if (response.Content.Headers.ContentType?.MediaType != "application/problem+json")
@@ -158,7 +172,7 @@ public sealed class AuthApi(HttpClient http)
         }
     }
 
-    private static ApiError ErrorOf(JsonElement? problem) =>
+    internal static ApiError ErrorOf(JsonElement? problem) =>
         problem is { ValueKind: JsonValueKind.Object } body && Text(body, "code") is string code
             ? new ApiError(code, Text(body, "traceId"))
             : new ApiError(ApiError.Unknown);
@@ -169,13 +183,13 @@ public sealed class AuthApi(HttpClient http)
                 x.GetProperty("membershipId").GetGuid(), x.GetProperty("organizationName").GetString()!))]
             : [];
 
-    private static string? Text(JsonElement body, string name) =>
+    internal static string? Text(JsonElement body, string name) =>
         body.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
 
     /// <summary>No answer, a timeout, or an answer that is not what the contract says.</summary>
-    private static bool IsTransportFailure(Exception error, CancellationToken cancellationToken) =>
+    internal static bool IsTransportFailure(Exception error, CancellationToken cancellationToken) =>
         error is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
         || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 }

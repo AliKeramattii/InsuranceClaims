@@ -38,6 +38,22 @@
   <data name="SkipToContent" xml:space="preserve"><value>پرش به محتوا</value></data>
   <data name="StartOver" xml:space="preserve"><value>شروع دوباره</value></data>
   <data name="Working" xml:space="preserve"><value>در حال انجام…</value></data>
+  <data name="AccessDeniedTitle" xml:space="preserve"><value>دسترسی مجاز نیست</value></data>
+  <data name="CaptchaRequired" xml:space="preserve"><value>پاسخ CAPTCHA را وارد کنید.</value></data>
+  <data name="CloseMenu" xml:space="preserve"><value>بستن منو</value></data>
+  <data name="EmptyTitle" xml:space="preserve"><value>در دست ساخت</value></data>
+  <data name="FatalError" xml:space="preserve"><value>برنامه با خطا روبه‌رو شد.</value></data>
+  <data name="LoginRequired" xml:space="preserve"><value>نام کاربری را وارد کنید.</value></data>
+  <data name="NotFoundHeading" xml:space="preserve"><value>این نشانی وجود ندارد</value></data>
+  <data name="NotFoundHelp" xml:space="preserve"><value>نشانی را بررسی کنید یا به خانه برگردید.</value></data>
+  <data name="OpenMenu" xml:space="preserve"><value>باز کردن منو</value></data>
+  <data name="PasswordRequired" xml:space="preserve"><value>رمز عبور را وارد کنید.</value></data>
+  <data name="Reload" xml:space="preserve"><value>بارگذاری دوباره</value></data>
+  <data name="ShowPassword" xml:space="preserve"><value>نمایش رمز عبور</value></data>
+  <data name="StepCode" xml:space="preserve"><value>کد پیامکی</value></data>
+  <data name="StepDone" xml:space="preserve"><value>انجام شد</value></data>
+  <data name="StepPassword" xml:space="preserve"><value>رمز عبور</value></data>
+  <data name="StepsLabel" xml:space="preserve"><value>مراحل ورود</value></data>
   <data name="Error_antiforgery_rejected" xml:space="preserve"><value>درخواست پذیرفته نشد. صفحه را دوباره بارگذاری کنید.</value></data>
   <data name="Error_authentication_required" xml:space="preserve"><value>نشست شما پایان یافته است. دوباره وارد شوید.</value></data>
   <data name="Error_authentication_unavailable" xml:space="preserve"><value>ورود در حال حاضر در دسترس نیست.</value></data>
@@ -51,4 +67,64 @@
   <data name="Error_otp_temporarily_locked" xml:space="preserve"><value>پس از چند کد نادرست، دریافت کد تا پانزده دقیقه ممکن نیست.</value></data>
   <data name="Error_rate_limited" xml:space="preserve"><value>تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.</value></data>
   <data name="Error_unknown" xml:space="preserve"><value>خطایی رخ داد. دوباره تلاش کنید.</value></data>
+  <data name="CasesLead" xml:space="preserve"><value>پرونده‌های کارگزاری شما، تازه‌ترین در بالا.</value></data>
+  <data name="CasesEmpty" xml:space="preserve"><value>هنوز پرونده‌ای ثبت نشده است</value></data>
+  <data name="CasesEmptyHelp" xml:space="preserve"><value>با «ثبت پرونده تازه» اولین پیش‌نویس را بسازید.</value></data>
+  <data name="CaseNew" xml:space="preserve"><value>ثبت پرونده تازه</value></data>
+  <data name="CaseNewTitle" xml:space="preserve"><value>پرونده تازه</value></data>
+  <data name="CaseEditTitle" xml:space="preserve"><value>ویرایش پیش‌نویس پرونده</value></data>
+  <data name="CaseViewTitle" xml:space="preserve"><value>پرونده</value></data>
+  <data name="CasesTableCaption" xml:space="preserve"><value>فهرست پرونده‌ها</value></data>
+  <data name="ColumnCreated" xml:space="preserve"><value>ایجاد</value></data>
+  <data name="ColumnKind" xml:space="preserve"><value>نوع حادثه</value></data>
+  <data name="ColumnLoss" xml:space="preserve"><value>نوع خسارت</value></data>
+  <data name="ColumnState" xml:space="preserve"><value>وضعیت</value></data>
+  <data name="ColumnOpen" xml:space="preserve"><value>باز کردن</value></data>
+  <data name="OpenCase" xml:space="preserve"><value>باز کردن پرونده</value></data>
+  <data name="StateDraft" xml:space="preserve"><value>پیش‌نویس</value></data>
+  <data name="StateOther" xml:space="preserve"><value>در جریان</value></data>
+  <data name="LossFinancial" xml:space="preserve"><value>مالی</value></data>
+  <data name="LossBodily" xml:space="preserve"><value>جانی</value></data>
+  <data name="LossBoth" xml:space="preserve"><value>مالی و جانی</value></data>
+  <data name="LossUnset" xml:space="preserve"><value>مشخص نشده</value></data>
+  <data name="ValueUnset" xml:space="preserve"><value>ثبت نشده</value></data>
+  <data name="FieldAccidentKind" xml:space="preserve"><value>نوع حادثه</value></data>
+  <data name="FieldAccidentKindHelp" xml:space="preserve"><value>حداکثر ۶۴ حرف یا رقم انگلیسی، بدون فاصله.</value></data>
+  <data name="FieldLossKind" xml:space="preserve"><value>نوع خسارت</value></data>
+  <data name="FieldOccurredAt" xml:space="preserve"><value>زمان وقوع حادثه</value></data>
+  <data name="FieldManualAddress" xml:space="preserve"><value>نشانی محل حادثه</value></data>
+  <data name="FieldManualAddressHelp" xml:space="preserve"><value>حداکثر ۱۰۰۰ نویسه.</value></data>
+  <data name="InvalidAccidentKind" xml:space="preserve"><value>نوع حادثه باید ۱ تا ۶۴ حرف یا رقم انگلیسی باشد.</value></data>
+  <data name="InvalidLossKind" xml:space="preserve"><value>یکی از گزینه‌های خسارت را انتخاب کنید.</value></data>
+  <data name="InvalidManualAddress" xml:space="preserve"><value>نشانی از ۱۰۰۰ نویسه بیشتر است.</value></data>
+  <data name="InvalidOccurredAt" xml:space="preserve"><value>زمان واردشده معتبر نیست.</value></data>
+  <data name="CaseSaveDraft" xml:space="preserve"><value>ذخیره پیش‌نویس</value></data>
+  <data name="CaseCreateDraft" xml:space="preserve"><value>ساخت پیش‌نویس</value></data>
+  <data name="CaseSaved" xml:space="preserve"><value>پیش‌نویس ذخیره شد.</value></data>
+  <data name="StateOpen" xml:space="preserve"><value>ثبت‌شده</value></data>
+  <data name="CaseRegister" xml:space="preserve"><value>ثبت نهایی پرونده</value></data>
+  <data name="CaseRegisterHelp" xml:space="preserve"><value>با ثبت نهایی، مقدارهای فعلی فرم ذخیره می‌شود و پرونده دیگر پیش‌نویس نیست و ویرایش نمی‌شود.</value></data>
+  <data name="CaseRegistered" xml:space="preserve"><value>پرونده ثبت شد.</value></data>
+  <data name="FieldRequiredToRegister" xml:space="preserve"><value>برای ثبت نهایی این فیلد باید پر باشد.</value></data>
+  <data name="FieldOccurredAtFuture" xml:space="preserve"><value>زمان حادثه نمی‌تواند در آینده باشد.</value></data>
+  <data name="CaseCreated" xml:space="preserve"><value>پیش‌نویس ساخته شد.</value></data>
+  <data name="BackToCases" xml:space="preserve"><value>بازگشت به فهرست پرونده‌ها</value></data>
+  <data name="CaseNotDraft" xml:space="preserve"><value>این پرونده دیگر پیش‌نویس نیست و در اینجا قابل ویرایش نیست.</value></data>
+  <data name="CaseLoadFailed" xml:space="preserve"><value>بارگذاری انجام نشد.</value></data>
+  <data name="Retry" xml:space="preserve"><value>تلاش دوباره</value></data>
+  <data name="CaseStaleHelp" xml:space="preserve"><value>این پرونده در این فاصله تغییر کرده است. اطلاعات تازه را بارگذاری کنید و تغییرتان را دوباره اعمال کنید.</value></data>
+  <data name="CaseReloadLatest" xml:space="preserve"><value>بارگذاری نسخه تازه</value></data>
+  <data name="FormLoading" xml:space="preserve"><value>در حال بارگذاری…</value></data>
+  <data name="CaseNotFoundHelp" xml:space="preserve"><value>پرونده‌ای با این نشانی پیدا نشد یا شما اجازه دیدن آن را ندارید.</value></data>
+  <data name="Error_access_denied" xml:space="preserve"><value>شما اجازه انجام این کار را ندارید.</value></data>
+  <data name="Error_resource_unavailable" xml:space="preserve"><value>مورد درخواستی پیدا نشد.</value></data>
+  <data name="Error_stale_version" xml:space="preserve"><value>این پرونده در این فاصله تغییر کرده است. نسخه تازه را بارگذاری کنید.</value></data>
+  <data name="Error_precondition_required" xml:space="preserve"><value>درخواست کامل نبود. صفحه را دوباره بارگذاری کنید.</value></data>
+  <data name="Error_idempotency_conflict" xml:space="preserve"><value>این درخواست پیش‌تر با اطلاعات دیگری فرستاده شده است. صفحه را دوباره بارگذاری کنید.</value></data>
+  <data name="Error_idempotency_key_required" xml:space="preserve"><value>درخواست کامل نبود. صفحه را دوباره بارگذاری کنید.</value></data>
+  <data name="Error_case_not_draft" xml:space="preserve"><value>این پرونده دیگر پیش‌نویس نیست و تغییر نمی‌کند.</value></data>
+  <data name="Error_state_conflict" xml:space="preserve"><value>وضعیت پرونده اجازه این کار را نمی‌دهد.</value></data>
+  <data name="Error_operation_in_progress" xml:space="preserve"><value>همین درخواست در حال انجام است. کمی بعد دوباره امتحان کنید.</value></data>
+  <data name="Error_dependency_unavailable" xml:space="preserve"><value>سرویس موقتاً در دسترس نیست. کمی بعد دوباره امتحان کنید.</value></data>
+  <data name="Error_unexpected_failure" xml:space="preserve"><value>خطای غیرمنتظره رخ داد. اگر تکرار شد کد پیگیری را به پشتیبانی بدهید.</value></data>
 </root>

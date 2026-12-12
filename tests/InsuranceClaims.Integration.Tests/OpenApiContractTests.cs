@@ -58,7 +58,7 @@ public sealed class OpenApiContractTests
             string[] headers = operation.RequiredHeaders;
 
             Assert.Equal(endpoint.Method != "GET", headers.Contains("X-CSRF-TOKEN"));
-            Assert.Equal(endpoint.Method == "PUT", headers.Contains("If-Match"));
+            Assert.Equal(endpoint.Method == "PUT" || endpoint.Name == "RegisterCase", headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name == "CreateDraftCase", headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)
@@ -71,7 +71,7 @@ public sealed class OpenApiContractTests
                 Assert.Contains("403", operation.Statuses);
             }
 
-            if (endpoint.Method == "PUT")
+            if (endpoint.Method == "PUT" || endpoint.Name == "RegisterCase")
             {
                 Assert.Contains("412", operation.Statuses);
                 Assert.Contains("428", operation.Statuses);
@@ -224,7 +224,7 @@ public sealed class OpenApiContractTests
         }
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {

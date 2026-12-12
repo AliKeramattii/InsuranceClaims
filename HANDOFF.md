@@ -2,7 +2,11 @@
 
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
-## تحویل جاری · TASK-033 بازنشانی رمز Development · ۲۰۲۶-۱۲-۱۱
+## تحویل جاری · TASK-033 گام ۲ · ۲۰۲۶-۱۲-۱۱
+
+مالک گام ۱ و بازنشانی رمز را Commit و Push کرد (`521e96d`) و SQL ‏۴۰۸ از ۴۰۸ و ورود واقعی مدیر Dev را گزارش داد. گام ۲ پیاده شد و **Commit نشده است**: [Design System](docs/31-UI_DESIGN_SYSTEM.md) مصوب روی ورود و پوسته، برند هر کارگزاری از پیکربندی (دو برند آزمایشی)، و رفع ۹ یافته critique و audit. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۵۳ تست: ۳۴۸ موفق، ۰ ناموفق، ۲۰۵ Skip. تست‌های SQL و برند پس از ورود با حساب واقعی **NOT EVALUATED** هستند. **اقدام بعدی مالک در ترمینال `IC_Developer`:** ۱) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۴۳۰ از ۴۳۰)؛ ۲) `scripts\Start-DevApp.ps1 -DotnetRoot E:\dotnet403 -TestBrands` و دیدن `/sign-in`، `/b/test-a/sign-in` و `/b/test-b/sign-in`؛ ۳) Commit. گام ۳ آغاز نشده است. [جزئیات](docs/tasks/TASK-033.md#گام-۲--design-system-برند-هر-کارگزاری-critique-و-audit--۲۰۲۶-۱۲-۱۱-commit-نشده)
+
+## تحویل پیشین · TASK-033 بازنشانی رمز Development · ۲۰۲۶-۱۲-۱۱
 
 مالک رمز مدیر Dev را به یاد نداشت (گزارش مالک: ورود با `WrongPassword` رد می‌شود، ۳ تلاش ناموفق، بدون قفل). فرمان فقط‌توسعه `reset-staff-password` ‏(`Invoke-DevSetup.ps1 -Step ResetPassword`) افزوده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۰۶ تست: ۳۰۲ موفق، ۰ ناموفق، ۲۰۴ Skip. تست‌های SQL و اجرای فرمان روی پایگاه Dev **NOT EVALUATED** هستند. **اقدام بعدی مالک:** ۱) توقف برنامه در حال اجرا؛ ۲) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۴۰۸ از ۴۰۸)؛ ۳) `scripts\Invoke-DevSetup.ps1 -Step ResetPassword -DotnetRoot E:\dotnet403`؛ ۴) `scripts\Start-DevApp.ps1 -DotnetRoot E:\dotnet403` و ورود؛ ۵) Commit. [جزئیات](docs/tasks/TASK-033.md#بازنشانی-رمز-کارکنان-در-development--۲۰۲۶-۱۲-۱۱-commit-نشده)
 
@@ -185,3 +189,10 @@ Checkpoint برای تطبیق Diff، بازبینی پویش و ثبت دستی
 **اقدام بعدی پس از ADR-179.** شاهد نسخه‌دار اعتبار مرجع یا بدیل و دامنه یکتایی برای یک دامنه مشخص پرداخت‌کننده با فرم موجود پیگیری شود. پاسخ‌های تجاری مالک تعیین‌شده‌اند. پذیرش TASK-025 مسدود و ترتیب ADR-178 برقرار است. [تطبیق و حداقل اقدام](PROGRESS.md#تطبیق-سیاست-ثبت-و-اعتبارسنجی-پرداخت)
 
 **رأی در انتظار پس از ADR-180.** فقط نسخه دقیق نامزد سیاست برای رأی آماده است. مانع طراحی قید و شاهد Q-024 و گیت‌های سایر سؤال‌ها برقرارند. هیچ پذیرش، تغییر معیار یا شروع Phase 04 ثبت نشده است. [بسته رأی](docs/tasks/PHASE-03-LOGICAL-DESIGN-ACCEPTANCE-POLICY-CANDIDATE.md)
+
+## افزوده اجرای شبانه (۲۰۲۶-۱۲-۱۱، بدون Commit)
+
+- Phase 07 گام ۳ و ۴ ساخته شد: صفحه‌های پرونده، سرآیندهای امنیتی و CSP، گزارش در [TASK-033](docs/tasks/TASK-033.md). برش اول Phase 08 (ثبت نهایی پرونده) پیاده‌سازی شد.
+- وضعیت شواهد: Build و تست بدون SQL سبز (۵۷۶ تست: ۳۶۶ موفق، ۲۱۰ SQL ردشده). تست‌های SQL تازه و قبلی **اجرا نشده‌اند**؛ درصد رسمی تغییر نکرد و CHECKLIST.md دست نخورد.
+- مالک باید `.\scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` را با IC_Developer اجرا کند. گزارش کامل: [docs/morning-report.md](docs/morning-report.md).
+

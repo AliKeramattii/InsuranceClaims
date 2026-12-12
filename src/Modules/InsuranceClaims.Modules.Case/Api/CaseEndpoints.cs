@@ -31,7 +31,9 @@ internal static class CaseEndpoints
     private const string UpdateOperation = "Case.UpdateDraft";
     private const int ContractVersion = 1;
     private const string CreationScope = "case:new";
+    private const string RegisterOperation = "Case.Register";
     private const string Draft = "Draft";
+    private const string Open = "Open";
     private const string ResourceKind = "Case";
 
     internal static void Map(RouteGroupBuilder cases)
@@ -47,6 +49,10 @@ internal static class CaseEndpoints
             .RequirePermission(TenantOperations.ReadCase);
         cases.MapPut("{caseId:guid}/accident-facts", UpdateAccidentFactsAsync)
             .WithName("UpdateCaseAccidentFacts")
+            .RequirePermission(TenantOperations.UpdateDraftCase);
+        // Registering ends the draft, so it needs the right to change a draft and nothing new.
+        cases.MapPost("{caseId:guid}/register", RegisterAsync)
+            .WithName("RegisterCase")
             .RequirePermission(TenantOperations.UpdateDraftCase);
     }
 
@@ -259,6 +265,120 @@ internal static class CaseEndpoints
 
         SetETag(http, VersionOf(record));
         return Results.Ok(ToResponse(record));
+    }
+
+    /// <summary>
+    /// Registers a draft: Draft becomes Open once the accident facts that exist today are complete.
+    /// The registrant's phone and the vehicles of FR-003 are not modelled yet, so this is a first
+    /// step of registration, not all of it. Needs If-Match like every change.
+    /// </summary>
+    private static async Task<IResult> RegisterAsync(
+        Guid caseId,
+        HttpContext http,
+        CaseDbContext database,
+        ICurrentTenant tenant,
+        IOperationLedger ledger,
+        IAuditTrail audit,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        CaseRecord? record = await database.CaseRecords
+            .SingleOrDefaultAsync(x => x.CaseId == caseId, cancellationToken);
+        if (record is null)
+        {
+            return Unavailable();
+        }
+
+        var ifMatch = http.Request.Headers.IfMatch;
+        if (ifMatch.Count == 0)
+        {
+            return new ApiProblem(StatusCodes.Status428PreconditionRequired);
+        }
+
+        if (ifMatch.Count != 1 || !string.Equals(ifMatch[0], Quoted(VersionOf(record)), StringComparison.Ordinal))
+        {
+            return Stale();
+        }
+
+        if (record.State != Draft)
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "case_not_draft");
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Dictionary<string, string[]> missing = RegistrationGaps(record, now);
+        if (missing.Count > 0)
+        {
+            return ApiProblem.InvalidFields(missing);
+        }
+
+        TenantContext actor = Required(tenant);
+        string facts = Facts(record);
+        record.State = Open;
+        record.RegisteredAt = now;
+        database.CaseHistory.Add(new CaseHistory
+        {
+            OwnerTenantId = record.OwnerTenantId,
+            CaseId = record.CaseId,
+            ChangeId = Guid.NewGuid(),
+            ChangeKind = "CaseRegistered",
+            BeforeState = Draft,
+            AfterState = Open,
+            BeforeAfterFacts = $$"""{"before":{{facts}},"after":{{facts}}}""",
+            ActorAccountId = actor.AccountId,
+            ActingOrganizationId = actor.OrganizationId,
+            OccurredAt = now,
+        });
+
+        await using IDbContextTransaction transaction =
+            await database.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Stale();
+        }
+
+        await RecordEffectAsync(
+            transaction.GetDbTransaction(), record, RegisterOperation, "Case.Registered", actor, audit, ledger,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        SetETag(http, VersionOf(record));
+        return Results.Ok(ToResponse(record));
+    }
+
+    /// <summary>The fields registration needs, named like the request fields; the time is checked by the server's clock.</summary>
+    private static Dictionary<string, string[]> RegistrationGaps(CaseRecord record, DateTimeOffset now)
+    {
+        Dictionary<string, string[]> errors = [];
+        if (string.IsNullOrEmpty(record.AccidentKind))
+        {
+            errors["accidentKind"] = ["Required to register."];
+        }
+
+        if (string.IsNullOrEmpty(record.LossKind))
+        {
+            errors["lossKind"] = ["Required to register."];
+        }
+
+        if (record.AccidentOccurredAt is not { } occurred)
+        {
+            errors["accidentOccurredAt"] = ["Required to register."];
+        }
+        else if (occurred > now)
+        {
+            errors["accidentOccurredAt"] = ["Must not be in the future."];
+        }
+
+        if (string.IsNullOrWhiteSpace(record.ManualAddress))
+        {
+            errors["manualAddress"] = ["Required to register."];
+        }
+
+        return errors;
     }
 
     /// <summary>The audit record and the outbox event of a change, in the transaction of the change.</summary>

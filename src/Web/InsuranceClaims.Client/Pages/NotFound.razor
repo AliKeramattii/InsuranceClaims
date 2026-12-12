@@ -2,4 +2,6 @@
 @attribute [AllowAnonymous]
 
 <Title Text="@UiText.NotFoundTitle" />
-<p><a href="">@UiText.BackHome</a></p>
+<StatePanel Icon="IconName.Search" Heading="@UiText.NotFoundHeading" Text="@UiText.NotFoundHelp">
+    <a class="button button-secondary" href="">@UiText.BackHome</a>
+</StatePanel>

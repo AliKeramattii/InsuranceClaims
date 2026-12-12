@@ -1,8 +1,17 @@
 @inherits LayoutComponentBase
 
-<header class="app-header">
-    <BrandMark />
-</header>
-<main id="content" class="narrow">
-    @Body
-</main>
+<div class="signin" data-brand style="@Brand.Colors">
+    <main id="content" class="signin-card">
+        <div class="signin-brand">
+            <BrandMark />
+        </div>
+        <div class="signin-body">
+            @Body
+        </div>
+    </main>
+</div>
+
+@code {
+    [CascadingParameter]
+    public BrandSettings Brand { get; set; } = default!;
+}

@@ -1,0 +1,14 @@
+{
+  "test-a": {
+    "ProductName": "کارگزاری آزمایشی الف",
+    "LogoPath": "/brands/test-a.svg",
+    "PrimaryColor": "#0B3D4A",
+    "AccentColor": "#5EEAD4"
+  },
+  "test-b": {
+    "ProductName": "کارگزاری آزمایشی ب",
+    "LogoPath": "/brands/test-b.svg",
+    "PrimaryColor": "#3B1F4E",
+    "AccentColor": "#FBBF24"
+  }
+}

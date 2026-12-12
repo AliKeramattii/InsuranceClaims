@@ -59,22 +59,25 @@ internal static class AuthEndpoints
             return Problem(StatusCodes.Status401Unauthorized, "authentication_required");
         }
 
-        string? organizationName = null;
+        StaffMembership? membership = null;
         if (Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.MembershipId), out Guid membershipId))
         {
             // Resolved only now: a parameter would create data services for an anonymous caller too.
             IReadOnlyList<StaffMembership> memberships = await http.RequestServices
                 .GetRequiredService<IStaffMembershipDirectory>()
                 .FindActiveAsync(accountId, cancellationToken);
-            organizationName = memberships.SingleOrDefault(x => x.MembershipId == membershipId)?.OrganizationName;
-            if (organizationName is null)
+            membership = memberships.SingleOrDefault(x => x.MembershipId == membershipId);
+            if (membership is null)
             {
                 return Problem(StatusCodes.Status403Forbidden, "access_denied");
             }
         }
 
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new SessionResponse(http.User.FindFirstValue(SessionClaimTypes.AuthLevel)!, organizationName));
+        return Results.Ok(new SessionResponse(
+            http.User.FindFirstValue(SessionClaimTypes.AuthLevel)!,
+            membership?.OrganizationName,
+            http.RequestServices.GetRequiredService<IOrganizationBrandSource>().For(membership?.OrganizationId)));
     }
 
     private static async Task<IResult> StartStaffSignInAsync(
@@ -197,7 +200,7 @@ internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName)
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
 
-internal sealed record SessionResponse(string AuthLevel, string? OrganizationName);
+internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 
 /// <summary>A class, so that formatting it cannot print the password.</summary>
 internal sealed class StaffSignInRequest

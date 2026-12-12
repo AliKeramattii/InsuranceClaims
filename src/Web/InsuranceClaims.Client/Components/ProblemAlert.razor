@@ -1,16 +1,32 @@
-@* A refusal in words the user can act on, and the id support can search the log for. *@
+@* A refusal in words the user can act on, and the id support can search the log for. It takes focus
+   when it appears, so it is not missed by someone who cannot see it or has scrolled past it. *@
 @if (Error is not null)
 {
-    <div class="alert" role="alert">
-        <p>@UiText.ForProblem(Error.Code)</p>
-        @if (Error.TraceId is not null)
-        {
-            <p class="alert-reference">@UiText.ErrorReference: <bdi dir="ltr">@Error.TraceId</bdi></p>
-        }
+    <div class="alert" role="alert" tabindex="-1" @ref="box">
+        <Icon Name="IconName.Alert" />
+        <div>
+            <p>@UiText.ForProblem(Error.Code)</p>
+            @if (Error.TraceId is not null)
+            {
+                <p class="alert-reference">@UiText.ErrorReference: <bdi dir="ltr">@Error.TraceId</bdi></p>
+            }
+        </div>
     </div>
 }
 
 @code {
+    private ElementReference box;
+    private ApiError? announced;
+
     [Parameter]
     public ApiError? Error { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Error is not null && !ReferenceEquals(Error, announced))
+        {
+            announced = Error;
+            await box.FocusAsync();
+        }
+    }
 }

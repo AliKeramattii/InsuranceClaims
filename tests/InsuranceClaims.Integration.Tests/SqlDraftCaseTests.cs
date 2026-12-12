@@ -369,6 +369,127 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
         Assert.Empty(await unscoped.TechnicalReceipts.ToListAsync(Cancel));
     }
 
+    // ---- Registration: Draft becomes Open (Phase 08 slice 1; implemented, SQL-unverified) ----
+
+    private static object Complete(string address = "Synthetic address") => new
+    {
+        accidentKind = "Collision",
+        lossKind = "Financial",
+        accidentOccurredAt = "2026-01-01T11:30:00+03:30",
+        manualAddress = address,
+    };
+
+    private static async Task<HttpResponseMessage> CreateAsync(HttpClient client, object facts) =>
+        await client.PostWithKeyAsync(Cases, facts, NewKey());
+
+    [Fact]
+    public async Task Register_OpensACompleteDraft_WithHistoryAuditAndOutboxInOneTransaction()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage created = await CreateAsync(client, Complete());
+
+        using HttpResponseMessage response = await client.PostIfMatchAsync(
+            $"{created.Headers.Location}/register", created.Headers.ETag!.Tag);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        JsonElement body = await ReadBodyAsync(response);
+        Guid caseId = body.GetProperty("caseId").GetGuid();
+        Assert.Equal("Open", body.GetProperty("state").GetString());
+        Assert.NotEqual(created.Headers.ETag, response.Headers.ETag);
+
+        CaseHistory[] history = [.. (await s.Data.HistoryAsync(caseId)).OrderBy(x => x.OccurredAt)];
+        CaseHistory registered = history[^1];
+        Assert.Equal("CaseRegistered", registered.ChangeKind);
+        Assert.Equal("Draft", registered.BeforeState);
+        Assert.Equal("Open", registered.AfterState);
+        Assert.Equal(s.Data.A.Broker.AccountId, registered.ActorAccountId);
+        AuditEnvelope audit = Assert.Single(await s.Data.AuditAsync(s.Data.A), x => x.ActionCode == "Case.Register");
+        Assert.Equal(caseId, audit.ResourceId);
+        Assert.Equal(response.Headers.ETag!.Tag.Trim('"'), audit.ResourceVersion);
+        Assert.Contains(await s.Data.OutboxAsync(s.Data.A), x => x.EventType == "Case.Registered" && x.SourceId == caseId);
+    }
+
+    [Fact]
+    public async Task Register_RefusesAnIncompleteDraft_NamingTheMissingFields_AndChangesNothing()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage created = await CreateAsync(client, new { lossKind = "Bodily" });
+        int auditBefore = (await s.Data.AuditAsync(s.Data.A)).Count;
+
+        using HttpResponseMessage response = await client.PostIfMatchAsync(
+            $"{created.Headers.Location}/register", created.Headers.ETag!.Tag);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "invalid_request");
+        string[] fields = [.. (await ReadBodyAsync(response)).GetProperty("errors").EnumerateObject().Select(x => x.Name)];
+        Assert.Equal(["accidentKind", "accidentOccurredAt", "manualAddress"], fields.Order(StringComparer.Ordinal));
+        using HttpResponseMessage read = await client.GetAsync(created.Headers.Location, Cancel);
+        Assert.Equal("Draft", (await ReadBodyAsync(read)).GetProperty("state").GetString());
+        Assert.Equal(created.Headers.ETag, read.Headers.ETag);
+        Assert.Equal(auditBefore, (await s.Data.AuditAsync(s.Data.A)).Count);
+    }
+
+    [Fact]
+    public async Task Register_RefusesAnAccidentTimeInTheFuture()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage created = await CreateAsync(client, new
+        {
+            accidentKind = "Collision",
+            lossKind = "Financial",
+            accidentOccurredAt = "2999-01-01T00:00:00+03:30",
+            manualAddress = "Synthetic address",
+        });
+
+        using HttpResponseMessage response = await client.PostIfMatchAsync(
+            $"{created.Headers.Location}/register", created.Headers.ETag!.Tag);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.Equal(
+            "accidentOccurredAt",
+            Assert.Single((await ReadBodyAsync(response)).GetProperty("errors").EnumerateObject()).Name);
+    }
+
+    [Fact]
+    public async Task Register_NeedsTheCurrentVersion_AndWorksOnlyOnce()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage created = await CreateAsync(client, Complete());
+        string path = $"{created.Headers.Location}/register";
+
+        using HttpResponseMessage without = await client.PostIfMatchAsync(path);
+        using HttpResponseMessage wildcard = await client.PostIfMatchAsync(path, "*");
+        using HttpResponseMessage stale = await client.PostIfMatchAsync(path, "\"AAAAAAAAAAA\"");
+
+        await AssertProblemAsync(without, HttpStatusCode.PreconditionRequired, "precondition_required");
+        await AssertProblemAsync(wildcard, HttpStatusCode.PreconditionFailed, "stale_version");
+        await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
+
+        using HttpResponseMessage first = await client.PostIfMatchAsync(path, created.Headers.ETag!.Tag);
+        using HttpResponseMessage again = await client.PostIfMatchAsync(path, first.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        await AssertProblemAsync(again, HttpStatusCode.Conflict, "case_not_draft");
+        using HttpResponseMessage edit = await client.PutIfMatchAsync(
+            $"{created.Headers.Location}/accident-facts", Complete("Synthetic later"), first.Headers.ETag!.Tag);
+        await AssertProblemAsync(edit, HttpStatusCode.Conflict, "case_not_draft");
+    }
+
+    [Fact]
+    public async Task Register_OfAnotherTenantsCase_LooksLikeACaseThatDoesNotExist()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+
+        using HttpResponseMessage response = await client.PostIfMatchAsync(
+            $"{Cases}/{s.Data.B.CaseId}/register", "\"AAAAAAAAAAA\"");
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound, "resource_unavailable");
+        Assert.DoesNotContain(await s.Data.AuditAsync(s.Data.B), x => x.ActionCode == "Case.Register");
+    }
+
     private static object Draft(string address) => new
     {
         lossKind = "Financial",

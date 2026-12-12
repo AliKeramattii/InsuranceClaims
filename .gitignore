@@ -83,3 +83,6 @@ AGENTS.local.md
 
 # TASK-031 local tool state
 /.setup/
+
+# Overnight run exchange folder (SQL test watcher)
+.overnight/

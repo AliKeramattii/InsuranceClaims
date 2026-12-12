@@ -1,0 +1,24 @@
+using InsuranceClaims.Client.Resources;
+
+namespace InsuranceClaims.Client.Cases;
+
+/// <summary>The words for the stable codes of the cases API.</summary>
+public static class CaseLabels
+{
+    public const string DraftState = "Draft";
+
+    public static string Loss(string? code) => code switch
+    {
+        "Financial" => UiText.LossFinancial,
+        "Bodily" => UiText.LossBodily,
+        "Both" => UiText.LossBoth,
+        _ => UiText.LossUnset,
+    };
+
+    public static string State(string code) => code switch
+    {
+        DraftState => UiText.StateDraft,
+        "Open" => UiText.StateOpen,
+        _ => UiText.StateOther,
+    };
+}

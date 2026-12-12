@@ -10,6 +10,8 @@ public static class ClientServices
     public static IServiceCollection AddInsuranceClaimsClient(this IServiceCollection services)
     {
         services.AddScoped<AuthApi>();
+        services.AddScoped<InsuranceClaims.Client.Cases.CaseApi>();
+        services.AddSingleton<InsuranceClaims.Client.Cases.TimeZoneService>();
         services.AddScoped<SessionAuthenticationStateProvider>();
         services.AddScoped<AuthenticationStateProvider>(
             provider => provider.GetRequiredService<SessionAuthenticationStateProvider>());

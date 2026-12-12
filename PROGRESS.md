@@ -1574,3 +1574,14 @@ TASK-031 با وضعیت **PARTIAL DELIVERY / BLOCKED** تحویل شد. اسک�
 ## TASK-033 — بازنشانی رمز کارکنان در Development (۲۰۲۶-۱۲-۱۱)
 
 مالک رمز مدیر Dev را به یاد نداشت (گزارش مالک: ورود با `WrongPassword` رد می‌شود، ۳ تلاش ناموفق، بدون قفل). فرمان فقط‌توسعه `reset-staff-password` ‏(`Invoke-DevSetup.ps1 -Step ResetPassword`) افزوده شد و **Commit نشده است**. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۰۶ تست: ۳۰۲ موفق، ۰ ناموفق، ۲۰۴ Skip. تست‌های SQL و اجرای فرمان روی پایگاه Dev **NOT EVALUATED** هستند. [شواهد](docs/tasks/TASK-033.md#بازنشانی-رمز-کارکنان-در-development--۲۰۲۶-۱۲-۱۱-commit-نشده)
+
+## TASK-033 — گام ۲، Design System و برند هر کارگزاری (۲۰۲۶-۱۲-۱۱)
+
+مالک گام ۱ و بازنشانی رمز را Commit و Push کرد (`521e96d`) و SQL ‏۴۰۸ از ۴۰۸ و ورود واقعی مدیر Dev را گزارش داد. گام ۲ پیاده شد و **Commit نشده است**: [Design System](docs/31-UI_DESIGN_SYSTEM.md) مصوب روی ورود و پوسته، برند هر کارگزاری از پیکربندی (دو برند آزمایشی)، و رفع ۹ یافته critique و audit. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۵۳ تست: ۳۴۸ موفق، ۰ ناموفق، ۲۰۵ Skip. تست‌های SQL و برند پس از ورود با حساب واقعی **NOT EVALUATED** هستند. درصد رسمی Phase 07 برابر **۰٪** و پروژه **۴۲٫۰۰٪** (بدون تغییر). [شواهد](docs/tasks/TASK-033.md#گام-۲--design-system-برند-هر-کارگزاری-critique-و-audit--۲۰۲۶-۱۲-۱۱-commit-نشده)
+
+## افزوده اجرای شبانه (۲۰۲۶-۱۲-۱۱، بدون Commit)
+
+- Phase 07 گام ۳ و ۴ ساخته شد: صفحه‌های پرونده، سرآیندهای امنیتی و CSP، گزارش در [TASK-033](docs/tasks/TASK-033.md). برش اول Phase 08 (ثبت نهایی پرونده) پیاده‌سازی شد.
+- وضعیت شواهد: Build و تست بدون SQL سبز (۵۷۶ تست: ۳۶۶ موفق، ۲۱۰ SQL ردشده). تست‌های SQL تازه و قبلی **اجرا نشده‌اند**؛ درصد رسمی تغییر نکرد و CHECKLIST.md دست نخورد.
+- مالک باید `.\scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` را با IC_Developer اجرا کند. گزارش کامل: [docs/morning-report.md](docs/morning-report.md).
+

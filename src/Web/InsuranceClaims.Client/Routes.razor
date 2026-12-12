@@ -4,12 +4,14 @@
             <Found Context="routeData">
                 <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
                     <Authorizing>
-                        <p role="status">@UiText.Loading</p>
+                        <LoadingSkeleton SignIn="@(routeData.PageType == typeof(Pages.SignIn))" />
                     </Authorizing>
                     <NotAuthorized>
                         @if (context.User.Identity?.IsAuthenticated == true)
                         {
-                            <p role="alert">@UiText.AccessDenied</p>
+                            <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.AccessDenied" Role="alert">
+                                <a class="button button-secondary" href="">@UiText.BackHome</a>
+                            </StatePanel>
                         }
                         else
                         {
@@ -33,5 +35,15 @@
     [Parameter]
     public string? LogoPath { get; set; }
 
-    protected override void OnInitialized() => brand = BrandSettings.From(ProductName, LogoPath);
+    [Parameter]
+    public string? PrimaryColor { get; set; }
+
+    [Parameter]
+    public string? AccentColor { get; set; }
+
+    [Parameter]
+    public string? BrandKey { get; set; }
+
+    protected override void OnInitialized() =>
+        brand = BrandSettings.From(ProductName, LogoPath, PrimaryColor, AccentColor, BrandKey);
 }

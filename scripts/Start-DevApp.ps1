@@ -1,12 +1,17 @@
 # Builds and starts the application on this machine for the Development database. Run from an
 # IC_Developer terminal, after the three steps of Invoke-DevSetup.ps1. Stop it with Ctrl+C.
 # The one-time sign-in code is shown in this window; it is not sent anywhere.
+# -TestBrands adds the two synthetic brokerage brands of test-brands.json, to look at branding:
+# /b/test-a/sign-in and /b/test-b/sign-in. With -TestBrandAOrganizationId, a member of that
+# organization also sees brand A after signing in. Nothing is stored.
 [CmdletBinding()]
 param(
     [ValidateRange(1024, 65535)]
     [int]$Port = 7443,
     # Folder of a .NET SDK that is not on PATH, for example E:\dotnet403
-    [string]$DotnetRoot
+    [string]$DotnetRoot,
+    [switch]$TestBrands,
+    [Guid]$TestBrandAOrganizationId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,10 +46,26 @@ try {
     dotnet build $project -c Release --no-restore --no-incremental --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+    $brandArguments = @()
+    if ($TestBrands) {
+        $brands = Get-Content (Join-Path $PSScriptRoot 'test-brands.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($brand in $brands.PSObject.Properties) {
+            foreach ($setting in $brand.Value.PSObject.Properties) {
+                $brandArguments += "--Branding:Brokerages:$($brand.Name):$($setting.Name)=$($setting.Value)"
+            }
+        }
+        if ($TestBrandAOrganizationId -ne [Guid]::Empty) {
+            $brandArguments += "--Branding:Brokerages:test-a:OrganizationId=$TestBrandAOrganizationId"
+        }
+    }
+
     Write-Host "Open  https://localhost:$Port/sign-in  (Ctrl+C stops the application)"
+    if ($TestBrands) {
+        Write-Host "Test brands:  https://localhost:$Port/b/test-a/sign-in   https://localhost:$Port/b/test-b/sign-in"
+    }
     Push-Location (Split-Path $project -Parent)
     try {
-        dotnet 'bin/Release/net10.0/InsuranceClaims.Host.dll' --environment Development --urls "https://localhost:$Port"
+        dotnet 'bin/Release/net10.0/InsuranceClaims.Host.dll' --environment Development --urls "https://localhost:$Port" @brandArguments
         exit $LASTEXITCODE
     }
     finally {

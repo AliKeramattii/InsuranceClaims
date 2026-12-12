@@ -1,0 +1,113 @@
+/* Design tokens (docs/31-UI_DESIGN_SYSTEM.md). The only place with a raw colour, size or time:
+   app.css refers to these names and a test keeps it that way. */
+
+/* Vazirmatn 33.003, SIL OFL 1.1 (fonts/OFL.txt), served by this host. */
+@font-face {
+    font-family: "Vazirmatn";
+    src: url("fonts/Vazirmatn.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    /* Brand: the only two values a brokerage replaces. White text is always readable on the
+       primary (4.5:1), and the accent is used only on it (3:1). */
+    --brand-primary: #222831;
+    --brand-accent: #F97316;
+
+    /* Neutral surfaces and text */
+    --color-page: #F4F4F5;
+    --color-surface: #FFFFFF;
+    --color-text: #222831;
+    --color-text-muted: #52525B;
+    --color-on-dark: #FFFFFF;
+    --color-divider: #E4E4E7;
+    --color-control-border: #71717A;
+    --color-control-hover: #F4F4F5;
+    --color-skeleton: #E4E4E7;
+    --color-backdrop: rgb(24 24 27 / .55);
+
+    /* Interaction on light surfaces */
+    --color-focus: #C2410C;
+    --color-link: #9A3412;
+    --color-selection: #FDBA74;
+
+    /* Status */
+    --color-danger: #9F1239;
+    --color-danger-bg: #FFF1F2;
+    --color-danger-border: #FDA4AF;
+
+    /* Space, base 4 */
+    --space-1: .25rem;
+    --space-2: .5rem;
+    --space-3: .75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    --space-7: 3rem;
+
+    /* Shape */
+    --radius-control: .375rem;
+    --radius-card: .625rem;
+    --radius-pill: 999px;
+    --border-width: 1px;
+    --focus-width: 3px;
+    --focus-offset: 2px;
+    --elevation-1: 0 1px 2px rgb(34 40 49 / .08), 0 1px 3px rgb(34 40 49 / .06);
+    --elevation-2: 0 8px 24px rgb(34 40 49 / .14);
+
+    /* Sizes */
+    --size-control: 2.75rem;
+    --size-icon: 1.25rem;
+    --size-icon-large: 2.5rem;
+    --size-logo: 2.25rem;
+    --size-step: 1.75rem;
+    --size-sidebar: 16rem;
+    --size-drawer: 18rem;
+    --size-topbar: 3.75rem;
+    --size-signin: 26rem;
+    --size-content: 64rem;
+    --size-prose: 36rem;
+    --size-spinner: 1rem;
+    --size-spinner-stroke: 2px;
+    --size-brand-rule: 2.5rem;
+    --size-brand-rule-thickness: 3px;
+
+    /* Type */
+    --font-family: "Vazirmatn", system-ui, sans-serif;
+    --font-caption: .8125rem;
+    --font-small: .875rem;
+    --font-body: 1rem;
+    --font-heading: 1.125rem;
+    --font-title: 1.5rem;
+    --font-code: 1.5rem;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-bold: 700;
+    --leading-body: 1.8;
+    --leading-tight: 1.4;
+    --tracking-code: .5em;
+    --underline-offset: .25em;
+
+    /* Motion: short, ease-out, and only where it shows what changed */
+    --duration-press: 120ms;
+    --duration-state: 160ms;
+    --duration-drawer-in: 260ms;
+    --duration-drawer-out: 180ms;
+    --duration-spin: 700ms;
+    --duration-pulse: 1.4s;
+    --delay-skeleton: 300ms;
+    --ease-out: cubic-bezier(.23, 1, .32, 1);
+    --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+    --press-scale: .97;
+}
+
+/* Derived from the brand, so they are worked out again wherever a brand is applied. Darkening only:
+   white text never loses contrast. */
+:root,
+body,
+[data-brand] {
+    --brand-hover: color-mix(in srgb, var(--brand-primary), #000000 30%);
+    --brand-selected: color-mix(in srgb, var(--brand-primary), #000000 42%);
+}

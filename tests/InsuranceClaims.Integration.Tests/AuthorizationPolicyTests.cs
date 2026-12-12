@@ -48,6 +48,7 @@ public sealed class AuthorizationPolicyTests
             $"POST /api/auth/sign-out -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/staff/otp -> {Anonymous}",
             $"POST /api/auth/staff/sign-in -> {Anonymous}",
+            "POST /api/cases/{caseId:guid}/register -> Case.UpdateDraft",
             "PUT /api/cases/{caseId:guid}/accident-facts -> Case.UpdateDraft",
         ];
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual);

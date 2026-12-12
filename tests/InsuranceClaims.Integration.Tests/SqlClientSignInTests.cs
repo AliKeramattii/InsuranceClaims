@@ -108,6 +108,29 @@ public sealed class SqlClientSignInTests(SqlSchemaFixture schema)
         Assert.Null(await api.GetSessionAsync(Cancel));
     }
 
+    /// <summary>The organization of the session chooses the brand; another one's is never sent.</summary>
+    [Fact]
+    public async Task TheSession_CarriesTheBrandOfItsOrganization_OnlyIts()
+    {
+        await using Setup s = await Setup.StartAsync(schema, Environments.Development, data => new()
+        {
+            ["Branding:Brokerages:test-a:OrganizationId"] = data.A.Broker.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-a:ProductName"] = "Synthetic brand A",
+            ["Branding:Brokerages:test-b:OrganizationId"] = data.B.Broker.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-b:ProductName"] = "Synthetic brand B",
+        });
+        using HttpClient first = await s.Host.SignedInAsync(
+            s.Data.A.Broker.AccountId, s.Data.A.Broker.MembershipId, s.Data.A.Broker.OrganizationId);
+        using HttpClient second = await s.Host.SignedInAsync(
+            s.Data.B.Broker.AccountId, s.Data.B.Broker.MembershipId, s.Data.B.Broker.OrganizationId);
+
+        BrandInfo? a = (await new AuthApi(first).GetSessionAsync(Cancel))?.Brand;
+        BrandInfo? b = (await new AuthApi(second).GetSessionAsync(Cancel))?.Brand;
+
+        Assert.Equal(("test-a", "Synthetic brand A"), (a?.Key, a?.ProductName));
+        Assert.Equal(("test-b", "Synthetic brand B"), (b?.Key, b?.ProductName));
+    }
+
     /// <summary>A synthetic brokerage administrator, so sign-in needs the code.</summary>
     private sealed class Setup : IAsyncDisposable
     {
@@ -136,7 +159,10 @@ public sealed class SqlClientSignInTests(SqlSchemaFixture schema)
             Regex.Matches(devOutput.ToString(), @"\[DEV ONLY\] One-time code: ([0-9]{6})")[^1].Groups[1].Value;
 
         /// <summary>In Development the product's own Dev providers; otherwise stand-ins of the test.</summary>
-        internal static async Task<Setup> StartAsync(SqlSchemaFixture schema, string environment)
+        internal static async Task<Setup> StartAsync(
+            SqlSchemaFixture schema,
+            string environment,
+            Func<TwoTenants, Dictionary<string, string>>? configuration = null)
         {
             string connectionString = schema.RequireConnectionString();
             TwoTenants data = await TwoTenants.SeedAsync(connectionString);
@@ -147,6 +173,7 @@ public sealed class SqlClientSignInTests(SqlSchemaFixture schema)
             {
                 Environment = environment,
                 ServeUi = true,
+                Configuration = configuration?.Invoke(data) ?? [],
                 UseDevConsoleOtp = development,
                 UseDevTestCaptcha = development,
                 WithProviders = !development,

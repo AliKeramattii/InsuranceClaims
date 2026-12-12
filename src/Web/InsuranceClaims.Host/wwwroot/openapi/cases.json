@@ -139,6 +139,51 @@
         }
       }
     },
+    "/api/cases/{caseId}/register": {
+      "post": {
+        "operationId": "RegisterCase",
+        "summary": "Register a draft case of the current tenant: Draft becomes Open. Needs Case.UpdateDraft.",
+        "description": "The accident kind, loss kind, a time that is not in the future and an address must be present. The registrant's phone and the vehicles of FR-003 are not modelled yet.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "description": "The ETag of the version being registered, exactly as received.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The registered case",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
+          },
+          "400": {
+            "description": "code invalid_request (a required fact is missing or the time is in the future; errors names the fields) or antiforgery_rejected",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": {
+            "description": "code case_not_draft",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "412": {
+            "description": "code stale_version",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/attachments": {
       "get": {
         "operationId": "ListCaseAttachments",

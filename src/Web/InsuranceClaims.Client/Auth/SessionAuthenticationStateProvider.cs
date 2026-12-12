@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using InsuranceClaims.Client.Branding;
 using Microsoft.AspNetCore.Components.Authorization;
 
 namespace InsuranceClaims.Client.Auth;
@@ -14,6 +15,9 @@ public sealed class SessionAuthenticationStateProvider(AuthApi api) : Authentica
 
     private Task<AuthenticationState>? current;
 
+    /// <summary>The brand of the session's organization; null while signed out.</summary>
+    public BrandSettings? Brand { get; private set; }
+
     public override Task<AuthenticationState> GetAuthenticationStateAsync() => current ??= LoadAsync();
 
     /// <summary>Asks again. The pages stay as they are until the answer has arrived.</summary>
@@ -27,6 +31,9 @@ public sealed class SessionAuthenticationStateProvider(AuthApi api) : Authentica
     private async Task<AuthenticationState> LoadAsync()
     {
         SessionInfo? session = await api.GetSessionAsync();
+        Brand = session?.Brand is BrandInfo brand
+            ? BrandSettings.From(brand.ProductName, brand.LogoPath, brand.PrimaryColor, brand.AccentColor, brand.Key)
+            : null;
         if (session is null)
         {
             return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));

@@ -1,0 +1,25 @@
+@* One look for "nothing here", "not allowed" and "not found": what happened and, where there is
+   one, the way on. *@
+<div class="state" role="@Role">
+    <Icon Name="Icon" />
+    <h2>@Heading</h2>
+    <p>@Text</p>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IconName Icon { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Heading { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = default!;
+
+    [Parameter]
+    public string? Role { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

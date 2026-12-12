@@ -18,6 +18,7 @@ public sealed class TenantApiGateTests
         { "POST", "/api/cases" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111" },
         { "PUT", "/api/cases/11111111-1111-1111-1111-111111111111/accident-facts" },
+        { "POST", "/api/cases/11111111-1111-1111-1111-111111111111/register" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/attachments" },
         { "POST", "/api/cases/11111111-1111-1111-1111-111111111111/attachments" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/attachments/22222222-2222-2222-2222-222222222222/content" },

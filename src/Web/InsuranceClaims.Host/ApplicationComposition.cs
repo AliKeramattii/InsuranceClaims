@@ -1,4 +1,5 @@
 using InsuranceClaims.Client;
+using InsuranceClaims.Host.Branding;
 using InsuranceClaims.Host.Bootstrap;
 using InsuranceClaims.Host.Components;
 using InsuranceClaims.Host.Messaging;
@@ -46,6 +47,8 @@ internal static class ApplicationComposition
         services.AddScoped<FirstAdminBootstrap>();
         services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
+        services.AddSingleton<BrandCatalog>();
+        services.AddSingleton<IOrganizationBrandSource>(x => x.GetRequiredService<BrandCatalog>());
         return services;
     }
 
@@ -69,6 +72,7 @@ internal static class ApplicationComposition
 
     internal static void UseInsuranceClaimsApi(this WebApplication app)
     {
+        app.UseInsuranceClaimsSecurityHeaders();
         // The exception goes to the log only; the answer carries the status, a code and the trace id.
         // A request the framework could not read keeps its own 4xx status.
         app.UseExceptionHandler(errorApp => errorApp.Run(context =>
