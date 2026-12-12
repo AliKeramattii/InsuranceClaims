@@ -6,7 +6,8 @@ param(
     [ValidateSet('lpc:localhost\SQLSERVER2019', 'lpc:localhost\SQLEXPRESS')]
     [string]$Server,
     # Folder of a .NET SDK that is not on PATH, for example E:\dotnet403
-    [string]$DotnetRoot
+    [string]$DotnetRoot,
+    [switch]$Browser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -72,10 +73,18 @@ Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     dotnet restore $project --locked-mode
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    dotnet test --project $project -c Release --no-restore
+    $testArgs = @('test', '--project', $project, '-c', 'Release', '--no-restore')
+    if ($Browser) {
+        $env:IC_TEST_BROWSER = '1'
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
+            '--filter-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
+            '--output', 'Detailed')
+    }
+    dotnet @testArgs
     exit $LASTEXITCODE
 }
 finally {
     Pop-Location
     Remove-Item Env:IC_TEST_SQL -ErrorAction SilentlyContinue
+    if ($Browser) { Remove-Item Env:IC_TEST_BROWSER -ErrorAction SilentlyContinue }
 }

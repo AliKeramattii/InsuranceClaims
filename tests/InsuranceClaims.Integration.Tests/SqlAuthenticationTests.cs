@@ -21,7 +21,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// AC-T032-05). Only the CAPTCHA and SMS providers are stand-ins, and time is moved by the test.
 /// </summary>
 [Collection(SqlSchemaCollection.Name)]
-public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
+public sealed partial class SqlAuthenticationTests(SqlSchemaFixture schema)
 {
     private const string SignInPath = "/api/auth/staff/sign-in";
     private const string OtpPath = "/api/auth/staff/otp";
@@ -715,18 +715,38 @@ public sealed class SqlAuthenticationTests(SqlSchemaFixture schema)
         /// <summary>Generated for each run; no password is written in the repository.</summary>
         internal string Password { get; } = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
 
-        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema, bool administrator = true)
+        internal static async Task<Scenario> StartAsync(
+            SqlSchemaFixture schema, bool administrator = true, Func<TwoTenants, ApiTestHost.Settings>? settings = null)
         {
             string connectionString = schema.RequireConnectionString();
             TwoTenants data = await TwoTenants.SeedAsync(connectionString);
-            if (administrator)
+            try
             {
-                await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin);
-            }
+                if (administrator)
+                {
+                    await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin);
+                }
 
-            Scenario scenario = new(connectionString, data, await ApiTestHost.StartAsync(connectionString));
-            await scenario.AddStaffCredentialsAsync();
-            return scenario;
+                ApiTestHost host = settings is null
+                    ? await ApiTestHost.StartAsync(connectionString)
+                    : await ApiTestHost.StartAsync(settings(data));
+                try
+                {
+                    Scenario scenario = new(connectionString, data, host);
+                    await scenario.AddStaffCredentialsAsync();
+                    return scenario;
+                }
+                catch
+                {
+                    await host.DisposeAsync();
+                    throw;
+                }
+            }
+            catch
+            {
+                await data.DisposeAsync();
+                throw;
+            }
         }
 
         /// <summary>An anonymous browser that already holds its antiforgery token.</summary>

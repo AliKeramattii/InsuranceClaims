@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using System.Text.Json;
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Modules.Org.Persistence;
+using Xunit;
+using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
+
+namespace InsuranceClaims.Integration.Tests;
+
+public sealed partial class SqlAuthenticationTests
+{
+    [Fact]
+    public async Task BrowserCompletesTheCaseJourneyAcrossTwoMemberships()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("IC_TEST_BROWSER") == "1",
+            "Run the opt-in Playwright test through scripts/Test-BrowserIntegration.ps1.");
+        string connection = schema.RequireConnectionString();
+        DirectoryInfo files = Directory.CreateTempSubdirectory("ic-browser-");
+        try
+        {
+            await using Scenario s = await Scenario.StartAsync(schema, settings: data => new(connection)
+            {
+                Environment = "Development",
+                ServeUi = true,
+                WithProviders = true,
+                UseDevFileStore = true,
+                UseDevScanner = true,
+                DevStorePath = files.FullName,
+                Configuration = BrandConfiguration(data),
+            });
+            Guid otherMembership = Guid.NewGuid();
+            await using (OrgDbContext org = OrgDbContext.Create(connection))
+            {
+                org.Add(new Membership
+                {
+                    MembershipId = otherMembership,
+                    AccountId = s.Data.A.Broker.AccountId,
+                    OrganizationId = s.Data.B.Broker.OrganizationId,
+                    MembershipState = "Active",
+                    EffectiveFrom = Now,
+                });
+                await org.SaveChangesAsync(Cancel);
+            }
+
+            Broker other = s.Data.B.Broker with
+            {
+                AccountId = s.Data.A.Broker.AccountId,
+                MembershipId = otherMembership,
+            };
+            await s.Data.GrantRoleAsync(other, RoleTypes.BrokerageAdmin);
+            await s.Data.GrantRoleAsync(other, RoleTypes.Operator, TenantOperations.ReadCase);
+
+            await RunBrowserAsync(s, otherMembership);
+        }
+        finally
+        {
+            files.Delete(recursive: true);
+        }
+    }
+
+    private static Dictionary<string, string> BrandConfiguration(TwoTenants data) => new()
+    {
+        ["Branding:Brokerages:test-a:OrganizationId"] = data.A.Broker.OrganizationId.ToString(),
+        ["Branding:Brokerages:test-a:ProductName"] = "کارگزاری آزمایشی الف",
+        ["Branding:Brokerages:test-a:LogoPath"] = "/brands/test-a.svg",
+        ["Branding:Brokerages:test-a:PrimaryColor"] = "#0B3D4A",
+        ["Branding:Brokerages:test-a:AccentColor"] = "#5EEAD4",
+        ["Branding:Brokerages:test-b:OrganizationId"] = data.B.Broker.OrganizationId.ToString(),
+        ["Branding:Brokerages:test-b:ProductName"] = "کارگزاری آزمایشی ب",
+        ["Branding:Brokerages:test-b:LogoPath"] = "/brands/test-b.svg",
+        ["Branding:Brokerages:test-b:PrimaryColor"] = "#3B1F4E",
+        ["Branding:Brokerages:test-b:AccentColor"] = "#FBBF24",
+    };
+
+    private static async Task RunBrowserAsync(Scenario s, Guid otherMembership)
+    {
+        ProcessStartInfo start = new("node")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Browser", "ui-real.mjs"));
+        start.Environment.Remove(SqlTestTarget.EnvironmentVariable);
+        using Process browser = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
+        try
+        {
+            string input = JsonSerializer.Serialize(new
+            {
+                origin = s.Host.Address.GetLeftPart(UriPartial.Authority),
+                pin = s.Host.CertificatePin,
+                login = s.Login,
+                password = s.Password,
+                captcha = ApiTestHost.SyntheticCaptcha,
+                memberA = s.Data.A.Broker.MembershipId,
+                memberB = otherMembership,
+                ownCaseB = s.Data.B.CaseId,
+            });
+            browser.StandardInput.AutoFlush = true;
+            await browser.StandardInput.WriteLineAsync(input.AsMemory(), Cancel);
+            int sentCodes = 0;
+            while (await browser.StandardOutput.ReadLineAsync(Cancel) is string line)
+            {
+                if (line == "otp")
+                {
+                    Assert.True(s.Host.Codes.Count > sentCodes, "The synthetic SMS provider did not deliver a new code.");
+                    sentCodes = s.Host.Codes.Count;
+                    await browser.StandardInput.WriteLineAsync(s.Host.Codes.Latest.AsMemory(), Cancel);
+                }
+                else if (line == "advance")
+                {
+                    s.Host.Clock.Advance(TimeSpan.FromMinutes(2));
+                    await browser.StandardInput.WriteLineAsync("advanced".AsMemory(), Cancel);
+                }
+                else
+                {
+                    TestContext.Current.TestOutputHelper?.WriteLine(line);
+                }
+            }
+
+            await browser.WaitForExitAsync(Cancel);
+            Assert.Equal(0, browser.ExitCode);
+            Assert.Equal(4, sentCodes);
+        }
+        finally
+        {
+            if (!browser.HasExited)
+            {
+                browser.Kill(entireProcessTree: true);
+                await browser.WaitForExitAsync(CancellationToken.None);
+            }
+        }
+    }
+}
