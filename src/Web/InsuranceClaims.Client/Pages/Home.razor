@@ -1,5 +1,82 @@
 @page "/"
+@implements IDisposable
 
-<Title Text="@UiText.NavHome" />
-<p class="lead">@UiText.HomeLead</p>
-<CaseCounts />
+<HeadContent>
+    <link rel="stylesheet" href="home.css" />
+</HeadContent>
+
+<header class="home-intro">
+    <Title Text="@UiText.NavHome" />
+    <p class="lead">@UiText.HomeLead</p>
+</header>
+
+<section class="home-results" aria-label="@UiText.SummaryByState" tabindex="-1" @ref="results">
+    @if (state == LoadState.Loading)
+    {
+        <div class="home-loading" role="status">
+            <span class="visually-hidden">@UiText.Loading</span>
+            <div class="home-grid" aria-hidden="true">
+                @for (int index = 0; index < 4; index++)
+                {
+                    <div class="home-card">
+                        <span class="skeleton home-skeleton-label"></span>
+                        <span class="skeleton home-skeleton-count"></span>
+                        <span class="skeleton home-skeleton-meter"></span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (summary is { } data)
+    {
+        int draft = data.Of("Draft");
+        int open = data.Of("Open");
+
+        <dl class="figures home-grid">
+            @SummaryCard(UiText.SummaryTotal, data.Total, data.Total, isTotal: true)
+            @SummaryCard(UiText.SummaryDraft, draft, data.Total)
+            @SummaryCard(UiText.SummaryOpen, open, data.Total)
+            @SummaryCard(UiText.SummaryOther, data.Total - draft - open, data.Total)
+        </dl>
+
+        @if (data.Total == 0)
+        {
+            <div class="state home-empty">
+                <span class="home-empty-icon" aria-hidden="true"><Icon Name="IconName.Folder" /></span>
+                <h2>@UiText.SummaryEmpty</h2>
+                <p>@UiText.SummaryEmptyHelp</p>
+                <a class="button home-new-case" href="/cases/new">@UiText.CaseNew</a>
+            </div>
+        }
+    }
+    else if (state is LoadState.Failed or LoadState.Denied)
+    {
+        bool denied = state == LoadState.Denied;
+
+        <div class="alert home-message" role="alert">
+            <Icon Name="@(denied ? IconName.Lock : IconName.Alert)" />
+            <div class="home-message-body">
+                <h2>@(denied ? UiText.AccessDeniedTitle : ReadFailedTitle)</h2>
+                <p>@(denied ? UiText.AccessDenied : ErrorMessage)</p>
+                @if (error?.TraceId is string traceId)
+                {
+                    <p class="home-error-reference">@UiText.ErrorReference <bdi dir="ltr">@traceId</bdi></p>
+                }
+                @if (!denied)
+                {
+                    <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private static RenderFragment SummaryCard(string label, int count, int total, bool isTotal = false) =>
+        @<div class="figure home-card">
+            <dt>@label</dt>
+            <dd><span class="@(count >= 1_000_000_000 ? "home-long-count" : null)">@PersianDigits.Of(count)</span><span class="home-meter" aria-hidden="true"><span
+                class="@(isTotal ? "home-meter-fill home-meter-total" : "home-meter-fill")"
+                style="@MeterSize(count, total)"></span></span></dd>
+        </div>;
+}

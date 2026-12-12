@@ -13,30 +13,33 @@ public sealed class SessionAuthenticationStateProvider(AuthApi api) : Authentica
 {
     public const string OrganizationClaim = "ic:organization_name";
 
-    private Task<AuthenticationState>? current;
+    private Task<(AuthenticationState State, ApiError? Error)>? current;
 
     /// <summary>The brand of the session's organization; null while signed out.</summary>
     public BrandSettings? Brand { get; private set; }
 
-    public override Task<AuthenticationState> GetAuthenticationStateAsync() => current ??= LoadAsync();
+    public override async Task<AuthenticationState> GetAuthenticationStateAsync() =>
+        (await GetSessionStateAsync()).State;
+
+    internal Task<(AuthenticationState State, ApiError? Error)> GetSessionStateAsync() => current ??= LoadAsync();
 
     /// <summary>Asks again. The pages stay as they are until the answer has arrived.</summary>
     public async Task RefreshAsync()
     {
-        AuthenticationState state = await LoadAsync();
-        current = Task.FromResult(state);
-        NotifyAuthenticationStateChanged(current);
+        var result = await LoadAsync();
+        current = Task.FromResult(result);
+        NotifyAuthenticationStateChanged(Task.FromResult(result.State));
     }
 
-    private async Task<AuthenticationState> LoadAsync()
+    private async Task<(AuthenticationState State, ApiError? Error)> LoadAsync()
     {
-        SessionInfo? session = await api.GetSessionAsync();
+        (SessionInfo? session, ApiError? error) = await api.ReadSessionAsync();
         Brand = session?.Brand is BrandInfo brand
             ? BrandSettings.From(brand.ProductName, brand.LogoPath, brand.PrimaryColor, brand.AccentColor, brand.Key)
             : null;
         if (session is null)
         {
-            return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity()));
+            return (new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())), error);
         }
 
         List<Claim> claims = [];
@@ -45,6 +48,6 @@ public sealed class SessionAuthenticationStateProvider(AuthApi api) : Authentica
             claims.Add(new Claim(OrganizationClaim, organization));
         }
 
-        return new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "ServerSession")));
+        return (new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity(claims, "ServerSession"))), null);
     }
 }
