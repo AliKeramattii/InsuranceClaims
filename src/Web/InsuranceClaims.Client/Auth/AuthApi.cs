@@ -41,18 +41,34 @@ public sealed class AuthApi(HttpClient http)
     private const string MembershipSelectionCode = "membership_selection_required";
 
     /// <summary>The current session, or null when there is none or it cannot be confirmed.</summary>
-    public async Task<SessionInfo?> GetSessionAsync(CancellationToken cancellationToken = default)
+    public async Task<SessionInfo?> GetSessionAsync(CancellationToken cancellationToken = default) =>
+        (await ReadSessionAsync(cancellationToken)).Session;
+
+    /// <summary>A missing session is normal on the sign-in page. Other failures can be shown there.</summary>
+    internal async Task<(SessionInfo? Session, ApiError? Error)> ReadSessionAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             using HttpResponseMessage response = await http.GetAsync("api/auth/session", cancellationToken);
-            return response.StatusCode == HttpStatusCode.OK
-                ? await response.Content.ReadFromJsonAsync<SessionInfo>(cancellationToken)
-                : null;
+            if (response.StatusCode == HttpStatusCode.OK)
+            {
+                SessionInfo? session = await response.Content.ReadFromJsonAsync<SessionInfo>(cancellationToken);
+                return session is null ? (null, new ApiError(ApiError.Unknown)) : (session, null);
+            }
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                return (null, null);
+            }
+
+            ApiError problem = ErrorOf(await ReadProblemAsync(response, cancellationToken));
+            return (null, response.StatusCode == HttpStatusCode.Forbidden
+                ? new ApiError("access_denied", problem.TraceId)
+                : problem);
         }
         catch (Exception error) when (IsTransportFailure(error, cancellationToken))
         {
-            return null;
+            return (null, new ApiError(ApiError.Network));
         }
     }
 

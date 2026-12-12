@@ -1,0 +1,287 @@
+.signin {
+    padding: var(--space-2);
+}
+
+.signin .signin-card {
+    box-shadow: var(--elevation-1);
+}
+
+.signin .signin-brand {
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-5);
+}
+
+.signin .signin-brand::after {
+    inline-size: min(100%, var(--size-figure));
+}
+
+.signin-brand-lockup {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+    inline-size: 100%;
+}
+
+.signin-brand-lockup .brand {
+    display: contents;
+}
+
+.signin-brand-lockup .brand-name {
+    overflow-wrap: anywhere;
+}
+
+.signin-brand-lockup .brand-logo,
+.signin-brand-lockup .brand-glyph {
+    grid-row: span 2;
+}
+
+.signin-brand-lockup .brand-glyph {
+    inline-size: var(--size-icon-large);
+    block-size: var(--size-icon-large);
+    border: none;
+}
+
+.signin-brand-lockup .brand-glyph .icon {
+    inline-size: inherit;
+    block-size: inherit;
+}
+
+.signin-brand-subtitle {
+    grid-column: 2;
+    font-size: var(--font-small);
+    line-height: var(--leading-tight);
+}
+
+.signin .signin-body {
+    padding: var(--space-4);
+}
+
+.signin .steps {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+    border: none;
+}
+
+.signin .steps::before {
+    position: absolute;
+    z-index: -1;
+    inset-block-start: calc(var(--size-step) / 2);
+    inset-inline: calc(100% / 4);
+    block-size: var(--border-width);
+    background: var(--color-divider);
+    content: "";
+}
+
+.signin .step {
+    flex-direction: column;
+    gap: var(--space-1);
+    text-align: center;
+}
+
+.signin .step-number {
+    background: var(--color-page);
+    font-weight: var(--weight-bold);
+}
+
+.signin .step-done .step-number {
+    background: var(--color-surface);
+}
+
+.signin .step[aria-current="step"] .step-number {
+    background: var(--brand-primary);
+}
+
+.signin-intro {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.signin-intro p {
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+.signin .field label,
+.signin .signin-memberships legend,
+.signin .button {
+    font-weight: var(--weight-bold);
+}
+
+.signin-required::after {
+    margin-inline-start: var(--space-1);
+    color: var(--color-danger);
+    content: "*" / "";
+}
+
+.signin .input::placeholder {
+    color: var(--color-text-muted);
+    direction: rtl;
+    text-align: right;
+    opacity: 1;
+}
+
+.signin .signin-password .input {
+    padding-inline: var(--size-control) var(--space-3);
+}
+
+.signin .signin-memberships {
+    gap: 0;
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+}
+
+.signin .signin-memberships legend {
+    margin-block-end: 0;
+    padding-inline: var(--space-1);
+}
+
+.signin-memberships .choice {
+    padding-inline: var(--space-2);
+    border-color: transparent;
+    overflow-wrap: anywhere;
+}
+
+.signin-memberships .choice:has(input:checked) {
+    border-color: var(--color-control-border);
+    background: var(--color-control-hover);
+    box-shadow: none;
+}
+
+.signin-memberships input[type="radio"] {
+    flex: none;
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    margin: 0;
+}
+
+.signin .signin-code-panel {
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-page);
+}
+
+.signin-code-intro {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.signin-code-intro > .icon {
+    color: var(--color-focus);
+}
+
+.signin-code-entry {
+    position: relative;
+    inline-size: min(100%, calc(6 * var(--size-control) + 5 * var(--space-2)));
+    margin-inline: auto;
+    margin-block-end: var(--space-2);
+}
+
+.signin-code-slots {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-2);
+    font-size: var(--font-code);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+
+.signin-code-slots span {
+    display: grid;
+    min-block-size: var(--size-control);
+    place-items: center;
+    border: var(--border-width) solid var(--color-control-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+}
+
+.signin .signin-code-input {
+    position: absolute;
+    inset: 0;
+    block-size: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    cursor: text;
+}
+
+.signin .signin-code-input::selection {
+    color: transparent;
+    background: transparent;
+}
+
+.signin .signin-code-input[aria-invalid="true"] {
+    box-shadow: none;
+}
+
+.signin .signin-code-input:focus-visible {
+    outline: none;
+}
+
+.signin-code-input:focus-visible + .signin-code-slots {
+    border-radius: var(--radius-control);
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+}
+
+.signin-code-input[aria-invalid="true"] + .signin-code-slots span {
+    border-color: var(--color-danger);
+}
+
+.signin-code-panel .field-hint {
+    text-align: center;
+}
+
+.signin-code-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--size-figure) - var(--space-3))), 1fr));
+    gap: var(--space-3);
+    inline-size: min(100%, calc(2 * var(--size-figure) + var(--space-3)));
+    margin-inline: auto;
+}
+
+.signin-loading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+}
+
+.signin-retry {
+    align-self: flex-start;
+}
+
+@media (forced-colors: active) {
+    .signin-code-slots {
+        display: none;
+    }
+
+    .signin .signin-code-input {
+        position: static;
+        border: var(--border-width) solid var(--color-control-border);
+        background: var(--color-surface);
+        color: var(--color-text);
+        caret-color: auto;
+        text-align: center;
+    }
+
+    .signin .signin-code-input:focus-visible {
+        outline: var(--focus-width) solid var(--color-focus);
+        outline-offset: var(--focus-offset);
+    }
+
+    .signin .signin-code-input::selection {
+        color: inherit;
+        background: var(--color-selection);
+    }
+}
