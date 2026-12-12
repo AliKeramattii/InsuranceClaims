@@ -1,7 +1,12 @@
 namespace InsuranceClaims.Modules.Case.Contracts;
 
 /// <param name="IsDraft">Whether the case may still be changed.</param>
-public sealed record CaseStatus(bool IsDraft);
+/// <param name="State">The state code of the case.</param>
+public sealed record CaseStatus(bool IsDraft, string State)
+{
+    /// <summary>Files may be added while the case is a draft and after it is registered (Open).</summary>
+    public bool AcceptsDocuments => State is "Draft" or "Open";
+}
 
 /// <summary>What other modules may ask about a case. Only cases of the current tenant exist here.</summary>
 public interface ICaseDirectory

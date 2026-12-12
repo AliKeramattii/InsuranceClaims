@@ -169,6 +169,86 @@ public static class UiText
 
     public static string FieldManualAddressHelp => Get();
 
+    public static string FieldRegistrantMobile => Get();
+
+    public static string FieldRegistrantMobileHelp => Get();
+
+    public static string InvalidRegistrantMobile => Get();
+
+    public static string FieldVehicles => Get();
+
+    public static string FieldVehiclesHelp => Get();
+
+    public static string FieldVehicleModel => Get();
+
+    public static string VehicleAdd => Get();
+
+    public static string VehicleRemove => Get();
+
+    public static string InvalidVehicles => Get();
+
+    public static string VehiclesRequiredToRegister => Get();
+
+    public static string DocsTitle => Get();
+
+    public static string DocsHelp => Get();
+
+    public static string DocsPick => Get();
+
+    public static string DocsUpload => Get();
+
+    public static string DocsUploading => Get();
+
+    public static string DocsUploaded => Get();
+
+    public static string DocsEmpty => Get();
+
+    public static string DocsCaption => Get();
+
+    public static string DocsColName => Get();
+
+    public static string DocsColSize => Get();
+
+    public static string DocsColState => Get();
+
+    public static string DocsDownload => Get();
+
+    public static string DocsStateAvailable => Get();
+
+    public static string DocsStateQuarantined => Get();
+
+    public static string DocsLoadFailed => Get();
+
+    public static string HomeLead => Get();
+
+    public static string SummaryTotal => Get();
+
+    public static string SummaryDraft => Get();
+
+    public static string SummaryOpen => Get();
+
+    public static string SummaryOther => Get();
+
+    public static string SummaryEmpty => Get();
+
+    public static string SummaryEmptyHelp => Get();
+
+    public static string SummaryByState => Get();
+
+    public static string SummaryColumnState => Get();
+
+    public static string SummaryColumnCount => Get();
+
+    public static string ReportsLead => Get();
+
+    public static string StateDestinationReview => Get();
+
+    public static string StateDuplicate => Get();
+
+    public static string StateCancelled => Get();
+
+    public static string StateClosed => Get();
+
     public static string InvalidAccidentKind => Get();
 
     public static string InvalidLossKind => Get();

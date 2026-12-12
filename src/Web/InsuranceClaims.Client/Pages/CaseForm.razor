@@ -107,6 +107,47 @@ else
             }
         </div>
 
+        <div class="field">
+            <label for="registrant-mobile">@UiText.FieldRegistrantMobile</label>
+            <input id="registrant-mobile" class="input" dir="ltr" inputmode="numeric" maxlength="11" autocomplete="off"
+                   disabled="@readOnly" @bind="registrantMobile" @bind:event="oninput"
+                   aria-invalid="@Invalid(CaseApi.FieldRegistrantMobile)"
+                   aria-describedby="@Describe("registrant-mobile", CaseApi.FieldRegistrantMobile)" />
+            <p id="registrant-mobile-hint" class="field-hint">@UiText.FieldRegistrantMobileHelp</p>
+            @if (Has(CaseApi.FieldRegistrantMobile))
+            {
+                <p id="registrant-mobile-error" class="field-error">@FieldError(UiText.InvalidRegistrantMobile)</p>
+            }
+        </div>
+
+        <fieldset class="field vehicles" aria-describedby="@Describe("vehicles", CaseApi.FieldVehicles)">
+            <legend>@UiText.FieldVehicles</legend>
+            @for (int index = 0; index < vehicles.Count; index++)
+            {
+                int position = index;
+                <div class="vehicle-row">
+                    <label class="visually-hidden" for="vehicle-@position">@UiText.FieldVehicleModel @((position + 1).ToString("N0", Persian))</label>
+                    <input id="vehicle-@position" class="input" maxlength="100" autocomplete="off" disabled="@readOnly"
+                           placeholder="@UiText.FieldVehicleModel"
+                           value="@vehicles[position]" @oninput="e => vehicles[position] = e.Value?.ToString() ?? string.Empty"
+                           aria-invalid="@Invalid(CaseApi.FieldVehicles)" />
+                    @if (!readOnly)
+                    {
+                        <button type="button" class="button button-secondary" @onclick="() => vehicles.RemoveAt(position)">@UiText.VehicleRemove</button>
+                    }
+                </div>
+            }
+            @if (!readOnly && vehicles.Count < 10)
+            {
+                <button type="button" id="add-vehicle" class="button button-secondary" @onclick="() => vehicles.Add(string.Empty)">@UiText.VehicleAdd</button>
+            }
+            <p id="vehicles-hint" class="field-hint">@UiText.FieldVehiclesHelp</p>
+            @if (Has(CaseApi.FieldVehicles))
+            {
+                <p id="vehicles-error" class="field-error">@(registering ? UiText.VehiclesRequiredToRegister : UiText.InvalidVehicles)</p>
+            }
+        </fieldset>
+
         <div class="actions">
             @if (!readOnly)
             {
@@ -133,6 +174,11 @@ else
             <p class="field-hint">@UiText.CaseRegisterHelp</p>
         }
     </form>
+
+    @if (!IsNew)
+    {
+        <CaseDocuments CaseId="CaseId!.Value" CanUpload="@acceptsFiles" />
+    }
 }
 
 @code {
@@ -143,6 +189,7 @@ else
     private bool busy;
     private bool stale;
     private bool readOnly;
+    private bool acceptsFiles;
     private ApiError? loadError;
     private ApiError? error;
     private string? savedMessage;
@@ -153,6 +200,9 @@ else
     private string lossKind = string.Empty;
     private string occurredAt = string.Empty;
     private string manualAddress = string.Empty;
+    private string registrantMobile = string.Empty;
+    private List<string> vehicles = [];
+    private static readonly CultureInfo Persian = CultureInfo.GetCultureInfo("fa-IR");
 
     // One key for one set of values: a retry after a lost answer reuses it, so the server returns the
     // case it already made; changed values are a different request and get a new key.
@@ -180,7 +230,8 @@ else
         {
             readOnly = false;
             eTag = null;
-            accidentKind = lossKind = occurredAt = manualAddress = string.Empty;
+            accidentKind = lossKind = occurredAt = manualAddress = registrantMobile = string.Empty;
+            vehicles = [];
             loading = false;
             return;
         }
@@ -202,9 +253,12 @@ else
     {
         eTag = tag;
         readOnly = item.State != CaseLabels.DraftState;
+        acceptsFiles = item.State is CaseLabels.DraftState or "Open";
         accidentKind = item.AccidentKind ?? string.Empty;
         lossKind = item.LossKind ?? string.Empty;
         manualAddress = item.ManualAddress ?? string.Empty;
+        registrantMobile = item.RegistrantMobile ?? string.Empty;
+        vehicles = [.. (item.Vehicles ?? []).Select(x => x.VehicleModel)];
         occurredAt = item.AccidentOccurredAt is { } moment
             ? moment.ToOffset(Zone.Offset).DateTime.ToString(LocalFormat, CultureInfo.InvariantCulture)
             : string.Empty;
@@ -239,7 +293,9 @@ else
             accidentKind.Length > 0 ? accidentKind : null,
             lossKind.Length > 0 ? lossKind : null,
             moment,
-            manualAddress.Length > 0 ? manualAddress : null);
+            manualAddress.Length > 0 ? manualAddress : null,
+            AsciiDigits(registrantMobile.Trim()) is { Length: > 0 } mobile ? mobile : null,
+            [.. vehicles.Select(x => new VehicleFact(x.Trim()))]);
 
         busy = true;
         CaseResult<CaseItem> result;
@@ -251,7 +307,7 @@ else
             }
             else
             {
-                string fingerprint = $"{facts.AccidentKind}|{facts.LossKind}|{facts.AccidentOccurredAt:O}|{facts.ManualAddress}";
+                string fingerprint = $"{facts.AccidentKind}|{facts.LossKind}|{facts.AccidentOccurredAt:O}|{facts.ManualAddress}|{facts.RegistrantMobile}|{string.Join('\u001f', facts.Vehicles!.Select(x => x.VehicleModel))}";
                 if (attemptKey is null || attemptFingerprint != fingerprint)
                 {
                     attemptKey = Guid.NewGuid().ToString("N");
@@ -345,6 +401,18 @@ else
         error = result.Error;
         invalid = [.. result.InvalidFields ?? []];
     }
+
+    /// <summary>Persian and Arabic-Indic digits are accepted as typed; the API takes ASCII digits.</summary>
+    private static string AsciiDigits(string text) => string.Create(text.Length, text, (span, source) =>
+    {
+        for (int i = 0; i < source.Length; i++)
+        {
+            char c = source[i];
+            span[i] = c is >= '\u06F0' and <= '\u06F9' ? (char)('0' + (c - '\u06F0'))
+                : c is >= '\u0660' and <= '\u0669' ? (char)('0' + (c - '\u0660'))
+                : c;
+        }
+    });
 
     private bool Has(string field) => invalid.Contains(field);
 

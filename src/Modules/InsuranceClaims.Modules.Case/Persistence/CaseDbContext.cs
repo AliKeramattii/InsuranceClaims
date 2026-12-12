@@ -15,6 +15,7 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
 
     public DbSet<CaseRecord> CaseRecords => Set<CaseRecord>();
     public DbSet<CaseHistory> CaseHistory => Set<CaseHistory>();
+    public DbSet<CaseVehicle> CaseVehicles => Set<CaseVehicle>();
 
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
@@ -50,6 +51,7 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
             record.Property(x => x.AccidentKind).IsCode(64);
             record.Property(x => x.LossKind).IsCode();
             record.Property(x => x.ManualAddress).HasMaxLength(1000);
+            record.Property(x => x.RegistrantMobile).HasMaxLength(11).IsUnicode(false);
             record.Property(x => x.RowVersion).IsRowVersion();
             record.HasIndex(x => new { x.OwnerTenantId, x.State, x.CreatedAt });
             record.ToTable(t =>
@@ -61,7 +63,22 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
                     "[LossKind] IS NULL OR [LossKind] IN ('Financial','Bodily','Both')");
                 t.HasCheckConstraint("CK_Case_CaseRecord_DraftNotRegistered",
                     "[State] <> 'Draft' OR [RegisteredAt] IS NULL");
+                t.HasCheckConstraint("CK_Case_CaseRecord_RegistrantMobile",
+                    "[RegistrantMobile] IS NULL OR [RegistrantMobile] LIKE '09[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'");
             });
+        });
+
+        modelBuilder.Entity<CaseVehicle>(vehicle =>
+        {
+            vehicle.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.VehicleId });
+            vehicle.Property(x => x.VehicleId).ValueGeneratedNever();
+            vehicle.Property(x => x.VehicleModel).HasMaxLength(100);
+            // The composite key ties every vehicle to a case of the same tenant (K-02).
+            vehicle.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            vehicle.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.Position });
+            vehicle.ToTable(t => t.HasCheckConstraint(
+                "CK_Case_CaseVehicle_Shape", "[Position] BETWEEN 1 AND 10 AND LEN([VehicleModel]) > 0"));
         });
 
         modelBuilder.Entity<CaseHistory>(history =>
@@ -82,6 +99,8 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
         modelBuilder.Entity<CaseRecord>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<CaseHistory>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<CaseVehicle>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);

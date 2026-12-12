@@ -15,6 +15,7 @@ public sealed class TenantApiGateTests
     public static TheoryData<string, string> CaseOperations => new()
     {
         { "GET", "/api/cases" },
+        { "GET", "/api/cases/summary" },
         { "POST", "/api/cases" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111" },
         { "PUT", "/api/cases/11111111-1111-1111-1111-111111111111/accident-facts" },

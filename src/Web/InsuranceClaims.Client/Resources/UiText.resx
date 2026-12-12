@@ -98,6 +98,52 @@
   <data name="InvalidLossKind" xml:space="preserve"><value>یکی از گزینه‌های خسارت را انتخاب کنید.</value></data>
   <data name="InvalidManualAddress" xml:space="preserve"><value>نشانی از ۱۰۰۰ نویسه بیشتر است.</value></data>
   <data name="InvalidOccurredAt" xml:space="preserve"><value>زمان واردشده معتبر نیست.</value></data>
+  <data name="FieldRegistrantMobile" xml:space="preserve"><value>شماره موبایل ثبت‌کننده</value></data>
+  <data name="FieldRegistrantMobileHelp" xml:space="preserve"><value>۱۱ رقم، با ۰۹ شروع می‌شود. مثال: ۰۹۱۲۰۰۰۰۰۰۰</value></data>
+  <data name="InvalidRegistrantMobile" xml:space="preserve"><value>شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.</value></data>
+  <data name="FieldVehicles" xml:space="preserve"><value>خودروهای درگیر</value></data>
+  <data name="FieldVehiclesHelp" xml:space="preserve"><value>مدل هر خودرو را بنویسید. تا ۱۰ خودرو.</value></data>
+  <data name="FieldVehicleModel" xml:space="preserve"><value>مدل خودرو</value></data>
+  <data name="VehicleAdd" xml:space="preserve"><value>افزودن خودرو</value></data>
+  <data name="VehicleRemove" xml:space="preserve"><value>حذف خودرو</value></data>
+  <data name="InvalidVehicles" xml:space="preserve"><value>هر خودرو مدلی از ۱ تا ۱۰۰ نویسه می‌خواهد و حداکثر ۱۰ خودرو مجاز است.</value></data>
+  <data name="VehiclesRequiredToRegister" xml:space="preserve"><value>برای ثبت نهایی دست‌کم یک خودرو با مدل آن لازم است.</value></data>
+  <data name="DocsTitle" xml:space="preserve"><value>مدارک و تصاویر</value></data>
+  <data name="DocsHelp" xml:space="preserve"><value>فایل PDF، JPEG یا PNG تا ۱۰ مگابایت. هر فایل پیش از انتشار بررسی می‌شود.</value></data>
+  <data name="DocsPick" xml:space="preserve"><value>انتخاب فایل</value></data>
+  <data name="DocsUpload" xml:space="preserve"><value>بارگذاری</value></data>
+  <data name="DocsUploading" xml:space="preserve"><value>در حال بارگذاری…</value></data>
+  <data name="DocsUploaded" xml:space="preserve"><value>فایل بارگذاری شد.</value></data>
+  <data name="DocsEmpty" xml:space="preserve"><value>هنوز فایلی بارگذاری نشده است.</value></data>
+  <data name="DocsCaption" xml:space="preserve"><value>فهرست فایل‌های پرونده</value></data>
+  <data name="DocsColName" xml:space="preserve"><value>نام فایل</value></data>
+  <data name="DocsColSize" xml:space="preserve"><value>اندازه</value></data>
+  <data name="DocsColState" xml:space="preserve"><value>وضعیت</value></data>
+  <data name="DocsDownload" xml:space="preserve"><value>دریافت</value></data>
+  <data name="DocsStateAvailable" xml:space="preserve"><value>آماده</value></data>
+  <data name="DocsStateQuarantined" xml:space="preserve"><value>در بررسی</value></data>
+  <data name="DocsLoadFailed" xml:space="preserve"><value>فهرست فایل‌ها بارگذاری نشد.</value></data>
+  <data name="Error_payload_limit" xml:space="preserve"><value>فایل از حد مجاز بزرگ‌تر است.</value></data>
+  <data name="Error_unsupported_media" xml:space="preserve"><value>فقط فایل PDF، JPEG یا PNG پذیرفته می‌شود.</value></data>
+  <data name="Error_file_storage_unavailable" xml:space="preserve"><value>ذخیره‌سازی فایل هنوز راه‌اندازی نشده است. فایلی ذخیره نشد؛ با مدیر سامانه تماس بگیرید.</value></data>
+  <data name="Error_file_scanner_unavailable" xml:space="preserve"><value>بررسی امنیتی فایل هنوز راه‌اندازی نشده است. فایلی ذخیره نشد؛ با مدیر سامانه تماس بگیرید.</value></data>
+  <data name="Error_case_not_accepting_documents" xml:space="preserve"><value>این پرونده دیگر فایل جدید نمی‌پذیرد.</value></data>
+  <data name="Error_docs_no_file" xml:space="preserve"><value>نخست یک فایل انتخاب کنید.</value></data>
+  <data name="HomeLead" xml:space="preserve"><value>وضعیت پرونده‌های کارگزاری شما در همین لحظه.</value></data>
+  <data name="SummaryTotal" xml:space="preserve"><value>همهٔ پرونده‌ها</value></data>
+  <data name="SummaryDraft" xml:space="preserve"><value>پیش‌نویس</value></data>
+  <data name="SummaryOpen" xml:space="preserve"><value>ثبت‌شده</value></data>
+  <data name="SummaryOther" xml:space="preserve"><value>سایر وضعیت‌ها</value></data>
+  <data name="SummaryEmpty" xml:space="preserve"><value>هنوز پرونده‌ای ثبت نشده است.</value></data>
+  <data name="SummaryEmptyHelp" xml:space="preserve"><value>پس از ساخت نخستین پیش‌نویس، شمارش‌ها اینجا دیده می‌شوند.</value></data>
+  <data name="SummaryByState" xml:space="preserve"><value>پرونده‌ها به تفکیک وضعیت</value></data>
+  <data name="SummaryColumnState" xml:space="preserve"><value>وضعیت</value></data>
+  <data name="SummaryColumnCount" xml:space="preserve"><value>تعداد</value></data>
+  <data name="ReportsLead" xml:space="preserve"><value>شمارش زندهٔ پرونده‌ها. خروجی Excel و PDF هنوز ساخته نشده است.</value></data>
+  <data name="StateDestinationReview" xml:space="preserve"><value>در بررسی مقصد</value></data>
+  <data name="StateDuplicate" xml:space="preserve"><value>تکراری</value></data>
+  <data name="StateCancelled" xml:space="preserve"><value>لغوشده</value></data>
+  <data name="StateClosed" xml:space="preserve"><value>بسته‌شده</value></data>
   <data name="CaseSaveDraft" xml:space="preserve"><value>ذخیره پیش‌نویس</value></data>
   <data name="CaseCreateDraft" xml:space="preserve"><value>ساخت پیش‌نویس</value></data>
   <data name="CaseSaved" xml:space="preserve"><value>پیش‌نویس ذخیره شد.</value></data>

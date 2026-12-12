@@ -11,6 +11,8 @@ public static class ClientServices
     {
         services.AddScoped<AuthApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.CaseApi>();
+        services.AddScoped<InsuranceClaims.Client.Cases.AttachmentApi>();
+        services.AddScoped<InsuranceClaims.Client.Cases.SummaryApi>();
         services.AddSingleton<InsuranceClaims.Client.Cases.TimeZoneService>();
         services.AddScoped<SessionAuthenticationStateProvider>();
         services.AddScoped<AuthenticationStateProvider>(

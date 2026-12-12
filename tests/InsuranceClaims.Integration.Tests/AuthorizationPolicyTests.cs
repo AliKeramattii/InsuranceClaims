@@ -41,6 +41,7 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/ -> Case.Read",
             "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",
+            "GET /api/cases/summary -> Case.Read",
             "GET /api/cases/{caseId:guid}/attachments/ -> Case.Read",
             "GET /api/cases/{caseId:guid}/attachments/{attachmentId:guid}/content -> Case.Read",
             "POST /api/cases/{caseId:guid}/attachments/ -> Case.UpdateDraft",

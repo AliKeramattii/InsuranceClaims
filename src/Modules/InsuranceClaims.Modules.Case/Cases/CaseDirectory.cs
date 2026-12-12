@@ -13,6 +13,6 @@ internal sealed class CaseDirectory(CaseDbContext database) : ICaseDirectory
             .Where(x => x.CaseId == caseId)
             .Select(x => x.State)
             .SingleOrDefaultAsync(cancellationToken);
-        return state is null ? null : new CaseStatus(state == "Draft");
+        return state is null ? null : new CaseStatus(state == "Draft", state);
     }
 }

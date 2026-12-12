@@ -101,6 +101,11 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<string>("RegistrantMobile")
+                        .HasMaxLength(11)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(11)");
+
                     b.Property<DateTimeOffset?>("RegisteredAt")
                         .HasColumnType("datetimeoffset");
 
@@ -142,6 +147,8 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Case_CaseRecord_LossKind", "[LossKind] IS NULL OR [LossKind] IN ('Financial','Bodily','Both')");
 
+                            t.HasCheckConstraint("CK_Case_CaseRecord_RegistrantMobile", "[RegistrantMobile] IS NULL OR [RegistrantMobile] LIKE '09[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'");
+
                             t.HasCheckConstraint("CK_Case_CaseRecord_RegisteredAt_Utc", "DATEPART(tzoffset, [RegisteredAt]) = 0");
 
                             t.HasCheckConstraint("CK_Case_CaseRecord_Route", "[RegistrationRoute] IN ('Dedicated','Public','InsurerDirect')");
@@ -150,7 +157,45 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseVehicle", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VehicleModel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "VehicleId");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "Position");
+
+                    b.ToTable("Case_CaseVehicle", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_CaseVehicle_Shape", "[Position] BETWEEN 1 AND 10 AND LEN([VehicleModel]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseHistory", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseVehicle", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
                         .WithMany()

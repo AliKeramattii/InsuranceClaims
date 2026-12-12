@@ -1,0 +1,173 @@
+@using Microsoft.AspNetCore.Components.Forms
+@* The files of one case: the list, a download link for each, and an upload that says plainly why it cannot
+   happen (no storage, no scanner, wrong type, too large). The server decides; this only shows its answer. *@
+@inject AttachmentApi Api
+@inject TimeZoneService Zone
+
+<section class="documents" aria-labelledby="documents-title">
+    <h2 id="documents-title">@UiText.DocsTitle</h2>
+    <p class="field-hint">@UiText.DocsHelp</p>
+
+    <ProblemAlert Error="error" />
+    @if (notice is not null)
+    {
+        <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@notice</p></div>
+    }
+
+    @if (CanUpload)
+    {
+        <form id="upload-form" class="vehicle-row" @onsubmit="UploadAsync" @onsubmit:preventDefault novalidate>
+            <label class="visually-hidden" for="file-input">@UiText.DocsPick</label>
+            <InputFile id="file-input" class="input" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                       OnChange="OnPicked" disabled="@busy" />
+            <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                @if (busy)
+                {
+                    <span class="spinner" aria-hidden="true"></span>
+                    @UiText.DocsUploading
+                }
+                else
+                {
+                    @UiText.DocsUpload
+                }
+            </button>
+        </form>
+    }
+
+    @if (loading)
+    {
+        <LoadingSkeleton InApplication="true" />
+    }
+    else if (listError)
+    {
+        <p class="field-error" role="alert">@UiText.DocsLoadFailed</p>
+        <button type="button" id="docs-retry" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
+    }
+    else if (items.Count == 0)
+    {
+        <p id="docs-empty" class="field-hint">@UiText.DocsEmpty</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <caption class="visually-hidden">@UiText.DocsCaption</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@UiText.DocsColName</th>
+                        <th scope="col">@UiText.DocsColSize</th>
+                        <th scope="col">@UiText.DocsColState</th>
+                        <th scope="col"><span class="visually-hidden">@UiText.DocsDownload</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AttachmentItem item in items)
+                    {
+                        <tr>
+                            <td><bdi>@(item.FileName ?? UiText.ValueUnset)</bdi></td>
+                            <td>@SizeOf(item.SizeBytes)</td>
+                            <td>@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)</td>
+                            <td>
+                                @if (item.State == "Available")
+                                {
+                                    <a href="@AttachmentApi.ContentPath(CaseId, item.AttachmentId)" download>@UiText.DocsDownload</a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private IBrowserFile? picked;
+    private List<AttachmentItem> items = [];
+    private bool loading = true;
+    private bool listError;
+    private bool busy;
+    private ApiError? error;
+    private string? notice;
+
+    [Parameter, EditorRequired]
+    public Guid CaseId { get; set; }
+
+    /// <summary>Whether the case still takes files; the server decides again on every upload.</summary>
+    [Parameter]
+    public bool CanUpload { get; set; }
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        listError = false;
+        CaseResult<IReadOnlyList<AttachmentItem>> result = await Api.ListAsync(CaseId);
+        if (result.Succeeded)
+        {
+            items = [.. result.Value!];
+        }
+        else
+        {
+            listError = true;
+        }
+
+        loading = false;
+    }
+
+    private void OnPicked(InputFileChangeEventArgs e)
+    {
+        picked = e.File;
+        error = null;
+        notice = null;
+    }
+
+    private async Task UploadAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        error = null;
+        notice = null;
+        if (picked is null)
+        {
+            error = new ApiError("docs_no_file");
+            return;
+        }
+
+        if (picked.Size > AttachmentApi.MaximumBytes)
+        {
+            error = new ApiError("payload_limit");
+            return;
+        }
+
+        busy = true;
+        CaseResult<AttachmentItem> result;
+        try
+        {
+            await using Stream stream = picked.OpenReadStream(AttachmentApi.MaximumBytes);
+            result = await Api.UploadAsync(CaseId, picked.Name, picked.ContentType, stream);
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        if (result.Succeeded)
+        {
+            notice = UiText.DocsUploaded;
+            picked = null;
+            await LoadAsync();
+            return;
+        }
+
+        error = result.Error;
+    }
+
+    private static string SizeOf(long? bytes) => bytes is { } size
+        ? PersianDigits.Of(size < 1024 * 1024 ? $"{Math.Max(1, size / 1024)} KB" : $"{size / (1024 * 1024)} MB")
+        : UiText.ValueUnset;
+}

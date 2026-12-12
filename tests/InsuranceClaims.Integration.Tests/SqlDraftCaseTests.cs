@@ -377,6 +377,8 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
         lossKind = "Financial",
         accidentOccurredAt = "2026-01-01T11:30:00+03:30",
         manualAddress = address,
+        registrantMobile = "09120000000",
+        vehicles = new[] { new { vehicleModel = "Synthetic model one" }, new { vehicleModel = "Synthetic model two" } },
     };
 
     private static async Task<HttpResponseMessage> CreateAsync(HttpClient client, object facts) =>
@@ -411,6 +413,72 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task Create_KeepsTheRegistrantMobileAndTheVehiclesInOrder()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+
+        using HttpResponseMessage created = await CreateAsync(client, Complete());
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using HttpResponseMessage read = await client.GetAsync(created.Headers.Location, Cancel);
+        JsonElement body = await ReadBodyAsync(read);
+        Assert.Equal("09120000000", body.GetProperty("registrantMobile").GetString());
+        Assert.Equal(
+            ["Synthetic model one", "Synthetic model two"],
+            body.GetProperty("vehicles").EnumerateArray().Select(x => x.GetProperty("vehicleModel").GetString()));
+    }
+
+    [Fact]
+    public async Task Update_ReplacesTheWholeSetOfVehicles()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage created = await CreateAsync(client, Complete());
+
+        using HttpResponseMessage response = await client.PutIfMatchAsync(
+            $"{created.Headers.Location}/accident-facts",
+            new { accidentKind = "Collision", vehicles = new[] { new { vehicleModel = "Synthetic only one" } } },
+            created.Headers.ETag!.Tag);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        JsonElement vehicles = (await ReadBodyAsync(response)).GetProperty("vehicles");
+        Assert.Equal("Synthetic only one", Assert.Single(vehicles.EnumerateArray()).GetProperty("vehicleModel").GetString());
+        using HttpResponseMessage read = await client.GetAsync(created.Headers.Location, Cancel);
+        Assert.Single((await ReadBodyAsync(read)).GetProperty("vehicles").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("9120000000")]
+    [InlineData("0912000000a")]
+    [InlineData("08120000000")]
+    [InlineData("+989120000000")]
+    public async Task Create_RefusesAMalformedMobile(string mobile)
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+
+        using HttpResponseMessage response = await CreateAsync(client, new { registrantMobile = mobile });
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.Equal(1, await s.Data.CaseCountAsync(s.Data.A));
+    }
+
+    [Fact]
+    public async Task Create_RefusesTooManyVehiclesAndABlankModel()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+
+        using HttpResponseMessage many = await CreateAsync(
+            client, new { vehicles = Enumerable.Range(1, 11).Select(i => new { vehicleModel = $"Synthetic {i}" }) });
+        using HttpResponseMessage blank = await CreateAsync(client, new { vehicles = new[] { new { vehicleModel = "  " } } });
+
+        await AssertProblemAsync(many, HttpStatusCode.BadRequest, "invalid_request");
+        await AssertProblemAsync(blank, HttpStatusCode.BadRequest, "invalid_request");
+    }
+
+    [Fact]
     public async Task Register_RefusesAnIncompleteDraft_NamingTheMissingFields_AndChangesNothing()
     {
         await using Scenario s = await Scenario.StartAsync(schema);
@@ -423,7 +491,9 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
 
         await AssertProblemAsync(response, HttpStatusCode.BadRequest, "invalid_request");
         string[] fields = [.. (await ReadBodyAsync(response)).GetProperty("errors").EnumerateObject().Select(x => x.Name)];
-        Assert.Equal(["accidentKind", "accidentOccurredAt", "manualAddress"], fields.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["accidentKind", "accidentOccurredAt", "manualAddress", "registrantMobile", "vehicles"],
+            fields.Order(StringComparer.Ordinal));
         using HttpResponseMessage read = await client.GetAsync(created.Headers.Location, Cancel);
         Assert.Equal("Draft", (await ReadBodyAsync(read)).GetProperty("state").GetString());
         Assert.Equal(created.Headers.ETag, read.Headers.ETag);
@@ -441,6 +511,8 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
             lossKind = "Financial",
             accidentOccurredAt = "2999-01-01T00:00:00+03:30",
             manualAddress = "Synthetic address",
+            registrantMobile = "09120000000",
+            vehicles = new[] { new { vehicleModel = "Synthetic model" } },
         });
 
         using HttpResponseMessage response = await client.PostIfMatchAsync(

@@ -63,6 +63,7 @@ public sealed class ShellTests : ClientTestContext
     public void ASignedInUser_SeesThePage_TheMenu_AndTheOrganization()
     {
         Server.SignedIn = true;
+        Server.Answer("/api/cases/summary", HttpStatusCode.OK, """{"total":0,"byState":[]}""");
         Navigation.NavigateTo("/reports");
 
         IRenderedComponent<Routes> page = Render<Routes>();
@@ -71,8 +72,8 @@ public sealed class ShellTests : ClientTestContext
         Assert.Equal(UiText.NavReports, page.Find("h1").TextContent);
         Assert.Equal(4, page.FindAll("nav a").Count);
         Assert.Contains("Synthetic brokerage", page.Markup);
-        // A skeleton route says so and shows no sample data.
-        Assert.Contains(UiText.NotBuiltYet, page.Markup);
+        // With no cases the page says so; it shows no sample numbers.
+        page.WaitForAssertion(() => Assert.Contains(UiText.SummaryEmpty, page.Markup));
     }
 
     [Fact]

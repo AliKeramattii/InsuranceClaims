@@ -24,6 +24,7 @@ namespace InsuranceClaims.Modules.Case.Api;
 internal static class CaseEndpoints
 {
     internal const int ListLimit = 100;
+    internal const int MaxVehicles = 10;
     internal const string IdempotencyKeyHeader = "Idempotency-Key";
     internal const string ReplayedHeader = "Idempotency-Replayed";
 
@@ -40,6 +41,9 @@ internal static class CaseEndpoints
     {
         cases.MapGet("", ListAsync)
             .WithName("ListCases")
+            .RequirePermission(TenantOperations.ReadCase);
+        cases.MapGet("summary", SummaryAsync)
+            .WithName("CaseSummary")
             .RequirePermission(TenantOperations.ReadCase);
         cases.MapPost("", CreateAsync)
             .WithName("CreateDraftCase")
@@ -64,7 +68,27 @@ internal static class CaseEndpoints
             .Take(ListLimit)
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(new CaseListResponse([.. records.Select(ToResponse)]));
+        Guid[] ids = [.. records.Select(x => x.CaseId)];
+        List<CaseVehicle> vehicles = await database.CaseVehicles.AsNoTracking()
+            .Where(x => ids.Contains(x.CaseId))
+            .ToListAsync(cancellationToken);
+        ILookup<Guid, CaseVehicle> byCase = vehicles.ToLookup(x => x.CaseId);
+
+        return Results.Ok(new CaseListResponse([.. records.Select(x => ToResponse(x, byCase[x.CaseId]))]));
+    }
+
+    /// <summary>Counts of the tenant's cases by state, from the database at this moment. Nothing is cached or estimated.</summary>
+    private static async Task<IResult> SummaryAsync(CaseDbContext database, CancellationToken cancellationToken)
+    {
+        Dictionary<string, int> counts = await database.CaseRecords.AsNoTracking()
+            .GroupBy(x => x.State)
+            .Select(group => new { State = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(x => x.State, x => x.Count, cancellationToken);
+
+        string[] states = ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"];
+        return Results.Ok(new CaseSummaryResponse(
+            counts.Values.Sum(),
+            [.. states.Select(state => new StateCount(state, counts.GetValueOrDefault(state)))]));
     }
 
     private static async Task<IResult> GetAsync(
@@ -78,8 +102,27 @@ internal static class CaseEndpoints
         }
 
         SetETag(http, VersionOf(record));
-        return Results.Ok(ToResponse(record));
+        return Results.Ok(ToResponse(record, await VehiclesOfAsync(database, caseId, cancellationToken)));
     }
+
+    private static async Task<List<CaseVehicle>> VehiclesOfAsync(
+        CaseDbContext database, Guid caseId, CancellationToken cancellationToken) =>
+        await database.CaseVehicles.AsNoTracking()
+            .Where(x => x.CaseId == caseId)
+            .OrderBy(x => x.Position)
+            .ToListAsync(cancellationToken);
+
+    private static List<CaseVehicle> NewVehicles(CaseRecord record, AccidentFactsRequest request) =>
+    [
+        .. (request.Vehicles ?? []).Select((vehicle, index) => new CaseVehicle
+        {
+            OwnerTenantId = record.OwnerTenantId,
+            CaseId = record.CaseId,
+            VehicleId = Guid.NewGuid(),
+            Position = index + 1,
+            VehicleModel = vehicle.VehicleModel!.Trim(),
+        }),
+    ];
 
     /// <summary>
     /// Creates a draft in the tenant of the session. Repeating the request with the same
@@ -133,12 +176,14 @@ internal static class CaseEndpoints
             CreatedAt = now,
         };
         Apply(record, request);
+        List<CaseVehicle> vehicles = NewVehicles(record, request);
 
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
         {
             database.CaseRecords.Add(record);
-            database.CaseHistory.Add(History(record, "DraftCreated", before: null, actor, now));
+            database.CaseVehicles.AddRange(vehicles);
+            database.CaseHistory.Add(History(record, "DraftCreated", before: null, vehicles, actor, now));
             await database.SaveChangesAsync(cancellationToken);
 
             DbTransaction shared = transaction.GetDbTransaction();
@@ -148,7 +193,7 @@ internal static class CaseEndpoints
             if (await ledger.TryRecordReceiptAsync(shared, scope, receipt, cancellationToken))
             {
                 await transaction.CommitAsync(cancellationToken);
-                return Created(http, ToResponse(record), VersionOf(record));
+                return Created(http, ToResponse(record, vehicles), VersionOf(record));
             }
 
             // A concurrent request with the same key committed first: undo all of this one.
@@ -192,7 +237,8 @@ internal static class CaseEndpoints
             http,
             new CaseResponse(
                 receipt.EffectId, Draft, createdAt.Value, request.AccidentKind, request.LossKind,
-                request.AccidentOccurredAt?.ToUniversalTime(), request.ManualAddress),
+                request.AccidentOccurredAt?.ToUniversalTime(), request.ManualAddress, request.RegistrantMobile,
+                [.. (request.Vehicles ?? []).Select(x => new VehicleResponse(x.VehicleModel!.Trim()))]),
             receipt.EffectVersion);
     }
 
@@ -240,11 +286,17 @@ internal static class CaseEndpoints
 
         TenantContext actor = Required(tenant);
         DateTimeOffset now = clock.GetUtcNow();
-        string before = Facts(record);
+        List<CaseVehicle> oldVehicles = await database.CaseVehicles
+            .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).ToListAsync(cancellationToken);
+        string before = Facts(record, oldVehicles);
         Apply(record, request);
+        // The vehicles are replaced as a set.
+        database.CaseVehicles.RemoveRange(oldVehicles);
+        List<CaseVehicle> vehicles = NewVehicles(record, request);
+        database.CaseVehicles.AddRange(vehicles);
         // Every accepted change makes a new version, also one that repeats the same values.
         database.Entry(record).Property(x => x.State).IsModified = true;
-        database.CaseHistory.Add(History(record, "AccidentFactsUpdated", before, actor, now));
+        database.CaseHistory.Add(History(record, "AccidentFactsUpdated", before, vehicles, actor, now));
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
@@ -264,13 +316,13 @@ internal static class CaseEndpoints
         await transaction.CommitAsync(cancellationToken);
 
         SetETag(http, VersionOf(record));
-        return Results.Ok(ToResponse(record));
+        return Results.Ok(ToResponse(record, vehicles));
     }
 
     /// <summary>
-    /// Registers a draft: Draft becomes Open once the accident facts that exist today are complete.
-    /// The registrant's phone and the vehicles of FR-003 are not modelled yet, so this is a first
-    /// step of registration, not all of it. Needs If-Match like every change.
+    /// Registers a draft: Draft becomes Open once the facts FR-003 asks for are complete: accident
+    /// kind, loss kind, time, address, the registrant's mobile and at least one vehicle with its model.
+    /// Needs If-Match like every change.
     /// </summary>
     private static async Task<IResult> RegisterAsync(
         Guid caseId,
@@ -306,14 +358,16 @@ internal static class CaseEndpoints
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        Dictionary<string, string[]> missing = RegistrationGaps(record, now);
+        List<CaseVehicle> vehicles = await database.CaseVehicles.AsNoTracking()
+            .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).ToListAsync(cancellationToken);
+        Dictionary<string, string[]> missing = RegistrationGaps(record, vehicles, now);
         if (missing.Count > 0)
         {
             return ApiProblem.InvalidFields(missing);
         }
 
         TenantContext actor = Required(tenant);
-        string facts = Facts(record);
+        string facts = Facts(record, vehicles);
         record.State = Open;
         record.RegisteredAt = now;
         database.CaseHistory.Add(new CaseHistory
@@ -347,11 +401,12 @@ internal static class CaseEndpoints
         await transaction.CommitAsync(cancellationToken);
 
         SetETag(http, VersionOf(record));
-        return Results.Ok(ToResponse(record));
+        return Results.Ok(ToResponse(record, vehicles));
     }
 
     /// <summary>The fields registration needs, named like the request fields; the time is checked by the server's clock.</summary>
-    private static Dictionary<string, string[]> RegistrationGaps(CaseRecord record, DateTimeOffset now)
+    private static Dictionary<string, string[]> RegistrationGaps(
+        CaseRecord record, IReadOnlyCollection<CaseVehicle> vehicles, DateTimeOffset now)
     {
         Dictionary<string, string[]> errors = [];
         if (string.IsNullOrEmpty(record.AccidentKind))
@@ -376,6 +431,16 @@ internal static class CaseEndpoints
         if (string.IsNullOrWhiteSpace(record.ManualAddress))
         {
             errors["manualAddress"] = ["Required to register."];
+        }
+
+        if (string.IsNullOrEmpty(record.RegistrantMobile))
+        {
+            errors["registrantMobile"] = ["Required to register."];
+        }
+
+        if (vehicles.Count == 0)
+        {
+            errors["vehicles"] = ["At least one vehicle with its model is required to register."];
         }
 
         return errors;
@@ -410,7 +475,12 @@ internal static class CaseEndpoints
     }
 
     private static CaseHistory History(
-        CaseRecord record, string changeKind, string? before, TenantContext actor, DateTimeOffset now) => new()
+        CaseRecord record,
+        string changeKind,
+        string? before,
+        IReadOnlyCollection<CaseVehicle> vehicles,
+        TenantContext actor,
+        DateTimeOffset now) => new()
         {
             OwnerTenantId = record.OwnerTenantId,
             CaseId = record.CaseId,
@@ -418,18 +488,20 @@ internal static class CaseEndpoints
             ChangeKind = changeKind,
             BeforeState = before is null ? null : record.State,
             AfterState = record.State,
-            BeforeAfterFacts = $$"""{"before":{{before ?? "null"}},"after":{{Facts(record)}}}""",
+            BeforeAfterFacts = $$"""{"before":{{before ?? "null"}},"after":{{Facts(record, vehicles)}}}""",
             ActorAccountId = actor.AccountId,
             ActingOrganizationId = actor.OrganizationId,
             OccurredAt = now,
         };
 
-    private static string Facts(CaseRecord record) => JsonSerializer.Serialize(new
+    private static string Facts(CaseRecord record, IEnumerable<CaseVehicle> vehicles) => JsonSerializer.Serialize(new
     {
         record.AccidentKind,
         record.LossKind,
         record.AccidentOccurredAt,
         record.ManualAddress,
+        record.RegistrantMobile,
+        Vehicles = vehicles.OrderBy(x => x.Position).Select(x => x.VehicleModel),
     });
 
     private static void Apply(CaseRecord record, AccidentFactsRequest request)
@@ -438,6 +510,7 @@ internal static class CaseEndpoints
         record.LossKind = request.LossKind;
         record.AccidentOccurredAt = request.AccidentOccurredAt?.ToUniversalTime();
         record.ManualAddress = request.ManualAddress;
+        record.RegistrantMobile = request.RegistrantMobile;
     }
 
     /// <summary>Of the content that has an effect: the same instant written with another offset is equal.</summary>
@@ -448,6 +521,8 @@ internal static class CaseEndpoints
             request.LossKind,
             request.AccidentOccurredAt?.ToUniversalTime().ToString("O"),
             request.ManualAddress,
+            request.RegistrantMobile,
+            string.Join('\u001f', (request.Vehicles ?? []).Select(x => x.VehicleModel!.Trim())),
         }));
 
     private static bool IsWellFormedKey(string key) =>
@@ -470,6 +545,26 @@ internal static class CaseEndpoints
         if (request.ManualAddress is { Length: > 1000 })
         {
             errors["manualAddress"] = ["Must be at most 1000 characters."];
+        }
+
+        if (request.RegistrantMobile is { } mobile
+            && (mobile.Length != 11 || !mobile.StartsWith("09", StringComparison.Ordinal)
+                || !mobile.All(char.IsAsciiDigit)))
+        {
+            errors["registrantMobile"] = ["Must be an 11-digit mobile number starting with 09."];
+        }
+
+        if (request.Vehicles is { } vehicles)
+        {
+            if (vehicles.Count > MaxVehicles)
+            {
+                errors["vehicles"] = [$"At most {MaxVehicles} vehicles."];
+            }
+            else if (vehicles.Any(x => x is null || string.IsNullOrWhiteSpace(x.VehicleModel)
+                || x.VehicleModel.Trim().Length > 100 || x.VehicleModel.Any(char.IsControl)))
+            {
+                errors["vehicles"] = ["Each vehicle needs a model of 1 to 100 characters."];
+            }
         }
 
         return errors;
@@ -495,15 +590,25 @@ internal static class CaseEndpoints
 
     private static ApiProblem Stale() => new(StatusCodes.Status412PreconditionFailed);
 
-    private static CaseResponse ToResponse(CaseRecord record) => new(
+    private static CaseResponse ToResponse(CaseRecord record, IEnumerable<CaseVehicle> vehicles) => new(
         record.CaseId,
         record.State,
         record.CreatedAt,
         record.AccidentKind,
         record.LossKind,
         record.AccidentOccurredAt,
-        record.ManualAddress);
+        record.ManualAddress,
+        record.RegistrantMobile,
+        [.. vehicles.OrderBy(x => x.Position).Select(x => new VehicleResponse(x.VehicleModel))]);
 }
+
+internal sealed record StateCount(string State, int Count);
+
+internal sealed record CaseSummaryResponse(int Total, IReadOnlyList<StateCount> ByState);
+
+internal sealed record VehicleRequest(string? VehicleModel);
+
+internal sealed record VehicleResponse(string VehicleModel);
 
 internal sealed record CaseResponse(
     Guid CaseId,
@@ -512,7 +617,9 @@ internal sealed record CaseResponse(
     string? AccidentKind,
     string? LossKind,
     DateTimeOffset? AccidentOccurredAt,
-    string? ManualAddress);
+    string? ManualAddress,
+    string? RegistrantMobile,
+    IReadOnlyList<VehicleResponse> Vehicles);
 
 internal sealed record CaseListResponse(IReadOnlyList<CaseResponse> Items);
 
@@ -521,4 +628,6 @@ internal sealed record AccidentFactsRequest(
     string? AccidentKind,
     string? LossKind,
     DateTimeOffset? AccidentOccurredAt,
-    string? ManualAddress);
+    string? ManualAddress,
+    string? RegistrantMobile = null,
+    IReadOnlyList<VehicleRequest>? Vehicles = null);

@@ -891,3 +891,60 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     border-radius: var(--radius-control);
     background: var(--color-surface);
 }
+
+.vehicles {
+    border: 0;
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+}
+
+.vehicles legend {
+    font-weight: var(--weight-medium);
+    padding: 0;
+}
+
+.vehicle-row {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.vehicle-row .input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+}
+
+.documents {
+    border-block-start: var(--border-width) solid var(--color-divider);
+    display: grid;
+    gap: var(--space-3);
+    margin-block-start: var(--space-6);
+    padding-block-start: var(--space-5);
+}
+
+.figures {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(var(--size-figure), 1fr));
+    margin: 0 0 var(--space-5);
+}
+
+.figure {
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    padding: var(--space-4);
+}
+
+.figure dt {
+    color: var(--color-text-muted);
+}
+
+.figure dd {
+    font-size: var(--font-title);
+    font-weight: var(--weight-bold);
+    margin: var(--space-2) 0 0;
+}

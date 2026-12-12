@@ -19,6 +19,10 @@ public static class CaseLabels
     {
         DraftState => UiText.StateDraft,
         "Open" => UiText.StateOpen,
+        "DestinationReview" => UiText.StateDestinationReview,
+        "Duplicate" => UiText.StateDuplicate,
+        "Cancelled" => UiText.StateCancelled,
+        "Closed" => UiText.StateClosed,
         _ => UiText.StateOther,
     };
 }

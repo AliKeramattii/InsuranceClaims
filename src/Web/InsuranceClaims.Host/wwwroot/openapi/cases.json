@@ -72,6 +72,21 @@
         }
       }
     },
+    "/api/cases/summary": {
+      "get": {
+        "operationId": "CaseSummary",
+        "summary": "Counts of the cases of the current tenant by state, read from the database at this moment. Needs Case.Read.",
+        "responses": {
+          "200": {
+            "description": "The counts; every state is present, also with zero",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CaseSummary" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}": {
       "get": {
         "operationId": "GetCase",
@@ -248,7 +263,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_draft",
+            "description": "code case_not_accepting_documents: files may be added only while the case is a draft or open",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "413": {
@@ -342,7 +357,9 @@
           "accidentKind": { "type": ["string", "null"] },
           "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
-          "manualAddress": { "type": ["string", "null"] }
+          "manualAddress": { "type": ["string", "null"] },
+          "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
+          "vehicles": { "type": "array", "maxItems": 10, "items": { "$ref": "#/components/schemas/Vehicle" } }
         }
       },
       "AccidentFacts": {
@@ -351,7 +368,34 @@
           "accidentKind": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9]{1,64}$" },
           "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
-          "manualAddress": { "type": ["string", "null"], "maxLength": 1000 }
+          "manualAddress": { "type": ["string", "null"], "maxLength": 1000 },
+          "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
+          "vehicles": { "type": ["array", "null"], "maxItems": 10, "items": { "$ref": "#/components/schemas/Vehicle" } }
+        }
+      },
+      "CaseSummary": {
+        "type": "object",
+        "required": ["total", "byState"],
+        "properties": {
+          "total": { "type": "integer" },
+          "byState": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["state", "count"],
+              "properties": {
+                "state": { "type": "string", "enum": ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"] },
+                "count": { "type": "integer" }
+              }
+            }
+          }
+        }
+      },
+      "Vehicle": {
+        "type": "object",
+        "required": ["vehicleModel"],
+        "properties": {
+          "vehicleModel": { "type": "string", "minLength": 1, "maxLength": 100 }
         }
       },
       "Attachment": {

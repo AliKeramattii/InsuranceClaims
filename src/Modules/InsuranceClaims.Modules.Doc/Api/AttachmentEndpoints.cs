@@ -105,9 +105,9 @@ internal static partial class AttachmentEndpoints
             return Unavailable();
         }
 
-        if (!target.IsDraft)
+        if (!target.AcceptsDocuments)
         {
-            return new ApiProblem(StatusCodes.Status409Conflict, "case_not_draft");
+            return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
         }
 
         if (!store.IsConfigured)

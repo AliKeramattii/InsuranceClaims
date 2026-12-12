@@ -11,6 +11,7 @@ internal static class ExpectedSchema
         "Aud_AuditEnvelope",
         "Case_CaseHistory",
         "Case_CaseRecord",
+        "Case_CaseVehicle",
         "Doc_Document",
         "Doc_DocumentVersion",
         "Doc_FileObject",
@@ -39,7 +40,7 @@ internal static class ExpectedSchema
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Aud_"] = ["InitialAudSchema"],
-            ["Case_"] = ["InitialCaseSchema"],
+            ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles"],
             ["Doc_"] = ["InitialDocSchema"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],

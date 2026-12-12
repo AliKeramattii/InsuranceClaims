@@ -36,6 +36,25 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task Summary_CountsOnlyTheCallersOwnCases_ByState()
+    {
+        await using Scenario scenario = await Scenario.StartAsync(schema);
+        using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
+
+        JsonElement body = await client.GetFromJsonAsync<JsonElement>("/api/cases/summary", Cancel);
+
+        Assert.Equal(1, body.GetProperty("total").GetInt32());
+        Assert.Equal(6, body.GetProperty("byState").GetArrayLength());
+        Assert.Equal(
+            1,
+            body.GetProperty("byState").EnumerateArray()
+                .Single(x => x.GetProperty("state").GetString() == "Draft").GetProperty("count").GetInt32());
+        Assert.All(
+            body.GetProperty("byState").EnumerateArray().Where(x => x.GetProperty("state").GetString() != "Draft"),
+            x => Assert.Equal(0, x.GetProperty("count").GetInt32()));
+    }
+
+    [Fact]
     public async Task Read_AnotherTenantsCase_Is404_ExactlyLikeAMissingCase()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);

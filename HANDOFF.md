@@ -196,3 +196,6 @@ Checkpoint برای تطبیق Diff، بازبینی پویش و ثبت دستی
 - وضعیت شواهد: Build و تست بدون SQL سبز (۵۷۶ تست: ۳۶۶ موفق، ۲۱۰ SQL ردشده). تست‌های SQL تازه و قبلی **اجرا نشده‌اند**؛ درصد رسمی تغییر نکرد و CHECKLIST.md دست نخورد.
 - مالک باید `.\scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` را با IC_Developer اجرا کند. گزارش کامل: [docs/morning-report.md](docs/morning-report.md).
 
+
+## افزوده اجرای دوم شبانه (SQL-unverified)
+برش‌های: مدل پرونده (موبایل و خودرو + Migration `AddRegistrantMobileAndVehicles`)، مدارک در پروندهٔ ثبت‌شده و رابط مدارک، اعلان (Interface پیامک)، داشبورد زنده، راهنمای استقرار. ۶۰۶ تست، ۳۸۷ موفق، ۰ ناموفق، ۲۱۹ ردشده (SQL). درصد رسمی تغییر نکرد. جزئیات: [overnight-log.md](docs/overnight-log.md) و [morning-report.md](docs/morning-report.md).

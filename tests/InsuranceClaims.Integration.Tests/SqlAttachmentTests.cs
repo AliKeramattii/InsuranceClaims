@@ -347,7 +347,22 @@ public sealed class SqlAttachmentTests(SqlSchemaFixture schema)
     }
 
     [Fact]
-    public async Task ACaseThatIsNoLongerADraft_TakesNoNewFile()
+    public async Task ARegisteredCase_StillTakesNewFiles()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        await s.Data.ExecuteAsync(
+            "UPDATE dbo.Case_CaseRecord SET State = 'Open', RegisteredAt = SYSUTCDATETIME() WHERE CaseId = @id;",
+            s.Data.A.CaseId);
+
+        using HttpResponseMessage response = await UploadAsync(client, s.Data.A.CaseId, Content, Pdf, "synthetic.pdf");
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Single(s.Folder.Files);
+    }
+
+    [Fact]
+    public async Task ACaseThatIsClosed_TakesNoNewFile()
     {
         await using Scenario s = await Scenario.StartAsync(schema);
         using HttpClient client = await s.SignedInAsync(s.Data.A);
@@ -356,7 +371,7 @@ public sealed class SqlAttachmentTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage response = await UploadAsync(client, s.Data.A.CaseId, Content, Pdf, "synthetic.pdf");
 
-        await AssertProblemAsync(response, HttpStatusCode.Conflict, "case_not_draft");
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "case_not_accepting_documents");
         await s.AssertNothingWasAddedAsync();
     }
 

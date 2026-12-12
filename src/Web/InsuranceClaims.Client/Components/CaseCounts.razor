@@ -1,0 +1,81 @@
+@* Live counts of the tenant's cases, or the plain reason they cannot be shown. Nothing here is a sample. *@
+@inject SummaryApi Api
+
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (error is not null)
+{
+    <ProblemAlert Error="error" />
+    <button type="button" id="retry" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
+}
+else if (summary!.Total == 0)
+{
+    <StatePanel Icon="IconName.Folder" Heading="@UiText.SummaryEmpty" Text="@UiText.SummaryEmptyHelp">
+        <a class="button" href="/cases/new">@UiText.CaseNew</a>
+    </StatePanel>
+}
+else
+{
+    <dl class="figures">
+        <div class="figure"><dt>@UiText.SummaryTotal</dt><dd>@Digits(summary.Total)</dd></div>
+        <div class="figure"><dt>@UiText.SummaryDraft</dt><dd>@Digits(summary.Of("Draft"))</dd></div>
+        <div class="figure"><dt>@UiText.SummaryOpen</dt><dd>@Digits(summary.Of("Open"))</dd></div>
+        <div class="figure"><dt>@UiText.SummaryOther</dt><dd>@Digits(summary.Total - summary.Of("Draft") - summary.Of("Open"))</dd></div>
+    </dl>
+
+    @if (WithTable)
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <caption class="visually-hidden">@UiText.SummaryByState</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@UiText.SummaryColumnState</th>
+                        <th scope="col">@UiText.SummaryColumnCount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (StateCount row in summary.ByState)
+                    {
+                        <tr>
+                            <td>@CaseLabels.State(row.State)</td>
+                            <td>@Digits(row.Count)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private ApiError? error;
+    private CaseSummary? summary;
+
+    [Parameter]
+    public bool WithTable { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        error = null;
+        CaseResult<CaseSummary> result = await Api.GetAsync();
+        if (result.Succeeded)
+        {
+            summary = result.Value;
+        }
+        else
+        {
+            error = result.Error;
+        }
+
+        loading = false;
+    }
+
+    private static string Digits(int number) => PersianDigits.Of(number);
+}

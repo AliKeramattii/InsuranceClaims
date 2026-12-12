@@ -21,8 +21,24 @@ internal sealed class CaseRecord
     public DateTimeOffset? AccidentOccurredAt { get; set; }
     public string? ManualAddress { get; set; }
 
+    /// <summary>Mobile number of the person registering, 11 ASCII digits starting 09. Personal data; never logged.</summary>
+    public string? RegistrantMobile { get; set; }
+
     /// <summary>Concurrency version, exposed as the ETag.</summary>
     public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>A vehicle involved in the accident (26:175). The set of a case is replaced as a whole.</summary>
+internal sealed class CaseVehicle
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid VehicleId { get; set; }
+
+    /// <summary>Order in which the registrant listed the vehicles, from 1.</summary>
+    public int Position { get; set; }
+
+    public required string VehicleModel { get; set; }
 }
 
 internal sealed class CaseHistory

@@ -41,7 +41,7 @@ public sealed class TenantFilterModelTests
 
         Assert.Equal(
             [
-                "Aud_AuditEnvelope", "Case_CaseHistory", "Case_CaseRecord", "Doc_Document",
+                "Aud_AuditEnvelope", "Case_CaseHistory", "Case_CaseRecord", "Case_CaseVehicle", "Doc_Document",
                 "Doc_DocumentVersion", "Doc_FileObject", "Ops_TechnicalReceipt",
             ],
             owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
@@ -63,6 +63,7 @@ public sealed class TenantFilterModelTests
         [
             cases.CaseRecords.ToQueryString(),
             cases.CaseHistory.ToQueryString(),
+            cases.CaseVehicles.ToQueryString(),
             doc.Documents.ToQueryString(),
             doc.DocumentVersions.ToQueryString(),
             doc.FileObjects.ToQueryString(),

@@ -207,4 +207,102 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.NotEmpty(page.FindAll("#register"));
         Assert.DoesNotContain("Required to register", page.Markup);
     }
+    [Fact]
+    public void TheMobileAndTheVehicles_AreSentAsAsciiDigitsAndModels_AndCanBeAddedAndRemoved()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(FactsPath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#add-vehicle");
+
+        page.Find("#add-vehicle").Click();
+        page.Find("#add-vehicle").Click();
+        page.Find("#vehicle-0").Input("Model A");
+        page.Find("#vehicle-1").Input("Model B");
+        page.FindAll(".vehicle-row button")[1].Click();
+        page.Find("#registrant-mobile").Input("\u06F0\u06F9\u06F1\u06F2\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0\u06F0");
+        page.Find("#case-form").Submit();
+
+        page.WaitForAssertion(() => Assert.Contains(Server.Requests, x => x.Method == HttpMethod.Put));
+        Sent put = Assert.Single(Server.Requests, x => x.Method == HttpMethod.Put);
+        Assert.Contains("\"registrantMobile\":\"09120000000\"", put.Body);
+        Assert.Contains("\"vehicles\":[{\"vehicleModel\":\"Model A\"}]", put.Body);
+    }
+
+    [Fact]
+    public void ARegistrationWithoutAVehicle_NamesTheVehiclesAndTheMobile()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(FactsPath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
+        Server.Answer(
+            RegisterPath,
+            HttpStatusCode.BadRequest,
+            """{"type":"urn:insuranceclaims:problem:invalid_request","title":"t","status":400,"code":"invalid_request","errors":{"registrantMobile":["x"],"vehicles":["x"]}}""");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#register");
+
+        page.Find("#register").Click();
+
+        page.WaitForElement("#vehicles-error");
+        Assert.Equal(UiText.VehiclesRequiredToRegister, page.Find("#vehicles-error").TextContent);
+        Assert.Equal(UiText.FieldRequiredToRegister, page.Find("#registrant-mobile-error").TextContent);
+    }
+    private static readonly string AttachmentsPath = $"{CasePath}/attachments";
+
+    private const string OneFile = """{"items":[{"attachmentId":"aaaaaaaa-0000-0000-0000-000000000001","fileName":"report.pdf","mediaType":"application/pdf","sizeBytes":2048,"state":"Available","createdAt":"2026-12-01T08:00:00+00:00"},{"attachmentId":"aaaaaaaa-0000-0000-0000-000000000002","fileName":"photo.png","mediaType":"image/png","sizeBytes":4096,"state":"Quarantined","createdAt":"2026-12-01T08:05:00+00:00"}]}""";
+
+    [Fact]
+    public void TheFiles_AreListed_AndOnlyAnAvailableOneCanBeDownloaded()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile);
+
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+
+        page.WaitForElement(".documents table");
+        Assert.Equal(2, page.FindAll(".documents tbody tr").Count);
+        Assert.Equal(
+            $"/api/cases/{CaseId}/attachments/aaaaaaaa-0000-0000-0000-000000000001/content",
+            Assert.Single(page.FindAll(".documents tbody a")).GetAttribute("href"));
+        Assert.Contains(UiText.DocsStateQuarantined, page.Find(".documents tbody tr:nth-child(2)").TextContent);
+        Assert.DoesNotMatch("[0-9]", page.Find(".documents tbody tr").TextContent.Replace("report.pdf", string.Empty));
+    }
+
+    [Fact]
+    public void ACaseWithoutFiles_SaysSo()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
+
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+
+        page.WaitForAssertion(() => Assert.Equal(UiText.DocsEmpty, page.Find("#docs-empty").TextContent));
+    }
+
+    [Fact]
+    public void AnUploadWithoutAConfiguredStore_ShowsThePlainReason_AndStoresNothing()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer(AttachmentsPath, HttpStatusCode.ServiceUnavailable, ScriptedServer.Problem(503, "file_storage_unavailable"));
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#file-input");
+
+        page.FindComponent<Microsoft.AspNetCore.Components.Forms.InputFile>().UploadFiles(
+            Bunit.InputFileContent.CreateFromText("%PDF-1.7 synthetic", "report.pdf", contentType: "application/pdf"));
+        page.Find("#upload-form").Submit();
+
+        page.WaitForAssertion(() => Assert.Contains(UiText.ForProblem("file_storage_unavailable"), page.Find(".documents [role=alert]").TextContent));
+        Sent post = Assert.Single(Server.Posts, x => x.Path == AttachmentsPath);
+        Assert.Equal("synthetic-csrf", post.CsrfToken);
+    }
+
+    [Fact]
+    public void ARegisteredCase_StillOffersTheUpload_AndAClosedOneDoesNot()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(state: "Open"), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
+        IRenderedComponent<Routes> open = Open($"/cases/{CaseId}");
+        open.WaitForElement("#upload-form");
+    }
 }

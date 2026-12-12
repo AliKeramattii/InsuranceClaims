@@ -7,7 +7,14 @@ namespace InsuranceClaims.Client.Cases;
 
 /// <summary>The accident facts of a draft, all optional, exactly as the API takes them.</summary>
 public sealed record CaseFacts(
-    string? AccidentKind, string? LossKind, DateTimeOffset? AccidentOccurredAt, string? ManualAddress);
+    string? AccidentKind,
+    string? LossKind,
+    DateTimeOffset? AccidentOccurredAt,
+    string? ManualAddress,
+    string? RegistrantMobile = null,
+    IReadOnlyList<VehicleFact>? Vehicles = null);
+
+public sealed record VehicleFact(string VehicleModel);
 
 public sealed record CaseItem(
     Guid CaseId,
@@ -16,7 +23,9 @@ public sealed record CaseItem(
     string? AccidentKind,
     string? LossKind,
     DateTimeOffset? AccidentOccurredAt,
-    string? ManualAddress);
+    string? ManualAddress,
+    string? RegistrantMobile = null,
+    IReadOnlyList<VehicleFact>? Vehicles = null);
 
 /// <summary>
 /// One answer of the cases API: the value and its version tag, or the refusal, and for a
@@ -40,6 +49,8 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
     public const string FieldAccidentKind = "accidentKind";
     public const string FieldLossKind = "lossKind";
     public const string FieldManualAddress = "manualAddress";
+    public const string FieldRegistrantMobile = "registrantMobile";
+    public const string FieldVehicles = "vehicles";
 
     public async Task<CaseResult<IReadOnlyList<CaseItem>>> ListAsync(CancellationToken cancellationToken = default)
     {
