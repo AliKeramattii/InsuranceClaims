@@ -158,7 +158,7 @@
       "post": {
         "operationId": "RegisterCase",
         "summary": "Register a draft case of the current tenant: Draft becomes Open. Needs Case.UpdateDraft.",
-        "description": "The accident kind, loss kind, a time that is not in the future and an address must be present. The registrant's phone and the vehicles of FR-003 are not modelled yet.",
+        "description": "Requires the accident and loss kinds, a non-future time, a manual address, the registrant's mobile number, and one or two vehicle models. TwoVehicle requires two models. A draft above the V1 limit must be corrected before registration.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/CsrfToken" },
@@ -177,7 +177,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
           },
           "400": {
-            "description": "code invalid_request (a required fact is missing or the time is in the future; errors names the fields) or antiforgery_rejected",
+            "description": "code invalid_request (a required fact is missing, the time is in the future, or the vehicle count is invalid; errors names the fields) or antiforgery_rejected",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
@@ -359,7 +359,7 @@
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
           "manualAddress": { "type": ["string", "null"] },
           "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
-          "vehicles": { "type": "array", "maxItems": 10, "items": { "$ref": "#/components/schemas/Vehicle" } }
+          "vehicles": { "type": "array", "maxItems": 10, "description": "May include older records above the V1 write limit so the user can correct them.", "items": { "$ref": "#/components/schemas/Vehicle" } }
         }
       },
       "AccidentFacts": {
@@ -370,7 +370,7 @@
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
           "manualAddress": { "type": ["string", "null"], "maxLength": 1000 },
           "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
-          "vehicles": { "type": ["array", "null"], "maxItems": 10, "items": { "$ref": "#/components/schemas/Vehicle" } }
+          "vehicles": { "type": ["array", "null"], "maxItems": 2, "items": { "$ref": "#/components/schemas/Vehicle" } }
         }
       },
       "CaseSummary": {
