@@ -2,7 +2,48 @@
 
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
-## تحویل جاری · TASK-033 گام ۲ · ۲۰۲۶-۱۲-۱۱
+## تحویل جاری · برش ۱ (Track A) · اعضا و نقش‌های کارگزاری · ۲۰۲۶-۱۲-۱۲
+
+پنج مسیر `/api/members` و دو فرمان فقط‌توسعه روی `feat/backend-members` از `3d81c5a` پیاده شدند و **Commit نشده‌اند**. Restore قفل‌شده و Build ‏Release بدون هشدار موفق‌اند؛ تست بدون SQL ‏۶۶۳: ۴۲۳ موفق، ۰ ناموفق، ۲۴۰ Skip؛ مالک SQL را ۵۱۶ از ۵۱۶ گزارش کرد. اجرای فرمان‌ها روی پایگاه Dev، فراخوانی دستی API و بازبینی مستقل **NOT EVALUATED** هستند.
+
+**دو فرمان (ترمینال `IC_Developer`، ریشه مخزن):**
+
+- `create-staff-account` ‏(`.\scripts\Invoke-DevSetup.ps1 -Step CreateStaffAccount -DotnetRoot E:\dotnet403`): حساب کارمند بدون عضویت می‌سازد و یک Audit می‌نویسد.
+- `grant-member-administration` ‏(`.\scripts\Invoke-DevSetup.ps1 -Step GrantMemberAdmin -DotnetRoot E:\dotnet403`): به مدیر موجود سه مجوز مدیریت اعضا می‌دهد و Audit می‌نویسد.
+- هر دو بیرون از `Development` رد می‌شوند و نام پایگاه داده را می‌پرسند.
+
+**اقدام بعدی مالک:** ۱) Commit؛ ۲) اجرای دو فرمان بالا؛ ۳) `.\scripts\Start-DevApp.ps1 -DotnetRoot E:\dotnet403`، ورود مدیر و فراخوانی `GET` و `POST /api/members` (صفحه رابط ندارد)؛ ۴) رساندن قرارداد زیر به Ali برای Track B.
+
+**قرارداد برای رابط کاربری:**
+
+همه مسیرها فقط برای مدیر کارگزاری دارای مجوز، با نشست MFA و محدود به همان کارگزاری‌اند. مرجع دقیق [members.json](src/Web/InsuranceClaims.Host/wwwroot/openapi/members.json) است.
+
+| مسیر | مجوز | ورودی | پاسخ موفق |
+| --- | --- | --- | --- |
+| `GET /api/members?page&pageSize` | `Member.Read` | `page` از ۱؛ `pageSize` از ۱ تا ۱۰۰، پیش‌فرض ۵۰ | 200 `MemberList` |
+| `GET /api/members/{membershipId}` | `Member.Read` | — | 200 `MemberDetail` و `ETag` |
+| `POST /api/members` | `Member.Manage` و `Role.Assign` | `loginIdentifier`، `roles[]`؛ هدر `Idempotency-Key` | 201 `MemberDetail`، `ETag`، `Location` |
+| `PUT /api/members/{membershipId}/roles` | `Role.Assign` | `roles[]`؛ هدر `If-Match` | 200 `MemberDetail` و `ETag` |
+| `POST /api/members/{membershipId}/deactivate` | `Member.Manage` | هدر `If-Match` | 200 `MemberDetail` و `ETag` |
+
+- `MemberList`: ‏`items`، `page`، `pageSize`، `total`. ‏`MemberSummary`: ‏`membershipId`، `loginIdentifier` (ممکن است تهی باشد)، `state`، `roles`. ‏`MemberDetail` افزون بر آن `effectiveFrom` و `effectiveUntil` دارد.
+- نقش قابل انتساب: `Broker`، `Operator`، `Assessor`. `POST` حداقل یک نقش می‌خواهد و `PUT` فهرست کامل تازه است و می‌تواند خالی باشد. عضوی که `BrokerageAdmin` دارد از این مسیرها تغییر نمی‌کند.
+- POST و PUT هدر `X-CSRF-TOKEN` می‌خواهند. `Idempotency-Key` ‏۸ تا ۱۲۸ نویسه از `A-Z a-z 0-9 _ -` است و تکرار همان درخواست پاسخ 201 را با `Idempotency-Replayed: true` برمی‌گرداند.
+- کدهای خطا: 400 ‏`invalid_request`، `idempotency_key_required`، `antiforgery_rejected`؛ 401 ‏`authentication_required`؛ 403 ‏`tenant_context_unavailable`، `mfa_required`، `permission_denied`، `access_denied`، `own_membership_change_refused`؛ 404 ‏`member_not_found`؛ 409 ‏`membership_exists`، `membership_not_active`، `administrator_change_not_supported`، `idempotency_conflict`، `operation_in_progress`؛ 412 ‏`stale_version`؛ 415 ‏`unsupported_media`؛ 422 ‏`account_not_eligible`؛ 428 ‏`precondition_required`.
+
+**تصمیم‌های باز (پیاده نشده):**
+
+- دعوت و ساخت حساب در محیط عملیاتی، و رضایت عضو
+- دادن نقش مدیر و سقف تفویض (Q-042)
+- فعال‌سازی دوباره یا افزودن مجدد عضو (Q-004)
+- نام نمایشی عضو (فیلدی ندارد)
+- صلاحیت ارزیاب و فیلدهای گزارش (Q-063)
+- نماینده (Q-050) و بازیابی حساب (Q-055)
+- احراز هویت تازه (ADR-059) که ساخته نشده است
+
+[شواهد](PROGRESS.md#برش-۱-track-a--اعضا-و-نقشهای-کارگزاری-۲۰۲۶-۱۲-۱۲)
+
+## تحویل پیشین · TASK-033 گام ۲ · ۲۰۲۶-۱۲-۱۱
 
 مالک گام ۱ و بازنشانی رمز را Commit و Push کرد (`521e96d`) و SQL ‏۴۰۸ از ۴۰۸ و ورود واقعی مدیر Dev را گزارش داد. گام ۲ پیاده شد و **Commit نشده است**: [Design System](docs/31-UI_DESIGN_SYSTEM.md) مصوب روی ورود و پوسته، برند هر کارگزاری از پیکربندی (دو برند آزمایشی)، و رفع ۹ یافته critique و audit. Restore قفل‌شده و Build ‏Release موفق‌اند؛ ۵۵۳ تست: ۳۴۸ موفق، ۰ ناموفق، ۲۰۵ Skip. تست‌های SQL و برند پس از ورود با حساب واقعی **NOT EVALUATED** هستند. **اقدام بعدی مالک در ترمینال `IC_Developer`:** ۱) `scripts\Test-SqlIntegration.ps1 -DotnetRoot E:\dotnet403` (انتظار: ۴۳۰ از ۴۳۰)؛ ۲) `scripts\Start-DevApp.ps1 -DotnetRoot E:\dotnet403 -TestBrands` و دیدن `/sign-in`، `/b/test-a/sign-in` و `/b/test-b/sign-in`؛ ۳) Commit. گام ۳ آغاز نشده است. [جزئیات](docs/tasks/TASK-033.md#گام-۲--design-system-برند-هر-کارگزاری-critique-و-audit--۲۰۲۶-۱۲-۱۱-commit-نشده)
 

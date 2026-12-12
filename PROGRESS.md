@@ -1588,3 +1588,58 @@ TASK-031 با وضعیت **PARTIAL DELIVERY / BLOCKED** تحویل شد. اسک�
 
 ## افزوده اجرای دوم شبانه (SQL-unverified)
 برش‌های: مدل پرونده (موبایل و خودرو + Migration `AddRegistrantMobileAndVehicles`)، مدارک در پروندهٔ ثبت‌شده و رابط مدارک، اعلان (Interface پیامک)، داشبورد زنده، راهنمای استقرار. ۶۰۶ تست، ۳۸۷ موفق، ۰ ناموفق، ۲۱۹ ردشده (SQL). درصد رسمی تغییر نکرد. جزئیات: [overnight-log.md](docs/overnight-log.md) و [morning-report.md](docs/morning-report.md).
+
+## برش ۱ (Track A) · اعضا و نقش‌های کارگزاری (۲۰۲۶-۱۲-۱۲)
+
+روی Branch ‏`feat/backend-members` از `3d81c5a` پیاده شد و **Commit نشده است**. درصد رسمی تغییر نکرد.
+
+### آنچه ساخته شد
+
+- پنج مسیر API برای فهرست، خواندن، افزودن، تغییر نقش و غیرفعال‌سازی عضو، با جداسازی Tenant، مجوز، MFA، Audit (شامل ردهای ثبت‌شده) و `ETag`. عضو فقط از حساب کارمند موجود افزوده می‌شود.
+- هیچ‌کس عضویت خودش و عضویت مدیر را از این مسیرها تغییر نمی‌دهد. غیرفعال‌سازی نقش‌ها را لغو می‌کند و از درخواست بعدی اثر دارد.
+- `Broker` و `Operator` سه مجوز پرونده دارند و `Assessor` مجوزی ندارد.
+- افزودن هم‌زمان با قفل برنامه‌ای SQL برای هر کارگزاری (`sp_getapplock`) بسته شد، نه با تراکنش `Serializable` که در طرح آمده بود.
+- فرمان نخستین مدیر از این پس سه مجوز مدیریت اعضا را هم می‌دهد. Migration تازه لازم نیست.
+- صفحه رابط کاربری ساخته نشد و `src/Web/InsuranceClaims.Client` و `docs/` تغییر نکردند. فایل مشترک تغییرکرده فقط یک خط در `ApplicationComposition.cs` است.
+
+### دو فرمان فقط Development
+
+- `create-staff-account` ‏(`.\scripts\Invoke-DevSetup.ps1 -Step CreateStaffAccount -DotnetRoot E:\dotnet403`): حساب کارمند بدون عضویت می‌سازد و یک Audit می‌نویسد.
+- `grant-member-administration` ‏(`.\scripts\Invoke-DevSetup.ps1 -Step GrantMemberAdmin -DotnetRoot E:\dotnet403`): به مدیر موجود سه مجوز مدیریت اعضا می‌دهد و Audit می‌نویسد.
+- هر دو بیرون از `Development` رد می‌شوند و نام پایگاه داده را می‌پرسند.
+
+### شواهد
+
+- Restore قفل‌شده موفق و Build ‏Release بدون هشدار.
+- تست بدون SQL: ۶۶۳ تست، ۴۲۳ موفق، ۰ ناموفق، ۲۴۰ Skip (تست‌های SQL).
+- تست SQL به گزارش مالک (حساب `IC_Developer`): ۵۱۶ از ۵۱۶ موفق. اجرای نخست یک تست ناموفق داشت؛ علت خود تست بود (رکورد `Session.SignIn` ورود مدیر در فهرست Audit) و فقط تست اصلاح شد.
+- **NOT EVALUATED:** اجرای دو فرمان روی پایگاه Dev، فراخوانی دستی API در مرورگر و بازبینی مستقل.
+
+### قرارداد برای رابط کاربری
+
+همه مسیرها فقط برای مدیر کارگزاری دارای مجوز، با نشست MFA و محدود به همان کارگزاری‌اند. مرجع دقیق [members.json](src/Web/InsuranceClaims.Host/wwwroot/openapi/members.json) است.
+
+| مسیر | مجوز | ورودی | پاسخ موفق |
+| --- | --- | --- | --- |
+| `GET /api/members?page&pageSize` | `Member.Read` | `page` از ۱؛ `pageSize` از ۱ تا ۱۰۰، پیش‌فرض ۵۰ | 200 `MemberList` |
+| `GET /api/members/{membershipId}` | `Member.Read` | — | 200 `MemberDetail` و `ETag` |
+| `POST /api/members` | `Member.Manage` و `Role.Assign` | `loginIdentifier`، `roles[]`؛ هدر `Idempotency-Key` | 201 `MemberDetail`، `ETag`، `Location` |
+| `PUT /api/members/{membershipId}/roles` | `Role.Assign` | `roles[]`؛ هدر `If-Match` | 200 `MemberDetail` و `ETag` |
+| `POST /api/members/{membershipId}/deactivate` | `Member.Manage` | هدر `If-Match` | 200 `MemberDetail` و `ETag` |
+
+- `MemberList`: ‏`items`، `page`، `pageSize`، `total`. ‏`MemberSummary`: ‏`membershipId`، `loginIdentifier` (ممکن است تهی باشد)، `state`، `roles`. ‏`MemberDetail` افزون بر آن `effectiveFrom` و `effectiveUntil` دارد.
+- نقش قابل انتساب: `Broker`، `Operator`، `Assessor`. `POST` حداقل یک نقش می‌خواهد و `PUT` فهرست کامل تازه است و می‌تواند خالی باشد. عضوی که `BrokerageAdmin` دارد از این مسیرها تغییر نمی‌کند.
+- POST و PUT هدر `X-CSRF-TOKEN` می‌خواهند. `Idempotency-Key` ‏۸ تا ۱۲۸ نویسه از `A-Z a-z 0-9 _ -` است و تکرار همان درخواست پاسخ 201 را با `Idempotency-Replayed: true` برمی‌گرداند.
+- کدهای خطا: 400 ‏`invalid_request`، `idempotency_key_required`، `antiforgery_rejected`؛ 401 ‏`authentication_required`؛ 403 ‏`tenant_context_unavailable`، `mfa_required`، `permission_denied`، `access_denied`، `own_membership_change_refused`؛ 404 ‏`member_not_found`؛ 409 ‏`membership_exists`، `membership_not_active`، `administrator_change_not_supported`، `idempotency_conflict`، `operation_in_progress`؛ 412 ‏`stale_version`؛ 415 ‏`unsupported_media`؛ 422 ‏`account_not_eligible`؛ 428 ‏`precondition_required`.
+
+### تصمیم‌های باز (پیاده نشده)
+
+- دعوت و ساخت حساب در محیط عملیاتی، و رضایت عضو
+- دادن نقش مدیر و سقف تفویض (Q-042)
+- فعال‌سازی دوباره یا افزودن مجدد عضو (Q-004)
+- نام نمایشی عضو (فیلدی ندارد)
+- صلاحیت ارزیاب و فیلدهای گزارش (Q-063)
+- نماینده (Q-050) و بازیابی حساب (Q-055)
+- احراز هویت تازه (ADR-059) که ساخته نشده است
+
+مدیر از موفق‌شدن افزودن می‌فهمد که یک نام ورود وجود دارد. حساب ناموجود و حساب غیرمجاز یک پیام خطا دارند.

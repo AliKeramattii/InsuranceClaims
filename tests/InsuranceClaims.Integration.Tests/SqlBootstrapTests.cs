@@ -75,16 +75,20 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
         List<MembershipRoleGrant> grants = await org.MembershipRoleGrants.AsNoTracking().ToListAsync(Cancel);
         Assert.Equal(2, grants.Count);
 
-        // The three case rights, all on the broker role: the administrator role holds none.
+        // The case rights sit on the broker role; the administrator role holds member administration only.
         Guid brokerRole = roles.Single(x => x.RoleTypeCode == RoleTypes.Broker).RoleId;
-        List<string> operations = await org.Permissions.Select(x => x.OperationCode).ToListAsync(Cancel);
+        List<Permission> permissions = await org.Permissions.ToListAsync(Cancel);
+        ILookup<bool, string> operations = (await org.RolePermissions.ToListAsync(Cancel)).ToLookup(
+            x => x.RoleId == brokerRole,
+            x => permissions.Single(p => p.PermissionId == x.PermissionId).OperationCode);
         Assert.Equal(
-            ["Case.CreateDraft", "Case.Read", "Case.UpdateDraft"], operations.Order(StringComparer.Ordinal));
-        Assert.All(await org.RolePermissions.ToListAsync(Cancel), x => Assert.Equal(brokerRole, x.RoleId));
+            ["Case.CreateDraft", "Case.Read", "Case.UpdateDraft"], operations[true].Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["Member.Manage", "Member.Read", "Role.Assign"], operations[false].Order(StringComparer.Ordinal));
 
         List<AuditEnvelope> audit = await AuditAsync(connectionString);
         Assert.Equal(
-            ["Bootstrap.BrokerRoleGrant", "Bootstrap.FirstBrokerageAdmin"],
+            ["Bootstrap.BrokerRoleGrant", "Bootstrap.FirstBrokerageAdmin", "Bootstrap.MemberAdministrationGrant"],
             audit.Select(x => x.ActionCode).Order(StringComparer.Ordinal));
         Assert.All(audit, x =>
         {
@@ -95,9 +99,10 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
             Assert.Equal(tenant.TenantId, x.OwnerTenantId);
             Assert.Equal(organization.OrganizationId, x.ActingOrganizationId);
         });
+        // Two records name the administrator grant: the grant itself and the rights its role got.
         Assert.Equal(
             grants.Select(x => x.RoleGrantId).Order(),
-            audit.Select(x => x.ResourceId!.Value).Order());
+            audit.Select(x => x.ResourceId!.Value).Distinct().Order());
     }
 
     [Fact]
@@ -170,13 +175,14 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
         Assert.Equal(1, counts["Iam_Account"]);
         Assert.Equal(1, counts["Org_Organization"]);
         Assert.Equal(2, counts["Org_MembershipRoleGrant"]);
-        Assert.Equal(2, counts["Aud_AuditEnvelope"]);
+        Assert.Equal(3, counts["Aud_AuditEnvelope"]);
     }
 
-    /// <summary>The first audit record comes midway, the second after everything has been written.</summary>
+    /// <summary>The first two audit records come midway, the third after everything has been written.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public async Task FailureAtAnyPoint_LeavesNothingBehind_AndTheCommandCanRunAgain(int failingAuditRecord)
     {
         string connectionString = await EmptyDatabaseAsync();

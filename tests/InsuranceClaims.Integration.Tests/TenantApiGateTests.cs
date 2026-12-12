@@ -23,6 +23,11 @@ public sealed class TenantApiGateTests
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/attachments" },
         { "POST", "/api/cases/11111111-1111-1111-1111-111111111111/attachments" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/attachments/22222222-2222-2222-2222-222222222222/content" },
+        { "GET", "/api/members" },
+        { "POST", "/api/members" },
+        { "GET", "/api/members/33333333-3333-3333-3333-333333333333" },
+        { "PUT", "/api/members/33333333-3333-3333-3333-333333333333/roles" },
+        { "POST", "/api/members/33333333-3333-3333-3333-333333333333/deactivate" },
     };
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

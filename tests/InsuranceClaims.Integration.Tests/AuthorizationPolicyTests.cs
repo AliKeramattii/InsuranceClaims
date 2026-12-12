@@ -46,6 +46,11 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/attachments/{attachmentId:guid}/content -> Case.Read",
             "POST /api/cases/{caseId:guid}/attachments/ -> Case.UpdateDraft",
             $"GET /api/setup/status -> {Anonymous}",
+            "GET /api/members/ -> Member.Read",
+            "GET /api/members/{membershipId:guid} -> Member.Read",
+            "POST /api/members/ -> Member.Manage+Role.Assign",
+            "PUT /api/members/{membershipId:guid}/roles -> Role.Assign",
+            "POST /api/members/{membershipId:guid}/deactivate -> Member.Manage",
             $"POST /api/auth/sign-out -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/staff/otp -> {Anonymous}",
             $"POST /api/auth/staff/sign-in -> {Anonymous}",
@@ -124,6 +129,22 @@ public sealed class AuthorizationPolicyTests
         Assert.Equal(allowed, authority.Allows(TenantOperations.UpdateDraftCase));
     }
 
+    [Theory]
+    [InlineData(RoleTypes.BrokerageAdmin, true)]
+    [InlineData(RoleTypes.Broker, false)]
+    [InlineData(RoleTypes.Operator, false)]
+    [InlineData(RoleTypes.Assessor, false)]
+    [InlineData(RoleTypes.InsuranceCompanyAdmin, false)]
+    public void OnlyABrokerageAdministrator_MayHoldMemberOperations_AndTheyNeedMfa(string roleType, bool allowed)
+    {
+        TenantOperation[] operations =
+            [TenantOperations.ReadMembers, TenantOperations.ManageMembers, TenantOperations.AssignRoles];
+        MembershipAuthority authority = new([roleType], [.. operations.Select(x => Held(roleType, x))]);
+
+        Assert.All(operations, operation => Assert.Equal(allowed, authority.Allows(operation)));
+        Assert.True(authority.RequiresMfa);
+    }
+
     [Fact]
     public void ARoleAlone_OrAPermissionForSomethingElse_AllowsNothing()
     {
@@ -180,12 +201,20 @@ public sealed class AuthorizationPolicyTests
     private static string Describe(RouteEndpoint endpoint) =>
         $"{string.Join(',', endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["ANY"])} {endpoint.RoutePattern.RawText}";
 
-    /// <summary>The single policy an endpoint states, or null if it states none or several.</summary>
+    /// <summary>
+    /// The single policy an endpoint states, or null if it states none or several. Several tenant
+    /// operations are one policy, since a caller needs every one of them.
+    /// </summary>
     private static string? PolicyOf(Endpoint endpoint)
     {
         List<string> stated = [.. endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()
             .SelectMany(policy => policy.Requirements.OfType<TenantPermissionRequirement>())
             .Select(requirement => requirement.Operation.Code)];
+        if (stated.Count > 1)
+        {
+            stated = [string.Join('+', stated)];
+        }
+
         if (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
             stated.Add(Anonymous);

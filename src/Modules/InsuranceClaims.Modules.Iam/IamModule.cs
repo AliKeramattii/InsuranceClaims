@@ -44,6 +44,7 @@ public static class IamModule
         services.AddSingleton<PhoneProtector>();
         services.AddScoped<IStaffEnrollment, StaffEnrollment>();
         services.AddScoped<IStaffPasswordReset, StaffPasswordReset>();
+        services.AddScoped<IStaffAccountDirectory, StaffAccountDirectory>();
         services.TryAddSingleton(_ => new DevConsole(Console.Out));
         services.TryAddSingleton<IOtpDelivery>(provider => DevProviders.ChooseOtpDelivery(
             provider.GetRequiredService<IConfiguration>(),

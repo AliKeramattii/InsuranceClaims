@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["auth", "cases", "setup"];
+    private static readonly string[] Documents = ["auth", "cases", "members", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -58,20 +58,22 @@ public sealed class OpenApiContractTests
             string[] headers = operation.RequiredHeaders;
 
             Assert.Equal(endpoint.Method != "GET", headers.Contains("X-CSRF-TOKEN"));
-            Assert.Equal(endpoint.Method == "PUT" || endpoint.Name == "RegisterCase", headers.Contains("If-Match"));
-            Assert.Equal(endpoint.Name == "CreateDraftCase", headers.Contains("Idempotency-Key"));
+            bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember";
+            Assert.Equal(versioned, headers.Contains("If-Match"));
+            Assert.Equal(endpoint.Name is "CreateDraftCase" or "AddMember", headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)
             {
                 Assert.Contains("401", operation.Statuses);
             }
 
-            if (endpoint.Path.StartsWith("/api/cases", StringComparison.Ordinal))
+            if (endpoint.Path.StartsWith("/api/cases", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/members", StringComparison.Ordinal))
             {
                 Assert.Contains("403", operation.Statuses);
             }
 
-            if (endpoint.Method == "PUT" || endpoint.Name == "RegisterCase")
+            if (versioned)
             {
                 Assert.Contains("412", operation.Statuses);
                 Assert.Contains("428", operation.Statuses);
@@ -121,13 +123,14 @@ public sealed class OpenApiContractTests
         await using ApiTestHost host = await HostAsync();
         using HttpClient client = host.Anonymous();
 
-        foreach (Operation operation in (await OperationsAsync(host)).Where(x => x.Document == "cases"))
+        foreach (Operation operation in (await OperationsAsync(host)).Where(x => x.Document is "cases" or "members"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),
                 operation.Path
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-                    .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
+                    .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 
             using HttpResponseMessage response = await client.SendAsync(request, Cancel);
 

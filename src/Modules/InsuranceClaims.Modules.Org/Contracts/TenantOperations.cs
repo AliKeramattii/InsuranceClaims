@@ -39,4 +39,13 @@ public static class TenantOperations
 
     public static TenantOperation UpdateDraftCase { get; } =
         new("Case.UpdateDraft", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ReadMembers { get; } =
+        new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation ManageMembers { get; } =
+        new("Member.Manage", "Membership", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation AssignRoles { get; } =
+        new("Role.Assign", "RoleGrant", Contracts.RoleTypes.BrokerageAdmin);
 }
