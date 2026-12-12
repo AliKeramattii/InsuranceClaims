@@ -1,5 +1,9 @@
 # تحویل آخرین نشست InsuranceClaims
 
+**تحویل تثبیت UI · ۲۰۲۶-۱۲-۱۲:** [شواهد و موارد باز TASK-033](docs/tasks/TASK-033.md#تثبیت-ui-برای-ادغام--۲۰۲۶-۱۲-۱۲). مالک با حساب `IC_Developer` از ریشه مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLEXPRESS'` را روی `InsuranceClaims_Test` اجرا کند و شواهد مرورگر با دو عضویت و برند آزمایشی را تکمیل کند. ثبت تغییرات و ادغام با مالک است.
+
+**اولین کار Track B پس از ادغام:** مسیر اعضا را با فهرست صفحه‌بندی‌شده `GET /api/members`، نمایش وضعیت و نقش و حالت‌های خالی و منع دسترسی بسازید. جزئیات و تغییرات را طبق [members.json](src/Web/InsuranceClaims.Host/wwwroot/openapi/members.json) با CSRF، `Idempotency-Key` برای افزودن و `If-Match` برای تغییر و پیام بازخوانی در 412 تکمیل کنید. مجوز و Tenant را Backend تعیین می‌کند.
+
 **۲۰۲۶-۱۲-۱۰:** Phase 07 تا 10 پیشاپیش مجاز شدند و تحویل کامل V1 تا پایان ۲۰۲۶-۱۲-۱۳ به وقت `America/Los_Angeles` مهلت قطعی دارد ([ADR-253](docs/11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)).
 
 ## تحویل جاری · برش ۱ (Track A) · اعضا و نقش‌های کارگزاری · ۲۰۲۶-۱۲-۱۲
