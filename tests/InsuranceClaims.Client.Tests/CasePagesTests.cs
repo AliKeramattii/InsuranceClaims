@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Bunit;
 using InsuranceClaims.Client.Resources;
+using Microsoft.AspNetCore.Components.Forms;
 using Xunit;
 
 namespace InsuranceClaims.Client.Tests;
@@ -289,13 +290,36 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
         page.WaitForElement("#file-input");
 
-        page.FindComponent<Microsoft.AspNetCore.Components.Forms.InputFile>().UploadFiles(
-            Bunit.InputFileContent.CreateFromText("%PDF-1.7 synthetic", "report.pdf", contentType: "application/pdf"));
+        page.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromText("%PDF-1.7 synthetic", "report.pdf", contentType: "application/pdf"));
         page.Find("#upload-form").Submit();
 
         page.WaitForAssertion(() => Assert.Contains(UiText.ForProblem("file_storage_unavailable"), page.Find(".documents [role=alert]").TextContent));
         Sent post = Assert.Single(Server.Posts, x => x.Path == AttachmentsPath);
         Assert.Equal("synthetic-csrf", post.CsrfToken);
+    }
+
+    [Fact]
+    public void ASuccessfulUpload_ReplacesTheFileInput()
+    {
+        using JsonDocument attachments = JsonDocument.Parse(OneFile);
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer(AttachmentsPath, HttpStatusCode.Created, attachments.RootElement.GetProperty("items")[0].GetRawText());
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile);
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#file-input");
+        IRenderedComponent<InputFile> input = page.FindComponent<InputFile>();
+        InputFile original = input.Instance;
+
+        input.UploadFiles(InputFileContent.CreateFromText("%PDF-1.7 synthetic", "report.pdf", contentType: "application/pdf"));
+        page.Find("#upload-form").Submit();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal(UiText.DocsUploaded, page.Find(".documents [role=status] p").TextContent);
+            Assert.NotSame(original, page.FindComponent<InputFile>().Instance);
+        });
     }
 
     [Fact]

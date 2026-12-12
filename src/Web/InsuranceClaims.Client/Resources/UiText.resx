@@ -7,11 +7,11 @@
   <data name="AccessDenied" xml:space="preserve"><value>دسترسی به این صفحه مجاز نیست.</value></data>
   <data name="BackHome" xml:space="preserve"><value>بازگشت به خانه</value></data>
   <data name="BrandPlaceholder" xml:space="preserve"><value>نام سامانه</value></data>
-  <data name="Captcha" xml:space="preserve"><value>پاسخ CAPTCHA</value></data>
-  <data name="ChooseMembership" xml:space="preserve"><value>سازمان را انتخاب کنید</value></data>
+  <data name="Captcha" xml:space="preserve"><value>پاسخ بررسی امنیتی</value></data>
+  <data name="ChooseMembership" xml:space="preserve"><value>عضویت در سازمان</value></data>
   <data name="ErrorReference" xml:space="preserve"><value>کد پیگیری</value></data>
   <data name="Loading" xml:space="preserve"><value>در حال بارگذاری…</value></data>
-  <data name="LoginIdentifier" xml:space="preserve"><value>نام کاربری</value></data>
+  <data name="LoginIdentifier" xml:space="preserve"><value>شناسه ورود</value></data>
   <data name="NavCases" xml:space="preserve"><value>پرونده‌ها</value></data>
   <data name="NavHome" xml:space="preserve"><value>خانه</value></data>
   <data name="NavReports" xml:space="preserve"><value>گزارش‌ها</value></data>
@@ -22,9 +22,10 @@
   <data name="Organization" xml:space="preserve"><value>سازمان</value></data>
   <data name="OtpCode" xml:space="preserve"><value>کد شش‌رقمی</value></data>
   <data name="OtpFormat" xml:space="preserve"><value>کد باید شش رقم باشد.</value></data>
-  <data name="OtpHelp" xml:space="preserve"><value>کدی را که برایتان ارسال شد وارد کنید. کد پنج دقیقه اعتبار دارد.</value></data>
-  <data name="OtpSubmit" xml:space="preserve"><value>ورود</value></data>
-  <data name="OtpTitle" xml:space="preserve"><value>کد یک‌بارمصرف</value></data>
+  <data name="OtpHelp" xml:space="preserve"><value>کد یک‌بارمصرف تا ۵ دقیقه اعتبار دارد.</value></data>
+  <data name="OtpIntro" xml:space="preserve"><value>کد ۶ رقمی ارسال‌شده به شمارهٔ همراه ثبت‌شده را وارد کنید.</value></data>
+  <data name="OtpSubmit" xml:space="preserve"><value>تأیید</value></data>
+  <data name="OtpTitle" xml:space="preserve"><value>ورود با کد (تأیید دومرحله‌ای)</value></data>
   <data name="Password" xml:space="preserve"><value>رمز عبور</value></data>
   <data name="RequiredFields" xml:space="preserve"><value>همه فیلدها را کامل کنید.</value></data>
   <data name="RuntimeCheckButton" xml:space="preserve"><value>بررسی اجرا</value></data>
@@ -32,18 +33,24 @@
   <data name="RuntimeCheckPassed" xml:space="preserve"><value>تعامل در WebAssembly اجرا شد</value></data>
   <data name="RuntimeCheckReady" xml:space="preserve"><value>آمادهٔ بررسی</value></data>
   <data name="RuntimeCheckTitle" xml:space="preserve"><value>آزمون اجرای مرورگر</value></data>
-  <data name="SignInSubmit" xml:space="preserve"><value>ادامه</value></data>
-  <data name="SignInTitle" xml:space="preserve"><value>ورود کارکنان</value></data>
+  <data name="SignInCaptchaPlaceholder" xml:space="preserve"><value>پاسخ بررسی امنیتی را وارد کنید</value></data>
+  <data name="SignInIntro" xml:space="preserve"><value>برای ورود به سامانه، اطلاعات زیر را وارد کنید.</value></data>
+  <data name="SignInLoginPlaceholder" xml:space="preserve"><value>شناسهٔ حساب خود را وارد کنید</value></data>
+  <data name="SignInMembershipHelp" xml:space="preserve"><value>برای ادامه، یکی از سازمان‌های زیر را انتخاب کنید.</value></data>
+  <data name="SignInPasswordPlaceholder" xml:space="preserve"><value>رمز عبور خود را وارد کنید</value></data>
+  <data name="SignInSubmit" xml:space="preserve"><value>ورود</value></data>
+  <data name="SignInSubtitle" xml:space="preserve"><value>ورود به حساب کاربری</value></data>
+  <data name="SignInTitle" xml:space="preserve"><value>ورود با رمز عبور</value></data>
   <data name="SignOut" xml:space="preserve"><value>خروج</value></data>
   <data name="SkipToContent" xml:space="preserve"><value>پرش به محتوا</value></data>
   <data name="StartOver" xml:space="preserve"><value>شروع دوباره</value></data>
   <data name="Working" xml:space="preserve"><value>در حال انجام…</value></data>
   <data name="AccessDeniedTitle" xml:space="preserve"><value>دسترسی مجاز نیست</value></data>
-  <data name="CaptchaRequired" xml:space="preserve"><value>پاسخ CAPTCHA را وارد کنید.</value></data>
+  <data name="CaptchaRequired" xml:space="preserve"><value>پاسخ بررسی امنیتی را وارد کنید.</value></data>
   <data name="CloseMenu" xml:space="preserve"><value>بستن منو</value></data>
   <data name="EmptyTitle" xml:space="preserve"><value>در دست ساخت</value></data>
   <data name="FatalError" xml:space="preserve"><value>برنامه با خطا روبه‌رو شد.</value></data>
-  <data name="LoginRequired" xml:space="preserve"><value>نام کاربری را وارد کنید.</value></data>
+  <data name="LoginRequired" xml:space="preserve"><value>شناسه ورود را وارد کنید.</value></data>
   <data name="NotFoundHeading" xml:space="preserve"><value>این نشانی وجود ندارد</value></data>
   <data name="NotFoundHelp" xml:space="preserve"><value>نشانی را بررسی کنید یا به خانه برگردید.</value></data>
   <data name="OpenMenu" xml:space="preserve"><value>باز کردن منو</value></data>

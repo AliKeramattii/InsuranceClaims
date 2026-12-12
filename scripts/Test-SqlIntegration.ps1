@@ -3,9 +3,11 @@
 [CmdletBinding()]
 param(
     # Detected when omitted: SQLSERVER2019 (baseline, ADR-243), else SQLEXPRESS (ADR-248).
+    [ValidateSet('lpc:localhost\SQLSERVER2019', 'lpc:localhost\SQLEXPRESS')]
     [string]$Server,
     # Folder of a .NET SDK that is not on PATH, for example E:\dotnet403
-    [string]$DotnetRoot
+    [string]$DotnetRoot,
+    [switch]$Browser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +24,7 @@ if (-not $Server) {
 Write-Host "SQL Server: $Server"
 
 $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-if ($account.Split('\')[-1] -ne 'IC_Developer') {
+if ($account -ne "$env:COMPUTERNAME\IC_Developer") {
     Write-Host "Refused: run this from an IC_Developer terminal (current account: $account)."
     exit 2
 }
@@ -35,17 +37,54 @@ if ($DotnetRoot) {
 
 # Do not create a development certificate in the IC_Developer profile as a side effect.
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
-$env:IC_TEST_SQL = "Data Source=$Server;Initial Catalog=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False"
+$connectionString = "Data Source=$Server;Initial Catalog=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5"
+$connection = New-Object System.Data.SqlClient.SqlConnection $connectionString
+try {
+    $connection.Open()
+    $command = $connection.CreateCommand()
+    try {
+        $command.CommandText = @'
+SELECT DB_NAME(), CONVERT(nvarchar(128), SERVERPROPERTY('InstanceName')), ORIGINAL_LOGIN(),
+       compatibility_level, IS_SRVROLEMEMBER('sysadmin'), IS_SRVROLEMEMBER('serveradmin'),
+       IS_SRVROLEMEMBER('securityadmin'), IS_SRVROLEMEMBER('dbcreator')
+FROM sys.databases WHERE name = DB_NAME();
+'@
+        $reader = $command.ExecuteReader()
+        $expectedInstance = $Server.Split('\')[-1]
+        if (-not $reader.Read() -or $reader.GetString(0) -ne 'InsuranceClaims_Test' -or
+            $reader.GetString(1) -ne $expectedInstance -or $reader.GetString(2) -ne $account -or
+            $reader.GetByte(3) -ne 150 -or @(4..7 | Where-Object { $reader.IsDBNull($_) -or $reader.GetInt32($_) -ne 0 }).Count) {
+            throw 'Unexpected SQL database, instance, login, compatibility level, or server role.'
+        }
+    }
+    finally { $command.Dispose() }
+}
+catch {
+    Write-Error "SQL preflight failed. Check Integrated Authentication, the local test database and its TLS certificate. $($_.Exception.Message)"
+    exit 2
+}
+finally { $connection.Dispose() }
+
+Write-Host "Verified: $Server / InsuranceClaims_Test / $account"
+$env:IC_TEST_SQL = $connectionString
 $project = 'tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj'
 
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     dotnet restore $project --locked-mode
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    dotnet test --project $project -c Release --no-restore
+    $testArgs = @('test', '--project', $project, '-c', 'Release', '--no-restore')
+    if ($Browser) {
+        $env:IC_TEST_BROWSER = '1'
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
+            '--filter-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
+            '--output', 'Detailed')
+    }
+    dotnet @testArgs
     exit $LASTEXITCODE
 }
 finally {
     Pop-Location
     Remove-Item Env:IC_TEST_SQL -ErrorAction SilentlyContinue
+    if ($Browser) { Remove-Item Env:IC_TEST_BROWSER -ErrorAction SilentlyContinue }
 }

@@ -81,6 +81,8 @@ public static class UiText
 
     public static string OtpHelp => Get();
 
+    public static string OtpIntro => Get();
+
     public static string OtpSubmit => Get();
 
     public static string OtpTitle => Get();
@@ -99,7 +101,19 @@ public static class UiText
 
     public static string RuntimeCheckTitle => Get();
 
+    public static string SignInCaptchaPlaceholder => Get();
+
+    public static string SignInIntro => Get();
+
+    public static string SignInLoginPlaceholder => Get();
+
+    public static string SignInMembershipHelp => Get();
+
+    public static string SignInPasswordPlaceholder => Get();
+
     public static string SignInSubmit => Get();
+
+    public static string SignInSubtitle => Get();
 
     public static string SignInTitle => Get();
 

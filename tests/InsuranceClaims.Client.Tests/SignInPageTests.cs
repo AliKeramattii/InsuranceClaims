@@ -9,6 +9,7 @@ public sealed class SignInPageTests : ClientTestContext
 {
     private const string SignInPath = "/api/auth/staff/sign-in";
     private const string OtpPath = "/api/auth/staff/otp";
+    private const string SessionPath = "/api/auth/session";
 
     [Fact]
     public void TheForm_IsPersian_AndItsFieldsAreLabelled()
@@ -17,16 +18,22 @@ public sealed class SignInPageTests : ClientTestContext
 
         Assert.Equal(UiText.SignInTitle, page.Find("h1").TextContent);
         Assert.Equal(UiText.LoginIdentifier, page.Find("label[for=login]").TextContent);
+        Assert.Equal("ltr", page.Find("#login").GetAttribute("dir"));
         Assert.Equal("password", page.Find("#password").GetAttribute("type"));
         Assert.Equal("current-password", page.Find("#password").GetAttribute("autocomplete"));
         Assert.Contains(UiText.BrandPlaceholder, page.Markup);
         // The interface neither knows nor suggests the Development stand-in value.
         Assert.Equal(string.Empty, page.Find("#captcha").GetAttribute("value") ?? string.Empty);
         Assert.DoesNotContain("dev-captcha", page.Markup);
+        Assert.Empty(page.FindAll("[role=alert]"));
+        Assert.Single(Server.Requests, x => x.Path == SessionPath);
     }
 
-    [Fact]
-    public void PasswordThenCode_SignsIn_AndReturnsToTheAskedPage()
+    [Theory]
+    [InlineData("123456")]
+    [InlineData("۱۲۳۴۵۶")]
+    [InlineData("١٢٣٤٥٦")]
+    public void PasswordThenCode_SignsIn_AndReturnsToTheAskedPage(string digits)
     {
         Server.Answer(SignInPath, HttpStatusCode.Accepted, """{"expiresAt":"2030-01-01T00:00:00Z"}""");
         Server.Answer(OtpPath, HttpStatusCode.NoContent, signsIn: true);
@@ -36,8 +43,13 @@ public sealed class SignInPageTests : ClientTestContext
         page.WaitForElement("#code-form");
         Assert.Empty(page.FindAll("#password"));
 
-        // Typed on a Persian keyboard.
-        page.Find("#code").Input("۱۲۳۴۵۶");
+        Assert.Single(page.FindAll("#code-form input"));
+        Assert.Equal(UiText.OtpCode, page.Find("label[for=code]").TextContent);
+        Assert.Equal("one-time-code", page.Find("#code").GetAttribute("autocomplete"));
+        Assert.Equal("numeric", page.Find("#code").GetAttribute("inputmode"));
+        page.Find("#code").Input(digits);
+        Assert.Equal(PersianDigits.Of(123456), string.Concat(page.FindAll(".signin-code-slots[aria-hidden=true] span")
+            .Select(cell => cell.TextContent)));
         page.Find("#code-form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal("/cases", Path));
@@ -46,6 +58,96 @@ public sealed class SignInPageTests : ClientTestContext
         Assert.Equal([SignInPath, OtpPath], posts.Select(x => x.Path));
         Assert.All(posts, x => Assert.Equal("synthetic-csrf", x.CsrfToken));
         Assert.Contains("\"123456\"", posts[1].Body);
+        Assert.Equal(2, Server.Requests.Count(x => x.Path == SessionPath));
+    }
+
+    [Fact]
+    public void ARefusedSession_ShowsAccessDenied_AndRetryChecksOnlyTheSession()
+    {
+        Server.Answer(SessionPath, HttpStatusCode.Forbidden, ScriptedServer.Problem(403, "membership_inactive"));
+        IRenderedComponent<Routes> page = Open("/sign-in");
+
+        string alert = page.Find("[role=alert]").TextContent;
+        Assert.Contains(UiText.ForProblem("access_denied"), alert);
+        Assert.Contains("synthetic-trace-1", alert);
+        Assert.Single(Server.Requests, x => x.Path == SessionPath);
+
+        page.Find("#retry-session").Click();
+
+        page.WaitForElement("#credentials-form");
+        Assert.Empty(page.FindAll("[role=alert], #retry-session"));
+        Assert.Equal(2, Server.Requests.Count(x => x.Path == SessionPath));
+        Assert.Empty(Server.Posts);
+    }
+
+    [Fact]
+    public void ASessionNetworkFailure_CanBeRetried()
+    {
+        Server.Unreachable = true;
+        IRenderedComponent<Routes> page = Open("/sign-in");
+
+        Assert.Contains(UiText.ForProblem("network"), page.Find("[role=alert]").TextContent);
+        Assert.Single(Server.Requests, x => x.Path == SessionPath);
+
+        Server.Unreachable = false;
+        page.Find("#retry-session").Click();
+        page.WaitForElement("#credentials-form");
+        Assert.Empty(page.FindAll("[role=alert]"));
+        Assert.Equal(2, Server.Requests.Count(x => x.Path == SessionPath));
+        Assert.Empty(Server.Posts);
+    }
+
+    [Fact]
+    public void ARefusedSessionAfterSignIn_StaysOnTheForm_AndShowsTheRefusal()
+    {
+        Server.Answer(SessionPath, HttpStatusCode.Unauthorized);
+        Server.Answer(SessionPath, HttpStatusCode.Forbidden, ScriptedServer.Problem(403, "membership_inactive"));
+        Server.Answer(SignInPath, HttpStatusCode.NoContent);
+        IRenderedComponent<Routes> page = Open("/sign-in");
+
+        Submit(page);
+
+        page.WaitForAssertion(() =>
+            Assert.Contains(UiText.ForProblem("access_denied"), page.Find("[role=alert]").TextContent));
+        Assert.Equal("/sign-in", Path);
+        Assert.Single(Server.Posts);
+        Assert.Equal(2, Server.Requests.Count(x => x.Path == SessionPath));
+        Assert.Empty(page.Find("#password").GetAttribute("value") ?? string.Empty);
+    }
+
+    [Theory]
+    [InlineData(false, "#credentials-form", SignInPath)]
+    [InlineData(true, "#code-form", OtpPath)]
+    public async Task ASecondSubmitWhileBusy_DoesNotPostAgain(bool otp, string form, string endpoint)
+    {
+        Server.Answer(SignInPath, HttpStatusCode.Accepted);
+        if (otp)
+        {
+            Server.Answer(OtpPath, HttpStatusCode.Unauthorized, ScriptedServer.Problem(401, "otp_rejected"));
+        }
+
+        IRenderedComponent<Routes> page = Open("/sign-in");
+        FillCredentials(page);
+        if (otp)
+        {
+            page.Find("#credentials-form").Submit();
+            page.WaitForElement("#code").Input("123456");
+        }
+
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Server.WaitForPostResponse = release.Task;
+        Task firstSubmit = page.Find(form).TriggerEventAsync("onsubmit", EventArgs.Empty);
+        try
+        {
+            page.WaitForElement(form + " button[type=submit][disabled][aria-busy=true]");
+            await page.Find(form).TriggerEventAsync("onsubmit", EventArgs.Empty);
+            Assert.Single(Server.Posts, x => x.Path == endpoint);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await firstSubmit;
+        }
     }
 
     [Fact]
@@ -169,8 +271,12 @@ public sealed class SignInPageTests : ClientTestContext
         page.Find("#code").Input("12ab");
         page.Find("#code-form").Submit();
         Assert.Contains(UiText.OtpFormat, page.Find("[role=alert]").TextContent);
+        Assert.Equal("true", page.Find("#code").GetAttribute("aria-invalid"));
+        Assert.Contains("signin-validation", page.Find("#code").GetAttribute("aria-describedby"));
+        Assert.DoesNotContain(Server.Posts, x => x.Path == OtpPath);
 
         page.Find("#code").Input("000000");
+        Assert.Null(page.Find("#code").GetAttribute("aria-invalid"));
         page.Find("#code-form").Submit();
         page.WaitForAssertion(() =>
             Assert.Contains(UiText.ForProblem("otp_rejected"), page.Find("[role=alert]").TextContent));
@@ -190,9 +296,14 @@ public sealed class SignInPageTests : ClientTestContext
 
     private static void Submit(IRenderedComponent<Routes> page)
     {
+        FillCredentials(page);
+        page.Find("#credentials-form").Submit();
+    }
+
+    private static void FillCredentials(IRenderedComponent<Routes> page)
+    {
         page.Find("#login").Input("synthetic@example.invalid");
         page.Find("#password").Input("Synthetic-component-password");
         page.Find("#captcha").Input("synthetic-captcha");
-        page.Find("#credentials-form").Submit();
     }
 }

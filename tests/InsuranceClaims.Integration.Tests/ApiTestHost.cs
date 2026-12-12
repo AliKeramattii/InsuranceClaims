@@ -52,6 +52,9 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     internal Uri Address { get; }
 
+    internal string CertificatePin => Convert.ToBase64String(
+        SHA256.HashData(certificate.PublicKey.ExportSubjectPublicKeyInfo()));
+
     internal TestClock Clock { get; }
 
     internal CapturedCodes Codes { get; }

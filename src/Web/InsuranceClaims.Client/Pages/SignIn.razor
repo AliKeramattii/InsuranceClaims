@@ -6,8 +6,6 @@
 @inject SessionAuthenticationStateProvider Session
 @inject NavigationManager Navigation
 
-<Title Text="@(codeRequired ? UiText.OtpTitle : UiText.SignInTitle)" />
-
 <ol class="steps" aria-label="@UiText.StepsLabel">
     <li class="step @(codeRequired ? "step-done" : null)" aria-current="@(codeRequired ? null : "step")">
         <span class="step-number" aria-hidden="true">
@@ -31,20 +29,40 @@
 </ol>
 
 <ProblemAlert Error="error" />
+@if (canRetrySession)
+{
+    <button type="button" id="retry-session" class="button button-secondary signin-retry" disabled="@busy"
+            @onclick="RetrySessionAsync">@UiText.Retry</button>
+}
 @if (hint is not null)
 {
-    <div class="alert" role="alert">
+    <div id="signin-validation" class="alert" role="alert">
         <Icon Name="IconName.Alert" />
         <p>@hint</p>
     </div>
 }
 
-@if (!codeRequired)
+<span class="visually-hidden" role="status">@(busy ? UiText.Working : null)</span>
+
+@if (checkingSession)
 {
+    <Title Text="@UiText.SignInTitle" />
+    <div class="signin-loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        @UiText.Loading
+    </div>
+}
+else if (!codeRequired)
+{
+    <div class="signin-intro">
+        <Title Text="@UiText.SignInTitle" />
+        <p>@UiText.SignInIntro</p>
+    </div>
     <form id="credentials-form" class="form" @onsubmit="SubmitCredentialsAsync" @onsubmit:preventDefault novalidate>
         <div class="field">
-            <label for="login">@UiText.LoginIdentifier</label>
+            <label for="login" class="signin-required">@UiText.LoginIdentifier</label>
             <input id="login" class="input" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false"
+                   placeholder="@UiText.SignInLoginPlaceholder" readonly="@busy" @bind:after="ClearMemberships"
                    maxlength="256" required @ref="loginInput" @bind="login" @bind:event="oninput"
                    aria-invalid="@Invalid(LoginMissing)" aria-describedby="@(LoginMissing ? "login-error" : null)" />
             @if (LoginMissing)
@@ -54,13 +72,14 @@
         </div>
 
         <div class="field">
-            <label for="password">@UiText.Password</label>
-            <div class="field-control" dir="ltr">
+            <label for="password" class="signin-required">@UiText.Password</label>
+            <div class="field-control signin-password">
                 <input id="password" class="input" type="@(showPassword ? "text" : "password")" dir="ltr"
                        autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="128" required
+                       placeholder="@UiText.SignInPasswordPlaceholder" readonly="@busy" @bind:after="ClearMemberships"
                        @ref="passwordInput" @bind="password" @bind:event="oninput"
                        aria-invalid="@Invalid(PasswordMissing)" aria-describedby="@(PasswordMissing ? "password-error" : null)" />
-                <button type="button" id="show-password" class="icon-button" aria-controls="password"
+                <button type="button" id="show-password" class="icon-button" aria-controls="password" disabled="@busy"
                         aria-pressed="@(showPassword ? "true" : "false")" aria-label="@UiText.ShowPassword"
                         @onclick="() => showPassword = !showPassword">
                     <Icon Name="@(showPassword ? IconName.EyeOff : IconName.Eye)" />
@@ -73,8 +92,9 @@
         </div>
 
         <div class="field">
-            <label for="captcha">@UiText.Captcha</label>
+            <label for="captcha" class="signin-required">@UiText.Captcha</label>
             <input id="captcha" class="input" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   placeholder="@UiText.SignInCaptchaPlaceholder" readonly="@busy"
                    maxlength="4096" required @ref="captchaInput" @bind="captcha" @bind:event="oninput"
                    aria-invalid="@Invalid(CaptchaMissing)" aria-describedby="@(CaptchaMissing ? "captcha-error" : null)" />
             @if (CaptchaMissing)
@@ -85,15 +105,17 @@
 
         @if (memberships is not null)
         {
-            <fieldset class="choices">
+            <fieldset class="choices signin-memberships" aria-describedby="@(MembershipMissing ? "membership-help signin-validation" : "membership-help")"
+                      aria-invalid="@Invalid(MembershipMissing)" tabindex="-1" @ref="membershipGroup">
                 <legend>@UiText.ChooseMembership</legend>
+                <p id="membership-help" class="field-hint">@UiText.SignInMembershipHelp</p>
                 @foreach (MembershipChoice choice in memberships)
                 {
                     <label class="choice">
                         <input type="radio" name="membership" value="@choice.MembershipId"
-                               checked="@(membershipId == choice.MembershipId)"
+                               checked="@(membershipId == choice.MembershipId)" disabled="@busy" required
                                @onchange="() => membershipId = choice.MembershipId" />
-                        <bdi>@choice.OrganizationName</bdi>
+                        <bdi>@PersianDigits.Of(choice.OrganizationName)</bdi>
                     </label>
                 }
             </fieldset>
@@ -114,39 +136,63 @@
 }
 else
 {
-    <form id="code-form" class="form" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
+    <form id="code-form" class="form signin-code-panel" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
+        <div class="signin-code-intro">
+            <Icon Name="IconName.Shield" />
+            <div class="signin-intro">
+                <Title Text="@UiText.OtpTitle" />
+                <p id="code-intro">@UiText.OtpIntro</p>
+            </div>
+        </div>
         <div class="field">
             <label for="code">@UiText.OtpCode</label>
-            <input id="code" class="input input-code" dir="ltr" inputmode="numeric" autocomplete="one-time-code"
-                   maxlength="6" required @ref="codeInput" @bind="code" @bind:event="oninput"
-                   aria-describedby="code-help" />
+            <div class="signin-code-entry" dir="ltr">
+                <input id="code" class="input signin-code-input" inputmode="numeric" autocomplete="one-time-code"
+                       maxlength="@CodeLength" required readonly="@busy" @ref="codeInput"
+                       @bind="code" @bind:event="oninput" @bind:after="ClearCodeFeedback"
+                       aria-describedby="@(hint is null ? "code-intro code-help" : "code-intro code-help signin-validation")"
+                       aria-invalid="@Invalid(hint is not null || error?.Code == "otp_rejected")" />
+                <div class="signin-code-slots" aria-hidden="true">
+                    @{ string displayCode = PersianDigits.Of(LatinDigits(code)); }
+                    @for (int index = 0; index < CodeLength; index++)
+                    {
+                        <span>@(index < displayCode.Length ? displayCode[index] : '–')</span>
+                    }
+                </div>
+            </div>
             <p id="code-help" class="field-hint">@UiText.OtpHelp</p>
         </div>
 
-        <button type="submit" class="button button-block" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
-            @if (busy)
-            {
-                <span class="spinner" aria-hidden="true"></span>
-                @UiText.Working
-            }
-            else
-            {
-                @UiText.OtpSubmit
-            }
-        </button>
-        <button type="button" class="button button-secondary button-block" id="start-over" disabled="@busy" @onclick="StartOver">
-            @UiText.StartOver
-        </button>
+        <div class="signin-code-actions">
+            <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                @if (busy)
+                {
+                    <span class="spinner" aria-hidden="true"></span>
+                    @UiText.Working
+                }
+                else
+                {
+                    @UiText.OtpSubmit
+                }
+            </button>
+            <button type="button" class="button button-secondary" id="start-over" disabled="@busy" @onclick="StartOver">
+                @UiText.StartOver
+            </button>
+        </div>
     </form>
 }
 
 @code {
+    private const int CodeLength = 6;
+
     private string login = string.Empty;
     private string password = string.Empty;
     private string captcha = string.Empty;
     private string code = string.Empty;
     private Guid? membershipId;
     private IReadOnlyList<MembershipChoice>? memberships;
+    private bool checkingSession = true;
+    private bool canRetrySession;
     private bool codeRequired;
     private bool busy;
     private bool showPassword;
@@ -158,6 +204,7 @@ else
     private ElementReference loginInput;
     private ElementReference passwordInput;
     private ElementReference captchaInput;
+    private ElementReference membershipGroup;
     private ElementReference codeInput;
     private Func<ElementReference>? focusNext;
 
@@ -174,15 +221,41 @@ else
 
     private bool CaptchaMissing => submitted && string.IsNullOrWhiteSpace(captcha);
 
+    private bool MembershipMissing => submitted && memberships is not null && membershipId is null;
+
     private static string? Invalid(bool missing) => missing ? "true" : null;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => CheckSessionAsync();
+
+    private async Task RetrySessionAsync()
     {
-        AuthenticationState state = await Session.GetAuthenticationStateAsync();
+        if (checkingSession || busy)
+        {
+            return;
+        }
+
+        Clear();
+        checkingSession = true;
+        await Session.RefreshAsync();
+        await CheckSessionAsync();
+        if (!checkingSession && error is null)
+        {
+            focusNext = () => loginInput;
+        }
+    }
+
+    private async Task CheckSessionAsync()
+    {
+        var (state, sessionError) = await Session.GetSessionStateAsync();
         if (state.User.Identity?.IsAuthenticated == true)
         {
             Leave();
+            return;
         }
+
+        error = sessionError;
+        canRetrySession = sessionError is not null;
+        checkingSession = false;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -197,62 +270,70 @@ else
 
     private async Task SubmitCredentialsAsync()
     {
-        if (busy)
+        if (checkingSession || busy || codeRequired)
         {
             return;
         }
 
         Clear();
         submitted = true;
-        if (LoginMissing || PasswordMissing || CaptchaMissing || (memberships is not null && membershipId is null))
+        if (LoginMissing || PasswordMissing || CaptchaMissing || MembershipMissing)
         {
             hint = UiText.RequiredFields;
             focusNext = LoginMissing ? () => loginInput
                 : PasswordMissing ? () => passwordInput
                 : CaptchaMissing ? () => captchaInput
-                : null;
+                : () => membershipGroup;
             return;
         }
 
         busy = true;
         showPassword = false;
-        SignInResult result = await Api.SignInAsync(login.Trim(), password, captcha.Trim(), membershipId);
-        busy = false;
-        submitted = false;
-
-        switch (result.Step)
+        try
         {
-            case SignInStep.SignedIn:
-                await FinishAsync();
-                break;
-            case SignInStep.CodeRequired:
-                // Not needed any more; the browser keeps the challenge in its own cookie.
-                password = string.Empty;
-                captcha = string.Empty;
-                codeRequired = true;
-                focusNext = () => codeInput;
-                break;
-            case SignInStep.MembershipRequired:
-                memberships = result.Memberships;
-                break;
-            default:
-                // A CAPTCHA answer is spent once it has been sent.
-                captcha = string.Empty;
-                error = result.Error;
-                break;
+            SignInResult result = await Api.SignInAsync(login.Trim(), password, captcha.Trim(), membershipId);
+            submitted = false;
+            switch (result.Step)
+            {
+                case SignInStep.SignedIn:
+                    password = string.Empty;
+                    captcha = string.Empty;
+                    await FinishAsync();
+                    break;
+                case SignInStep.CodeRequired:
+                    // The browser keeps the server-issued challenge in its cookie.
+                    password = string.Empty;
+                    captcha = string.Empty;
+                    codeRequired = true;
+                    focusNext = () => codeInput;
+                    break;
+                case SignInStep.MembershipRequired:
+                    membershipId = null;
+                    memberships = result.Memberships;
+                    focusNext = () => membershipGroup;
+                    break;
+                default:
+                    captcha = string.Empty;
+                    error = result.Error;
+                    break;
+            }
+        }
+        finally
+        {
+            busy = false;
         }
     }
 
     private async Task SubmitCodeAsync()
     {
-        if (busy)
+        if (busy || !codeRequired)
         {
             return;
         }
 
         Clear();
         string digits = LatinDigits(code.Trim());
-        if (digits.Length != 6 || !digits.All(char.IsAsciiDigit))
+        if (digits.Length != CodeLength || !digits.All(char.IsAsciiDigit))
         {
             hint = UiText.OtpFormat;
             focusNext = () => codeInput;
@@ -260,47 +341,77 @@ else
         }
 
         busy = true;
-        error = await Api.CompleteSignInAsync(digits);
-        busy = false;
-        code = string.Empty;
-        if (error is null)
+        try
         {
-            await FinishAsync();
+            error = await Api.CompleteSignInAsync(digits);
+            code = string.Empty;
+            if (error is null)
+            {
+                await FinishAsync();
+            }
+        }
+        finally
+        {
+            busy = false;
         }
     }
 
     private void StartOver()
     {
+        if (!busy)
+        {
+            ResetCredentialsStep();
+            focusNext = () => loginInput;
+        }
+    }
+
+    private void ResetCredentialsStep()
+    {
         Clear();
         codeRequired = false;
         submitted = false;
         code = string.Empty;
-        memberships = null;
-        membershipId = null;
-        focusNext = () => loginInput;
+        ClearMemberships();
     }
 
     private async Task FinishAsync()
     {
         await Session.RefreshAsync();
-        AuthenticationState state = await Session.GetAuthenticationStateAsync();
+        var (state, sessionError) = await Session.GetSessionStateAsync();
         if (state.User.Identity?.IsAuthenticated == true)
         {
             Leave();
         }
         else
         {
-            StartOver();
-            error = new ApiError(ApiError.Unknown);
+            ResetCredentialsStep();
+            error = sessionError ?? new ApiError(ApiError.Unknown);
+            canRetrySession = true;
         }
     }
 
     private void Leave() => Navigation.NavigateTo(ReturnPath.Safe(ReturnUrl), replace: true);
 
+    private void ClearCodeFeedback()
+    {
+        hint = null;
+        if (error?.Code == "otp_rejected")
+        {
+            error = null;
+        }
+    }
+
+    private void ClearMemberships()
+    {
+        memberships = null;
+        membershipId = null;
+    }
+
     private void Clear()
     {
         error = null;
         hint = null;
+        canRetrySession = false;
     }
 
     /// <summary>Persian and Arabic keyboards type their own digits.</summary>
