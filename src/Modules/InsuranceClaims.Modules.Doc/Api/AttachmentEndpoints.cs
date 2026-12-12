@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
@@ -318,6 +319,7 @@ internal static partial class AttachmentEndpoints
         ICurrentTenant tenant,
         IPrivateFileStore store,
         IDisclosureAudit disclosures,
+        IHostEnvironment environment,
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
@@ -338,7 +340,8 @@ internal static partial class AttachmentEndpoints
         }
 
         FileObject stored = found.File;
-        if (stored.AvailabilityState != Available)
+        if (stored.AvailabilityState != Available
+            || DevFileProviders.IsDevScanOutsideDevelopment(stored.InspectionEvidenceRef, environment))
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "file_quarantined");
         }

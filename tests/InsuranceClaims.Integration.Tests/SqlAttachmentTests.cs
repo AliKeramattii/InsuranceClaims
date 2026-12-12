@@ -361,6 +361,25 @@ public sealed class SqlAttachmentTests(SqlSchemaFixture schema)
         Assert.Single(s.Folder.Files);
     }
 
+    // The test host runs as Production, so a Dev scanner's mark must release nothing there.
+    [Fact]
+    public async Task AFileOnlyTheDevScannerPassed_CannotBeDownloadedOutsideDevelopment()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage uploaded = await UploadAsync(client, s.Data.A.CaseId, Content, Pdf, "synthetic.pdf");
+        Guid id = (await ReadBodyAsync(uploaded)).GetProperty("attachmentId").GetGuid();
+        // Only the uploaded file: the seeded case already has a file object of its own.
+        await s.Data.ExecuteAsync(
+            "UPDATE dbo.Doc_FileObject SET InspectionEvidenceRef = 'dev-scanner:not-a-real-scan' WHERE FileId = @id;",
+            (await s.StoredFileAsync(id)).FileId);
+
+        using HttpResponseMessage response = await client.GetAsync(ContentPath(s.Data.A.CaseId, id), Cancel);
+
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "file_quarantined");
+        Assert.DoesNotContain(await s.AuditOfAsync(id), x => x.ActionCode == "Document.Download");
+    }
+
     [Fact]
     public async Task ACaseThatIsClosed_TakesNoNewFile()
     {

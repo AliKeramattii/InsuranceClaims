@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Bunit;
 using InsuranceClaims.Client.Resources;
 using Xunit;
@@ -304,5 +305,51 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
         IRenderedComponent<Routes> open = Open($"/cases/{CaseId}");
         open.WaitForElement("#upload-form");
+    }
+    // Blazor reports a datetime-local value with seconds ("...T07:05:00"); without them must work too.
+    [Theory]
+    [InlineData("2026-12-10T07:05:00")]
+    [InlineData("2026-12-10T07:05")]
+    public void APastAccidentTime_IsSentInTheLocalOffset_WithoutAnError(string reported)
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(FactsPath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#occurred-at");
+
+        page.Find("#occurred-at").Change(reported);
+        page.Find("#case-form").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal(UiText.CaseSaved, page.Find("[role=status] p").TextContent));
+        Assert.Empty(page.FindAll("#occurred-at-error"));
+        Sent put = Assert.Single(Server.Requests, x => x.Method == HttpMethod.Put);
+        using JsonDocument body = JsonDocument.Parse(put.Body);
+        Assert.Equal(
+            new DateTimeOffset(2026, 12, 10, 7, 5, 0, TimeSpan.FromMinutes(210)),
+            body.RootElement.GetProperty("accidentOccurredAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public void AFutureAccidentTime_IsNamedAsFuture_WhenRegistrationRefusesIt()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        // Saving a draft accepts the time and answers with it; only registering refuses it.
+        Server.Answer(
+            FactsPath, HttpStatusCode.OK, Case().Replace("2026-11-30T09:30:00+00:00", "2999-01-01T03:35:00+00:00"),
+            eTag: "\"v2\"");
+        Server.Answer(
+            RegisterPath,
+            HttpStatusCode.BadRequest,
+            """{"type":"urn:insuranceclaims:problem:invalid_request","title":"t","status":400,"code":"invalid_request","errors":{"accidentOccurredAt":["Must not be in the future."]}}""");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#register");
+
+        page.Find("#occurred-at").Change("2999-01-01T07:05:00");
+        page.Find("#register").Click();
+
+        page.WaitForElement("#occurred-at-error");
+        Assert.Equal(UiText.FieldOccurredAtFuture, page.Find("#occurred-at-error").TextContent);
+        Assert.Equal("true", page.Find("#occurred-at").GetAttribute("aria-invalid"));
+        Assert.Single(Server.Requests, x => x.Method == HttpMethod.Put);
     }
 }

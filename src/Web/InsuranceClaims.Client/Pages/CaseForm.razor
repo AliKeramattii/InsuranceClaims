@@ -185,6 +185,10 @@ else
     private const string OccurredAtField = "accidentOccurredAt";
     private const string LocalFormat = "yyyy-MM-ddTHH:mm";
 
+    // What a datetime-local input can report. Blazor's own script appends ":00" to "HH:mm" before the
+    // change event reaches C#, so the form with seconds is the usual one, not the exception.
+    private static readonly string[] ReportedFormats = [LocalFormat, "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.fff"];
+
     private bool loading = true;
     private bool busy;
     private bool stale;
@@ -279,8 +283,7 @@ else
         DateTimeOffset? moment = null;
         if (occurredAt.Length > 0)
         {
-            if (!DateTime.TryParseExact(
-                    occurredAt, LocalFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local))
+            if (!TryReadLocal(occurredAt, out DateTime local))
             {
                 invalid.Add(OccurredAtField);
                 return;
@@ -396,7 +399,7 @@ else
 
         registering = true;
         futureTime = occurredAt.Length > 0 && result.InvalidFields?.Contains(OccurredAtField) == true
-            && DateTime.TryParseExact(occurredAt, LocalFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime asked)
+            && TryReadLocal(occurredAt, out DateTime asked)
             && new DateTimeOffset(asked, Zone.Offset) > DateTimeOffset.UtcNow;
         error = result.Error;
         invalid = [.. result.InvalidFields ?? []];
@@ -413,6 +416,9 @@ else
                 : c;
         }
     });
+
+    private static bool TryReadLocal(string text, out DateTime local) =>
+        DateTime.TryParseExact(text, ReportedFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out local);
 
     private bool Has(string field) => invalid.Contains(field);
 

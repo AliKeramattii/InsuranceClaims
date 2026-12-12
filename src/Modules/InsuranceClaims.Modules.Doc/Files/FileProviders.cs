@@ -48,6 +48,14 @@ internal static class DevFileProviders
         return IsOn(configuration, ScannerSetting) ? new DevFileScanner() : new UnconfiguredFileScanner();
     }
 
+    /// <summary>
+    /// A file the Dev stand-in called clean was never really scanned, so its mark releases nothing
+    /// outside Development, for example after a developer's data was copied to another environment.
+    /// </summary>
+    internal static bool IsDevScanOutsideDevelopment(string? evidenceRef, IHostEnvironment environment) =>
+        !environment.IsDevelopment()
+        && evidenceRef?.StartsWith(DevFileScanner.EvidencePrefix, StringComparison.Ordinal) == true;
+
     private static bool IsOn(IConfiguration configuration, string setting) =>
         string.Equals(configuration[setting], "true", StringComparison.OrdinalIgnoreCase);
 }
@@ -147,8 +155,9 @@ internal sealed class DevLocalFileStore : IPrivateFileStore
 /// </summary>
 internal sealed class DevFileScanner : IFileScanner
 {
-    internal const string CleanEvidence = "dev-scanner:not-a-real-scan";
-    internal const string RejectedEvidence = "dev-scanner:eicar-test-text";
+    internal const string EvidencePrefix = "dev-scanner:";
+    internal const string CleanEvidence = EvidencePrefix + "not-a-real-scan";
+    internal const string RejectedEvidence = EvidencePrefix + "eicar-test-text";
 
     private static ReadOnlySpan<byte> TestText => "EICAR-STANDARD-ANTIVIRUS-TEST-FILE"u8;
 

@@ -2,6 +2,8 @@ using System.Text;
 using InsuranceClaims.Modules.Doc.Contracts;
 using InsuranceClaims.Modules.Doc.Files;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace InsuranceClaims.Integration.Tests;
@@ -184,6 +186,29 @@ public sealed class AttachmentGateTests
     [InlineData(null, false)]
     public void OnlyPdfJpegAndPng_AreAllowed(string? mediaType, bool allowed) =>
         Assert.Equal(allowed, AttachmentRules.Find(mediaType) is not null);
+
+    [Theory]
+    [InlineData("Production", "dev-scanner:not-a-real-scan", true)]
+    [InlineData("Staging", "dev-scanner:not-a-real-scan", true)]
+    [InlineData("Development", "dev-scanner:not-a-real-scan", false)]
+    [InlineData("Production", "scanner-reference-1", false)]
+    [InlineData("Production", null, false)]
+    public void AFileOnlyTheDevScannerPassed_IsHeldBackOutsideDevelopment(
+        string environment, string? evidence, bool heldBack) =>
+        Assert.Equal(
+            heldBack,
+            DevFileProviders.IsDevScanOutsideDevelopment(evidence, new NamedEnvironment(environment)));
+
+    private sealed class NamedEnvironment(string name) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+
+        public string ApplicationName { get; set; } = "tests";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
 }
 
 /// <summary>Answers as a test tells it to.</summary>
