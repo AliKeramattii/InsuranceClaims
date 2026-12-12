@@ -1,6 +1,6 @@
 # چک‌لیست پروژه InsuranceClaims
 
-Phase 01 تا Phase 05 بسته‌اند و Phase 06 با موارد باز پذیرفته شده است ([ADR-255](docs/11-DECISIONS.md#adr-255--پذیرش-مشروط-phase-06))؛ هر شش فاز **۱۰۰٪** هستند. پیشرفت کل **۴۲٫۰۰٪** و چک‌لیست **۳۰ از ۵۰** است. [موارد باز Phase 06](docs/tasks/TASK-032.md#ریسکهای-باز-پذیرش-phase-06) · [معیارها و وزن‌ها](PLAN.md) · [خاتمهٔ Phase 05](docs/tasks/PHASE-05-CLOSURE.md)
+Phase 01 تا Phase 05 بسته‌اند و Phase 06 با موارد باز پذیرفته شده است ([ADR-255](docs/11-DECISIONS.md#adr-255--پذیرش-مشروط-phase-06))؛ هر شش فاز **۱۰۰٪** هستند. طبق [ADR-256](docs/adr/ADR-256-evidence-based-progress.md) در ۲۰۲۶-۱۲-۱۲، Phase 07 با ۸ واحد و برش ۱ از Phase 08 با ۰٫۸۷۵ واحد منظور شد. پیشرفت کل **۵۰٫۸۸٪**، سهم Backend **۴۳٫۶٪** و چک‌لیست **۳۵ از ۵۰** است. این ارقام کاری تیم توسعه‌اند. [موارد باز Phase 06](docs/tasks/TASK-032.md#ریسکهای-باز-پذیرش-phase-06) · [معیارها و وزن‌ها](PLAN.md) · [خاتمهٔ Phase 05](docs/tasks/PHASE-05-CLOSURE.md)
 
 پذیرش نهایی فعالیت‌های ۳ و ۴ Phase 03 در ADR-182/183 و خاتمه رسمی در ADR-186 ثبت شدند. [گزارش خاتمه](docs/tasks/PHASE-03-CLOSURE.md) · [معیار مصوب](docs/tasks/PHASE-03-EXECUTION_PLAN.md#مدل-داخلی-مصوب-و-پیشرفت-مشروط)
 
@@ -56,13 +56,17 @@ Phase 01 تا Phase 05 بسته‌اند و Phase 06 با موارد باز پذ
 
 ## Phase 07 — Frontend Infrastructure — 8%
 
-- [ ] Design System، RTL و Responsive Design
-- [ ] ورود، نشست و ساختار صفحات
-- [ ] Dynamic Theming و White Label
-- [ ] اتصال به API و مدیریت فرم‌ها، خطاها و دسترسی‌ها
-- [ ] تست و تأیید زیرساخت
+۸ از ۸ واحد منظور شد (۲۰۲۶-۱۲-۱۲، [ADR-256](docs/adr/ADR-256-evidence-based-progress.md)). وارسی مرورگر فقط صفحه نخست و ورود را دربر دارد. دو برند آزمایشی، برند پس از ورود، نمایش در دستگاه‌ها، خطاهای مسیر نمونه و صفحه‌های دیگر **NOT EVALUATED** هستند. [شواهد](PROGRESS.md)
+
+- [x] Design System، RTL و Responsive Design
+- [x] ورود، نشست و ساختار صفحات
+- [x] Dynamic Theming و White Label
+- [x] اتصال به API و مدیریت فرم‌ها، خطاها و دسترسی‌ها
+- [x] تست و تأیید زیرساخت
 
 ## Phase 08 — Feature Development — 35%
+
+هر ردیف ۷ واحد است، نیمی Backend و نیمی رابط کاربری ([وزن‌ها](PLAN.md#وزن-داخلی-phase-08-adr-256)). ۰٫۸۷۵ از ۳۵ واحد منظور شد: سهم Backend «کاربران» در ردیف ۱. هیچ ردیفی کامل نیست.
 
 - [ ] پنل مرکزی، کارگزاری‌ها، کاربران و شخصی‌سازی
 - [ ] ثبت تصادف، طرفین، بیمه‌نامه‌ها و مدارک

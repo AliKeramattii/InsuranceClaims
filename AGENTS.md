@@ -4,7 +4,7 @@
 - در محدوده کار، تصمیم‌های عادی فنی، Git استاندارد و غیرمخرب، RTK، Profile قابل اعتماد PowerShell، منابع معتبر اینترنتی، دریافت وابستگی، Restore، Build، Test و Debugging مجازند. تنظیمات Sandbox و سیاست بالادستی را رعایت کن. [ADR-244](docs/11-DECISIONS.md#adr-244--simplified-development-policy)
 - تفکیک Tenant، نقش و دسترسی به منبع را در Backend اعمال کن. رازها و داده واقعی را از کد، تست و گزارش دور نگه دار. تست را با داده ساختگی اجرا کن. API را با OpenAPI مستند کن و منطق مهم را تست کن.
 - عملیات SQL روی مقصد محلی احرازشده طبق [ADR-243](docs/11-DECISIONS.md#adr-243--مصوبه-تکمیلی-s6-برای-پایگاههای-توسعه-و-آزمون) و با حداقل دسترسی مجاز است. اقدام عملیاتی، مخرب، هزینه‌زا یا تغییردهنده Baseline به تصمیم مالک نیاز دارد. Commit و Push نهایی با مالک است.
-- شواهد، خطاهای باز و وضعیت پذیرش را در گزارش Task و [PROGRESS.md](PROGRESS.md) ثبت کن. [CONTEXT.md](CONTEXT.md) و [HANDOFF.md](HANDOFF.md) را به‌روز نگه دار. درصد رسمی و [CHECKLIST.md](CHECKLIST.md) فقط پس از احراز معیارها و پذیرش مالک به‌روز می‌شوند. [گردش کار](docs/AGENT_WORKFLOW.md)
+- شواهد، خطاهای باز و وضعیت پذیرش را در گزارش Task و [PROGRESS.md](PROGRESS.md) ثبت کن. [CONTEXT.md](CONTEXT.md) و [HANDOFF.md](HANDOFF.md) را به‌روز نگه دار. درصد پیشرفت و [CHECKLIST.md](CHECKLIST.md) بر پایه شاهد به‌روز می‌شوند: تست سبز، تغییر ادغام‌شده و وارسی قابلیت در برنامه در حال اجرا؛ پذیرش مالک شرط نیست. تاریخ، شاهد و درصد هر گام را در [PROGRESS.md](PROGRESS.md) ثبت کن، بخش بررسی‌نشده را **NOT EVALUATED** بنویس و ارقام را ارقام کاری تیم بدان. [ADR-256](docs/adr/ADR-256-evidence-based-progress.md) [گردش کار](docs/AGENT_WORKFLOW.md)
 
 ## Codebase Memory MCP
 
