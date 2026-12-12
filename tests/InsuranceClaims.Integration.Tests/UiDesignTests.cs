@@ -96,6 +96,7 @@ public sealed partial class UiDesignTests
     [InlineData("/brands/test-b.svg", "image/svg+xml")]
     [InlineData("/fonts/Vazirmatn.woff2", "font/woff2")]
     [InlineData("/tokens.css", "text/css")]
+    [InlineData("/sign-in.css", "text/css")]
     [InlineData("/shell.js", "text/javascript")]
     public async Task TheFilesOfTheDesign_AreServedByThisHost(string path, string type)
     {
@@ -108,21 +109,26 @@ public sealed partial class UiDesignTests
         Assert.Equal(type, response.Content.Headers.ContentType?.MediaType);
     }
 
-    [Fact]
-    public void TheStyles_TakeEveryColourSizeAndTime_FromTheTokens()
+    [Theory]
+    [InlineData("app.css")]
+    [InlineData("sign-in.css")]
+    public void TheStyles_TakeEveryColourSizeAndTime_FromTheTokens(string file)
     {
         // Comments and media conditions are not declarations.
-        string styles = MediaCondition().Replace(Comment().Replace(Asset("app.css"), string.Empty), "@media");
+        string styles = MediaCondition().Replace(Comment().Replace(Asset(file), string.Empty), "@media");
 
         Assert.Empty(RawColour().Matches(styles).Select(x => x.Value));
         Assert.Empty(RawMeasure().Matches(styles).Select(x => x.Value));
     }
 
-    [Fact]
-    public void EveryTokenTheStylesUse_IsDefined()
+    [Theory]
+    [InlineData("app.css")]
+    [InlineData("tokens.css")]
+    [InlineData("sign-in.css")]
+    public void EveryTokenTheStylesUse_IsDefined(string file)
     {
         string tokens = Asset("tokens.css");
-        string[] used = [.. TokenUse().Matches(Asset("app.css") + tokens).Select(x => x.Groups[1].Value).Distinct()];
+        string[] used = [.. TokenUse().Matches(Asset(file)).Select(x => x.Groups[1].Value).Distinct()];
 
         Assert.NotEmpty(used);
         Assert.All(used, x => Assert.Contains($"{x}:", tokens));
@@ -132,12 +138,23 @@ public sealed partial class UiDesignTests
     [Theory]
     [InlineData("app.css")]
     [InlineData("tokens.css")]
+    [InlineData("sign-in.css")]
     [InlineData("shell.js")]
     public void TheDesignFiles_NameNoOtherSite(string file) =>
-        Assert.DoesNotContain("//fonts.", Comment().Replace(Asset(file), string.Empty).Replace("https:", "//fonts."));
+        Assert.DoesNotMatch(@"(?i)(?:https?:)?//[a-z0-9]", Comment().Replace(Asset(file), string.Empty));
+
+    [Fact]
+    public void SignIn_InheritsTheBundledFont_AndDeclaresNoSeparateAssets()
+    {
+        string styles = Comment().Replace(Asset("sign-in.css"), string.Empty);
+        Assert.DoesNotMatch(@"(?i)@(?:import|font-face)\b|\burl\s*\(|\bfont(?:-family)?\s*:", styles);
+        Assert.Contains("font-family: var(--font-family)", Asset("app.css"));
+        Assert.Contains("""url("fonts/Vazirmatn.woff2")""", Asset("tokens.css"));
+    }
 
     private static string Asset(string name) => File.ReadAllText(Path.Combine(
-        OpenApiContractTests.RepositoryRoot(), "src", "Web", "InsuranceClaims.Host", "wwwroot", name));
+        OpenApiContractTests.RepositoryRoot(), "src", "Web",
+        name == "sign-in.css" ? "InsuranceClaims.Client" : "InsuranceClaims.Host", "wwwroot", name));
 
     /// <summary>The parameters of the page's components, which it carries encoded.</summary>
     private static string Parameters(string html) => string.Concat(Regex.Matches(html, "\"parameterValues\":\"([^\"]+)\"")
