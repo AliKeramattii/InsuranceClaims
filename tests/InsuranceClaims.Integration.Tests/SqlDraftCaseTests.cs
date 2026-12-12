@@ -371,14 +371,16 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
 
     // ---- Registration: Draft becomes Open (Phase 08 slice 1; implemented, SQL-unverified) ----
 
-    private static object Complete(string address = "Synthetic address") => new
+    private static object Complete(
+        string address = "Synthetic address", string accidentKind = "TwoVehicle", int vehicleCount = 2) => new
     {
-        accidentKind = "Collision",
+        accidentKind,
         lossKind = "Financial",
         accidentOccurredAt = "2026-01-01T11:30:00+03:30",
         manualAddress = address,
         registrantMobile = "09120000000",
-        vehicles = new[] { new { vehicleModel = "Synthetic model one" }, new { vehicleModel = "Synthetic model two" } },
+        vehicles = new[] { "Synthetic model one", "Synthetic model two", "Synthetic model three" }
+            .Take(vehicleCount).Select(model => new { vehicleModel = model }).ToArray(),
     };
 
     private static async Task<HttpResponseMessage> CreateAsync(HttpClient client, object facts) =>
@@ -471,11 +473,88 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
         using HttpClient client = await s.SignedInAsync(s.Data.A);
 
         using HttpResponseMessage many = await CreateAsync(
-            client, new { vehicles = Enumerable.Range(1, 11).Select(i => new { vehicleModel = $"Synthetic {i}" }) });
+            client, Complete(vehicleCount: 3));
         using HttpResponseMessage blank = await CreateAsync(client, new { vehicles = new[] { new { vehicleModel = "  " } } });
 
         await AssertProblemAsync(many, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.True((await ReadBodyAsync(many)).GetProperty("errors").TryGetProperty("vehicles", out _));
         await AssertProblemAsync(blank, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.Equal(1, await s.Data.CaseCountAsync(s.Data.A));
+    }
+
+    [Fact]
+    public async Task Update_RefusesTheThirdVehicleAndKeepsTheOriginalVersion()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        string etag = await s.Data.ETagAsync(s.Data.A);
+        using HttpResponseMessage changed = await client.PutIfMatchAsync(
+            Facts(s.Data.A), Complete(vehicleCount: 3), etag);
+
+        await AssertProblemAsync(changed, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.True((await ReadBodyAsync(changed)).GetProperty("errors").TryGetProperty("vehicles", out _));
+        Assert.Equal(etag, await s.Data.ETagAsync(s.Data.A));
+        Assert.Empty(await s.Data.HistoryAsync(s.Data.A.CaseId));
+    }
+
+    [Theory]
+    [InlineData("SingleVehicle")]
+    [InlineData("Pedestrian")]
+    [InlineData("FixedObject")]
+    public async Task Register_AccidentsWithOneVehicleNeedOnlyThatVehicle(string type)
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage draft = await CreateAsync(client, Complete(accidentKind: type, vehicleCount: 1));
+        using HttpResponseMessage registered = await client.PostIfMatchAsync(
+            $"{draft.Headers.Location}/register", draft.Headers.ETag!.Tag);
+
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        Assert.Single((await ReadBodyAsync(registered)).GetProperty("vehicles").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Register_RejectsBothAMissingSecondVehicleAndAPersistedThirdVehicle()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage incomplete = await CreateAsync(client, Complete(vehicleCount: 1));
+        using HttpResponseMessage incompleteRegistration = await client.PostIfMatchAsync(
+            $"{incomplete.Headers.Location}/register", incomplete.Headers.ETag!.Tag);
+        await AssertProblemAsync(incompleteRegistration, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.True((await ReadBodyAsync(incompleteRegistration)).GetProperty("errors").TryGetProperty("vehicles", out _));
+
+        using HttpResponseMessage existing = await CreateAsync(client, Complete());
+        Guid caseId = (await ReadBodyAsync(existing)).GetProperty("caseId").GetGuid();
+        Guid tenantId = s.Data.A.Broker.TenantId;
+        // A draft stored by the earlier limit must stay readable and repairable.
+        await using (CaseDbContext cases = CaseDbContext.Create(schema.RequireConnectionString(), TestTenant.For(tenantId)))
+        {
+            cases.CaseVehicles.Add(new CaseVehicle
+            {
+                OwnerTenantId = tenantId,
+                CaseId = caseId,
+                VehicleId = Guid.NewGuid(),
+                Position = 3,
+                VehicleModel = "Legacy synthetic model three",
+            });
+            await cases.SaveChangesAsync(Cancel);
+        }
+
+        using HttpResponseMessage refused = await client.PostIfMatchAsync(
+            $"{existing.Headers.Location}/register", existing.Headers.ETag!.Tag);
+        await AssertProblemAsync(refused, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.True((await ReadBodyAsync(refused)).GetProperty("errors").TryGetProperty("vehicles", out _));
+        using HttpResponseMessage old = await client.GetAsync(existing.Headers.Location, Cancel);
+        Assert.Equal("Draft", (await ReadBodyAsync(old)).GetProperty("state").GetString());
+        Assert.Equal(3, (await ReadBodyAsync(old)).GetProperty("vehicles").GetArrayLength());
+
+        using HttpResponseMessage corrected = await client.PutIfMatchAsync(
+            $"{existing.Headers.Location}/accident-facts", Complete(), old.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
+        using HttpResponseMessage registered = await client.PostIfMatchAsync(
+            $"{existing.Headers.Location}/register", corrected.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
     }
 
     [Fact]

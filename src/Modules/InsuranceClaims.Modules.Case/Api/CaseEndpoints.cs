@@ -24,7 +24,8 @@ namespace InsuranceClaims.Modules.Case.Api;
 internal static class CaseEndpoints
 {
     internal const int ListLimit = 100;
-    internal const int MaxVehicles = 10;
+    internal const int MaxVehicles = 2;
+    private const string TwoVehicleAccident = "TwoVehicle";
     internal const string IdempotencyKeyHeader = "Idempotency-Key";
     internal const string ReplayedHeader = "Idempotency-Replayed";
 
@@ -438,7 +439,16 @@ internal static class CaseEndpoints
             errors["registrantMobile"] = ["Required to register."];
         }
 
-        if (vehicles.Count == 0)
+        if (vehicles.Count > MaxVehicles)
+        {
+            errors["vehicles"] = [$"At most {MaxVehicles} vehicles."];
+        }
+        else if (string.Equals(record.AccidentKind, TwoVehicleAccident, StringComparison.OrdinalIgnoreCase)
+            && vehicles.Count != 2)
+        {
+            errors["vehicles"] = ["A two-vehicle accident needs both vehicle models."];
+        }
+        else if (vehicles.Count == 0)
         {
             errors["vehicles"] = ["At least one vehicle with its model is required to register."];
         }

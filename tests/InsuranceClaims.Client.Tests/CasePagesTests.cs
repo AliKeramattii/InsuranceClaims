@@ -248,6 +248,21 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.Equal(UiText.VehiclesRequiredToRegister, page.Find("#vehicles-error").TextContent);
         Assert.Equal(UiText.FieldRequiredToRegister, page.Find("#registrant-mobile-error").TextContent);
     }
+
+    [Fact]
+    public void VehicleInputsStopAtTwoAndReturnAfterRemovingOne()
+    {
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        page.WaitForElement("#add-vehicle").Click();
+        page.Find("#add-vehicle").Click();
+
+        Assert.Equal(2, page.FindAll(".vehicle-row").Count);
+        Assert.Empty(page.FindAll("#add-vehicle"));
+        page.Find(".vehicle-row button").Click();
+
+        Assert.Single(page.FindAll(".vehicle-row"));
+        Assert.NotNull(page.Find("#add-vehicle"));
+    }
     private static readonly string AttachmentsPath = $"{CasePath}/attachments";
 
     private const string OneFile = """{"items":[{"attachmentId":"aaaaaaaa-0000-0000-0000-000000000001","fileName":"report.pdf","mediaType":"application/pdf","sizeBytes":2048,"state":"Available","createdAt":"2026-12-01T08:00:00+00:00"},{"attachmentId":"aaaaaaaa-0000-0000-0000-000000000002","fileName":"photo.png","mediaType":"image/png","sizeBytes":4096,"state":"Quarantined","createdAt":"2026-12-01T08:05:00+00:00"}]}""";

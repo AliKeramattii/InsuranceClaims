@@ -159,6 +159,18 @@ public static class UiText
 
     public static string FieldAccidentKind => Get();
 
+    public static string AccidentTwoVehicle => Get();
+
+    public static string AccidentSingleVehicle => Get();
+
+    public static string AccidentPedestrian => Get();
+
+    public static string AccidentFixedObject => Get();
+
+    public static string AccidentThirdPartyProperty => Get();
+
+    public static string BothVehiclesRequiredToRegister => Get();
+
     public static string FieldAccidentKindHelp => Get();
 
     public static string FieldLossKind => Get();

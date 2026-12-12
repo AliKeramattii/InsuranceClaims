@@ -106,7 +106,13 @@
   <data name="FieldVehicleModel" xml:space="preserve"><value>مدل خودرو</value></data>
   <data name="VehicleAdd" xml:space="preserve"><value>افزودن خودرو</value></data>
   <data name="VehicleRemove" xml:space="preserve"><value>حذف خودرو</value></data>
-  <data name="InvalidVehicles" xml:space="preserve"><value>هر خودرو مدلی از ۱ تا ۱۰۰ نویسه می‌خواهد و حداکثر ۱۰ خودرو مجاز است.</value></data>
+  <data name="InvalidVehicles" xml:space="preserve"><value>حداکثر ۲ خودرو مجاز است. مدل هر خودرو باید ۱ تا ۱۰۰ نویسه باشد.</value></data>
+  <data name="AccidentTwoVehicle" xml:space="preserve"><value>تصادف دوخودرویی</value></data>
+  <data name="AccidentSingleVehicle" xml:space="preserve"><value>حادثه تک‌خودرو</value></data>
+  <data name="AccidentPedestrian" xml:space="preserve"><value>برخورد با عابر پیاده</value></data>
+  <data name="AccidentFixedObject" xml:space="preserve"><value>برخورد با شیء ثابت</value></data>
+  <data name="AccidentThirdPartyProperty" xml:space="preserve"><value>خسارت به اموال ثالث</value></data>
+  <data name="BothVehiclesRequiredToRegister" xml:space="preserve"><value>برای ثبت تصادف دوخودرویی، مدل هر دو خودرو را وارد کنید.</value></data>
   <data name="VehiclesRequiredToRegister" xml:space="preserve"><value>برای ثبت نهایی دست‌کم یک خودرو با مدل آن لازم است.</value></data>
   <data name="DocsTitle" xml:space="preserve"><value>مدارک و تصاویر</value></data>
   <data name="DocsHelp" xml:space="preserve"><value>فایل PDF، JPEG یا PNG تا ۱۰ مگابایت. هر فایل پیش از انتشار بررسی می‌شود.</value></data>

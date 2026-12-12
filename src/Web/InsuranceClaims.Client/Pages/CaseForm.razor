@@ -56,10 +56,18 @@ else
     <form id="case-form" class="form form-wide" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
         <div class="field">
             <label for="accident-kind">@UiText.FieldAccidentKind</label>
-            <input id="accident-kind" class="input" dir="ltr" maxlength="64" autocomplete="off" spellcheck="false"
+            <input id="accident-kind" class="input" dir="ltr" maxlength="64" list="accident-kinds"
+                   autocomplete="off" spellcheck="false"
                    disabled="@readOnly" @bind="accidentKind" @bind:event="oninput"
                    aria-invalid="@Invalid(CaseApi.FieldAccidentKind)"
                    aria-describedby="@Describe("accident-kind", CaseApi.FieldAccidentKind)" />
+            <datalist id="accident-kinds">
+                <option value="TwoVehicle">@UiText.AccidentTwoVehicle</option>
+                <option value="SingleVehicle">@UiText.AccidentSingleVehicle</option>
+                <option value="Pedestrian">@UiText.AccidentPedestrian</option>
+                <option value="FixedObject">@UiText.AccidentFixedObject</option>
+                <option value="ThirdPartyProperty">@UiText.AccidentThirdPartyProperty</option>
+            </datalist>
             <p id="accident-kind-hint" class="field-hint">@UiText.FieldAccidentKindHelp</p>
             @if (Has(CaseApi.FieldAccidentKind))
             {
@@ -137,14 +145,14 @@ else
                     }
                 </div>
             }
-            @if (!readOnly && vehicles.Count < 10)
+            @if (!readOnly && vehicles.Count < MaxVehicles)
             {
                 <button type="button" id="add-vehicle" class="button button-secondary" @onclick="() => vehicles.Add(string.Empty)">@UiText.VehicleAdd</button>
             }
             <p id="vehicles-hint" class="field-hint">@UiText.FieldVehiclesHelp</p>
             @if (Has(CaseApi.FieldVehicles))
             {
-                <p id="vehicles-error" class="field-error">@(registering ? UiText.VehiclesRequiredToRegister : UiText.InvalidVehicles)</p>
+                <p id="vehicles-error" class="field-error">@VehicleError()</p>
             }
         </fieldset>
 
@@ -182,6 +190,8 @@ else
 }
 
 @code {
+    private const int MaxVehicles = 2;
+
     private const string OccurredAtField = "accidentOccurredAt";
     private const string LocalFormat = "yyyy-MM-ddTHH:mm";
 
@@ -280,6 +290,12 @@ else
         stale = false;
         savedMessage = null;
         invalid = [];
+        if (vehicles.Count > MaxVehicles)
+        {
+            invalid.Add(CaseApi.FieldVehicles);
+            return;
+        }
+
         DateTimeOffset? moment = null;
         if (occurredAt.Length > 0)
         {
@@ -352,6 +368,18 @@ else
     private bool futureTime;
 
     private string FieldError(string text) => registering ? UiText.FieldRequiredToRegister : text;
+
+    private string VehicleError()
+    {
+        if (!registering || vehicles.Count > MaxVehicles)
+        {
+            return UiText.InvalidVehicles;
+        }
+
+        return string.Equals(accidentKind, "TwoVehicle", StringComparison.OrdinalIgnoreCase)
+            ? UiText.BothVehiclesRequiredToRegister
+            : UiText.VehiclesRequiredToRegister;
+    }
 
     private string OccurredAtError() => registering
         ? (futureTime ? UiText.FieldOccurredAtFuture : UiText.FieldRequiredToRegister)
