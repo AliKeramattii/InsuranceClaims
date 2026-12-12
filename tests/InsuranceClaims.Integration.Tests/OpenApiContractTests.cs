@@ -139,6 +139,31 @@ public sealed class OpenApiContractTests
         }
     }
 
+    /// <summary>
+    /// A contract published ahead of its code is marked CONTRACT_READY. It must say who may call it and
+    /// how it is guarded, and the mark must go once the endpoint exists.
+    /// </summary>
+    [Fact]
+    public async Task EachPlannedOperation_IsNotServedYet_AndSaysHowItIsGuarded()
+    {
+        await using ApiTestHost host = await HostAsync();
+        List<(string Method, string Path, string Name, bool Anonymous)> served = ApiEndpoints(host);
+
+        foreach (Operation operation in await OperationsAsync(host, planned: true))
+        {
+            Assert.DoesNotContain(served, x => x.Method == operation.Method && x.Path == operation.Path);
+            Assert.DoesNotContain(served, x => x.Name == operation.Id);
+            Assert.NotEmpty(operation.Source.GetProperty("x-roles").EnumerateArray());
+            Assert.NotEmpty(operation.Source.GetProperty("x-permission").GetString()!);
+            Assert.Equal(operation.Method != "GET", operation.RequiredHeaders.Contains("X-CSRF-TOKEN"));
+            Assert.Equal(operation.RequiredHeaders.Contains("If-Match"), operation.Statuses.Contains("412"));
+            Assert.Equal(operation.RequiredHeaders.Contains("If-Match"), operation.Statuses.Contains("428"));
+            Assert.Contains("401", operation.Statuses);
+            Assert.Contains("403", operation.Statuses);
+            Assert.Contains("default", operation.Statuses);
+        }
+    }
+
     private static Task<ApiTestHost> HostAsync() =>
         ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null) { ServeStaticAssets = true });
 
@@ -150,7 +175,7 @@ public sealed class OpenApiContractTests
         return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(Cancel));
     }
 
-    private static async Task<List<Operation>> OperationsAsync(ApiTestHost host)
+    private static async Task<List<Operation>> OperationsAsync(ApiTestHost host, bool planned = false)
     {
         List<Operation> operations = [];
         foreach (string name in Documents)
@@ -160,6 +185,13 @@ public sealed class OpenApiContractTests
             {
                 foreach (JsonProperty method in path.Value.EnumerateObject())
                 {
+                    bool isPlanned = method.Value.TryGetProperty("x-status", out JsonElement status)
+                        && status.GetString() == "CONTRACT_READY";
+                    if (isPlanned != planned)
+                    {
+                        continue;
+                    }
+
                     string[] required = method.Value.TryGetProperty("parameters", out JsonElement parameters)
                         ? [.. parameters.EnumerateArray()
                             .Select(x => Follow(document, x))
@@ -173,7 +205,8 @@ public sealed class OpenApiContractTests
                         path.Name,
                         method.Value.GetProperty("operationId").GetString()!,
                         required,
-                        [.. method.Value.GetProperty("responses").EnumerateObject().Select(x => x.Name)]));
+                        [.. method.Value.GetProperty("responses").EnumerateObject().Select(x => x.Name)],
+                        method.Value));
                 }
             }
         }
@@ -241,5 +274,6 @@ public sealed class OpenApiContractTests
     }
 
     private sealed record Operation(
-        string Document, string Method, string Path, string Id, string[] RequiredHeaders, string[] Statuses);
+        string Document, string Method, string Path, string Id, string[] RequiredHeaders, string[] Statuses,
+        JsonElement Source);
 }

@@ -2,14 +2,50 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.3.0",
-    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them."
+    "version": "0.4.0",
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Operations and parameters marked x-status CONTRACT_READY are agreed contracts that the server does not serve yet; their examples are invented."
   },
   "paths": {
     "/api/cases": {
       "get": {
         "operationId": "ListCases",
         "summary": "List the newest cases of the current tenant (at most 100)",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "x-status": "CONTRACT_READY",
+            "description": "Only cases in this state. Not applied by the server yet.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Draft",
+                "Open",
+                "DestinationReview",
+                "Duplicate",
+                "Cancelled",
+                "Closed"
+              ]
+            },
+            "example": "Open"
+          },
+          {
+            "name": "reviewReadiness",
+            "in": "query",
+            "required": false,
+            "x-status": "CONTRACT_READY",
+            "description": "Only cases with this review readiness. Not applied by the server yet.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NotConfirmed",
+                "Ready"
+              ]
+            },
+            "example": "NotConfirmed"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Cases of the current tenant only",
@@ -26,6 +62,10 @@
             }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "400": {
+            "description": "code invalid_request: an unknown value of a filter (CONTRACT_READY)",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "default": { "$ref": "#/components/responses/Failure" }
         }
@@ -314,12 +354,1123 @@
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
+    },
+    "/api/cases/{caseId}/parties": {
+      "get": {
+        "operationId": "GetCaseParties",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "The parties of a case of the current tenant",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The parties; an empty list if none. ETag is that of the case.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyList"
+                },
+                "example": {
+                  "parties": [
+                    {
+                      "partyId": "33333333-3333-4333-8333-333333333333",
+                      "fullName": "Sample Person",
+                      "mobile": "09000000000",
+                      "side": "InjuredParty",
+                      "roles": [
+                        "Driver",
+                        "Owner"
+                      ],
+                      "vehiclePosition": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ReplaceCaseParties",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.UpdateDetails",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Replace all parties of a draft or open case",
+        "description": "Optional for registration. If-Match is the ETag of the case, and success changes it. Send the partyId of a party that stays; leave it out for a new one. At most two drivers, one per vehicle. vehiclePosition must name an existing vehicle of the case.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartiesRequest"
+              },
+              "example": {
+                "parties": [
+                  {
+                    "fullName": "Sample Person",
+                    "mobile": "09000000000",
+                    "side": "InjuredParty",
+                    "roles": [
+                      "Driver",
+                      "Owner"
+                    ],
+                    "vehiclePosition": 1
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored parties and the new ETag of the case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyList"
+                },
+                "example": {
+                  "parties": [
+                    {
+                      "partyId": "33333333-3333-4333-8333-333333333333",
+                      "fullName": "Sample Person",
+                      "mobile": "09000000000",
+                      "side": "InjuredParty",
+                      "roles": [
+                        "Driver",
+                        "Owner"
+                      ],
+                      "vehiclePosition": 1
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request (errors names the fields) or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "409": {
+            "description": "code case_not_editable: only a draft or open case can be changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: it has changed since that ETag. Read it again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/insurance-policies": {
+      "get": {
+        "operationId": "GetCaseInsurancePolicies",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "The insurance policies recorded on a case",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The policies; an empty list if none. ETag is that of the case.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyList"
+                },
+                "example": {
+                  "policies": [
+                    {
+                      "side": "AtFaultParty",
+                      "coverage": "ThirdParty",
+                      "insurerName": "Sample Insurer",
+                      "policyNumber": "SAMPLE-0001",
+                      "validFrom": "2026-01-01",
+                      "validTo": "2026-12-31"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "ReplaceCaseInsurancePolicies",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.UpdateDetails",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Replace all insurance policies of a draft or open case",
+        "description": "Optional for registration. At most one policy per side and coverage (four slots). Recording a policy refers nothing to an insurer and says nothing about its validity or cover. If-Match is the ETag of the case.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoliciesRequest"
+              },
+              "example": {
+                "policies": [
+                  {
+                    "side": "AtFaultParty",
+                    "coverage": "ThirdParty",
+                    "insurerName": "Sample Insurer",
+                    "policyNumber": "SAMPLE-0001",
+                    "validFrom": "2026-01-01",
+                    "validTo": "2026-12-31"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored policies and the new ETag of the case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyList"
+                },
+                "example": {
+                  "policies": [
+                    {
+                      "side": "AtFaultParty",
+                      "coverage": "ThirdParty",
+                      "insurerName": "Sample Insurer",
+                      "policyNumber": "SAMPLE-0001",
+                      "validFrom": "2026-01-01",
+                      "validTo": "2026-12-31"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request (errors names the fields) or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "409": {
+            "description": "code case_not_editable: only a draft or open case can be changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: it has changed since that ETag. Read it again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/duplicate-candidates": {
+      "get": {
+        "operationId": "ListDuplicateCandidates",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Cases of the current tenant that may be the same accident (at most 20)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hints for a human; nothing is decided or changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateCandidateList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "caseId": "22222222-2222-4222-8222-222222222222",
+                      "state": "Open",
+                      "createdAt": "2026-01-01T08:00:00Z",
+                      "accidentOccurredAt": "2026-01-01T08:00:00Z",
+                      "matchedOn": [
+                        "RegistrantMobile",
+                        "AccidentTime"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/duplicate": {
+      "post": {
+        "operationId": "MarkCaseDuplicate",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.ResolveDuplicate",
+        "x-roles": [
+          "Broker"
+        ],
+        "summary": "Mark an open case as a duplicate of another: Open becomes Duplicate",
+        "description": "Nothing is merged, moved or deleted. Both cases keep their history.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateRequest"
+              },
+              "example": {
+                "originalCaseId": "22222222-2222-4222-8222-222222222222",
+                "reason": "Sample: same accident registered twice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The case, now Duplicate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                },
+                "example": {
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "state": "Duplicate",
+                  "createdAt": "2026-01-01T08:00:00Z",
+                  "duplicateOfCaseId": "22222222-2222-4222-8222-222222222222",
+                  "vehicles": []
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request (errors names the fields) or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "409": {
+            "description": "code case_not_open: the case must be Open; or duplicate_target_unavailable: the original is missing, is the case itself, or is not Open",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: it has changed since that ETag. Read it again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/review": {
+      "get": {
+        "operationId": "GetCaseReview",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Whether the case was confirmed ready for assessment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Readiness and the ETag of the case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseReview"
+                },
+                "example": {
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "reviewReadiness": "NotConfirmed"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/review/confirm": {
+      "post": {
+        "operationId": "ConfirmCaseReview",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "Case.ConfirmReview",
+        "x-roles": [
+          "Operator"
+        ],
+        "summary": "Confirm that an open case is ready for assessment",
+        "description": "A human decision. It offers nothing to any assessor. Send {} without a note.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmReviewRequest"
+              },
+              "example": {
+                "note": "Sample note"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Readiness is Ready; the state stays Open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseReview"
+                },
+                "example": {
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "reviewReadiness": "Ready",
+                  "confirmedAt": "2026-01-01T08:00:00Z",
+                  "confirmedByAccountId": "66666666-6666-4666-8666-666666666666",
+                  "note": "Sample note"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request (errors names the fields) or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "409": {
+            "description": "code case_not_open: the case must be Open; or review_already_confirmed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: it has changed since that ETag. Read it again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/document-requests": {
+      "get": {
+        "operationId": "ListDocumentRequests",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "DocumentRequest.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "The document requests of a case, newest first (at most 100)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRequestList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "requestId": "44444444-4444-4444-8444-444444444444",
+                      "state": "Open",
+                      "createdAt": "2026-01-01T08:00:00Z",
+                      "createdByAccountId": "66666666-6666-4666-8666-666666666666",
+                      "items": [
+                        {
+                          "description": "Sample: photo of the damaged side",
+                          "category": "VehiclePhoto",
+                          "recipientPartyId": "33333333-3333-4333-8333-333333333333",
+                          "itemId": "55555555-5555-4555-8555-555555555555"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateDocumentRequest",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "DocumentRequest.Manage",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Ask for documents or information on a draft or open case",
+        "description": "Only records the request. No message is sent to anyone.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentRequestCreate"
+              },
+              "example": {
+                "items": [
+                  {
+                    "description": "Sample: photo of the damaged side",
+                    "category": "VehiclePhoto",
+                    "recipientPartyId": "33333333-3333-4333-8333-333333333333"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created. A repetition with the same key and content gets the same answer, with Idempotency-Replayed: true.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRequest"
+                },
+                "example": {
+                  "requestId": "44444444-4444-4444-8444-444444444444",
+                  "state": "Open",
+                  "createdAt": "2026-01-01T08:00:00Z",
+                  "createdByAccountId": "66666666-6666-4666-8666-666666666666",
+                  "items": [
+                    {
+                      "description": "Sample: photo of the damaged side",
+                      "category": "VehiclePhoto",
+                      "recipientPartyId": "33333333-3333-4333-8333-333333333333",
+                      "itemId": "55555555-5555-4555-8555-555555555555"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, idempotency_key_required or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "409": {
+            "description": "code case_not_accepting_documents, idempotency_conflict or operation_in_progress",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/document-requests/{requestId}": {
+      "get": {
+        "operationId": "GetDocumentRequest",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "DocumentRequest.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Read one document request",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request and its ETag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRequest"
+                },
+                "example": {
+                  "requestId": "44444444-4444-4444-8444-444444444444",
+                  "state": "Open",
+                  "createdAt": "2026-01-01T08:00:00Z",
+                  "createdByAccountId": "66666666-6666-4666-8666-666666666666",
+                  "items": [
+                    {
+                      "description": "Sample: photo of the damaged side",
+                      "category": "VehiclePhoto",
+                      "recipientPartyId": "33333333-3333-4333-8333-333333333333",
+                      "itemId": "55555555-5555-4555-8555-555555555555"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/document-requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "CancelDocumentRequest",
+        "x-status": "CONTRACT_READY",
+        "x-permission": "DocumentRequest.Manage",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Cancel an open document request, with a reason",
+        "description": "If-Match is the ETag of the document request, not of the case.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              },
+              "example": {
+                "reason": "Sample: asked by mistake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cancelled request; it is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRequest"
+                },
+                "example": {
+                  "requestId": "44444444-4444-4444-8444-444444444444",
+                  "state": "Cancelled",
+                  "createdAt": "2026-01-01T08:00:00Z",
+                  "createdByAccountId": "66666666-6666-4666-8666-666666666666",
+                  "items": [
+                    {
+                      "description": "Sample: photo of the damaged side",
+                      "category": "VehiclePhoto",
+                      "recipientPartyId": "33333333-3333-4333-8333-333333333333",
+                      "itemId": "55555555-5555-4555-8555-555555555555"
+                    }
+                  ],
+                  "cancelledAt": "2026-01-01T08:00:00Z",
+                  "cancellationReason": "Sample: asked by mistake"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request (errors names the fields) or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "409": {
+            "description": "code document_request_not_open",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: it has changed since that ETag. Read it again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMedia"
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
     }
   },
   "components": {
     "parameters": {
       "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-      "CsrfToken": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }
+      "CsrfToken": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "The ETag of the version being changed, exactly as received.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,128}$"
+        }
+      },
+      "RequestId": {
+        "name": "requestId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
     },
     "headers": {
       "ETag": { "description": "Strong version tag of the case", "schema": { "type": "string" } }
@@ -359,7 +1510,9 @@
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
           "manualAddress": { "type": ["string", "null"] },
           "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
-          "vehicles": { "type": "array", "maxItems": 10, "description": "May include older records above the V1 write limit so the user can correct them.", "items": { "$ref": "#/components/schemas/Vehicle" } }
+          "vehicles": { "type": "array", "maxItems": 10, "description": "May include older records above the V1 write limit so the user can correct them.", "items": { "$ref": "#/components/schemas/Vehicle" } },
+          "reviewReadiness": { "type": "string", "enum": ["NotConfirmed", "Ready"], "x-status": "CONTRACT_READY", "description": "Separate from state. Not returned yet." },
+          "duplicateOfCaseId": { "type": ["string", "null"], "format": "uuid", "x-status": "CONTRACT_READY", "description": "The original of a Duplicate case. Not returned yet." }
         }
       },
       "AccidentFacts": {
@@ -408,6 +1561,476 @@
           "sizeBytes": { "type": ["integer", "null"] },
           "state": { "type": "string", "enum": ["Quarantined", "Available"] },
           "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Party": {
+        "type": "object",
+        "required": [
+          "roles"
+        ],
+        "properties": {
+          "partyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "mobile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^09[0-9]{9}$"
+          },
+          "side": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "InjuredParty",
+              "AtFaultParty",
+              null
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Driver",
+                "Owner",
+                "Injured",
+                "Pedestrian",
+                "PropertyOwner",
+                "Representative"
+              ]
+            }
+          },
+          "vehiclePosition": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 2
+          }
+        }
+      },
+      "PartyList": {
+        "type": "object",
+        "required": [
+          "parties"
+        ],
+        "properties": {
+          "parties": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/Party"
+            }
+          }
+        }
+      },
+      "PartiesRequest": {
+        "type": "object",
+        "required": [
+          "parties"
+        ],
+        "properties": {
+          "parties": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/Party"
+            }
+          }
+        }
+      },
+      "InsurancePolicy": {
+        "type": "object",
+        "required": [
+          "side",
+          "coverage"
+        ],
+        "properties": {
+          "side": {
+            "type": "string",
+            "enum": [
+              "InjuredParty",
+              "AtFaultParty"
+            ]
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "ThirdParty",
+              "Body"
+            ]
+          },
+          "insurerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policyNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "validFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "validTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "PolicyList": {
+        "type": "object",
+        "required": [
+          "policies"
+        ],
+        "properties": {
+          "policies": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/InsurancePolicy"
+            }
+          }
+        }
+      },
+      "PoliciesRequest": {
+        "type": "object",
+        "required": [
+          "policies"
+        ],
+        "properties": {
+          "policies": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/InsurancePolicy"
+            }
+          }
+        }
+      },
+      "DuplicateCandidateList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCandidate"
+            }
+          }
+        }
+      },
+      "DuplicateCandidate": {
+        "type": "object",
+        "required": [
+          "caseId",
+          "state",
+          "createdAt",
+          "matchedOn"
+        ],
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Open",
+              "DestinationReview",
+              "Duplicate",
+              "Cancelled",
+              "Closed"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accidentOccurredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "matchedOn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "RegistrantMobile",
+                "AccidentTime",
+                "VehicleModel"
+              ]
+            }
+          }
+        }
+      },
+      "DuplicateRequest": {
+        "type": "object",
+        "required": [
+          "originalCaseId",
+          "reason"
+        ],
+        "properties": {
+          "originalCaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "ReasonRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "ConfirmReviewRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "CaseReview": {
+        "type": "object",
+        "required": [
+          "caseId",
+          "reviewReadiness"
+        ],
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewReadiness": {
+            "type": "string",
+            "enum": [
+              "NotConfirmed",
+              "Ready"
+            ]
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "confirmedByAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "DocumentRequestItemInput": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9]{1,64}$"
+          },
+          "recipientPartyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "DocumentRequestCreate": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequestItemInput"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "DocumentRequestItem": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "description"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9]{1,64}$"
+          },
+          "recipientPartyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "DocumentRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "state",
+          "createdAt",
+          "items"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Cancelled"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancellationReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequestItem"
+            }
+          }
+        }
+      },
+      "DocumentRequestList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/DocumentRequest"
+            }
+          }
         }
       },
       "Problem": {
