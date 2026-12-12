@@ -41,6 +41,46 @@ internal sealed class CaseVehicle
     public required string VehicleModel { get; set; }
 }
 
+/// <summary>A person related to a case (26:174). Name and mobile are optional personal data; never logged.</summary>
+internal sealed class CaseParty
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid PartyId { get; set; }
+
+    /// <summary>Order in which the parties were listed, from 1.</summary>
+    public int Position { get; set; }
+
+    public string? FullName { get; set; }
+    public string? Mobile { get; set; }
+    public string? Side { get; set; }
+
+    /// <summary>The vehicle of the case this party belongs to, by its position.</summary>
+    public int? VehiclePosition { get; set; }
+}
+
+/// <summary>One role of a party (26:176). A party may hold several.</summary>
+internal sealed class CasePartyRole
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid PartyId { get; set; }
+    public required string Role { get; set; }
+}
+
+/// <summary>A recorded policy. The side and coverage are its slot, so a case has at most four.</summary>
+internal sealed class CaseInsurancePolicy
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public required string Side { get; set; }
+    public required string Coverage { get; set; }
+    public string? InsurerName { get; set; }
+    public string? PolicyNumber { get; set; }
+    public DateOnly? ValidFrom { get; set; }
+    public DateOnly? ValidTo { get; set; }
+}
+
 internal sealed class CaseHistory
 {
     public Guid OwnerTenantId { get; set; }

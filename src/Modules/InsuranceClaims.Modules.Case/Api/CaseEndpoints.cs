@@ -21,7 +21,7 @@ namespace InsuranceClaims.Modules.Case.Api;
 /// idempotency receipt) are committed together or not at all.
 /// Contract: wwwroot/openapi/cases.json in the host.
 /// </summary>
-internal static class CaseEndpoints
+internal static partial class CaseEndpoints
 {
     internal const int ListLimit = 100;
     internal const int MaxVehicles = 2;
@@ -59,6 +59,7 @@ internal static class CaseEndpoints
         cases.MapPost("{caseId:guid}/register", RegisterAsync)
             .WithName("RegisterCase")
             .RequirePermission(TenantOperations.UpdateDraftCase);
+        MapDetails(cases);
     }
 
     private static async Task<IResult> ListAsync(CaseDbContext database, CancellationToken cancellationToken)

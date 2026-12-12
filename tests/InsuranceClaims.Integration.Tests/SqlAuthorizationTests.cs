@@ -18,7 +18,10 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
 {
     private static readonly TenantOperation[] CaseOperations =
-        [TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase];
+        [
+            TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
+            TenantOperations.UpdateCaseDetails,
+        ];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -159,7 +162,7 @@ public sealed class SqlAuthorizationTests(SqlSchemaFixture schema)
     [InlineData("UPDATE dbo.Org_MembershipRoleGrant SET EffectiveFrom = NULL WHERE OrganizationId = @id;", 1)]
     [InlineData("UPDATE dbo.Org_OrganizationRole SET RoleState = 'Retired' WHERE OrganizationId = @id;", 1)]
     [InlineData("UPDATE dbo.Org_OrganizationRole SET RolePolicyVersion = 2 WHERE OrganizationId = @id;", 1)]
-    [InlineData("UPDATE dbo.Org_RolePermission SET EffectiveUntil = '2026-01-02T00:00:00+00:00' WHERE OrganizationId = @id;", 3)]
+    [InlineData("UPDATE dbo.Org_RolePermission SET EffectiveUntil = '2026-01-02T00:00:00+00:00' WHERE OrganizationId = @id;", 4)]
     public async Task LosingTheRight_ClosesTheNextRequest(string change, int rows)
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
