@@ -18,7 +18,7 @@
     {
         <form id="upload-form" class="vehicle-row" @onsubmit="UploadAsync" @onsubmit:preventDefault novalidate>
             <label class="visually-hidden" for="file-input">@UiText.DocsPick</label>
-            <InputFile id="file-input" class="input" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+            <InputFile @key="fileInputVersion" id="file-input" class="input" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                        OnChange="OnPicked" disabled="@busy" />
             <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
                 @if (busy)
@@ -83,6 +83,7 @@
 
 @code {
     private IBrowserFile? picked;
+    private int fileInputVersion;
     private List<AttachmentItem> items = [];
     private bool loading = true;
     private bool listError;
@@ -160,6 +161,7 @@
         {
             notice = UiText.DocsUploaded;
             picked = null;
+            fileInputVersion++;
             await LoadAsync();
             return;
         }
