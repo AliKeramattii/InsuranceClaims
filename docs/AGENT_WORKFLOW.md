@@ -1,18 +1,21 @@
-# گردش کار توسعه InsuranceClaims
+# همکاری دو توسعه‌دهنده و عامل‌ها
 
-1. هدف و معیارهای پذیرش Task را از [PLAN.md](../PLAN.md) و شرح کار بگیر. اسناد، کد و پیوست‌های مرتبط را به ترتیب مناسب بررسی کن. تصمیم‌های عادی فنی در محدوده کار با توسعه‌دهنده یا عامل است.
-2. کوچک‌ترین تغییر کامل را پیاده کن و با Restore، Build، Test و وارسی امنیت و یکپارچگی بسنج. در گزارش Task، نتیجه و دامنه آزمون، موانع و وضعیت پذیرش مالک را ثبت کن. ابهام مؤثر بر Baseline یا قواعد کسب‌وکار را با شناسه پایدار در [سؤال‌های باز](10-OPEN_QUESTIONS.md) ثبت کن.
-3. [CONTEXT.md](../CONTEXT.md)، [HANDOFF.md](../HANDOFF.md) و [PROGRESS.md](../PROGRESS.md) را با شواهد به‌روز کن. درصد پیشرفت و [CHECKLIST.md](../CHECKLIST.md) بر پایه شاهد به‌روز می‌شوند: تست سبز، تغییر ادغام‌شده و وارسی قابلیت در برنامه در حال اجرا؛ پذیرش مالک شرط نیست. تاریخ، شاهد و درصد هر گام را در [PROGRESS.md](../PROGRESS.md) ثبت کن، بخش بررسی‌نشده را **NOT EVALUATED** بنویس و ارقام را ارقام کاری تیم بدان. [ADR-256](adr/ADR-256-evidence-based-progress.md) پذیرش و Checkpoint نهایی Commit/Push با مالک است. بازبینی مستقل Claude Code با درخواست مالک انجام می‌شود. [ADR-066](11-DECISIONS.md#adr-066--مجوز-شروع-فاز-و-بازبینی-مستقل) · [ADR-125](11-DECISIONS.md#adr-125--ثبت-دستی-git-پس-از-پذیرش-فاز)
+`../AGENTS.md` سیاست مشترک است. `../PLAN.md` اولویت تحویل. از فرایندهای تکراری قبلی صرف‌نظر شود؛ قواعد محصول و شواهد واقعی برقرار.
 
-فازهای ۰۷ تا ۱۰ پیشاپیش مجازند. ترتیب فازها و گزارش کوتاه تحویل را حفظ کن. هر تصمیم عادی فنی را در محدودهٔ مصوب اجرا کن و هنگام انتظار برای شاهد یا تصمیم مالک، فعالیت مستقل را ادامه بده. [ADR-253](11-DECISIONS.md#adr-253--مجوز-پیشاپیش-phase-07-تا-10-و-مهلت-قطعی-v1)
+| مسیر واقعی | مسئول تغییر |
+|---|---|
+| src/Modules/** ، src/Shared/** | عاطفه |
+| src/Web/InsuranceClaims.Host/ (Program.cs، ApplicationComposition، Bootstrap، Security، Persistence، Messaging و API) | عاطفه |
+| src/Web/InsuranceClaims.Host/wwwroot/openapi/** | عاطفه؛ تغییر قرارداد را زود اعلام کند |
+| src/Web/InsuranceClaims.Client/** | علی |
+| src/Web/InsuranceClaims.Host/Components/** و wwwroot/app.css، tokens.css، shell.js و دارایی‌های بصری | علی؛ تغییر رندر/امنیت با عاطفه |
+| tests/InsuranceClaims.Client.Tests/** | علی |
+| tests/InsuranceClaims.Integration.Tests/**، Architecture.Tests، Setup.Tests | عاطفه؛ تست مرورگر مشترک با هماهنگی |
+| scripts/**، Migration و ModelSnapshot | عاطفه؛ اسکریپت شخصی علی بدون تغییر مشترک یا با توافق |
+| global.json، InsuranceClaims.slnx، Directory.Build.*، NuGet.Config، تنظیمات مشترک و lock مشترک | عاطفه با اطلاع علی؛ هر نفر lock پروژه خودش را در صورت نیاز هماهنگ کند |
+| docs/handoff/backend.md و frontend.md | فقط صاحب همان مسیر |
+| PRD/PLAN/AGENTS/CHECKLIST/PROGRESS/HANDOFF/CONTEXT/README | علی (Integrator)؛ تغییر سیاست مشترک با اطلاع عاطفه |
 
-## ابزارهای خط فرمان
+کد مشترک لازم در یک پیام کوتاه هماهنگ شود تا دو نفر همزمان همان فایل را ویرایش نکنند. قرارداد OpenAPI تنها مرجع ارتباط، بدون ایجاد اسمبلی وابستگی Client به Domain. ابتدا قرارداد کمینه، سپس پیاده‌سازی Backend، سپس اتصال و تست UI. انتشار قرارداد به تنهایی قابلیت آماده نیست.
 
-Git استاندارد و غیرمخرب، RTK، Profile قابل اعتماد PowerShell، جست‌وجوی بازگشتی، خواندن موازی، منابع معتبر اینترنتی، دریافت وابستگی و ابزارهای معمول توسعه مجازند. برای خروجی فشرده می‌توان از RTK استفاده کرد. کد خروج و شواهد خام مرتبط را مبنای تشخیص قرار بده. الزامات Sandbox، محرمانگی و حداقل دسترسی برقرارند. [ADR-244](11-DECISIONS.md#adr-244--simplified-development-policy)
-
-## وابستگی، SQL و نمایه کد
-
-- برای TASK-031، منابع رسمی NuGet و `NuGet.Config` پروژه را به کار ببر. اصالت، نسخه، گراف، حقوق، NOTICE، SBOM و هشدارهای تاریخ‌دار را احراز کن و Restore را با Lock File تکرار کن. [ADR-238](11-DECISIONS.md#adr-238--مجوز-s5-برای-nuget-رسمی)
-- برای SQL، هویت Instance محلی، سطح دسترسی و مالکیت و استقلال مقصد را احراز کن. TASK-031 شامل آماده‌سازی دو DB مستقل `InsuranceClaims_Dev` و `InsuranceClaims_Test` با Compatibility Level 150 است. Schema کسب‌وکار و Migration در Phase 06 انجام می‌شوند. از حساب `sysadmin`، داده واقعی، DB غیرمرتبط یا تغییر سراسری Instance استفاده نکن. [ADR-243](11-DECISIONS.md#adr-243--مصوبه-تکمیلی-s6-برای-پایگاههای-توسعه-و-آزمون)
-- طبق تکمیل ADR-252، مالک می‌تواند Watcher را در ترمینال `IC_Developer` و checkout بازبینی‌شدهٔ آزمون راه‌اندازی کند. درخواست فقط یک پرچم است. Watcher مقصد ثابت `lpc:localhost\SQLEXPRESS / InsuranceClaims_Test`، احراز یکپارچهٔ Windows و شناسهٔ وضعیت فایل‌های آزمون را به کار می‌برد. Skip در شمار موفقیت منظور نمی‌شود.
-- Codebase Memory و RTK اختیاری‌اند. در صورت استفاده از نمایه، تازگی و پوشش مسیرهای مرتبط را وارسی کن و فایل‌های محرمانه، داده واقعی و مسیرهای خارج از پروژه را از آن دور نگه دار. [ADR-244](11-DECISIONS.md#adr-244--simplified-development-policy)
+در پایان هر برش: وضعیت قرارداد، نام شاخه و SHA، مسیر/نمونه JSON ساختگی، Migration لازم، آزمون و مانع را در handoff مسیر خود ثبت و Push کنید. PR کوچک به develop. اختلاف قرارداد یا قاعده امنیت/مالی را هماهنگ کنید؛ کار مستقل را متوقف نکنید. هیچ نیاز به Task/ADR تازه برای تصمیم عادی و هیچ گزارش وزنی تکراری نیست. برای تاریخچه به Git و ADRهای مرتبط مراجعه کنید.
