@@ -10,7 +10,7 @@
     <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="@Assets["tokens.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
-    <ImportMap />
+    <ImportMap AdditionalAttributes="importMapAttributes" />
     <HeadOutlet @rendermode="Browser" />
 </head>
 <body style="@settings.Colors">
@@ -40,6 +40,7 @@
 
     private OrganizationBrand brand = default!;
     private BrandSettings settings = default!;
+    private Dictionary<string, object> importMapAttributes = default!;
 
     [CascadingParameter]
     public HttpContext Http { get; set; } = default!;
@@ -49,5 +50,6 @@
         brand = Brands.ForPath(Http.Request.Path);
         settings = BrandSettings.From(
             brand.ProductName, brand.LogoPath, brand.PrimaryColor, brand.AccentColor, brand.Key);
+        importMapAttributes = new() { ["nonce"] = InsuranceClaims.Host.Security.SecurityHeaders.AllowPageScript(Http) };
     }
 }
