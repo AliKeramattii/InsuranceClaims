@@ -55,37 +55,56 @@ public sealed class UiHostTests
         Assert.Contains("object-src 'none'", policy);
         // Nothing may come from another origin, and no script may be written inline.
         Assert.DoesNotContain("http", policy);
-        Assert.DoesNotContain("script-src 'self' 'unsafe-inline'", policy);
+        Assert.DoesNotContain("'unsafe-inline'", Directive(policy, "script-src"));
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal("no-referrer", Assert.Single(response.Headers.GetValues("Referrer-Policy")));
         Assert.Equal("DENY", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
     }
 
-    [Fact]
-    public async Task ThePage_AllowsItsOwnInlineScriptsByHash_AndNothingElse()
+    [Theory]
+    [InlineData("/sign-in")]
+    [InlineData("/b/test-a/sign-in")]
+    public async Task ThePage_AllowsItsInlineScriptByNonce_AndNeverUnsafeInline(string path)
     {
         await using ApiTestHost host = await HostAsync();
         using HttpClient browser = host.Anonymous();
-        using HttpRequestMessage request = new(HttpMethod.Get, "/sign-in");
-        request.Headers.Accept.ParseAdd("text/html");
 
-        using HttpResponseMessage response = await browser.SendAsync(request, Cancel);
-        string html = await response.Content.ReadAsStringAsync(Cancel);
-        string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        (string html, string policy) = await PageAsync(browser, path);
 
-        MatchCollection inline = Regex.Matches(html, @"<script(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>", RegexOptions.Singleline);
-        Assert.NotEmpty(inline);
-        foreach (Match script in inline)
-        {
-            string hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(script.Groups[1].Value)));
-            Assert.Contains($"'sha256-{hash}'", policy);
-        }
+        string scripts = Directive(policy, "script-src");
+        Assert.DoesNotContain("'unsafe-inline'", scripts);
+        Assert.DoesNotContain("'unsafe-hashes'", scripts);
+        Assert.DoesNotContain("'unsafe-inline'", Directive(policy, "default-src"));
+        Assert.DoesNotContain("'unsafe-inline'", Directive(policy, "style-src"));
+        string nonce = Regex.Match(scripts, "'nonce-([A-Za-z0-9_-]{22})'").Groups[1].Value;
+        Assert.NotEmpty(nonce);
 
-        Assert.DoesNotContain("'unsafe-inline' ", policy.Split("style-src-attr")[0]);
+        // The import map is the only inline script, and it carries the nonce of this answer. A nonce
+        // holds for any line endings, which a hash of the served bytes did not on Windows.
+        Match inline = Assert.Single(Regex.Matches(
+            html, @"<script(?![^>]*\ssrc\s*=)([^>]*)>.*?</script>", RegexOptions.Singleline));
+        Assert.Contains("type=\"importmap\"", inline.Groups[1].Value);
+        Assert.Contains($"nonce=\"{nonce}\"", inline.Groups[1].Value);
         Assert.DoesNotContain("<style", html);
-        Assert.Equal(response.Content.Headers.ContentLength, System.Text.Encoding.UTF8.GetByteCount(html));
+
+        (_, string next) = await PageAsync(browser, path);
+        Assert.DoesNotContain(nonce, next);
     }
+
+    private static async Task<(string Html, string Policy)> PageAsync(HttpClient browser, string path)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, path);
+        request.Headers.Accept.ParseAdd("text/html");
+        using HttpResponseMessage response = await browser.SendAsync(request, Cancel);
+        return (
+            await response.Content.ReadAsStringAsync(Cancel),
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    /// <summary>The sources of one directive of the policy, which must be stated exactly once.</summary>
+    private static string Directive(string policy, string name) =>
+        Assert.Single(policy.Split(';', StringSplitOptions.TrimEntries),
+            x => x.StartsWith(name + " ", StringComparison.Ordinal));
 
     [Fact]
     public async Task TheScriptAndStyleThePageNames_AreServedByTheSameHost()

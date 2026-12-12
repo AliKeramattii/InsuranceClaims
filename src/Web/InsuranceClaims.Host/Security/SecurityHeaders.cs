@@ -1,6 +1,5 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.RegularExpressions;
 
 namespace InsuranceClaims.Host.Security;
 
@@ -11,10 +10,10 @@ namespace InsuranceClaims.Host.Security;
 /// </summary>
 /// <remarks>
 /// The framework writes one inline script into the page, the import map that names the fingerprinted
-/// files, and gives it no nonce. The host therefore holds the small page back, hashes exactly the inline
-/// scripts it wrote itself and allows those hashes, and nothing else, for that one answer.
+/// files; a browser does not load an import map from a file. The page therefore gives that script a
+/// nonce made for this one answer, and the policy of the same answer allows that nonce and nothing else.
 /// </remarks>
-internal static partial class SecurityHeaders
+internal static class SecurityHeaders
 {
     private const string PolicyStart = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
 
@@ -24,53 +23,24 @@ internal static partial class SecurityHeaders
 
     internal const string ContentSecurityPolicy = PolicyStart + PolicyEnd;
 
-    [GeneratedRegex(@"<script(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script>", RegexOptions.Singleline)]
-    private static partial Regex InlineScript();
-
     internal static void UseInsuranceClaimsSecurityHeaders(this IApplicationBuilder app) =>
         app.Use(async (context, next) =>
         {
             SetFixedHeaders(context.Response.Headers);
-            if (!IsPageRequest(context.Request))
-            {
-                await next(context);
-                return;
-            }
-
-            Stream original = context.Response.Body;
-            await using MemoryStream held = new();
-            context.Response.Body = held;
-            try
-            {
-                await next(context);
-            }
-            finally
-            {
-                context.Response.Body = original;
-            }
-
-            bool page = context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true;
-            if (page && held.Length > 0)
-            {
-                string html = Encoding.UTF8.GetString(held.GetBuffer(), 0, (int)held.Length);
-                string hashes = string.Concat(InlineScript().Matches(html)
-                    .Select(x => $" 'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(x.Groups[1].Value)))}'"));
-                context.Response.Headers.ContentSecurityPolicy = PolicyStart + hashes + PolicyEnd;
-            }
-
-            if (held.Length > 0)
-            {
-                context.Response.ContentLength = held.Length;
-                held.Position = 0;
-                await held.CopyToAsync(original, context.RequestAborted);
-            }
+            await next(context);
         });
 
-    // Only a browser navigation asks for a page; files, downloads and the API are passed through unheld.
-    private static bool IsPageRequest(HttpRequest request) =>
-        HttpMethods.IsGet(request.Method)
-        && !request.Path.StartsWithSegments("/api")
-        && request.Headers.Accept.Any(x => x?.Contains("text/html", StringComparison.OrdinalIgnoreCase) == true);
+    /// <summary>
+    /// The nonce for the inline script the page is about to write. Sets the policy of this answer to
+    /// allow it, so it must be called before the answer starts.
+    /// </summary>
+    internal static string AllowPageScript(HttpContext context)
+    {
+        // The URL-safe alphabet, so that the attribute holds the value exactly as the header does.
+        string nonce = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
+        context.Response.Headers.ContentSecurityPolicy = $"{PolicyStart} 'nonce-{nonce}'{PolicyEnd}";
+        return nonce;
+    }
 
     private static void SetFixedHeaders(IHeaderDictionary headers)
     {
