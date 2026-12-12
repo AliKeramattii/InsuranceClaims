@@ -16,6 +16,25 @@ internal sealed class CaseDirectory(CaseDbContext database) : ICaseDirectory
         return state is null ? null : new CaseStatus(state == "Draft", state);
     }
 
+    public async Task<AssessmentCaseView?> FindForAssessmentAsync(
+        Guid caseId, CancellationToken cancellationToken)
+    {
+        CaseRecord? record = await database.CaseRecords.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.CaseId == caseId, cancellationToken);
+        if (record is null)
+        {
+            return null;
+        }
+
+        bool confirmed = await database.CaseReviews.AnyAsync(x => x.CaseId == caseId, cancellationToken);
+        List<string> models = await database.CaseVehicles.AsNoTracking()
+            .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).Select(x => x.VehicleModel)
+            .ToListAsync(cancellationToken);
+        return new AssessmentCaseView(
+            record.State, confirmed, record.AccidentKind, record.LossKind, record.AccidentOccurredAt,
+            record.ManualAddress, models);
+    }
+
     public async Task<bool> AreAllPartiesAsync(
         Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken)
     {

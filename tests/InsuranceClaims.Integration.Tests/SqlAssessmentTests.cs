@@ -1,0 +1,564 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using InsuranceClaims.Modules.Asm.Persistence;
+using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Doc.Contracts;
+using InsuranceClaims.Modules.Doc.Files;
+using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Modules.Org.Persistence;
+using InsuranceClaims.Modules.Org.Persistence.Migrations;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
+using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
+
+namespace InsuranceClaims.Integration.Tests;
+
+/// <summary>Assessment offers, assignments and reports on the real database.</summary>
+[Collection(SqlSchemaCollection.Name)]
+public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task FromOfferToApproval_WithACorrection_KeepsEveryVersion_AndAuditsEveryStep()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        Member assessor = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        using HttpClient client = await s.SignedInAsync(assessor);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+
+        using HttpResponseMessage offered = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, offered.StatusCode);
+        Guid offerId = (await ReadBodyAsync(offered)).GetProperty("offerId").GetGuid();
+
+        JsonElement mine = Assert.Single(await ItemsAsync(client, "/api/assessment-offers/mine"));
+        Assert.Equal(offerId, mine.GetProperty("offerId").GetGuid());
+        Assert.False(mine.GetProperty("case").TryGetProperty("address", out _));
+
+        string key = NewKey();
+        using HttpResponseMessage accepted = await client.PostWithKeyAsync(Accept(offerId), new { }, key);
+        using HttpResponseMessage replayed = await client.PostWithKeyAsync(Accept(offerId), new { }, key);
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+        Assert.Equal("true", Assert.Single(replayed.Headers.GetValues("Idempotency-Replayed")));
+        JsonElement assignment = await ReadBodyAsync(accepted);
+        Guid id = assignment.GetProperty("assignmentId").GetGuid();
+        Assert.Equal(id, (await ReadBodyAsync(replayed)).GetProperty("assignmentId").GetGuid());
+        Assert.True(assignment.GetProperty("case").TryGetProperty("address", out _));
+
+        Guid photo = await UploadedAsync(client, id);
+        string first = accepted.Headers.ETag!.Tag;
+        using HttpResponseMessage saved = await client.PutIfMatchAsync(
+            Report(id), Draft(1000, photo), first);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        using HttpResponseMessage stale = await client.PutIfMatchAsync(Report(id), Draft(2000), first);
+        await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
+
+        using HttpResponseMessage submitted = await client.PostIfMatchAsync(
+            Report(id) + "/submit", saved.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+
+        // Submitting ends the assessor's access to the case and its files.
+        using HttpResponseMessage report = await client.GetAsync(Report(id), Cancel);
+        using HttpResponseMessage files = await client.GetAsync(Files(id), Cancel);
+        using HttpResponseMessage file = await client.GetAsync($"{Files(id)}/{photo}/content", Cancel);
+        await AssertProblemAsync(report, HttpStatusCode.NotFound, "resource_unavailable");
+        await AssertProblemAsync(files, HttpStatusCode.NotFound, "resource_unavailable");
+        await AssertProblemAsync(file, HttpStatusCode.NotFound, "resource_unavailable");
+        Assert.False(Assert.Single(await ItemsAsync(client, "/api/assignments/mine")).TryGetProperty("case", out _));
+
+        using HttpResponseMessage returned = await broker.PostWithHeaderIfMatchAsync(
+            Report(id) + "/request-correction", new { reason = "Synthetic: add detail" },
+            submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, returned.StatusCode);
+
+        using HttpResponseMessage second = await client.PutIfMatchAsync(
+            Report(id), Draft(3000, photo), returned.Headers.ETag!.Tag);
+        using HttpResponseMessage again = await client.PostIfMatchAsync(
+            Report(id) + "/submit", second.Headers.ETag!.Tag);
+        using HttpResponseMessage old = await broker.PostIfMatchAsync(
+            Report(id) + "/versions/1/approve", again.Headers.ETag!.Tag);
+        await AssertProblemAsync(old, HttpStatusCode.Conflict, "report_version_not_submitted");
+        using HttpResponseMessage approved = await broker.PostIfMatchAsync(
+            Report(id) + "/versions/2/approve", again.Headers.ETag.Tag);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        JsonElement view = await ReadAsync(broker, $"/api/cases/{caseId}/assessment");
+        JsonElement only = Assert.Single(view.GetProperty("assignments").EnumerateArray().ToArray());
+        Assert.Equal("Completed", only.GetProperty("assignment").GetProperty("state").GetString());
+        JsonElement[] versions = [.. only.GetProperty("versions").EnumerateArray()];
+        Assert.Equal(
+            ["CorrectionRequested", "Approved"], versions.Select(x => x.GetProperty("state").GetString()));
+        Assert.Equal(1000, versions[0].GetProperty("estimatedFinancialAmountRials").GetInt64());
+        Assert.Equal(photo, Assert.Single(versions[0].GetProperty("attachmentIds").EnumerateArray().ToArray()).GetGuid());
+
+        using HttpResponseMessage nextRound = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        await AssertProblemAsync(nextRound, HttpStatusCode.Conflict, "assessment_already_exists");
+
+        string[] byBroker = await s.ActionsAsync(s.Data.A.Broker.AccountId);
+        string[] byAssessor = await s.ActionsAsync(assessor.AccountId);
+        Assert.Contains("AssessmentOffer.Create", byBroker);
+        Assert.Contains("Report.RequestCorrection", byBroker);
+        Assert.Contains("Report.Approve", byBroker);
+        Assert.Contains("AssessmentOffer.Accept", byAssessor);
+        Assert.Contains("Report.SaveDraft", byAssessor);
+        Assert.Contains("Report.Submit", byAssessor);
+    }
+
+    [Fact]
+    public async Task AnOffer_NeedsAReviewedCase_AndOnlyOneIsOpen()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        Guid unreviewed = await s.AddOpenCaseAsync(s.Data.A);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+
+        using HttpResponseMessage early = await broker.PostWithKeyAsync(Offers(unreviewed), new { }, NewKey());
+        using HttpResponseMessage first = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        using HttpResponseMessage second = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+
+        await AssertProblemAsync(early, HttpStatusCode.Conflict, "review_not_confirmed");
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        await AssertProblemAsync(second, HttpStatusCode.Conflict, "offer_already_open");
+    }
+
+    [Fact]
+    public async Task TwoAcceptancesAtOnce_OneWins_AndTheCaseHasOneActiveAssignment()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient one = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using HttpClient two = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        Guid offerId = await OfferAsync(broker, caseId);
+
+        HttpResponseMessage[] answers = await Task.WhenAll(
+            one.PostWithKeyAsync(Accept(offerId), new { }, NewKey()),
+            two.PostWithKeyAsync(Accept(offerId), new { }, NewKey()));
+
+        HttpResponseMessage lost = Assert.Single(answers, x => x.StatusCode != HttpStatusCode.Created);
+        await AssertProblemAsync(lost, HttpStatusCode.Conflict, "offer_not_open");
+        using HttpResponseMessage more = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        await AssertProblemAsync(more, HttpStatusCode.Conflict, "assignment_active");
+
+        await using AsmDbContext asm = s.Asm(s.Data.A);
+        Assignment stored = await asm.Assignments.AsNoTracking().SingleAsync(x => x.CaseId == caseId, Cancel);
+        asm.Add(new AssessmentOffer
+        {
+            OwnerTenantId = stored.OwnerTenantId,
+            CaseId = caseId,
+            OfferId = Guid.NewGuid(),
+            State = "Accepted",
+            CreatedAt = Now,
+            CreatedByAccountId = stored.AcceptedByAccountId,
+            ExpiresAt = Now,
+        });
+        await asm.SaveChangesAsync(Cancel);
+        Guid otherOffer = asm.ChangeTracker.Entries<AssessmentOffer>().Single().Entity.OfferId;
+        asm.Add(new Assignment
+        {
+            OwnerTenantId = stored.OwnerTenantId,
+            CaseId = caseId,
+            AssignmentId = Guid.NewGuid(),
+            OfferId = otherOffer,
+            State = "Active",
+            AcceptedByAccountId = stored.AcceptedByAccountId,
+            AcceptedAt = Now,
+            UpdatedAt = Now,
+        });
+        await Assert.ThrowsAsync<DbUpdateException>(() => asm.SaveChangesAsync(Cancel));
+        foreach (HttpResponseMessage response in answers)
+        {
+            response.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task AnOfferExpiresAfter24Hours_AndMayThenBeMadeAgain()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        Member assessor = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        Guid offerId = await OfferAsync(broker, caseId);
+
+        s.Host.Clock.Advance(TimeSpan.FromHours(25));
+        // Both sessions have expired with the clock; these are issued at the new time.
+        using HttpClient client = await s.SignedInAsync(assessor);
+        using HttpClient brokerLater = await s.BrokerAsync(s.Data.A);
+
+        Assert.Empty(await ItemsAsync(client, "/api/assessment-offers/mine"));
+        using HttpResponseMessage late = await client.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        await AssertProblemAsync(late, HttpStatusCode.Conflict, "offer_expired");
+        using HttpResponseMessage renewed = await brokerLater.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, renewed.StatusCode);
+    }
+
+    [Fact]
+    public async Task RevokingAnOfferOrAssignment_EndsTheAccess_NeedsTheETag_AndAllowsANewOffer()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient client = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        var reason = new { reason = "Synthetic reason" };
+
+        using HttpResponseMessage offered = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        Guid offerId = (await ReadBodyAsync(offered)).GetProperty("offerId").GetGuid();
+        string revokeOffer = $"/api/assessment-offers/{offerId}/revoke";
+        using HttpResponseMessage staleOffer = await broker.PostWithHeaderIfMatchAsync(
+            revokeOffer, reason, "\"c3RhbGU\"");
+        await AssertProblemAsync(staleOffer, HttpStatusCode.PreconditionFailed, "stale_version");
+        using HttpResponseMessage withdrawn = await broker.PostWithHeaderIfMatchAsync(
+            revokeOffer, reason, offered.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
+        using HttpResponseMessage tooLate = await client.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        await AssertProblemAsync(tooLate, HttpStatusCode.Conflict, "offer_not_open");
+
+        using HttpResponseMessage accepted = await client.PostWithKeyAsync(
+            Accept(await OfferAsync(broker, caseId)), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        string revoke = $"/api/assignments/{id}/revoke";
+        using HttpResponseMessage missing = await broker.PostWithHeaderIfMatchAsync(revoke, reason);
+        await AssertProblemAsync(missing, HttpStatusCode.PreconditionRequired, "precondition_required");
+        using HttpResponseMessage revoked = await broker.PostWithHeaderIfMatchAsync(
+            revoke, reason, accepted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+
+        using HttpResponseMessage read = await client.GetAsync(Report(id), Cancel);
+        using HttpResponseMessage write = await client.PutIfMatchAsync(
+            Report(id), Draft(1), revoked.Headers.ETag!.Tag);
+        using HttpResponseMessage upload = await UploadAsync(client, id);
+        await AssertProblemAsync(read, HttpStatusCode.NotFound, "resource_unavailable");
+        await AssertProblemAsync(write, HttpStatusCode.Conflict, "assignment_not_active");
+        await AssertProblemAsync(upload, HttpStatusCode.NotFound, "resource_unavailable");
+        await OfferAsync(broker, caseId);
+        Assert.Contains("Assignment.Revoke", await s.ActionsAsync(s.Data.A.Broker.AccountId));
+    }
+
+    [Fact]
+    public async Task AnotherBrokerage_CanNeitherSeeNorActOnAnything()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient otherBroker = await s.BrokerAsync(s.Data.B);
+        using HttpClient client = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using HttpClient stranger = await s.SignedInAsync(await s.AddMemberAsync(s.Data.B, RoleTypes.Assessor));
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        using HttpResponseMessage offered = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        Guid offerId = (await ReadBodyAsync(offered)).GetProperty("offerId").GetGuid();
+
+        Assert.Empty(await ItemsAsync(stranger, "/api/assessment-offers/mine"));
+        HttpResponseMessage[] refused =
+        [
+            await stranger.PostWithKeyAsync(Accept(offerId), new { }, NewKey()),
+            await otherBroker.PostWithKeyAsync(Offers(caseId), new { }, NewKey()),
+            await otherBroker.GetAsync($"/api/cases/{caseId}/assessment", Cancel),
+            await otherBroker.PostWithHeaderIfMatchAsync(
+                $"/api/assessment-offers/{offerId}/revoke", new { reason = "Synthetic" }, offered.Headers.ETag!.Tag),
+        ];
+        using HttpResponseMessage accepted = await client.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        string version = accepted.Headers.ETag!.Tag;
+        HttpResponseMessage[] after =
+        [
+            await stranger.GetAsync(Report(id), Cancel),
+            await stranger.PutIfMatchAsync(Report(id), Draft(1), version),
+            await stranger.GetAsync(Files(id), Cancel),
+            await otherBroker.PostWithHeaderIfMatchAsync(
+                $"/api/assignments/{id}/revoke", new { reason = "Synthetic" }, version),
+            await otherBroker.PostIfMatchAsync(Report(id) + "/versions/1/approve", version),
+        ];
+
+        foreach (HttpResponseMessage response in refused.Concat(after))
+        {
+            await AssertProblemAsync(response, HttpStatusCode.NotFound, "resource_unavailable");
+            response.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task EachRole_DoesOnlyItsOwnPart_AndAnotherAssessorSeesNothingOfTheAssignment()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient operatorClient =
+            await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Operator));
+        using HttpClient client = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using HttpClient colleague = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+
+        using HttpResponseMessage cannotOffer = await client.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        using HttpResponseMessage cannotSee = await client.GetAsync($"/api/cases/{caseId}", Cancel);
+        using HttpResponseMessage cannotList = await broker.GetAsync("/api/assessment-offers/mine", Cancel);
+        await AssertProblemAsync(cannotOffer, HttpStatusCode.Forbidden, "permission_denied");
+        await AssertProblemAsync(cannotSee, HttpStatusCode.Forbidden, "permission_denied");
+        await AssertProblemAsync(cannotList, HttpStatusCode.Forbidden, "permission_denied");
+
+        Guid offerId = await OfferAsync(operatorClient, caseId);
+        using HttpResponseMessage accepted = await client.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        string version = accepted.Headers.ETag!.Tag;
+
+        using HttpResponseMessage notTheirs = await colleague.GetAsync(Report(id), Cancel);
+        using HttpResponseMessage notTheirFiles = await colleague.GetAsync(Files(id), Cancel);
+        await AssertProblemAsync(notTheirs, HttpStatusCode.NotFound, "resource_unavailable");
+        await AssertProblemAsync(notTheirFiles, HttpStatusCode.NotFound, "resource_unavailable");
+
+        using HttpResponseMessage noRevoke = await operatorClient.PostWithHeaderIfMatchAsync(
+            $"/api/assignments/{id}/revoke", new { reason = "Synthetic" }, version);
+        using HttpResponseMessage noApprove = await operatorClient.PostIfMatchAsync(
+            Report(id) + "/versions/1/approve", version);
+        using HttpResponseMessage noCorrection = await client.PostWithHeaderIfMatchAsync(
+            Report(id) + "/request-correction", new { reason = "Synthetic" }, version);
+        await AssertProblemAsync(noRevoke, HttpStatusCode.Forbidden, "permission_denied");
+        await AssertProblemAsync(noApprove, HttpStatusCode.Forbidden, "permission_denied");
+        await AssertProblemAsync(noCorrection, HttpStatusCode.Forbidden, "permission_denied");
+    }
+
+    /// <summary>The data step for roles made before these operations existed.</summary>
+    [Fact]
+    public async Task TheGrantStep_GivesEachRoleTypeOnlyItsOwnOperations()
+    {
+        await using TwoTenants data = await TwoTenants.SeedAsync(schema.RequireConnectionString());
+        Broker a = data.A.Broker;
+        await data.GrantRoleAsync(a, RoleTypes.Assessor);
+
+        await using OrgDbContext org = OrgDbContext.Create(schema.RequireConnectionString());
+        await org.Database.ExecuteSqlRawAsync(GrantAssessmentPermissions.GrantSql, Cancel);
+        await org.Database.ExecuteSqlRawAsync(GrantAssessmentPermissions.GrantSql, Cancel);
+
+        async Task<string[]> HeldAsync(string roleType) =>
+            [.. (await (
+                from role in org.OrganizationRoles
+                join link in org.RolePermissions on role.RoleId equals link.RoleId
+                join permission in org.Permissions on link.PermissionId equals permission.PermissionId
+                where role.OrganizationId == a.OrganizationId && role.RoleTypeCode == roleType
+                select permission.OperationCode).ToListAsync(Cancel))
+                .Where(x => !x.StartsWith("Case.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal)];
+
+        Assert.Equal(
+            ["Assessment.Read", "AssessmentOffer.Manage", "Assignment.Revoke", "Report.Review"],
+            await HeldAsync(RoleTypes.Broker));
+        Assert.Equal(["AssessmentOffer.Respond", "Assignment.Work"], await HeldAsync(RoleTypes.Assessor));
+    }
+
+    private static string Offers(Guid caseId) => $"/api/cases/{caseId}/assessment-offers";
+
+    private static string Accept(Guid offerId) => $"/api/assessment-offers/{offerId}/accept";
+
+    private static string Report(Guid assignmentId) => $"/api/assignments/{assignmentId}/report";
+
+    private static string Files(Guid assignmentId) => $"/api/assignments/{assignmentId}/attachments";
+
+    private static string NewKey() => Guid.NewGuid().ToString("N");
+
+    private static object Draft(long amount, params Guid[] attachmentIds) =>
+        new { estimatedFinancialAmountRials = amount, notes = "Synthetic note", attachmentIds };
+
+    private static async Task<Guid> OfferAsync(HttpClient staff, Guid caseId)
+    {
+        using HttpResponseMessage response = await staff.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ReadBodyAsync(response)).GetProperty("offerId").GetGuid();
+    }
+
+    private static async Task<JsonElement> ReadAsync(HttpClient client, string path)
+    {
+        using HttpResponseMessage response = await client.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await ReadBodyAsync(response);
+    }
+
+    private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string path) =>
+        [.. (await ReadAsync(client, path)).GetProperty("items").EnumerateArray()];
+
+    private static async Task<HttpResponseMessage> UploadAsync(HttpClient client, Guid assignmentId)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, Files(assignmentId))
+        {
+            Content = new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.7 synthetic")),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        request.Content.Headers.ContentDisposition =
+            new ContentDispositionHeaderValue("attachment") { FileNameStar = "synthetic.pdf" };
+        return await client.SendAsync(request, Cancel);
+    }
+
+    private static async Task<Guid> UploadedAsync(HttpClient client, Guid assignmentId)
+    {
+        using HttpResponseMessage response = await UploadAsync(client, assignmentId);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await ReadBodyAsync(response)).GetProperty("attachmentId").GetGuid();
+    }
+
+    private sealed record Member(Guid AccountId, Guid MembershipId, Guid OrganizationId);
+
+    /// <summary>Two committed tenants, extra members of them, and a running API with test file providers.</summary>
+    private sealed class Scenario(
+        string connectionString, TwoTenants data, ApiTestHost host, TemporaryFolder folder) : IAsyncDisposable
+    {
+        private readonly List<Guid> accounts = [];
+
+        internal TwoTenants Data => data;
+
+        internal ApiTestHost Host => host;
+
+        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema)
+        {
+            string connectionString = schema.RequireConnectionString();
+            TwoTenants data = await TwoTenants.SeedAsync(connectionString);
+            foreach (SeededTenant tenant in new[] { data.A, data.B })
+            {
+                await data.GrantRoleAsync(
+                    tenant.Broker, RoleTypes.Broker, TenantOperations.ManageAssessmentOffers,
+                    TenantOperations.ReadAssessment, TenantOperations.RevokeAssignments,
+                    TenantOperations.ReviewReports);
+            }
+
+            TemporaryFolder folder = new();
+            ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
+            {
+                WithProviders = true,
+                ConfigureServices = services =>
+                {
+                    services.AddSingleton<IPrivateFileStore>(
+                        new DevLocalFileStore(folder.Path, AppContext.BaseDirectory));
+                    services.AddSingleton<IFileScanner>(new ScriptedScanner());
+                },
+            });
+            return new Scenario(connectionString, data, host, folder);
+        }
+
+        internal Task<HttpClient> BrokerAsync(SeededTenant tenant) => host.SignedInAsync(
+            tenant.Broker.AccountId, tenant.Broker.MembershipId, tenant.Broker.OrganizationId);
+
+        internal Task<HttpClient> SignedInAsync(Member member) =>
+            host.SignedInAsync(member.AccountId, member.MembershipId, member.OrganizationId);
+
+        /// <summary>A further member of the tenant's brokerage holding one role.</summary>
+        internal async Task<Member> AddMemberAsync(SeededTenant tenant, string roleType)
+        {
+            Member member = new(Guid.NewGuid(), Guid.NewGuid(), tenant.Broker.OrganizationId);
+            await using (IamDbContext iam = IamDbContext.Create(connectionString))
+            {
+                iam.Add(new Account
+                {
+                    AccountId = member.AccountId,
+                    AccountStatus = "Active",
+                    SecurityGeneration = 1,
+                    CreatedAt = Now,
+                });
+                await iam.SaveChangesAsync(Cancel);
+            }
+
+            accounts.Add(member.AccountId);
+            await using (OrgDbContext org = OrgDbContext.Create(connectionString))
+            {
+                org.Add(new Membership
+                {
+                    MembershipId = member.MembershipId,
+                    AccountId = member.AccountId,
+                    OrganizationId = member.OrganizationId,
+                    MembershipState = "Active",
+                    EffectiveFrom = Now,
+                });
+                await org.SaveChangesAsync(Cancel);
+            }
+
+            TenantOperation[] operations = roleType switch
+            {
+                RoleTypes.Assessor =>
+                    [TenantOperations.RespondToAssessmentOffers, TenantOperations.WorkOnAssignments],
+                // Everything a broker could hold, to show that the role type decides.
+                _ =>
+                [
+                    TenantOperations.ReadCase, TenantOperations.ManageAssessmentOffers,
+                    TenantOperations.ReadAssessment, TenantOperations.RevokeAssignments,
+                    TenantOperations.ReviewReports,
+                ],
+            };
+            await data.GrantRoleAsync(
+                new Broker(member.AccountId, member.OrganizationId, tenant.Broker.TenantId, member.MembershipId),
+                roleType, operations);
+            return member;
+        }
+
+        internal async Task<Guid> AddOpenCaseAsync(SeededTenant tenant)
+        {
+            CaseRecord record = NewDraftCase(tenant.Broker);
+            record.State = "Open";
+            await using CaseDbContext cases =
+                CaseDbContext.Create(connectionString, TestTenant.For(tenant.Broker.TenantId));
+            cases.Add(record);
+            await cases.SaveChangesAsync(Cancel);
+            return record.CaseId;
+        }
+
+        internal async Task<Guid> AddReviewedCaseAsync(SeededTenant tenant)
+        {
+            Guid caseId = await AddOpenCaseAsync(tenant);
+            await using CaseDbContext cases =
+                CaseDbContext.Create(connectionString, TestTenant.For(tenant.Broker.TenantId));
+            cases.Add(new CaseReview
+            {
+                OwnerTenantId = tenant.Broker.TenantId,
+                CaseId = caseId,
+                ConfirmedAt = Now,
+                ConfirmedByAccountId = tenant.Broker.AccountId,
+            });
+            await cases.SaveChangesAsync(Cancel);
+            return caseId;
+        }
+
+        internal AsmDbContext Asm(SeededTenant tenant) =>
+            AsmDbContext.Create(connectionString, TestTenant.For(tenant.Broker.TenantId));
+
+        internal async Task<string[]> ActionsAsync(Guid accountId)
+        {
+            await using AudDbContext audit = AudDbContext.Create(connectionString);
+            return await audit.AuditEnvelopes.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.ActorAccountId == accountId)
+                .Select(x => x.ActionCode)
+                .ToArrayAsync(Cancel);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await host.DisposeAsync();
+            await data.DisposeAsync();
+            // Their rows in the tenants are gone; audit records stay and do not refer by key.
+            // Sessions and other sign-in rows go first. Rows already gone are not an error.
+            const string Delete =
+                """
+                DELETE dbo.Iam_ReferenceSession WHERE AccountId = @id;
+                DELETE dbo.Iam_AuthenticationChallenge WHERE AccountId = @id;
+                DELETE dbo.Iam_StaffCredential WHERE AccountId = @id;
+                DELETE dbo.Iam_PhoneCredential WHERE AccountId = @id;
+                DELETE dbo.Iam_Account WHERE AccountId = @id;
+                """;
+
+            await using (SqlConnection connection = new(connectionString))
+            {
+                await connection.OpenAsync(CancellationToken.None);
+                foreach (Guid account in accounts)
+                {
+                    await using SqlCommand command = new(Delete, connection);
+                    command.Parameters.AddWithValue("@id", account);
+                    await command.ExecuteNonQueryAsync(CancellationToken.None);
+                }
+            }
+
+            folder.Dispose();
+        }
+    }
+}

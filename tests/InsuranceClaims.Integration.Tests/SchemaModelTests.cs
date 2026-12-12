@@ -1,4 +1,5 @@
 using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
@@ -71,6 +72,7 @@ public sealed class SchemaModelTests
 
     private static DbContext Create(string prefix) => prefix switch
     {
+        "Asm_" => AsmDbContext.Create(Offline),
         "Aud_" => AudDbContext.Create(Offline),
         "Case_" => CaseDbContext.Create(Offline),
         "Doc_" => DocDbContext.Create(Offline),

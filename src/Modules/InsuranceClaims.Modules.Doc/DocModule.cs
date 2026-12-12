@@ -1,3 +1,4 @@
+using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Doc.Api;
 using InsuranceClaims.Modules.Doc.Contracts;
 using InsuranceClaims.Modules.Doc.Files;
@@ -23,6 +24,7 @@ public static class DocModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<DocDbContext>(DocDbContext.TablePrefix);
+        services.AddScoped<IAssessmentFiles, AssessmentFiles>();
         services.TryAddSingleton<IPrivateFileStore>(provider => DevFileProviders.ChooseStore(
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IHostEnvironment>()));
@@ -54,6 +56,8 @@ public static class DocModule
         _ = endpoints.ServiceProvider.GetRequiredService<IFileScanner>();
         AttachmentEndpoints.Map(
             endpoints.MapGroup("/api/cases/{caseId:guid}/attachments").RequireTenantContext());
+        AttachmentEndpoints.MapForAssessor(
+            endpoints.MapGroup("/api/assignments/{assignmentId:guid}/attachments").RequireTenantContext());
         DocumentRequestEndpoints.Map(
             endpoints.MapGroup("/api/cases/{caseId:guid}/document-requests").RequireTenantContext());
         return endpoints;

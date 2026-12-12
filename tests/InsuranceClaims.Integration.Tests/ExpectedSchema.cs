@@ -8,6 +8,10 @@ internal static class ExpectedSchema
 {
     internal static readonly string[] Tables =
     [
+        "Asm_AssessmentOffer",
+        "Asm_Assignment",
+        "Asm_ReportAttachment",
+        "Asm_ReportVersion",
         "Aud_AuditEnvelope",
         "Case_CaseDuplicate",
         "Case_CaseHistory",
@@ -38,7 +42,7 @@ internal static class ExpectedSchema
         "Org_RolePermission",
     ];
 
-    internal static readonly string[] Prefixes = ["Aud_", "Case_", "Doc_", "Iam_", "Ops_", "Org_"];
+    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Doc_", "Iam_", "Ops_", "Org_"];
 
     internal static readonly string[] HistoryTables =
         [.. Prefixes.Select(prefix => prefix + "MigrationsHistory")];
@@ -46,17 +50,25 @@ internal static class ExpectedSchema
     internal static readonly IReadOnlyDictionary<string, string[]> Migrations =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
+            ["Asm_"] = ["InitialAsmSchema"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies", "AddCaseReview", "AddCaseDuplicate"],
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],
-            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions"],
+            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions", "GrantAssessmentPermissions"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>
     internal static readonly string[] CrossModuleForeignKeys =
     [
+        "Asm_AssessmentOffer(CreatedByAccountId) -> Iam_Account",
+        "Asm_AssessmentOffer(OwnerTenantId,CaseId) -> Case_CaseRecord",
+        "Asm_AssessmentOffer(RevokedByAccountId) -> Iam_Account",
+        "Asm_Assignment(AcceptedByAccountId) -> Iam_Account",
+        "Asm_Assignment(RevokedByAccountId) -> Iam_Account",
+        "Asm_ReportVersion(ReviewedByAccountId) -> Iam_Account",
+        "Asm_ReportVersion(SubmittedByAccountId) -> Iam_Account",
         "Case_CaseDuplicate(DecidedByAccountId) -> Iam_Account",
         "Case_CaseHistory(ActorAccountId) -> Iam_Account",
         "Case_CaseRecord(OwnerTenantId) -> Org_BrokerageTenant",
