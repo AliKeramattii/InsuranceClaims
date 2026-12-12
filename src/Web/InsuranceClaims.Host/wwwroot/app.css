@@ -870,6 +870,36 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     max-inline-size: var(--size-prose);
 }
 
+.member-roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-control);
+}
+
+.member-roles label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--size-control);
+}
+
+.member-facts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: var(--space-3);
+    max-inline-size: var(--size-prose);
+}
+
+.member-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
 .input-area {
     padding-block: var(--space-2);
     resize: vertical;

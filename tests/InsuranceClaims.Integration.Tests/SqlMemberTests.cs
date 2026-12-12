@@ -49,8 +49,12 @@ public sealed class SqlMemberTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage one = await admin.GetAsync($"{Members}/{membershipId}", Cancel);
         Assert.Equal(added.Headers.ETag, one.Headers.ETag);
+        JsonElement actions = (await ReadBodyAsync(one)).GetProperty("actions");
+        Assert.True(actions.GetProperty("canChangeRoles").GetBoolean());
+        Assert.True(actions.GetProperty("canDeactivate").GetBoolean());
         using HttpResponseMessage list = await admin.GetAsync(Members, Cancel);
         JsonElement listed = await ReadBodyAsync(list);
+        Assert.True(listed.GetProperty("canAdd").GetBoolean());
         Assert.Equal(2, listed.GetProperty("total").GetInt32());
         Assert.Contains(
             listed.GetProperty("items").EnumerateArray(),
@@ -279,7 +283,11 @@ public sealed class SqlMemberTests(SqlSchemaFixture schema)
             (otherId, HttpStatusCode.Conflict, "administrator_change_not_supported"),
         })
         {
-            string version = await ETagAsync(admin, id);
+            using HttpResponseMessage detail = await admin.GetAsync($"{Members}/{id}", Cancel);
+            JsonElement actions = (await ReadBodyAsync(detail)).GetProperty("actions");
+            Assert.False(actions.GetProperty("canChangeRoles").GetBoolean());
+            Assert.False(actions.GetProperty("canDeactivate").GetBoolean());
+            string version = detail.Headers.ETag!.ToString();
             using HttpResponseMessage changed = await admin.PutIfMatchAsync($"{Members}/{id}/roles", roles, version);
             using HttpResponseMessage ended = await admin.PostIfMatchAsync($"{Members}/{id}/deactivate", version);
 
@@ -333,6 +341,7 @@ public sealed class SqlMemberTests(SqlSchemaFixture schema)
 
         await AssertProblemAsync(weak, HttpStatusCode.Forbidden, "mfa_required");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.False((await ReadBodyAsync(list)).GetProperty("canAdd").GetBoolean());
         foreach (HttpResponseMessage response in new[] { add, change, end })
         {
             await AssertProblemAsync(response, HttpStatusCode.Forbidden, "permission_denied");
@@ -342,6 +351,8 @@ public sealed class SqlMemberTests(SqlSchemaFixture schema)
         await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ManageMembers);
         using HttpResponseMessage stillNot = await AddAsync(reader, "synthetic@example.invalid", RoleTypes.Broker);
         await AssertProblemAsync(stillNot, HttpStatusCode.Forbidden, "permission_denied");
+        using HttpResponseMessage partial = await reader.GetAsync(Members, Cancel);
+        Assert.False((await ReadBodyAsync(partial)).GetProperty("canAdd").GetBoolean());
     }
 
     [Fact]

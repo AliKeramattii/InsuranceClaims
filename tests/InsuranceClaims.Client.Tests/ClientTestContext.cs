@@ -38,7 +38,8 @@ public abstract class ClientTestContext : BunitContext
 }
 
 internal sealed record Sent(
-    HttpMethod Method, string Path, string? CsrfToken, string Body, string? IdempotencyKey = null, string? IfMatch = null);
+    HttpMethod Method, string Path, string? CsrfToken, string Body, string? IdempotencyKey = null,
+    string? IfMatch = null, string? Query = null);
 
 internal sealed class ScriptedServer : HttpMessageHandler
 {
@@ -92,7 +93,8 @@ internal sealed class ScriptedServer : HttpMessageHandler
             request.Headers.TryGetValues("X-CSRF-TOKEN", out IEnumerable<string>? values) ? values.Single() : null,
             request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken),
             request.Headers.TryGetValues("Idempotency-Key", out IEnumerable<string>? keys) ? keys.Single() : null,
-            request.Headers.TryGetValues("If-Match", out IEnumerable<string>? match) ? match.Single() : null));
+            request.Headers.TryGetValues("If-Match", out IEnumerable<string>? match) ? match.Single() : null,
+            request.RequestUri.Query));
 
         if (Unreachable)
         {

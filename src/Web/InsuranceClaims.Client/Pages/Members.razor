@@ -1,0 +1,198 @@
+@page "/members"
+@using InsuranceClaims.Client.Members
+@implements IDisposable
+@inject MemberApi Api
+@inject NavigationManager Navigation
+
+<Title Text="@MemberText.Get("Members")" />
+
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (listError is not null)
+{
+    <ProblemAlert Error="listError" Message="@MemberText.Error(listError.Code)" />
+    <button id="retry-members" type="button" class="button button-secondary" @onclick="() => LoadAsync(requestedPage)">
+        @UiText.Retry
+    </button>
+}
+else if (members is not null)
+{
+    @if (members.CanAdd)
+    {
+        <div class="toolbar">
+            <button type="button" id="open-add-member" class="button" aria-expanded="@(adding ? "true" : "false")"
+                    @onclick="() => adding = true" disabled="@adding">@MemberText.Get("Add")</button>
+        </div>
+        @if (adding)
+        {
+            <form id="add-member" class="form form-wide" @onsubmit="AddAsync" @onsubmit:preventDefault>
+                <ProblemAlert Error="addError" Message="@(addError is null ? null : MemberText.Error(addError.Code))" />
+                <div class="field">
+                    <label for="member-login">@MemberText.Get("Login")</label>
+                    <input id="member-login" class="input" type="text" dir="ltr" spellcheck="false"
+                           maxlength="256" aria-describedby="member-login-hint @(loginInvalid ? "member-login-error" : null)"
+                           aria-invalid="@(loginInvalid ? "true" : null)" disabled="@saving"
+                           @bind="login" @bind:event="oninput" />
+                    <span id="member-login-hint" class="field-hint">@MemberText.Get("LoginHint")</span>
+                    @if (loginInvalid)
+                    {
+                        <span id="member-login-error" class="field-error" role="alert">@MemberText.Get("InvalidLogin")</span>
+                    }
+                </div>
+                <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Disabled="saving"
+                             DescribedBy="@(rolesInvalid ? "member-roles-error" : null)" />
+                @if (rolesInvalid)
+                {
+                    <span id="member-roles-error" class="field-error" role="alert">@MemberText.Get("ChooseRole")</span>
+                }
+                <div class="toolbar">
+                    <button class="button" type="submit" disabled="@saving">@MemberText.Get("Add")</button>
+                    <button class="button button-secondary" type="button" disabled="@saving"
+                            @onclick="CloseAdd">@MemberText.Get("CloseForm")</button>
+                </div>
+            </form>
+        }
+    }
+
+    @if (members.Items.Count == 0)
+    {
+        <StatePanel Icon="IconName.Settings" Heading="@MemberText.Get("Empty")" Text="@MemberText.Get("EmptyHelp")" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <caption class="visually-hidden">@MemberText.Get("Members")</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">@MemberText.Get("Login")</th>
+                        <th scope="col">@UiText.ColumnState</th>
+                        <th scope="col">@MemberText.Get("Roles")</th>
+                        <th scope="col"><span class="visually-hidden">@UiText.ColumnOpen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (MemberRow member in members.Items)
+                    {
+                        <tr @key="member.MembershipId">
+                            <td><bdi>@(member.LoginIdentifier ?? UiText.ValueUnset)</bdi></td>
+                            <td>@MemberText.State(member.State)</td>
+                            <td>@MemberText.Roles(member.Roles)</td>
+                            <td><a href="/members/@member.MembershipId">@MemberText.Get("Detail")</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (members.Page > 1 || members.HasNext)
+    {
+        <nav class="toolbar" aria-label="@MemberText.Get("Members")">
+            <button id="previous-members" type="button" class="button button-secondary"
+                    disabled="@(members.Page <= 1 || saving)" @onclick="() => LoadAsync(members.Page - 1)">
+                @MemberText.Get("Previous")
+            </button>
+            <span role="status">@PageLabel(members)</span>
+            <button id="next-members" type="button" class="button button-secondary"
+                    disabled="@(!members.HasNext || saving)" @onclick="() => LoadAsync(members.Page + 1)">
+                @MemberText.Get("Next")
+            </button>
+        </nav>
+    }
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private MemberPage? members;
+    private ApiError? listError;
+    private ApiError? addError;
+    private int requestedPage = 1;
+    private bool loading;
+    private bool adding;
+    private bool saving;
+    private bool loginInvalid;
+    private bool rolesInvalid;
+    private string login = string.Empty;
+    private string[] roles = [];
+    private string? submittedLogin;
+    private string[] submittedRoles = [];
+    private string idempotencyKey = string.Empty;
+
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int page)
+    {
+        if (loading || saving)
+        {
+            return;
+        }
+
+        requestedPage = page;
+        loading = true;
+        MemberResult<MemberPage> result = await Api.ListAsync(page, lifetime.Token);
+        members = result.Value;
+        listError = result.Error;
+        if (members?.CanAdd != true)
+        {
+            CloseAdd();
+        }
+        loading = false;
+    }
+
+    private async Task AddAsync()
+    {
+        if (saving || loading || members?.CanAdd != true)
+        {
+            return;
+        }
+
+        addError = null;
+        string normalized = login.Trim();
+        loginInvalid = normalized.Length is 0 or > 256 || normalized.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
+        rolesInvalid = roles.Length == 0;
+        if (loginInvalid || rolesInvalid)
+        {
+            return;
+        }
+
+        // A missing response may hide a completed addition. Retry the same payload with the same key.
+        if (!string.Equals(submittedLogin, normalized, StringComparison.OrdinalIgnoreCase)
+            || !submittedRoles.SequenceEqual(roles, StringComparer.Ordinal))
+        {
+            submittedLogin = normalized;
+            submittedRoles = roles;
+            idempotencyKey = Guid.NewGuid().ToString("N");
+        }
+
+        saving = true;
+        MemberResult<MemberDetail> result = await Api.AddAsync(normalized, roles, idempotencyKey, lifetime.Token);
+        saving = false;
+        addError = result.Error;
+        if (result.Value is MemberDetail member)
+        {
+            Navigation.NavigateTo($"/members/{member.MembershipId}");
+        }
+    }
+
+    private void CloseAdd()
+    {
+        adding = false;
+        login = string.Empty;
+        roles = [];
+        loginInvalid = false;
+        rolesInvalid = false;
+        addError = null;
+    }
+
+    private static string PageLabel(MemberPage page) => PersianDigits.Of(string.Format(
+        MemberText.Get("Page"), page.Page, Math.Max(1L, (page.Total + (long)page.PageSize - 1) / page.PageSize)));
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

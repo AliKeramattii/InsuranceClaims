@@ -1,0 +1,22 @@
+using System.Resources;
+using InsuranceClaims.Client.Resources;
+
+namespace InsuranceClaims.Client.Members;
+
+internal static class MemberText
+{
+    private static readonly ResourceManager Text = new(typeof(MemberText));
+
+    internal static IReadOnlyList<string> AssignableRoles { get; } = ["Broker", "Operator", "Assessor"];
+
+    internal static string Get(string name) => Text.GetString(name) ?? name;
+
+    internal static string State(string value) => Text.GetString("State_" + value) ?? UiText.ValueUnset;
+
+    internal static string Role(string value) => Text.GetString("Role_" + value) ?? UiText.ValueUnset;
+
+    internal static string Roles(IReadOnlyList<string> values) =>
+        values.Count == 0 ? Get("NoRoles") : string.Join("، ", values.Select(Role));
+
+    internal static string Error(string code) => Text.GetString("Error_" + code) ?? UiText.ForProblem(code);
+}
