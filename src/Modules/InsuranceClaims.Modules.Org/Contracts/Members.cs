@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace InsuranceClaims.Modules.Org.Contracts;
 
 // The bodies of /api/members. Contract: wwwroot/openapi/members.json in the host.
@@ -19,9 +21,12 @@ public sealed record MemberDetail(
     string State,
     IReadOnlyList<string> Roles,
     DateTimeOffset? EffectiveFrom,
-    DateTimeOffset? EffectiveUntil);
+    DateTimeOffset? EffectiveUntil,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MemberActions? Actions = null);
 
-public sealed record MemberList(IReadOnlyList<MemberSummary> Items, int Page, int PageSize, int Total);
+public sealed record MemberActions(bool CanChangeRoles, bool CanDeactivate);
+
+public sealed record MemberList(IReadOnlyList<MemberSummary> Items, int Page, int PageSize, int Total, bool CanAdd);
 
 /// <summary>
 /// The roles the member API gives and takes. The administrator role is not one of them: who may grant

@@ -69,6 +69,7 @@ internal static class MemberEndpoints
         OrgDbContext database,
         ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
+        MembershipAuthorityReader authorityReader,
         TimeProvider clock,
         CancellationToken cancellationToken,
         int? page = null,
@@ -93,7 +94,8 @@ internal static class MemberEndpoints
             return ApiProblem.InvalidFields(errors);
         }
 
-        Guid organizationId = Required(tenant).OrganizationId;
+        TenantContext actor = Required(tenant);
+        Guid organizationId = actor.OrganizationId;
         IQueryable<Membership> mine = database.Memberships.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId);
         int total = await mine.CountAsync(cancellationToken);
@@ -110,11 +112,13 @@ internal static class MemberEndpoints
         IReadOnlyDictionary<Guid, string> logins = await accounts.FindLoginsAsync(
             [.. memberships.Select(x => x.AccountId)], cancellationToken);
 
+        MembershipAuthority authority = await authorityReader.ReadAsync(actor.MembershipId, cancellationToken);
         return Results.Ok(new MemberList(
             [.. memberships.Select(x => new MemberSummary(
                 x.MembershipId, logins.GetValueOrDefault(x.AccountId), x.MembershipState,
                 Sorted(roles[x.MembershipId])))],
-            number, size, total));
+            number, size, total,
+            authority.Allows(TenantOperations.ManageMembers) && authority.Allows(TenantOperations.AssignRoles)));
     }
 
     private static async Task<IResult> GetAsync(
@@ -123,10 +127,12 @@ internal static class MemberEndpoints
         OrgDbContext database,
         ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
+        MembershipAuthorityReader authorityReader,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        Guid organizationId = Required(tenant).OrganizationId;
+        TenantContext actor = Required(tenant);
+        Guid organizationId = actor.OrganizationId;
         Membership? membership = await database.Memberships.AsNoTracking()
             .SingleOrDefaultAsync(
                 x => x.MembershipId == membershipId && x.OrganizationId == organizationId, cancellationToken);
@@ -136,8 +142,20 @@ internal static class MemberEndpoints
         }
 
         SetETag(http, VersionOf(membership));
-        return Results.Ok(await DetailAsync(
-            database, accounts, membership, clock.GetUtcNow(), cancellationToken));
+        MemberDetail detail = await DetailAsync(database, accounts, membership, clock.GetUtcNow(), cancellationToken);
+        if (membership.AccountId == actor.AccountId || membership.MembershipState == Inactive
+            || await HoldsAdministratorGrantAsync(database, membership, cancellationToken))
+        {
+            return Results.Ok(detail with { Actions = new MemberActions(false, false) });
+        }
+
+        MembershipAuthority authority = await authorityReader.ReadAsync(actor.MembershipId, cancellationToken);
+        return Results.Ok(detail with
+        {
+            Actions = new MemberActions(
+                membership.MembershipState == Active && authority.Allows(TenantOperations.AssignRoles),
+                authority.Allows(TenantOperations.ManageMembers)),
+        });
     }
 
     /// <summary>
@@ -461,8 +479,7 @@ internal static class MemberEndpoints
                 cancellationToken));
         }
 
-        if ((await LiveGrantsAsync(database, membership, cancellationToken))
-            .Any(x => x.RoleType == RoleTypes.BrokerageAdmin))
+        if (await HoldsAdministratorGrantAsync(database, membership, cancellationToken))
         {
             return (null, await RefuseAsync(
                 audit, actor, operation, StatusCodes.Status409Conflict, "administrator_change_not_supported",
@@ -480,6 +497,11 @@ internal static class MemberEndpoints
             ? (membership, null)
             : (null, Stale());
     }
+
+    private static async Task<bool> HoldsAdministratorGrantAsync(
+        OrgDbContext database, Membership membership, CancellationToken cancellationToken) =>
+        (await LiveGrantsAsync(database, membership, cancellationToken))
+        .Any(x => x.RoleType == RoleTypes.BrokerageAdmin);
 
     /// <summary>The grants of a membership that have not been revoked or expired, with their role types.</summary>
     private static async Task<List<(MembershipRoleGrant Grant, string RoleType)>> LiveGrantsAsync(

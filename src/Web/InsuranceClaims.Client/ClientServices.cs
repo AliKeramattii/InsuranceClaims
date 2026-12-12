@@ -13,6 +13,7 @@ public static class ClientServices
         services.AddScoped<InsuranceClaims.Client.Cases.CaseApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.AttachmentApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.SummaryApi>();
+        services.AddScoped<InsuranceClaims.Client.Members.MemberApi>();
         services.AddSingleton<InsuranceClaims.Client.Cases.TimeZoneService>();
         services.AddScoped<SessionAuthenticationStateProvider>();
         services.AddScoped<AuthenticationStateProvider>(

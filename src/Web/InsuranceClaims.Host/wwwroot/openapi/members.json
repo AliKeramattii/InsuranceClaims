@@ -36,7 +36,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One page of members, in every state",
+            "description": "One page of members, in every state, and whether the caller can add a member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -185,7 +185,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The member",
+            "description": "The member and the actions available to the caller.",
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
@@ -600,6 +600,15 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "actions": {
+            "type": "object",
+            "description": "Returned by GetMember. The server checks authorization again for every change.",
+            "required": ["canChangeRoles", "canDeactivate"],
+            "properties": {
+              "canChangeRoles": { "type": "boolean" },
+              "canDeactivate": { "type": "boolean" }
+            }
           }
         }
       },
@@ -627,6 +636,10 @@
           },
           "total": {
             "type": "integer"
+          },
+          "canAdd": {
+            "type": "boolean",
+            "description": "The caller holds both Member.Manage and Role.Assign."
           }
         }
       },

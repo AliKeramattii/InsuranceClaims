@@ -1,0 +1,186 @@
+@page "/members/{MembershipId:guid}"
+@using System.Net
+@using InsuranceClaims.Client.Members
+@implements IDisposable
+@inject MemberApi Api
+@inject TimeZoneService Zone
+
+<Title Text="@MemberText.Get("Detail")" />
+<div class="toolbar"><a class="button button-secondary" href="/members">@MemberText.Get("Back")</a></div>
+
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else
+{
+    <ProblemAlert Error="error" Message="@(error is null ? null : MemberText.Error(error.Code))" />
+    @if (reloadRequired || (member is null && errorStatus is not (HttpStatusCode.NotFound or HttpStatusCode.Forbidden)))
+    {
+        <button id="reload-member" type="button" class="button button-secondary" @onclick="LoadAsync">
+            @MemberText.Get("Reload")
+        </button>
+    }
+    @if (notice is not null)
+    {
+        <p role="status">@notice</p>
+    }
+    @if (member is not null)
+    {
+        <dl class="member-facts">
+            <dt>@MemberText.Get("Login")</dt>
+            <dd><bdi>@(member.LoginIdentifier ?? UiText.ValueUnset)</bdi></dd>
+            <dt>@UiText.ColumnState</dt>
+            <dd id="member-state">@MemberText.State(member.State)</dd>
+            <dt>@MemberText.Get("Roles")</dt>
+            <dd>@MemberText.Roles(member.Roles)</dd>
+            <dt>@MemberText.Get("From")</dt>
+            <dd>@DateLabel(member.EffectiveFrom)</dd>
+            <dt>@MemberText.Get("Until")</dt>
+            <dd>@DateLabel(member.EffectiveUntil)</dd>
+        </dl>
+
+        @if (member.Actions?.CanChangeRoles == true)
+        {
+            <form id="change-member-roles" class="form form-wide" @onsubmit="SaveRolesAsync" @onsubmit:preventDefault>
+                <RoleChoices Selected="roles" SelectedChanged="value => roles = value"
+                             Disabled="@(saving || reloadRequired || confirming)" />
+                <button class="button" type="submit" disabled="@(saving || reloadRequired || confirming || !RolesChanged)">
+                    @MemberText.Get("SaveRoles")
+                </button>
+            </form>
+        }
+        @if (member.Actions?.CanDeactivate == true)
+        {
+            <div class="toolbar">
+                @if (confirming)
+                {
+                    <p id="deactivate-explanation" role="status">@MemberText.Get("DeactivateConfirm")</p>
+                    <button id="confirm-deactivate" class="button" type="button" aria-describedby="deactivate-explanation"
+                            disabled="@saving" @onclick="DeactivateAsync">@MemberText.Get("Deactivate")</button>
+                    <button id="cancel-deactivate" class="button button-secondary" type="button" disabled="@saving"
+                            @onclick="() => confirming = false">@MemberText.Get("CloseForm")</button>
+                }
+                else
+                {
+                    <button id="deactivate-member" class="button button-secondary" type="button"
+                            disabled="@(saving || reloadRequired)" @onclick="() => confirming = true">
+                        @MemberText.Get("Deactivate")
+                    </button>
+                }
+            </div>
+        }
+    }
+}
+
+@code {
+    private CancellationTokenSource? requestScope;
+    private MemberDetail? member;
+    private string? version;
+    private ApiError? error;
+    private HttpStatusCode errorStatus;
+    private string? notice;
+    private string[] roles = [];
+    private bool loading;
+    private bool saving;
+    private bool confirming;
+    private bool reloadRequired;
+
+    [Parameter] public Guid MembershipId { get; set; }
+
+    private bool RolesChanged => member is not null && !member.Roles.ToHashSet(StringComparer.Ordinal).SetEquals(roles);
+
+    protected override Task OnParametersSetAsync()
+    {
+        CancelRequest();
+        requestScope = new CancellationTokenSource();
+        saving = false;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        member = null;
+        version = null;
+        error = null;
+        notice = null;
+        confirming = false;
+        reloadRequired = false;
+        CancellationToken token = requestScope!.Token;
+
+        MemberResult<MemberDetail> result = await Api.GetAsync(MembershipId, token);
+        token.ThrowIfCancellationRequested();
+        error = result.Error;
+        errorStatus = result.Status;
+        if (result.Value is MemberDetail loaded)
+        {
+            SetMember(loaded, result.ETag);
+        }
+        loading = false;
+    }
+
+    private Task SaveRolesAsync() =>
+        !confirming && RolesChanged && member?.Actions?.CanChangeRoles == true
+            ? ChangeAsync((id, tag, token) => Api.ChangeRolesAsync(id, roles, tag, token), deactivating: false)
+            : Task.CompletedTask;
+
+    private Task DeactivateAsync() =>
+        confirming && member?.Actions?.CanDeactivate == true
+            ? ChangeAsync(Api.DeactivateAsync, deactivating: true)
+            : Task.CompletedTask;
+
+    private async Task ChangeAsync(
+        Func<Guid, string, CancellationToken, Task<MemberResult<MemberDetail>>> change, bool deactivating)
+    {
+        if (loading || saving || reloadRequired || version is not string tag || member is null)
+        {
+            return;
+        }
+
+        saving = true;
+        notice = null;
+        error = null;
+        MemberActions? actions = member.Actions;
+        CancellationToken token = requestScope!.Token;
+        MemberResult<MemberDetail> result = await change(MembershipId, tag, token);
+        token.ThrowIfCancellationRequested();
+        saving = false;
+        confirming = false;
+        if (result.Value is MemberDetail updated)
+        {
+            SetMember(updated with { Actions = deactivating ? null : actions }, result.ETag);
+            notice = MemberText.Get(deactivating ? "Deactivated" : "RolesSaved");
+            return;
+        }
+
+        errorStatus = result.Status;
+        error = result.Error;
+        reloadRequired = result.Status is HttpStatusCode.PreconditionFailed or HttpStatusCode.PreconditionRequired
+            || error?.Code is "membership_not_active" or "administrator_change_not_supported" or ApiError.Network;
+        if (result.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+            member = null;
+            version = null;
+        }
+    }
+
+    private void SetMember(MemberDetail value, string? tag)
+    {
+        member = value;
+        version = tag;
+        roles = [.. MemberText.AssignableRoles.Where(value.Roles.Contains)];
+    }
+
+    private string DateLabel(DateTimeOffset? date) => date is DateTimeOffset value
+        ? PersianDate.Of(value, Zone.Offset)
+        : UiText.ValueUnset;
+
+    public void Dispose() => CancelRequest();
+
+    private void CancelRequest()
+    {
+        requestScope?.Cancel();
+        requestScope?.Dispose();
+    }
+}
