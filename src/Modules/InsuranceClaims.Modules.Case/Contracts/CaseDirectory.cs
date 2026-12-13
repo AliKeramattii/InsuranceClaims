@@ -6,6 +6,8 @@ namespace InsuranceClaims.Modules.Case.Contracts;
 /// <param name="State">The state code of the case.</param>
 public sealed record CaseStatus(bool IsDraft, string State)
 {
+    public string? LossKind { get; init; }
+
     /// <summary>Files may be added while the case is a draft and after it is registered (Open).</summary>
     public bool AcceptsDocuments => State is "Draft" or "Open";
 }

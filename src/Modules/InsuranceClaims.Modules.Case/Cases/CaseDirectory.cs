@@ -12,11 +12,10 @@ internal sealed class CaseDirectory(CaseDbContext database, ICurrentTenant tenan
 {
     public async Task<CaseStatus?> FindAsync(Guid caseId, CancellationToken cancellationToken)
     {
-        string? state = await database.CaseRecords.AsNoTracking()
+        return await database.CaseRecords.AsNoTracking()
             .Where(x => x.CaseId == caseId)
-            .Select(x => x.State)
+            .Select(x => new CaseStatus(x.State == "Draft", x.State) { LossKind = x.LossKind })
             .SingleOrDefaultAsync(cancellationToken);
-        return state is null ? null : new CaseStatus(state == "Draft", state);
     }
 
     public Task<CaseStatus?> LockAsync(Guid caseId, DbTransaction transaction, CancellationToken cancellationToken) =>
@@ -30,13 +29,12 @@ internal sealed class CaseDirectory(CaseDbContext database, ICurrentTenant tenan
         DbConnection connection = transaction.Connection ?? throw new InvalidOperationException("The operation needs an active transaction.");
         await using CaseDbContext locked = CaseDbContext.Create(connection, tenant);
         await locked.Database.UseTransactionAsync(transaction, cancellationToken);
-        string? state = await locked.CaseRecords
+        return await locked.CaseRecords
             .FromSql($"SELECT * FROM dbo.Case_CaseRecord WITH (UPDLOCK) WHERE OwnerTenantId = {ownerTenantId} AND CaseId = {caseId}")
             .IgnoreQueryFilters([TenantIsolation.FilterName])
             .AsNoTracking()
-            .Select(x => x.State)
+            .Select(x => new CaseStatus(x.State == "Draft", x.State) { LossKind = x.LossKind })
             .SingleOrDefaultAsync(cancellationToken);
-        return state is null ? null : new CaseStatus(state == "Draft", state);
     }
 
     public async Task<AssessmentCaseView?> FindForAssessmentAsync(

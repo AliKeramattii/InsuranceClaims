@@ -58,6 +58,9 @@ internal static partial class ClaimDraftEndpoints
 
         switch (draft.Version.ClaimKind)
         {
+            case "Financial" when parent.LossKind == "Bodily":
+                blockers.Add("bodily_report_evidence_unavailable");
+                break;
             case "Financial":
                 if (draft.Version.AssessmentAssignmentId is not { } assignment
                     || draft.Version.AssessmentReportVersion is not { } version

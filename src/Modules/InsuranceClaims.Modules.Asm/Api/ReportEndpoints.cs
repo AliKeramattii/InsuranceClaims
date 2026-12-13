@@ -328,9 +328,13 @@ internal static partial class AssessmentEndpoints
             await database.Database.BeginTransactionAsync(cancellationToken))
         {
             var shared = transaction.GetDbTransaction();
-            if (await cases.LockAsync(assignment.CaseId, shared, cancellationToken) is not { State: Open })
+            if (await cases.LockAsync(assignment.CaseId, shared, cancellationToken) is not { State: Open } parent)
             {
                 return Conflict("case_not_open");
+            }
+            if (parent.LossKind == "Bodily")
+            {
+                return Conflict("bodily_assessment_unavailable");
             }
 
             if (assessorEligibility is not null && !await assessorEligibility.HasEligibleAssessorAsync(

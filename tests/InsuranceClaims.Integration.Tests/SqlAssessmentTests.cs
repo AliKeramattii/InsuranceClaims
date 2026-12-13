@@ -28,6 +28,34 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task FinancialWorkflowDoesNotAcceptAnOnlyBodilyCase()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Bodily' WHERE CaseId = @id", caseId);
+        using HttpResponseMessage blockedOffer = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        await AssertProblemAsync(blockedOffer, HttpStatusCode.Conflict, "bodily_assessment_unavailable");
+
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Both' WHERE CaseId = @id", caseId);
+        Guid offerId = await OfferAsync(broker, caseId);
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Bodily' WHERE CaseId = @id", caseId);
+        using HttpResponseMessage blockedAcceptance = await assessor.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        await AssertProblemAsync(blockedAcceptance, HttpStatusCode.Conflict, "bodily_assessment_unavailable");
+
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Both' WHERE CaseId = @id", caseId);
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Guid assignmentId = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(Report(assignmentId), Draft(1000), accepted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Bodily' WHERE CaseId = @id", caseId);
+        using HttpResponseMessage blockedSubmission = await assessor.PostIfMatchAsync(Report(assignmentId) + "/submit", saved.Headers.ETag!.Tag);
+        await AssertProblemAsync(blockedSubmission, HttpStatusCode.Conflict, "bodily_assessment_unavailable");
+    }
+
+    [Fact]
     public async Task BrokerResolvesSubmittedRound_WithoutRewritingItsReport()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

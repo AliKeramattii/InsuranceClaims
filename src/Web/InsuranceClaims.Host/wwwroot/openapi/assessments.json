@@ -64,7 +64,7 @@
             }
           },
           "409": {
-            "description": "code case_not_open, review_not_confirmed, no_eligible_assessor, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "description": "code case_not_open, bodily_assessment_unavailable, review_not_confirmed, no_eligible_assessor, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -144,7 +144,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_open, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, no_eligible_assessor, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "description": "code case_not_open, bodily_assessment_unavailable, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, no_eligible_assessor, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "default": { "$ref": "#/components/responses/Failure" }
@@ -198,7 +198,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_open, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, different_assessor_required, assessor_ineligible, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "description": "code case_not_open, bodily_assessment_unavailable, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, different_assessor_required, assessor_ineligible, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "default": { "$ref": "#/components/responses/Failure" }
@@ -685,7 +685,7 @@
             }
           },
           "409": {
-            "description": "code offer_not_open, offer_expired, case_not_open, assessor_ineligible, assignment_active, idempotency_conflict or operation_in_progress",
+            "description": "code offer_not_open, offer_expired, case_not_open, bodily_assessment_unavailable, assessor_ineligible, assignment_active, idempotency_conflict or operation_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1092,7 +1092,7 @@
             }
           },
           "409": {
-            "description": "code assignment_not_active or case_not_open",
+            "description": "code assignment_not_active, case_not_open or bodily_assessment_unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1208,7 +1208,7 @@
             }
           },
           "409": {
-            "description": "code assignment_not_active, case_not_open, assessment_waiting_for_documents, report_not_draft, report_incomplete or attachment_not_available",
+            "description": "code assignment_not_active, case_not_open, bodily_assessment_unavailable, assessment_waiting_for_documents, report_not_draft, report_incomplete or attachment_not_available",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1328,7 +1328,7 @@
             }
           },
           "409": {
-            "description": "code report_version_not_submitted or case_not_open",
+            "description": "code report_version_not_submitted, case_not_open or bodily_assessment_unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1458,7 +1458,7 @@
             }
           },
           "409": {
-            "description": "code report_version_not_submitted, case_not_open, assessor_ineligible or assignment_active",
+            "description": "code report_version_not_submitted, case_not_open, bodily_assessment_unavailable, assessor_ineligible or assignment_active",
             "content": {
               "application/problem+json": {
                 "schema": {

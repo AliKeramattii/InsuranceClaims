@@ -194,9 +194,13 @@ internal static partial class AssessmentEndpoints
         await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         DbTransaction shared = transaction.GetDbTransaction();
         // Creation and acceptance take the case lock first to serialize against each other and case decisions.
-        if (await cases.LockAsync(caseId, shared, cancellationToken) is not { State: Open })
+        if (await cases.LockAsync(caseId, shared, cancellationToken) is not { State: Open } parent)
         {
             return Conflict("case_not_open");
+        }
+        if (parent.LossKind == "Bodily")
+        {
+            return Conflict("bodily_assessment_unavailable");
         }
 
         // Revocation and expiry also update the offer row itself.
@@ -352,7 +356,7 @@ internal static partial class AssessmentEndpoints
         foreach (AssessmentOffer offer in offers)
         {
             // A case that was closed or marked as a duplicate since is no longer on offer.
-            if (await cases.FindForAssessmentAsync(offer.CaseId, cancellationToken) is { State: "Open" } view)
+            if (await cases.FindForAssessmentAsync(offer.CaseId, cancellationToken) is { State: "Open", LossKind: not "Bodily" } view)
             {
                 items.Add(ToResponse(offer, now) with
                 {
@@ -434,6 +438,10 @@ internal static partial class AssessmentEndpoints
             if (parent is not { State: Open })
             {
                 return Conflict("case_not_open");
+            }
+            if (parent.LossKind == "Bodily")
+            {
+                return Conflict("bodily_assessment_unavailable");
             }
 
             if (!await eligibility.HasEligibleAssessorAsync(actor.TenantId, actor.AccountId, shared, cancellationToken))
