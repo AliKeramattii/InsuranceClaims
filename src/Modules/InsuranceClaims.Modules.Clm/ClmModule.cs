@@ -25,6 +25,7 @@ public static class ClmModule
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ClaimDraftEndpoints.Map(endpoints);
+        InsurerReferralEndpoints.Map(endpoints);
         return endpoints;
     }
 

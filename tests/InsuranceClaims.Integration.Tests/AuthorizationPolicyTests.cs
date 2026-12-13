@@ -84,6 +84,8 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/payments -> ClaimFinance.Read",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/{paymentId:guid}/discrepancies -> ClaimFinance.Read+PaymentDiscrepancy.Report",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/cancel -> ClaimDraft.Cancel",
+            "GET /api/insurer/claim-referrals/ -> ClaimReferral.Read",
+            "GET /api/insurer/claim-referrals/{referralId:guid} -> ClaimReferral.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/submission-readiness -> ClaimDraft.Read",
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Manage",
@@ -324,6 +326,9 @@ public sealed class AuthorizationPolicyTests
         List<string> stated = [.. endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()
             .SelectMany(policy => policy.Requirements.OfType<TenantPermissionRequirement>())
             .Select(requirement => requirement.Operation.Code)];
+        stated.AddRange(endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()
+            .SelectMany(policy => policy.Requirements.OfType<InsurerPermissionRequirement>())
+            .Select(requirement => requirement.Operation.Code));
         if (stated.Count > 1)
         {
             stated = [string.Join('+', stated)];

@@ -1,0 +1,27 @@
+using InsuranceClaims.Modules.Clm.Api;
+using InsuranceClaims.Modules.Clm.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace InsuranceClaims.Integration.Tests;
+
+public sealed class InsurerReferralFilterModelTests
+{
+    [Fact]
+    public void TheInsurerProjectionBindsTheRecipientAndTheEntireCurrentRelationship()
+    {
+        using ClmDbContext database = ClmDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        Guid insurer = Guid.NewGuid();
+        InsurerRelationshipAccess proof = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        string sql = InsurerReferralEndpoints.Visible(database, insurer, [proof]).Select(x => x.ReferralId).ToQueryString();
+        Assert.Contains($"{proof.BrokerageTenantId:D}:{proof.RelationshipId:D}:{proof.ProposalVersionId:D}", sql);
+        Assert.Contains(insurer.ToString(), sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("WHERE", sql);
+        Assert.Contains("[InsurerOrganizationId]", sql);
+        Assert.Contains("[OwnerTenantId]", sql);
+        Assert.Contains("[RelationshipId]", sql);
+        Assert.Contains("[RelationshipProposalVersionId]", sql);
+    }
+}

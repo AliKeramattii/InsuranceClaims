@@ -4,6 +4,7 @@ namespace InsuranceClaims.Modules.Org.Contracts;
 
 /// <summary>Evidence for a new operation based on a bilateral organization relationship.</summary>
 public sealed record OrganizationRelationshipEvidence(Guid RelationshipId, Guid ProposalVersionId);
+public sealed record InsurerRelationshipAccess(Guid BrokerageTenantId, Guid RelationshipId, Guid ProposalVersionId);
 
 public sealed record RelatedInsurer(Guid OrganizationId, string DisplayName);
 
@@ -12,6 +13,9 @@ public interface IOrganizationRelationshipAuthority
 {
     Task<IReadOnlyList<RelatedInsurer>> ListActiveInsurersAsync(
         Guid brokerageTenantId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<InsurerRelationshipAccess>> ListActiveRelationshipsForInsurerAsync(
+        Guid insurerOrganizationId, CancellationToken cancellationToken);
 
     Task<OrganizationRelationshipEvidence?> LockActiveAsync(
         Guid brokerageTenantId, Guid insurerOrganizationId, DbTransaction transaction,

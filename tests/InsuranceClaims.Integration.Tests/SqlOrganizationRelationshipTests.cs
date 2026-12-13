@@ -35,6 +35,7 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
         OrganizationRelationshipAuthority authority = new(work.Org, TimeProvider.System);
         Assert.Null(await authority.LockActiveAsync(brokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Empty(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel));
+        Assert.Empty(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel));
 
         work.Org.Add(NewApproval(relationship, member.MembershipId, "Insurer"));
         await work.Org.SaveChangesAsync(Cancel);
@@ -43,6 +44,8 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
             brokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Equal(new RelatedInsurer(insurer.OrganizationId, insurer.DisplayName),
             Assert.Single(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel)));
+        Assert.Equal(new InsurerRelationshipAccess(brokerage.TenantId, expected.RelationshipId, expected.ProposalVersionId),
+            Assert.Single(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel)));
         Assert.Null(await authority.LockActiveAsync(anotherBrokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Empty(await authority.ListActiveInsurersAsync(anotherBrokerage.TenantId, Cancel));
 
@@ -51,6 +54,7 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
         await work.Org.SaveChangesAsync(Cancel);
         Assert.Null(await authority.LockActiveAsync(brokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Empty(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel));
+        Assert.Empty(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel));
     }
 
     [Fact]

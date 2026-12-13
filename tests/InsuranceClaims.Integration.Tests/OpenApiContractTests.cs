@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "members", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "insurer-claims", "members", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -78,6 +78,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/members", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/assi", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/assessment-offers", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/brand", StringComparison.Ordinal))
             {
                 Assert.Contains("403", operation.Statuses);
@@ -134,7 +135,7 @@ public sealed class OpenApiContractTests
         using HttpClient client = host.Anonymous();
 
         foreach (Operation operation in (await OperationsAsync(host))
-            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "members"))
+            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "insurer-claims" or "members"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),
@@ -145,6 +146,7 @@ public sealed class OpenApiContractTests
                     .Replace("{version}", "1", StringComparison.Ordinal)
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{requestId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{referralId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{paymentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));

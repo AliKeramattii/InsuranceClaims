@@ -72,6 +72,7 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
         });
 
         ConfigureFinancialModel(modelBuilder);
+        ConfigureReferralModel(modelBuilder);
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }
 }

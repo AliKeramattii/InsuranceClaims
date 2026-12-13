@@ -226,6 +226,55 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimReferral", b =>
+                {
+                    b.Property<Guid>("ReferralId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ClaimVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CoverageEvidenceDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CoverageEvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InsurerOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RelationshipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RelationshipProposalVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("ReferralId");
+
+                    b.HasIndex("InsurerOrganizationId", "SubmittedAt", "ReferralId")
+                        .IsDescending(false, true, false);
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
+                        .IsUnique();
+
+                    b.ToTable("Clm_ClaimReferral", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimReferral_SubmittedAt_Utc", "DATEPART(tzoffset, [SubmittedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -358,6 +407,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimReferral", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
