@@ -211,7 +211,8 @@ internal sealed class TwoTenants : IAsyncDisposable
 
         await GrantRoleAsync(
             broker, RoleTypes.Broker,
-            TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase);
+            TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
+            TenantOperations.UpdateCaseDetails);
 
         TestTenant scope = TestTenant.For(broker.TenantId);
         CaseRecord record = NewDraftCase(broker);
@@ -260,6 +261,9 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_OutboxEvent WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_TechnicalReceipt WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseInsurancePolicy WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CasePartyRole WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseParty WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseVehicle WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseHistory WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant;

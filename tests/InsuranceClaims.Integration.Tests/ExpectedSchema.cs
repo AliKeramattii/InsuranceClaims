@@ -10,6 +10,9 @@ internal static class ExpectedSchema
     [
         "Aud_AuditEnvelope",
         "Case_CaseHistory",
+        "Case_CaseInsurancePolicy",
+        "Case_CaseParty",
+        "Case_CasePartyRole",
         "Case_CaseRecord",
         "Case_CaseVehicle",
         "Doc_Document",
@@ -40,11 +43,11 @@ internal static class ExpectedSchema
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Aud_"] = ["InitialAudSchema"],
-            ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles"],
+            ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies"],
             ["Doc_"] = ["InitialDocSchema"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],
-            ["Org_"] = ["InitialOrgSchema"],
+            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>

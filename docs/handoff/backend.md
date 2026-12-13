@@ -8,15 +8,15 @@
 - ASM/CLM در ZIP اسکلت بودند؛ قبل از ساخت، GitHub تازه را بررسی کن. کار بعدی: P0-02/03/04/05/06 به ترتیب، API First؛ قرارداد هر قابلیت را از کد و قواعد PRD و state machines استخراج و Push کن. P1 نیز در صورت فرصت و ثبت ناتمام‌ها.
 
 ## قراردادهای آماده (۲۰۲۶-۱۲-۱۲) — برای علی
-هیچ‌کدام هنوز پیاده نشده‌اند؛ سرور برای مسیرهای تازه پاسخ واقعی ندارد. نقش، DTO، کدهای خطا و مثال ساختگی هر مورد در `src/Web/InsuranceClaims.Host/wwwroot/openapi/cases.json` است (`x-status`, `x-roles`, `x-permission`).
+CR-02 تا CR-05 پیاده شده‌اند (`API_READY`)؛ بقیه هنوز پاسخ واقعی ندارند. نقش، DTO، کدهای خطا و مثال ساختگی هر مورد در `src/Web/InsuranceClaims.Host/wwwroot/openapi/cases.json` است (`x-status`, `x-roles`, `x-permission`).
 
 | ID | مسیر | OpenAPI | وضعیت | نکته برای علی |
 |---|---|---|---|---|
 | CR-01 | `GET /api/cases?state=&reviewReadiness=` | cases.json | CONTRACT_READY | فیلترها اختیاری‌اند. سرور هنوز آن‌ها را نادیده می‌گیرد. |
-| CR-02 | `GET /api/cases/{caseId}/parties` | cases.json | CONTRACT_READY | ETag همان ETag پرونده است. Broker، Operator. |
-| CR-03 | `PUT /api/cases/{caseId}/parties` | cases.json | CONTRACT_READY | کل فهرست جایگزین می‌شود؛ partyId موجود را پس بفرست. پس از موفقیت ETag پرونده عوض می‌شود. |
-| CR-04 | `GET /api/cases/{caseId}/insurance-policies` | cases.json | CONTRACT_READY | حداکثر ۴ جایگاه (طرف × پوشش). |
-| CR-05 | `PUT /api/cases/{caseId}/insurance-policies` | cases.json | CONTRACT_READY | همه فیلدها جز side و coverage اختیاری. If-Match پرونده. |
+| CR-02 | `GET /api/cases/{caseId}/parties` | cases.json | API_READY | ETag همان ETag پرونده است. Broker، Operator. |
+| CR-03 | `PUT /api/cases/{caseId}/parties` | cases.json | API_READY | کل فهرست جایگزین می‌شود؛ partyId موجود را پس بفرست. پس از موفقیت ETag پرونده عوض می‌شود. |
+| CR-04 | `GET /api/cases/{caseId}/insurance-policies` | cases.json | API_READY | حداکثر ۴ جایگاه (طرف × پوشش). |
+| CR-05 | `PUT /api/cases/{caseId}/insurance-policies` | cases.json | API_READY | همه فیلدها جز side و coverage اختیاری. If-Match پرونده. |
 | CR-06 | `GET /api/cases/{caseId}/duplicate-candidates` | cases.json | CONTRACT_READY | فقط سرنخ؛ چیزی تغییر نمی‌کند. |
 | CR-07 | `POST /api/cases/{caseId}/duplicate` | cases.json | CONTRACT_READY | فقط Broker. Open → Duplicate (مقدار موجود). |
 | CR-08 | `GET /api/cases/{caseId}/review` | cases.json | CONTRACT_READY | آمادگی، جدا از state. |
@@ -28,6 +28,14 @@
 
 - فیلدهای اختیاری تازه در `Case`: `reviewReadiness` و `duplicateOfCaseId` (فعلاً برگردانده نمی‌شوند). هیچ ورودی اجباری به درخواست‌های قبلی و مقدار تازه‌ای به `state` اضافه نشده.
 - کدهای تازه: `case_not_editable`، `case_not_open`، `duplicate_target_unavailable`، `review_already_confirmed`، `document_request_not_open`.
+
+### برش ۱: طرفین و بیمه‌نامه (CR-02 تا CR-05)
+- تست غیر SQL: کل ۷۴۴، موفق ۴۸۵، ناموفق ۰، رد‌شده ۲۵۹. Build نسخه Release بدون هشدار؛ restore قفل‌شده موفق.
+- **تست SQL: NOT RUN.** ۱۳ مورد تازه در `SqlCasePartiesTests` و Migrationها هنوز روی SQL Server اجرا نشده‌اند.
+- Migration: `AddCasePartiesAndPolicies` (سه جدول تازه) و `GrantCaseUpdateDetails` (فقط داده: نقش‌هایی که `Case.UpdateDraft` دارند `Case.UpdateDetails` می‌گیرند). قبل از استفاده، `migrate-database` لازم است.
+- Migration داده‌ی `GrantCaseUpdateDetails` که `Case.UpdateDetails` را می‌دهد **هیچ رکورد ممیزی نمی‌نویسد**.
+- `Case.UpdateDetails` مثل `Case.UpdateDraft` ورود دوعاملی نمی‌خواهد.
+- برای علی: اگر بعداً تعداد خودروها کم شود، `vehiclePosition` ذخیره‌شده خودبه‌خود عوض نمی‌شود و ذخیره بعدی طرفین آن را نمی‌پذیرد.
 
 ### فرض‌های قرارداد که هنوز تأیید نشده‌اند
 1. داده شخصی طرف فقط نام و موبایل (هر دو اختیاری)؛ کد ملی، گواهینامه و اطلاعات پزشکی گرفته نمی‌شود.

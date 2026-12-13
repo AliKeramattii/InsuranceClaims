@@ -40,6 +40,10 @@ public static class TenantOperations
     public static TenantOperation UpdateDraftCase { get; } =
         new("Case.UpdateDraft", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
+    /// <summary>The parties and insurance policies of a draft or open case.</summary>
+    public static TenantOperation UpdateCaseDetails { get; } =
+        new("Case.UpdateDetails", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 

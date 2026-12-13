@@ -42,6 +42,10 @@ public sealed class AuthorizationPolicyTests
             "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",
             "GET /api/cases/summary -> Case.Read",
+            "GET /api/cases/{caseId:guid}/parties -> Case.Read",
+            "PUT /api/cases/{caseId:guid}/parties -> Case.UpdateDetails",
+            "GET /api/cases/{caseId:guid}/insurance-policies -> Case.Read",
+            "PUT /api/cases/{caseId:guid}/insurance-policies -> Case.UpdateDetails",
             "GET /api/cases/{caseId:guid}/attachments/ -> Case.Read",
             "GET /api/cases/{caseId:guid}/attachments/{attachmentId:guid}/content -> Case.Read",
             "POST /api/cases/{caseId:guid}/attachments/ -> Case.UpdateDraft",
@@ -190,6 +194,19 @@ public sealed class AuthorizationPolicyTests
         Assert.False(ordinary.RequiresMfa);
         Assert.True(new MembershipAuthority([RoleTypes.Broker], [.. ordinary.Permissions, payment]).RequiresMfa);
         Assert.True(new MembershipAuthority([], []).RequiresMfa);
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, true)]
+    [InlineData(RoleTypes.Operator, true)]
+    [InlineData(RoleTypes.Assessor, false)]
+    [InlineData(RoleTypes.BrokerageAdmin, false)]
+    public void CaseDetails_AreForBrokerAndOperator_WithoutASecondFactor(string roleType, bool allowed)
+    {
+        MembershipAuthority authority = new([roleType], [Held(roleType, TenantOperations.UpdateCaseDetails)]);
+
+        Assert.Equal(allowed, authority.Allows(TenantOperations.UpdateCaseDetails));
+        Assert.Equal(roleType == RoleTypes.BrokerageAdmin, authority.RequiresMfa);
     }
 
     private static HeldPermission Held(string roleType, TenantOperation operation) =>

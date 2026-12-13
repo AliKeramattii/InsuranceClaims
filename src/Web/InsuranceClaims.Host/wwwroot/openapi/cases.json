@@ -358,7 +358,6 @@
     "/api/cases/{caseId}/parties": {
       "get": {
         "operationId": "GetCaseParties",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.Read",
         "x-roles": [
           "Broker",
@@ -417,7 +416,6 @@
       },
       "put": {
         "operationId": "ReplaceCaseParties",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.UpdateDetails",
         "x-roles": [
           "Broker",
@@ -552,7 +550,6 @@
     "/api/cases/{caseId}/insurance-policies": {
       "get": {
         "operationId": "GetCaseInsurancePolicies",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.Read",
         "x-roles": [
           "Broker",
@@ -608,7 +605,6 @@
       },
       "put": {
         "operationId": "ReplaceCaseInsurancePolicies",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.UpdateDetails",
         "x-roles": [
           "Broker",

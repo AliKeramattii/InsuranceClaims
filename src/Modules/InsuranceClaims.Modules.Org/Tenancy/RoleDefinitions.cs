@@ -16,7 +16,10 @@ internal static class RoleDefinitions
     /// <summary>An assessor holds nothing: a case is reached only through an offer or assignment.</summary>
     internal static IReadOnlyList<TenantOperation> Of(string assignableRole) =>
         assignableRole is RoleTypes.Broker or RoleTypes.Operator
-            ? [TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase]
+            ? [
+                TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
+                TenantOperations.UpdateCaseDetails,
+            ]
             : [];
 
     /// <summary>

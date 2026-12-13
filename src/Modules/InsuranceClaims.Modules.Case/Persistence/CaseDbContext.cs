@@ -17,6 +17,10 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
     public DbSet<CaseHistory> CaseHistory => Set<CaseHistory>();
     public DbSet<CaseVehicle> CaseVehicles => Set<CaseVehicle>();
 
+    public DbSet<CaseParty> CaseParties => Set<CaseParty>();
+    public DbSet<CasePartyRole> CasePartyRoles => Set<CasePartyRole>();
+    public DbSet<CaseInsurancePolicy> CaseInsurancePolicies => Set<CaseInsurancePolicy>();
+
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
@@ -81,6 +85,49 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
                 "CK_Case_CaseVehicle_Shape", "[Position] BETWEEN 1 AND 10 AND LEN([VehicleModel]) > 0"));
         });
 
+        modelBuilder.Entity<CaseParty>(party =>
+        {
+            party.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.PartyId });
+            party.Property(x => x.PartyId).ValueGeneratedNever();
+            party.Property(x => x.FullName).HasMaxLength(200);
+            party.Property(x => x.Mobile).HasMaxLength(11).IsUnicode(false);
+            party.Property(x => x.Side).IsCode();
+            party.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            party.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Case_CaseParty_Side",
+                    "[Side] IS NULL OR [Side] IN ('InjuredParty','AtFaultParty')");
+                t.HasCheckConstraint("CK_Case_CaseParty_Shape",
+                    "[Position] BETWEEN 1 AND 20 AND ([VehiclePosition] IS NULL OR [VehiclePosition] BETWEEN 1 AND 2)");
+                t.HasCheckConstraint("CK_Case_CaseParty_Mobile",
+                    "[Mobile] IS NULL OR [Mobile] LIKE '09[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'");
+            });
+        });
+
+        modelBuilder.Entity<CasePartyRole>(role =>
+        {
+            role.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.PartyId, x.Role });
+            role.Property(x => x.Role).IsCode();
+            role.HasOne<CaseParty>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.PartyId })
+                .OnDelete(DeleteBehavior.Restrict);
+            role.ToTable(t => t.HasCheckConstraint("CK_Case_CasePartyRole_Role",
+                "[Role] IN ('Driver','Owner','Injured','Pedestrian','PropertyOwner','Representative')"));
+        });
+
+        modelBuilder.Entity<CaseInsurancePolicy>(policy =>
+        {
+            policy.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.Side, x.Coverage });
+            policy.Property(x => x.Side).IsCode();
+            policy.Property(x => x.Coverage).IsCode();
+            policy.Property(x => x.InsurerName).HasMaxLength(200);
+            policy.Property(x => x.PolicyNumber).HasMaxLength(100);
+            policy.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            policy.ToTable(t => t.HasCheckConstraint("CK_Case_CaseInsurancePolicy_Slot",
+                "[Side] IN ('InjuredParty','AtFaultParty') AND [Coverage] IN ('ThirdParty','Body')"));
+        });
+
         modelBuilder.Entity<CaseHistory>(history =>
         {
             history.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.ChangeId });
@@ -101,6 +148,13 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
         modelBuilder.Entity<CaseHistory>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<CaseVehicle>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+
+        modelBuilder.Entity<CaseParty>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<CasePartyRole>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<CaseInsurancePolicy>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);
