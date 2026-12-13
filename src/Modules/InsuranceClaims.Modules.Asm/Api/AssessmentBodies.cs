@@ -58,7 +58,8 @@ internal sealed record AssignmentResponse(
 
 internal sealed record AssignmentProgressInput(string? State, string? Reason);
 
-internal sealed record AssignmentListResponse(IReadOnlyList<AssignmentResponse> Items);
+internal sealed record AssignmentListResponse(IReadOnlyList<AssignmentResponse> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset);
 
 internal sealed record ReportVersionResponse(
     int VersionNumber,

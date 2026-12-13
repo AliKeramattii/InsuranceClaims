@@ -28,6 +28,34 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task AssignmentQueueFiltersAndPagesWithinTheCurrentAssessor()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Guid firstCase = await s.AddReviewedCaseAsync(s.Data.A);
+        Guid secondCase = await s.AddReviewedCaseAsync(s.Data.A);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using HttpClient other = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using HttpResponseMessage first = await assessor.PostWithKeyAsync(Accept(await OfferAsync(broker, firstCase)), new { }, NewKey());
+        using HttpResponseMessage second = await assessor.PostWithKeyAsync(Accept(await OfferAsync(broker, secondCase)), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+
+        const string Queue = "/api/assignments/mine?state=Active&limit=1";
+        using HttpResponseMessage firstPage = await assessor.GetAsync(Queue, Cancel);
+        var firstBody = await ReadBodyAsync(firstPage);
+        int nextOffset = firstBody.GetProperty("nextOffset").GetInt32();
+        using HttpResponseMessage secondPage = await assessor.GetAsync($"{Queue}&offset={nextOffset}", Cancel);
+        var secondBody = await ReadBodyAsync(secondPage);
+        Assert.False(secondBody.TryGetProperty("nextOffset", out _));
+        Assert.NotEqual(
+            Assert.Single(firstBody.GetProperty("items").EnumerateArray()).GetProperty("assignmentId").GetGuid(),
+            Assert.Single(secondBody.GetProperty("items").EnumerateArray()).GetProperty("assignmentId").GetGuid());
+        Assert.Empty(await ItemsAsync(other, Queue));
+        Assert.Empty(await ItemsAsync(assessor, "/api/assignments/mine?state=Completed"));
+    }
+
+    [Fact]
     public async Task FinancialWorkflowDoesNotAcceptAnOnlyBodilyCase()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

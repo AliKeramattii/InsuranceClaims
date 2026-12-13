@@ -552,22 +552,40 @@ internal static partial class AssessmentEndpoints
     }
 
     private static async Task<IResult> MyAssignmentsAsync(
-        ICaseDirectory cases, AsmDbContext database, ICurrentTenant tenant, CancellationToken cancellationToken)
+        string? state, int? offset, int? limit, HttpContext http, ICaseDirectory cases,
+        AsmDbContext database, ICurrentTenant tenant, CancellationToken cancellationToken)
     {
+        int skip = offset ?? 0;
+        int count = limit ?? ListLimit;
+        Dictionary<string, string[]> errors = [];
+        if (state is not (null or Active or Submitted or Completed or Revoked))
+        {
+            errors["state"] = ["Must be Active, Submitted, Completed or Revoked."];
+        }
+        if (count is < 1 or > ListLimit || skip < 0 || skip > int.MaxValue - count)
+        {
+            errors["page"] = ["Invalid offset or limit."];
+        }
+        if (errors.Count != 0)
+        {
+            return ApiProblem.InvalidFields(errors);
+        }
+
         Guid accountId = Required(tenant).AccountId;
         List<Assignment> assignments = await database.Assignments.AsNoTracking()
-            .Where(x => x.AcceptedByAccountId == accountId)
+            .Where(x => x.AcceptedByAccountId == accountId && (state == null || x.State == state))
             .OrderByDescending(x => x.AcceptedAt).ThenBy(x => x.AssignmentId)
-            .Take(ListLimit)
+            .Skip(skip).Take(count + 1)
             .ToListAsync(cancellationToken);
 
         List<AssignmentResponse> items = [];
-        foreach (Assignment assignment in assignments)
+        foreach (Assignment assignment in assignments.Take(count))
         {
             items.Add(await ForAssessorAsync(assignment, cases, database, cancellationToken));
         }
 
-        return Results.Ok(new AssignmentListResponse(items));
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new AssignmentListResponse(items, assignments.Count > count ? skip + count : null));
     }
 
     private static async Task<IResult> RevokeAssignmentAsync(
@@ -667,7 +685,7 @@ internal static partial class AssessmentEndpoints
         Assignment assignment, ICaseDirectory cases, AsmDbContext database, CancellationToken cancellationToken)
     {
         if (assignment.State != Active
-            || await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken) is not { State: Open } view)
+            || await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken) is not { State: Open, LossKind: not "Bodily" } view)
         {
             return ToResponse(assignment);
         }

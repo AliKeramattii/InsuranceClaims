@@ -727,7 +727,13 @@
         "x-roles": [
           "Assessor"
         ],
-        "summary": "Own assignments, newest first; case data only for Active ones",
+        "summary": "Page the current assessor's assignments, newest first",
+        "description": "Case details require an active assignment within the supported assessment scope.",
+        "parameters": [
+          { "name": "state", "in": "query", "schema": { "enum": ["Active", "Submitted", "Completed", "Revoked"] } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 } }
+        ],
         "responses": {
           "200": {
             "description": "Own assignments",
@@ -760,6 +766,10 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid state or page",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "401": {
             "$ref": "#/components/responses/AuthenticationRequired"
@@ -2129,6 +2139,7 @@
       "AssignmentList": {
         "type": "object",
         "properties": {
+          "nextOffset": { "type": "integer", "minimum": 1 },
           "items": {
             "type": "array",
             "items": {
