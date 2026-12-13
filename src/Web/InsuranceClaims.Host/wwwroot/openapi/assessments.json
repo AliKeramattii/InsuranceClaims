@@ -205,6 +205,140 @@
         }
       }
     },
+    "/api/cases/{caseId}/assessment/assignments/{assignmentId}/progress-history": {
+      "get": {
+        "operationId": "GetAssessmentProgressHistory",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "x-permission": "Assessment.Read",
+        "summary": "Read audited progress changes for the selected assignment, oldest first",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "History page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextOffset"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "changeId",
+                          "beforeState",
+                          "afterState",
+                          "reason",
+                          "actorAccountId",
+                          "occurredAt"
+                        ],
+                        "properties": {
+                          "changeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "beforeState": {
+                            "enum": [
+                              "Assigned",
+                              "InProgress",
+                              "AwaitingDocuments"
+                            ]
+                          },
+                          "afterState": {
+                            "enum": [
+                              "InProgress",
+                              "AwaitingDocuments"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 500
+                          },
+                          "actorAccountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextOffset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
     "/api/cases/{caseId}/assessment-rounds/{offerId}/resolve": {
       "post": {
         "operationId": "ResolveAssessmentRound",

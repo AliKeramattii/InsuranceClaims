@@ -120,6 +120,10 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
             && change.Reason == "Synthetic document missing");
         Assert.Contains(changes, change => change.BeforeState == "AwaitingDocuments"
             && change.Reason == "Synthetic document reviewed");
+        using HttpResponseMessage history = await broker.GetAsync(
+            $"/api/cases/{caseId}/assessment/assignments/{id}/progress-history", Cancel);
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        Assert.Equal(3, (await ReadBodyAsync(history)).GetProperty("items").GetArrayLength());
     }
 
     [Fact]

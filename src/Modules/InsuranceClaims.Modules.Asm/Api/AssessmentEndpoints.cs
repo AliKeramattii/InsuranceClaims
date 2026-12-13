@@ -56,6 +56,9 @@ internal static partial class AssessmentEndpoints
         cases.MapGet("assessment", GetCaseAssessmentAsync)
             .WithName("GetCaseAssessment")
             .RequirePermission(TenantOperations.ReadAssessment);
+        cases.MapGet("assessment/assignments/{assignmentId:guid}/progress-history", ListProgressHistoryAsync)
+            .WithName("GetAssessmentProgressHistory")
+            .RequirePermission(TenantOperations.ReadAssessment);
         cases.MapPost("assessment-rounds/{offerId:guid}/resolve", ResolveRoundAsync)
             .WithName("ResolveAssessmentRound")
             .RequirePermission(TenantOperations.ResolveAssessmentRounds);

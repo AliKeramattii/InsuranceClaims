@@ -20,14 +20,24 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void CheckChanges()
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        if (ChangeTracker.Entries().Any(entry => (entry.State is EntityState.Modified or EntityState.Deleted)
+            && (entry.Entity is ClaimAmountDecision or ClaimPaymentVersion or ClaimPaymentDiscrepancy or ClaimReferral)))
+        {
+            throw new InvalidOperationException("Claim referrals and financial history are append-only.");
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

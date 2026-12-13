@@ -65,6 +65,10 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
             x => x.GetProperty("amountRials").GetString() == "55");
         Guid paymentId = current.GetProperty("paymentId").GetGuid();
         int paymentVersion = current.GetProperty("versionNumber").GetInt32();
+        using HttpResponseMessage paymentHistory = await broker.GetAsync($"{payments}/{paymentId}/history", Cancel);
+        Assert.Equal(HttpStatusCode.OK, paymentHistory.StatusCode);
+        Assert.Equal(["55", "90"], (await ReadBodyAsync(paymentHistory)).GetProperty("items").EnumerateArray()
+            .Select(x => x.GetProperty("amountRials").GetString()));
         string reportPath = payments + $"/{paymentId}/discrepancies";
         var report = new { paymentVersionNumber = paymentVersion, reason = "Synthetic discrepancy report" };
         const string Key = "synthetic-financial-discrepancy";

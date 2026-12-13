@@ -12,6 +12,41 @@ namespace InsuranceClaims.Modules.Clm.Api;
 
 internal static partial class ClaimDraftEndpoints
 {
+    private static async Task<IResult> GetPaymentHistoryAsync(Guid caseId, Guid requestId, Guid paymentId,
+        int? beforeVersion, HttpContext http, ClmDbContext database, ICurrentTenant tenant, IDisclosureAudit audit,
+        CancellationToken cancellationToken)
+    {
+        if (beforeVersion is <= 0)
+        {
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
+            {
+                ["beforeVersion"] = ["Must be greater than zero."],
+            });
+        }
+
+        if (!await database.Payments.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
+            && x.PaymentId == paymentId, cancellationToken))
+        {
+            return Unavailable();
+        }
+
+        var page = await database.PaymentVersions.AsNoTracking().Where(x => x.CaseId == caseId
+                && x.RequestId == requestId && x.PaymentId == paymentId
+                && (beforeVersion == null || x.VersionNumber < beforeVersion))
+            .OrderByDescending(x => x.VersionNumber).Take(ListLimit + 1)
+            .Select(x => new { x.VersionNumber, x.State, x.PaymentDate, x.AmountRials, x.RecordedAt })
+            .ToListAsync(cancellationToken);
+
+        await AuditFinancialReadAsync(audit, Tenant(tenant), requestId, cancellationToken);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new
+        {
+            items = page.Take(ListLimit).Select(x => new PaymentHistoryEntry(x.VersionNumber, x.State, x.PaymentDate,
+                ClaimFinancialSummary.Rials(x.AmountRials), x.RecordedAt)),
+            nextBeforeVersion = page.Count > ListLimit ? (int?)page[ListLimit - 1].VersionNumber : null,
+        });
+    }
+
     private static async Task<IResult> ListPaymentsAsync(Guid caseId, Guid requestId, int? offset, int? limit,
         HttpContext http, ClmDbContext database, ICurrentTenant tenant, IDisclosureAudit audit,
         CancellationToken cancellationToken)
@@ -151,4 +186,6 @@ internal static partial class ClaimDraftEndpoints
 
 internal sealed record ReportPaymentDiscrepancyInput(int? PaymentVersionNumber, string? Reason);
 internal sealed record PaymentSummary(Guid PaymentId, int VersionNumber, string State, DateOnly PaymentDate, string AmountRials);
+internal sealed record PaymentHistoryEntry(int VersionNumber, string State, DateOnly PaymentDate, string AmountRials,
+    DateTimeOffset RecordedAt);
 internal sealed record ClaimPaymentList(IReadOnlyList<PaymentSummary> Items, int? NextOffset);

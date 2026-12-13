@@ -148,6 +148,128 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/payments/{paymentId}/history": {
+      "get": {
+        "operationId": "GetClaimPaymentHistory",
+        "x-roles": [
+          "Broker"
+        ],
+        "x-permission": "ClaimFinance.Read",
+        "summary": "Read audited payment versions, newest first",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "paymentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "beforeVersion",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "History page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextBeforeVersion"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "versionNumber",
+                          "state",
+                          "paymentDate",
+                          "amountRials",
+                          "recordedAt"
+                        ],
+                        "properties": {
+                          "versionNumber": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "state": {
+                            "enum": [
+                              "Valid",
+                              "SuspectedDuplicate",
+                              "Discrepancy",
+                              "Voided"
+                            ]
+                          },
+                          "paymentDate": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "amountRials": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "nextBeforeVersion": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/payments/{paymentId}/discrepancies": {
       "post": {
         "operationId": "ReportClaimPaymentDiscrepancy",
