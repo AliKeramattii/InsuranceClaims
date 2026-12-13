@@ -37,7 +37,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 TenantOperations.ApproveInsurerClaimAmounts);
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
-                TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections);
+                TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections,
+                TenantOperations.RecordClaimDisposition);
 
             await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
             {
@@ -45,6 +46,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 {
                     services.AddSingleton<IFreshMfaEvidence, TestActionProof>();
                     services.AddSingleton<IApprovedAmountEvidence, TestAmountEvidence>();
+                    services.AddSingleton<IClaimDispositionEvidence, TestDispositionEvidence>();
                 },
             });
             using HttpClient carrier = await host.SignedInAsync(data.B.Broker.AccountId, membershipId, insurerId);
@@ -138,6 +140,16 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage knownZero = await broker.GetAsync(
                 $"/api/cases/{data.A.CaseId}/claims/{acceptedRequest}/financial-summary", Cancel);
             Assert.Equal("0", (await ReadBodyAsync(knownZero)).GetProperty("approvedAmountRials").GetString());
+            string dispositionPath = $"/api/cases/{data.A.CaseId}/claims/{acceptedRequest}/disposition";
+            var closure = new { reason = "Synthetic zero-approved disposition", evidenceDocumentId = data.A.DocumentId,
+                evidenceVersionId = receipt };
+            using HttpResponseMessage disposition = await broker.PostWithHeaderIfMatchAsync(dispositionPath, closure, approved.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.OK, disposition.StatusCode);
+            Assert.Equal("ZeroApproved", (await ReadBodyAsync(disposition)).GetProperty("outcome").GetString());
+            using HttpResponseMessage duplicate = await broker.PostWithHeaderIfMatchAsync(dispositionPath, closure, disposition.Headers.ETag!.Tag);
+            await AssertProblemAsync(duplicate, HttpStatusCode.Conflict, "claim_already_disposed");
+            using HttpResponseMessage read = await broker.GetAsync(dispositionPath, Cancel);
+            Assert.Equal(receipt, (await ReadBodyAsync(read)).GetProperty("evidenceVersionId").GetGuid());
         }
         finally
         {
@@ -191,7 +203,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
     private sealed class TestActionProof : IFreshMfaEvidence
     {
         public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
-            Task.FromResult(operationCode is "ClaimFinance.ReportExternalPayment" or "ClaimFinance.ApproveInitialAmount");
+            Task.FromResult(operationCode is "ClaimFinance.ReportExternalPayment" or "ClaimFinance.ApproveInitialAmount" or "ClaimDisposition.Record");
     }
 
     private sealed class TestAmountEvidence : IApprovedAmountEvidence
@@ -199,6 +211,13 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         public Task<bool> IsVerifiedAsync(InsurerContext actor, Guid referralId, int claimVersionNumber, decimal amountRials,
             Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
             Task.FromResult(amountRials == 0 && claimVersionNumber == 1);
+    }
+
+    private sealed class TestDispositionEvidence : IClaimDispositionEvidence
+    {
+        public Task<bool> IsVerifiedAsync(TenantContext actor, Guid caseId, Guid requestId, int versionNumber, string outcome,
+            Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
+            Task.FromResult(outcome == "ZeroApproved" && versionNumber == 1);
     }
 
     private static async Task<Guid> SeedReferralAsync(string connectionString, TwoTenants data, Guid insurerId,

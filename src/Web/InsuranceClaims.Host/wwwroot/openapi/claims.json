@@ -366,6 +366,63 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/disposition": {
+      "get": {
+        "operationId": "GetClaimDisposition",
+        "x-roles": ["Broker"],
+        "x-permission": "ClaimFinance.Read",
+        "summary": "Read the recorded claim disposition",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" }
+        ],
+        "responses": {
+          "200": { "description": "Audited claim disposition", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ClaimDisposition" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "RecordClaimDisposition",
+        "x-roles": ["Broker"],
+        "x-permission": "ClaimFinance.Read+ClaimDisposition.Record",
+        "summary": "Record evidenced disposition of a final claim version",
+        "description": "Requires settled finances or a final rejection, no open objections or discrepancies, and verified evidence for the exact version.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["reason", "evidenceDocumentId", "evidenceVersionId"],
+          "properties": {
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "evidenceDocumentId": { "type": "string", "format": "uuid" },
+            "evidenceVersionId": { "type": "string", "format": "uuid" }
+          }
+        } } } },
+        "responses": {
+          "200": {
+            "description": "Disposition recorded",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ClaimDisposition" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "permission_denied or fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "case_not_open, claim_already_disposed, claim_disposition_blocked or claim_disposition_evidence_unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "If-Match required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/financial-summary": {
       "get": {
         "operationId": "GetClaimFinancialSummary",
@@ -1161,6 +1218,19 @@
           "paymentVersionNumber": { "type": "integer", "minimum": 1 },
           "state": { "const": "Open" },
           "reportedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ClaimDisposition": {
+        "type": "object",
+        "required": ["claimVersionNumber", "outcome", "reason", "evidenceDocumentId", "evidenceVersionId", "actorAccountId", "recordedAt"],
+        "properties": {
+          "claimVersionNumber": { "type": "integer", "minimum": 1 },
+          "outcome": { "enum": ["Settled", "ZeroApproved", "FinalRejectionResolved"] },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "evidenceDocumentId": { "type": "string", "format": "uuid" },
+          "evidenceVersionId": { "type": "string", "format": "uuid" },
+          "actorAccountId": { "type": "string", "format": "uuid" },
+          "recordedAt": { "type": "string", "format": "date-time" }
         }
       },
       "ClaimObjectionReviewInput": {

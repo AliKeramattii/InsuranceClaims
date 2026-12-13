@@ -80,6 +80,55 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimDisposition", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ClaimVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvidenceDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber");
+
+                    b.ToTable("Clm_ClaimDisposition", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimDisposition_Outcome", "[Outcome] IN ('Settled', 'ZeroApproved', 'FinalRejectionResolved')");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimDisposition_Reason", "LEN([Reason]) > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimDisposition_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimDraftItem", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -578,6 +627,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         .HasForeignKey("OwnerTenantId", "ReferralId", "ResponseSequence")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimDisposition", b =>
+                {
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")

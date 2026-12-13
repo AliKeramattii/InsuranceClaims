@@ -16,6 +16,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
     {
         "Case.Close" or "Case.Reopen" or "ClaimFinance.ReportExternalPayment" => "caseId",
         "ClaimFinance.ApproveInitialAmount" => "referralId",
+        "ClaimDisposition.Record" => "requestId",
         _ => null,
     };
 

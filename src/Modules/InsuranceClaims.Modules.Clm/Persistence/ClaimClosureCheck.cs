@@ -17,7 +17,10 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         }
         ClmDbContext database = locked ?? currentDatabase;
         List<string> blockers = [];
-        if (await database.Requests.AnyAsync(x => x.CaseId == caseId && x.State != "Cancelled", cancellationToken))
+        if (await database.Requests.Where(request => request.CaseId == caseId && request.State != "Cancelled")
+            .AnyAsync(request => !database.Dispositions.Any(decision => decision.CaseId == caseId && decision.RequestId == request.RequestId
+                && !database.Versions.Any(version => version.CaseId == caseId && version.RequestId == request.RequestId
+                    && version.VersionNumber > decision.ClaimVersionNumber)), cancellationToken))
         {
             blockers.Add("claim_disposition_pending");
         }
@@ -25,11 +28,7 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         {
             blockers.Add("financial_discrepancy_open");
         }
-        if (await database.Objections.Where(objection => objection.CaseId == caseId)
-            .AnyAsync(objection => !database.ObjectionReviews
-                .Where(review => review.ReferralId == objection.ReferralId && review.ObjectionId == objection.ObjectionId)
-                .OrderByDescending(review => review.Sequence)
-                .Take(1).Any(review => review.State == "Invalid" || review.State == "Resolved"), cancellationToken))
+        if (await database.OpenObjections(caseId).AnyAsync(cancellationToken))
         {
             blockers.Add("claim_objection_pending");
         }
