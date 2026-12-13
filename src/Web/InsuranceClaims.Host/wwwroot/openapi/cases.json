@@ -1476,6 +1476,68 @@
         }
       }
     },
+    "/api/cases/{caseId}/document-requests/{requestId}/items/{itemId}/reviews": {
+      "get": {
+        "operationId": "ListDocumentRequestItemReviews",
+        "summary": "Read the audited version review history for the selected item",
+        "x-roles": ["Broker", "Operator"],
+        "x-permission": "DocumentRequest.Read",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "name": "requestId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "itemId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Review history in sequence order", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["items", "nextOffset"], "properties": {
+              "items": { "type": "array", "items": { "$ref": "#/components/schemas/DocumentItemReview" } },
+              "nextOffset": { "type": ["integer", "null"], "minimum": 1 }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "ReviewDocumentRequestItem",
+        "summary": "Review a verified response for the exact document request item and recipient",
+        "description": "Use the document request's ETag for If-Match. Only the addressed item is reviewed.",
+        "x-roles": ["Broker", "Operator"],
+        "x-permission": "DocumentRequest.Read+DocumentRequest.Review",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "name": "requestId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "itemId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["outcome", "reason", "documentId", "versionId"], "properties": {
+            "outcome": { "enum": ["Accepted", "CorrectionRequired", "Rejected"] },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "documentId": { "type": "string", "format": "uuid" },
+            "versionId": { "type": "string", "format": "uuid" }
+          }
+        } } } },
+        "responses": {
+          "200": { "description": "Review appended to the item's history", "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DocumentItemReview" } } } },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "document_request_not_open, document_response_evidence_unavailable or document_response_already_reviewed",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/document-requests/{requestId}/cancel": {
       "post": {
         "operationId": "CancelDocumentRequest",
@@ -2137,6 +2199,19 @@
             },
             "minItems": 1
           }
+        }
+      },
+      "DocumentItemReview": {
+        "type": "object",
+        "required": ["sequence", "documentId", "versionId", "outcome", "reason", "reviewedAt", "reviewedByAccountId"],
+        "properties": {
+          "sequence": { "type": "integer", "minimum": 1 },
+          "documentId": { "type": "string", "format": "uuid" },
+          "versionId": { "type": "string", "format": "uuid" },
+          "outcome": { "enum": ["Accepted", "CorrectionRequired", "Rejected"] },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "reviewedAt": { "type": "string", "format": "date-time" },
+          "reviewedByAccountId": { "type": "string", "format": "uuid" }
         }
       },
       "DocumentRequestItem": {

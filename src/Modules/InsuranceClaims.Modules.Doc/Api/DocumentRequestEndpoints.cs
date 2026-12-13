@@ -21,7 +21,7 @@ namespace InsuranceClaims.Modules.Doc.Api;
 /// closure. Every change is committed with its audit record and outbox event.
 /// Contract: wwwroot/openapi/cases.json in the host.
 /// </summary>
-internal static class DocumentRequestEndpoints
+internal static partial class DocumentRequestEndpoints
 {
     internal const int ListLimit = 100;
     internal const int MaxItems = 20;
@@ -49,6 +49,13 @@ internal static class DocumentRequestEndpoints
         requests.MapPost("{requestId:guid}/cancel", CancelAsync)
             .WithName("CancelDocumentRequest")
             .RequirePermission(TenantOperations.ManageDocumentRequests);
+        requests.MapGet("{requestId:guid}/items/{itemId:guid}/reviews", ListItemReviewsAsync)
+            .WithName("ListDocumentRequestItemReviews")
+            .RequirePermission(TenantOperations.ReadDocumentRequests);
+        requests.MapPost("{requestId:guid}/items/{itemId:guid}/reviews", ReviewItemAsync)
+            .WithName("ReviewDocumentRequestItem")
+            .RequirePermission(TenantOperations.ReadDocumentRequests)
+            .RequirePermission(TenantOperations.ReviewDocumentRequestItems);
     }
 
     private static async Task<IResult> ListAsync(
@@ -306,15 +313,9 @@ internal static class DocumentRequestEndpoints
             return Unavailable();
         }
 
-        var ifMatch = http.Request.Headers.IfMatch;
-        if (ifMatch.Count == 0)
+        if (RequireVersion(http, request) is { } refusal)
         {
-            return new ApiProblem(StatusCodes.Status428PreconditionRequired);
-        }
-
-        if (ifMatch.Count != 1 || !string.Equals(ifMatch[0], Quoted(VersionOf(request)), StringComparison.Ordinal))
-        {
-            return new ApiProblem(StatusCodes.Status412PreconditionFailed);
+            return refusal;
         }
 
         if (request.State != Open)
@@ -433,6 +434,17 @@ internal static class DocumentRequestEndpoints
     private static string Quoted(string version) => $"\"{version}\"";
 
     private static void SetETag(HttpContext http, string version) => http.Response.Headers.ETag = Quoted(version);
+
+    private static ApiProblem? RequireVersion(HttpContext http, DocumentRequest request)
+    {
+        var ifMatch = http.Request.Headers.IfMatch;
+        if (ifMatch.Count == 0)
+        {
+            return new ApiProblem(StatusCodes.Status428PreconditionRequired);
+        }
+        return ifMatch is [{ } version] && string.Equals(version, Quoted(VersionOf(request)), StringComparison.Ordinal)
+            ? null : new ApiProblem(StatusCodes.Status412PreconditionFailed);
+    }
 
     private static IResult Created(HttpContext http, Guid caseId, DocumentRequestResponse body, string version)
     {

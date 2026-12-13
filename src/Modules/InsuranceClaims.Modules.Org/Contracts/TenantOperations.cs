@@ -60,6 +60,9 @@ public static class TenantOperations
     public static TenantOperation ManageDocumentRequests { get; } =
         new("DocumentRequest.Manage", "DocumentRequest", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
+    public static TenantOperation ReviewDocumentRequestItems { get; } =
+        new("DocumentRequest.Review", "DocumentRequest", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
     public static TenantOperation ManageAssessmentOffers { get; } =
         new("AssessmentOffer.Manage", "AssessmentOffer", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 

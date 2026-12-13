@@ -276,6 +276,7 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Asm_AssignmentProgressChange WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_Assignment WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_AssessmentOffer WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Doc_DocumentRequestItemReview WHERE OwnerTenantId = @tenant;
             UPDATE dbo.Doc_Document SET CurrentVersionId = NULL WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_DocumentVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;

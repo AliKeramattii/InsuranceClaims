@@ -55,7 +55,7 @@ public sealed class TenantFilterModelTests
                 "Clm_ClaimObjection", "Clm_ClaimObjectionReview", "Clm_ClaimPayment", "Clm_ClaimPaymentDiscrepancy",
                 "Clm_ClaimPaymentVersion", "Clm_ClaimReferral",
                 "Clm_ClaimRequest", "Clm_ClaimReviewEvent", "Clm_ClaimVersion",
-                "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem",
+                "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem", "Doc_DocumentRequestItemReview",
                 "Doc_DocumentVersion", "Doc_FileObject", "Ops_TechnicalReceipt",
             ],
             owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
@@ -107,6 +107,7 @@ public sealed class TenantFilterModelTests
             claims.ObjectionReviews.ToQueryString(),
             doc.DocumentRequests.ToQueryString(),
             doc.DocumentRequestItems.ToQueryString(),
+            doc.DocumentRequestItemReviews.ToQueryString(),
             doc.Documents.ToQueryString(),
             doc.DocumentVersions.ToQueryString(),
             doc.FileObjects.ToQueryString(),

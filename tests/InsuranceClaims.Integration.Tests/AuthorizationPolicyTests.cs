@@ -49,6 +49,8 @@ public sealed class AuthorizationPolicyTests
             "POST /api/cases/{caseId:guid}/document-requests/ -> DocumentRequest.Manage",
             "GET /api/cases/{caseId:guid}/document-requests/{requestId:guid} -> DocumentRequest.Read",
             "POST /api/cases/{caseId:guid}/document-requests/{requestId:guid}/cancel -> DocumentRequest.Manage",
+            "GET /api/cases/{caseId:guid}/document-requests/{requestId:guid}/items/{itemId:guid}/reviews -> DocumentRequest.Read",
+            "POST /api/cases/{caseId:guid}/document-requests/{requestId:guid}/items/{itemId:guid}/reviews -> DocumentRequest.Read+DocumentRequest.Review",
             "GET /api/cases/{caseId:guid}/review -> Case.Read",
             "GET /api/cases/{caseId:guid}/duplicate-candidates -> Case.Read",
             "GET /api/cases/{caseId:guid}/parties -> Case.Read",

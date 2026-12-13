@@ -31,3 +31,18 @@ internal sealed class DocumentRequestItem
     /// <summary>A party of the case when the request was made. The party belongs to another module.</summary>
     public Guid? RecipientPartyId { get; set; }
 }
+
+internal sealed class DocumentRequestItemReview
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public Guid ItemId { get; set; }
+    public int Sequence { get; set; }
+    public Guid DocumentId { get; set; }
+    public Guid VersionId { get; set; }
+    public required string Outcome { get; set; }
+    public required string Reason { get; set; }
+    public Guid ReviewedByAccountId { get; set; }
+    public DateTimeOffset ReviewedAt { get; set; }
+}

@@ -65,7 +65,7 @@ public sealed class OpenApiContractTests
                 or "ResolveAssessmentRound" or "CloseCase" or "ReopenCase" or "SubmitClaimRequest" or "ReviseClaimRequest"
                 or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
                 or "ReportUnverifiedExternalPayment" or "ApproveInitialClaimAmount" or "ReviewClaimObjection" or "RecordClaimDisposition"
-                or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship";
+                or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship" or "ReviewDocumentRequestItem";
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
@@ -150,6 +150,7 @@ public sealed class OpenApiContractTests
                     .Replace("{version}", "1", StringComparison.Ordinal)
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{requestId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{itemId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{referralId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{paymentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{objectionId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)

@@ -17,6 +17,7 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
 
     public DbSet<DocumentRequest> DocumentRequests => Set<DocumentRequest>();
     public DbSet<DocumentRequestItem> DocumentRequestItems => Set<DocumentRequestItem>();
+    public DbSet<DocumentRequestItemReview> DocumentRequestItemReviews => Set<DocumentRequestItemReview>();
 
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
@@ -30,15 +31,24 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void CheckChanges()
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        if (ChangeTracker.Entries<DocumentRequestItemReview>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Document item reviews are append-only.");
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -117,6 +127,25 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
             item.HasOne<DocumentRequest>().WithMany()
                 .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId })
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DocumentRequestItemReview>(review =>
+        {
+            review.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ItemId, x.Sequence });
+            review.Property(x => x.Sequence).ValueGeneratedNever();
+            review.Property(x => x.Outcome).IsCode();
+            review.Property(x => x.Reason).HasMaxLength(500);
+            review.HasOne<DocumentRequestItem>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ItemId });
+            review.HasOne<DocumentVersion>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.DocumentId, x.VersionId });
+            review.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            review.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Doc_DocumentRequestItemReview_Outcome", "[Outcome] IN ('Accepted','CorrectionRequired','Rejected')");
+                t.HasCheckConstraint("CK_Doc_DocumentRequestItemReview_Sequence", "[Sequence] > 0");
+                t.HasCheckConstraint("CK_Doc_DocumentRequestItemReview_Reason", "LEN([Reason]) > 0");
+            });
         });
 
         // Every read of tenant data is limited to the current tenant (AC-T032-03).
