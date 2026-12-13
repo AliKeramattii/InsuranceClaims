@@ -11,38 +11,11 @@
         "operationId": "ListCases",
         "summary": "List cases of the current tenant, newest first",
         "parameters": [
-          {
-            "name": "state",
-            "in": "query",
-            "required": false,
-            "description": "Only cases in this state.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Draft",
-                "Open",
-                "DestinationReview",
-                "Duplicate",
-                "Cancelled",
-                "Closed"
-              ]
-            },
-            "example": "Open"
-          },
-          {
-            "name": "reviewReadiness",
-            "in": "query",
-            "required": false,
-            "description": "Only cases with this review readiness.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "NotConfirmed",
-                "Ready"
-              ]
-            },
-            "example": "NotConfirmed"
-          },
+          { "$ref": "#/components/parameters/StateFilter" },
+          { "$ref": "#/components/parameters/ReviewReadinessFilter" },
+          { "$ref": "#/components/parameters/CaseReference" },
+          { "$ref": "#/components/parameters/CreatedFrom" },
+          { "$ref": "#/components/parameters/CreatedBefore" },
           { "$ref": "#/components/parameters/PageOffset" },
           { "$ref": "#/components/parameters/PageLimit" }
         ],
@@ -117,11 +90,19 @@
       "get": {
         "operationId": "CaseSummary",
         "summary": "Counts of the cases of the current tenant by state, read from the database at this moment. Needs Case.Read.",
+        "parameters": [
+          { "$ref": "#/components/parameters/StateFilter" },
+          { "$ref": "#/components/parameters/ReviewReadinessFilter" },
+          { "$ref": "#/components/parameters/CaseReference" },
+          { "$ref": "#/components/parameters/CreatedFrom" },
+          { "$ref": "#/components/parameters/CreatedBefore" }
+        ],
         "responses": {
           "200": {
             "description": "The counts; every state is present, also with zero",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CaseSummary" } } }
           },
+          "400": { "description": "Invalid filter", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "default": { "$ref": "#/components/responses/Failure" }
@@ -1589,6 +1570,11 @@
   },
   "components": {
     "parameters": {
+      "StateFilter": { "name": "state", "in": "query", "schema": { "enum": ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"] } },
+      "ReviewReadinessFilter": { "name": "reviewReadiness", "in": "query", "schema": { "enum": ["NotConfirmed", "Ready"] } },
+      "CaseReference": { "name": "reference", "in": "query", "description": "Exact case identifier within the current tenant.", "schema": { "type": "string", "format": "uuid" } },
+      "CreatedFrom": { "name": "createdFrom", "in": "query", "description": "Inclusive case creation date at midnight UTC.", "schema": { "type": "string", "format": "date" } },
+      "CreatedBefore": { "name": "createdBefore", "in": "query", "description": "Exclusive case creation date at midnight UTC.", "schema": { "type": "string", "format": "date" } },
       "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
       "PageOffset": {
         "name": "offset",

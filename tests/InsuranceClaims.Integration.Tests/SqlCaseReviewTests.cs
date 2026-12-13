@@ -20,8 +20,16 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
     public async Task TheList_IsFilteredByStateAndReadiness_WithinTheTenant()
     {
         await using Scenario s = await Scenario.StartAsync(schema);
-        Guid open = await s.AddCaseAsync(s.Data.A, x => x.State = "Open");
-        Guid ready = await s.AddCaseAsync(s.Data.A, x => x.State = "Open");
+        Guid open = await s.AddCaseAsync(s.Data.A, x =>
+        {
+            x.State = "Open";
+            x.CreatedAt = new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero);
+        });
+        Guid ready = await s.AddCaseAsync(s.Data.A, x =>
+        {
+            x.State = "Open";
+            x.CreatedAt = new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero);
+        });
         await s.ConfirmAsync(s.Data.A, ready);
         Guid foreign = await s.AddCaseAsync(s.Data.B, x => x.State = "Open");
         await s.ConfirmAsync(s.Data.B, foreign);
@@ -33,6 +41,12 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
         Assert.Equal([open], await IdsAsync(client, "?state=Open&reviewReadiness=NotConfirmed"));
         Assert.Equal(3, (await IdsAsync(client, string.Empty)).Length);
         Assert.Empty(await IdsAsync(client, "?state=Closed"));
+        Assert.Equal([ready], await IdsAsync(client, $"?reference={ready}"));
+        Assert.Empty(await IdsAsync(client, $"?reference={foreign}"));
+        const string Window = "?state=Open&createdFrom=2026-12-12&createdBefore=2026-12-13";
+        Assert.Equal([open], await IdsAsync(client, Window));
+        using HttpResponseMessage summary = await client.GetAsync("/api/cases/summary" + Window, Cancel);
+        Assert.Equal(1, (await ReadBodyAsync(summary)).GetProperty("total").GetInt32());
 
         using HttpResponseMessage first = await client.GetAsync("/api/cases?state=Open&limit=1", Cancel);
         JsonElement firstPage = await ReadBodyAsync(first);

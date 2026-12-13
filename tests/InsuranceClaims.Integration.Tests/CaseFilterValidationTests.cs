@@ -6,6 +6,30 @@ namespace InsuranceClaims.Integration.Tests;
 /// <summary>The filters of the case list, without stored data.</summary>
 public sealed class CaseFilterValidationTests
 {
+    [Fact]
+    public void SearchUsesExactReferenceAndUtcCalendarBoundaries()
+    {
+        Guid caseId = Guid.NewGuid();
+        Dictionary<string, string[]> errors = [];
+        CaseSearchFilter filter = CaseEndpoints.ValidateSearch(caseId.ToString(), "2026-12-13", "2026-12-14", errors);
+        Assert.Empty(errors);
+        Assert.Equal(caseId, filter.CaseId);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), filter.CreatedFrom);
+        Assert.Equal(new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero), filter.CreatedBefore);
+    }
+
+    [Theory]
+    [InlineData("2026-12-13", "2026-12-13", "createdBefore")]
+    [InlineData("2026-12-14", "2026-12-13", "createdBefore")]
+    [InlineData("2026-12-13T23:59:59Z", null, "createdFrom")]
+    [InlineData(null, "2026-02-30", "createdBefore")]
+    public void SearchRejectsNonCalendarDatesAndEmptyRanges(string? from, string? before, string field)
+    {
+        Dictionary<string, string[]> errors = [];
+        CaseEndpoints.ValidateSearch(null, from, before, errors);
+        Assert.Equal(field, Assert.Single(errors.Keys));
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("Draft", "Ready")]

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Data.Common;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -79,10 +80,12 @@ internal static partial class CaseEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        string? state, string? reviewReadiness, int? offset, int? limit,
+        string? state, string? reviewReadiness, string? reference, string? createdFrom, string? createdBefore,
+        int? offset, int? limit,
         CaseDbContext database, CancellationToken cancellationToken)
     {
         Dictionary<string, string[]> errors = ValidateFilters(state, reviewReadiness);
+        CaseSearchFilter search = ValidateSearch(reference, createdFrom, createdBefore, errors);
         ValidatePage(offset, limit, errors);
         if (errors.Count > 0)
         {
@@ -92,7 +95,7 @@ internal static partial class CaseEndpoints
         int start = offset ?? 0;
         int size = limit ?? ListLimit;
         // Tenant and queue filters apply before paging. Fetch one extra row to detect the next page.
-        List<CaseRecord> records = await Filtered(database, state, reviewReadiness)
+        List<CaseRecord> records = await search.Apply(Filtered(database, state, reviewReadiness))
             .OrderByDescending(x => x.CreatedAt)
             .ThenBy(x => x.CaseId)
             .Skip(start)
@@ -120,16 +123,63 @@ internal static partial class CaseEndpoints
     }
 
     /// <summary>Counts of the tenant's cases by state, from the database at this moment. Nothing is cached or estimated.</summary>
-    private static async Task<IResult> SummaryAsync(CaseDbContext database, CancellationToken cancellationToken)
+    private static async Task<IResult> SummaryAsync(string? state, string? reviewReadiness, string? reference,
+        string? createdFrom, string? createdBefore, CaseDbContext database, CancellationToken cancellationToken)
     {
-        Dictionary<string, int> counts = await database.CaseRecords.AsNoTracking()
+        Dictionary<string, string[]> errors = ValidateFilters(state, reviewReadiness);
+        CaseSearchFilter search = ValidateSearch(reference, createdFrom, createdBefore, errors);
+        if (errors.Count != 0)
+        {
+            return ApiProblem.InvalidFields(errors);
+        }
+
+        Dictionary<string, int> counts = await search.Apply(Filtered(database, state, reviewReadiness))
             .GroupBy(x => x.State)
             .Select(group => new { State = group.Key, Count = group.Count() })
             .ToDictionaryAsync(x => x.State, x => x.Count, cancellationToken);
 
         return Results.Ok(new CaseSummaryResponse(
             counts.Values.Sum(),
-            [.. States.Select(state => new StateCount(state, counts.GetValueOrDefault(state)))]));
+            [.. States.Select(code => new StateCount(code, counts.GetValueOrDefault(code)))]));
+    }
+
+    internal static CaseSearchFilter ValidateSearch(string? reference, string? createdFrom, string? createdBefore,
+        Dictionary<string, string[]> errors)
+    {
+        Guid? caseId = null;
+        if (reference is not null)
+        {
+            if (Guid.TryParseExact(reference, "D", out Guid parsed) && parsed != Guid.Empty)
+            {
+                caseId = parsed;
+            }
+            else
+            {
+                errors["reference"] = ["Must be the exact case identifier."];
+            }
+        }
+
+        DateTimeOffset? from = DateBoundary(createdFrom, nameof(createdFrom), errors);
+        DateTimeOffset? before = DateBoundary(createdBefore, nameof(createdBefore), errors);
+        if (from >= before)
+        {
+            errors["createdBefore"] = ["Must be after createdFrom."];
+        }
+        return new(caseId, from, before);
+    }
+
+    private static DateTimeOffset? DateBoundary(string? input, string field, Dictionary<string, string[]> errors)
+    {
+        if (input is null)
+        {
+            return null;
+        }
+        if (DateOnly.TryParseExact(input, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            return new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        }
+        errors[field] = ["Must be a UTC calendar date in YYYY-MM-DD format."];
+        return null;
     }
 
     private static async Task<IResult> GetAsync(
@@ -762,6 +812,26 @@ internal static partial class CaseEndpoints
 internal sealed record StateCount(string State, int Count);
 
 internal sealed record CaseSummaryResponse(int Total, IReadOnlyList<StateCount> ByState);
+
+internal sealed record CaseSearchFilter(Guid? CaseId, DateTimeOffset? CreatedFrom, DateTimeOffset? CreatedBefore)
+{
+    internal IQueryable<CaseRecord> Apply(IQueryable<CaseRecord> query)
+    {
+        if (CaseId is { } id)
+        {
+            query = query.Where(x => x.CaseId == id);
+        }
+        if (CreatedFrom is { } from)
+        {
+            query = query.Where(x => x.CreatedAt >= from);
+        }
+        if (CreatedBefore is { } before)
+        {
+            query = query.Where(x => x.CreatedAt < before);
+        }
+        return query;
+    }
+}
 
 internal sealed record VehicleRequest(string? VehicleModel);
 
