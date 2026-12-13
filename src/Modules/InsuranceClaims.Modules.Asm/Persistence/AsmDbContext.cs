@@ -13,6 +13,7 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
 
     public DbSet<AssessmentOffer> Offers => Set<AssessmentOffer>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentProgressChange> AssignmentProgressChanges => Set<AssignmentProgressChange>();
     public DbSet<ReportVersion> ReportVersions => Set<ReportVersion>();
     public DbSet<ReportAttachment> ReportAttachments => Set<ReportAttachment>();
 
@@ -75,6 +76,7 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
             assignment.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.AssignmentId });
             assignment.Property(x => x.AssignmentId).ValueGeneratedNever();
             assignment.Property(x => x.State).IsCode();
+            assignment.Property(x => x.ProgressState).IsCode().HasDefaultValue(Assignment.Assigned);
             assignment.Property(x => x.RevocationReason).HasMaxLength(500);
             assignment.Property(x => x.RowVersion).IsRowVersion();
             assignment.HasOne<AssessmentOffer>().WithMany()
@@ -83,8 +85,29 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
             assignment.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.OfferId }).IsUnique();
             assignment.HasIndex(x => new { x.OwnerTenantId, x.CaseId }).IsUnique()
                 .HasFilter("[State] = 'Active'").HasDatabaseName("UX_Asm_Assignment_ActivePerCase");
-            assignment.ToTable(t => t.HasCheckConstraint(
-                "CK_Asm_Assignment_State", "[State] IN ('Active','Submitted','Completed','Revoked')"));
+            assignment.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Asm_Assignment_State", "[State] IN ('Active','Submitted','Completed','Revoked')");
+                t.HasCheckConstraint("CK_Asm_Assignment_Progress",
+                    "[ProgressState] IN ('Assigned','InProgress','AwaitingDocuments')");
+            });
+        });
+
+        modelBuilder.Entity<AssignmentProgressChange>(change =>
+        {
+            change.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.AssignmentId, x.ChangeId });
+            change.Property(x => x.ChangeId).ValueGeneratedNever();
+            change.Property(x => x.BeforeState).IsCode();
+            change.Property(x => x.AfterState).IsCode();
+            change.Property(x => x.Reason).HasMaxLength(500);
+            change.HasOne<Assignment>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.AssignmentId });
+            change.ToTable(t => t.HasCheckConstraint("CK_Asm_AssignmentProgressChange_Transition", """
+                ([BeforeState] = 'Assigned' AND [AfterState] = 'InProgress')
+                OR (([BeforeState] = 'InProgress' AND [AfterState] = 'AwaitingDocuments'
+                     OR [BeforeState] = 'AwaitingDocuments' AND [AfterState] = 'InProgress')
+                    AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)
+                """));
         });
 
         modelBuilder.Entity<ReportVersion>(version =>
@@ -124,6 +147,8 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
         modelBuilder.Entity<AssessmentOffer>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<Assignment>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<AssignmentProgressChange>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<ReportVersion>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);

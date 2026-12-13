@@ -10,6 +10,7 @@ internal static class ExpectedSchema
     [
         "Asm_AssessmentOffer",
         "Asm_Assignment",
+        "Asm_AssignmentProgressChange",
         "Asm_ReportAttachment",
         "Asm_ReportVersion",
         "Aud_AuditEnvelope",
@@ -56,7 +57,7 @@ internal static class ExpectedSchema
     internal static readonly IReadOnlyDictionary<string, string[]> Migrations =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment"],
+            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment", "AddAssignmentProgress"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies", "AddCaseReview", "AddCaseDuplicate"],
             ["Cfg_"] = ["InitialCfgSchema"],
@@ -78,6 +79,7 @@ internal static class ExpectedSchema
         "Asm_AssessmentOffer(RevokedByAccountId) -> Iam_Account",
         "Asm_Assignment(AcceptedByAccountId) -> Iam_Account",
         "Asm_Assignment(RevokedByAccountId) -> Iam_Account",
+        "Asm_AssignmentProgressChange(ActorAccountId) -> Iam_Account",
         "Asm_ReportVersion(ReviewedByAccountId) -> Iam_Account",
         "Asm_ReportVersion(SubmittedByAccountId) -> Iam_Account",
         "Case_CaseDuplicate(DecidedByAccountId) -> Iam_Account",

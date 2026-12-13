@@ -28,6 +28,59 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task OnlyTheAssignedAssessorCanRecordProgressAndSubmissionRequiresResuming()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        Member owner = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        using HttpClient assessor = await s.SignedInAsync(owner);
+        using HttpClient other = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+
+        Guid offerId = await OfferAsync(broker, caseId);
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        JsonElement assignment = await ReadBodyAsync(accepted);
+        Guid id = assignment.GetProperty("assignmentId").GetGuid();
+        Assert.Equal("Assigned", assignment.GetProperty("progressState").GetString());
+        string path = $"/api/assignments/{id}/progress";
+        string acceptedTag = accepted.Headers.ETag!.Tag;
+
+        using HttpResponseMessage unassigned = await other.PutIfMatchAsync(path, new { state = "InProgress" }, acceptedTag);
+        Assert.Equal(HttpStatusCode.NotFound, unassigned.StatusCode);
+
+        using HttpResponseMessage started = await assessor.PutIfMatchAsync(path, new { state = "InProgress" }, acceptedTag);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        using HttpResponseMessage stale = await assessor.PutIfMatchAsync(path,
+            new { state = "AwaitingDocuments", reason = "Synthetic document missing" }, acceptedTag);
+        await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
+
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(Report(id), Draft(1000), started.Headers.ETag!.Tag);
+        string savedTag = saved.Headers.ETag!.Tag;
+        using HttpResponseMessage wait = await assessor.PutIfMatchAsync(path,
+            new { state = "AwaitingDocuments", reason = "Synthetic document missing" }, savedTag);
+        Assert.Equal(HttpStatusCode.OK, wait.StatusCode);
+        string waitTag = wait.Headers.ETag!.Tag;
+        using HttpResponseMessage blocked = await assessor.PostIfMatchAsync(Report(id) + "/submit", waitTag);
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "assessment_waiting_for_documents");
+        using HttpResponseMessage unexplained = await assessor.PutIfMatchAsync(path, new { state = "InProgress" }, waitTag);
+        Assert.Equal(HttpStatusCode.BadRequest, unexplained.StatusCode);
+        using HttpResponseMessage resumed = await assessor.PutIfMatchAsync(path,
+            new { state = "InProgress", reason = "Synthetic document reviewed" }, waitTag);
+        Assert.Equal(HttpStatusCode.OK, resumed.StatusCode);
+        using HttpResponseMessage submitted = await assessor.PostIfMatchAsync(Report(id) + "/submit", resumed.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+
+        await using AsmDbContext asm = s.Asm(s.Data.A);
+        var changes = await asm.AssignmentProgressChanges.Where(x => x.AssignmentId == id).ToListAsync(Cancel);
+        Assert.Equal(3, changes.Count);
+        Assert.All(changes, change => Assert.Equal(owner.AccountId, change.ActorAccountId));
+        Assert.Contains(changes, change => change.AfterState == "AwaitingDocuments"
+            && change.Reason == "Synthetic document missing");
+        Assert.Contains(changes, change => change.BeforeState == "AwaitingDocuments"
+            && change.Reason == "Synthetic document reviewed");
+    }
+
+    [Fact]
     public async Task AFinancialReassessmentKeepsItsApprovedPredecessorAndOfferPrivacy()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

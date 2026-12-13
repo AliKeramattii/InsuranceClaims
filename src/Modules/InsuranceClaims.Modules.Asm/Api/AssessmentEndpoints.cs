@@ -72,6 +72,9 @@ internal static partial class AssessmentEndpoints
         assignments.MapGet("mine", MyAssignmentsAsync)
             .WithName("ListMyAssignments")
             .RequirePermission(TenantOperations.WorkOnAssignments);
+        assignments.MapPut("{assignmentId:guid}/progress", UpdateProgressAsync)
+            .WithName("UpdateAssignmentProgress")
+            .RequirePermission(TenantOperations.WorkOnAssignments);
         assignments.MapPost("{assignmentId:guid}/revoke", RevokeAssignmentAsync)
             .WithName("RevokeAssignment")
             .RequirePermission(TenantOperations.RevokeAssignments);
@@ -699,7 +702,8 @@ internal static partial class AssessmentEndpoints
         assignment.AcceptedByAccountId,
         assignment.RevokedAt,
         assignment.RevocationReason,
-        VersionOf(assignment.RowVersion));
+        VersionOf(assignment.RowVersion),
+        ProgressState: assignment.ProgressState);
 
     private static ApiProblem? KeyProblem(HttpContext http, out string key)
     {

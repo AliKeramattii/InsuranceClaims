@@ -597,6 +597,47 @@
         }
       }
     },
+    "/api/assignments/{assignmentId}/progress": {
+      "put": {
+        "operationId": "UpdateAssignmentProgress",
+        "x-permission": "Assignment.Work",
+        "x-roles": ["Assessor"],
+        "summary": "Start an assessment, record a document wait, or resume work",
+        "description": "Only the assigned assessor can change progress. Assigned can move to InProgress. InProgress and AwaitingDocuments can transition to each other with a reason recording the document need or the assessor's sufficiency decision. The document request lifecycle is independent.",
+        "parameters": [
+          { "name": "assignmentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/CsrfToken" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["state"],
+            "properties": {
+              "state": { "enum": ["InProgress", "AwaitingDocuments"] },
+              "reason": { "type": ["string", "null"], "minLength": 1, "maxLength": 500 }
+            }
+          } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Current assignment and reports after the progress change",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Report" } } }
+          },
+          "400": { "description": "code invalid_request or antiforgery_rejected", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "code assignment_not_active, case_not_open, assessor_ineligible or invalid_assessment_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/assignments/{assignmentId}/revoke": {
       "post": {
         "operationId": "RevokeAssignment",
@@ -991,7 +1032,7 @@
             }
           },
           "409": {
-            "description": "code assignment_not_active, case_not_open, report_not_draft, report_incomplete or attachment_not_available",
+            "description": "code assignment_not_active, case_not_open, assessment_waiting_for_documents, report_not_draft, report_incomplete or attachment_not_available",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1858,6 +1899,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "progressState": {
+            "description": "Progress of the assessment within the assignment. Saving the first draft also starts an assigned assessment.",
+            "enum": ["Assigned", "InProgress", "AwaitingDocuments"]
+          },
           "acceptedByAccountId": {
             "type": "string",
             "format": "uuid"
@@ -1890,6 +1935,7 @@
           "state",
           "acceptedAt",
           "acceptedByAccountId",
+          "progressState",
           "version"
         ]
       },

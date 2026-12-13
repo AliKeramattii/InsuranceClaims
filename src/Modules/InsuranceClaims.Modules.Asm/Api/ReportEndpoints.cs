@@ -105,6 +105,11 @@ internal static partial class AssessmentEndpoints
         }
 
         DateTimeOffset now = clock.GetUtcNow();
+        if (assignment.ProgressState == Assignment.Assigned)
+        {
+            RecordProgress(database, assignment, Assignment.InProgress, null, actor.AccountId, now);
+        }
+
         ReportVersion? latest = await LatestAsync(database, assignmentId, cancellationToken);
         if (latest is null || latest.State != Draft)
         {
@@ -162,6 +167,11 @@ internal static partial class AssessmentEndpoints
         if (await WorkProblemAsync(assignment, http, cases, cancellationToken) is { } refusal)
         {
             return refusal;
+        }
+
+        if (assignment.ProgressState == Assignment.AwaitingDocuments)
+        {
+            return Conflict("assessment_waiting_for_documents");
         }
 
         ReportVersion? latest = await LatestAsync(database, assignmentId, cancellationToken);
@@ -310,7 +320,7 @@ internal static partial class AssessmentEndpoints
         DateTimeOffset now,
         bool forAssessor,
         CancellationToken cancellationToken,
-        IAssessorEligibility? correctionEligibility = null)
+        IAssessorEligibility? assessorEligibility = null)
     {
         assignment.UpdatedAt = now;
         await using (IDbContextTransaction transaction =
@@ -322,7 +332,7 @@ internal static partial class AssessmentEndpoints
                 return Conflict("case_not_open");
             }
 
-            if (correctionEligibility is not null && !await correctionEligibility.HasEligibleAssessorAsync(
+            if (assessorEligibility is not null && !await assessorEligibility.HasEligibleAssessorAsync(
                     actor.TenantId, assignment.AcceptedByAccountId, shared, cancellationToken))
             {
                 return Conflict("assessor_ineligible");

@@ -107,3 +107,8 @@
 - Locked Restore و Release Build موفق‌اند. منبع ممیزی NuGet در دسترس نبود. Architecture، Integration، Client و Setup در Release مجموعاً ۶۱۳ PASS، صفر FAIL و ۲۹۶ SKIP. Migrationهای تازه `AddClaimDraftCancellation` و `InitialCfgSchema`. برگشت Migration لغو، در حضور درخواست لغوشده متوقف می‌شود تا سابقه حفظ شود.
 - اجرای واقعی Migration، Integration SQL و مرورگر در حساب `IC_Developer` باقی است. از ریشهٔ پروژه در PowerShell تعاملی همان حساب، ابتدا Release را Build کنید. برای Dev، مقصد را صریح با `$env:ConnectionStrings__InsuranceClaims = 'Data Source=lpc:localhost\SQLSERVER2019;Initial Catalog=InsuranceClaims_Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=False'` تعیین کنید و `dotnet .\src\Web\InsuranceClaims.Host\bin\Release\net10.0\InsuranceClaims.Host.dll migrate-database --environment Development` را اجرا کنید. در Prompt نام `InsuranceClaims_Dev` را تأیید و سپس متغیر همان نشست را حذف کنید.
 - روی DB Test اختصاصی و به‌ترتیب، `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` و سپس همان فرمان با `-Browser` اجرا شوند. مسیر Test خودش Migration را اعمال می‌کند.
+
+## گردش پیشرفت ارزیابی
+
+- پس از checkpoint تثبیت `adcb6dc`، قرارداد `PUT /api/assignments/{assignmentId}/progress` در `assessments.json` شروع، انتظار مدرک و ادامه را با If-Match برای ارزیاب صاحب تخصیص پوشش می‌دهد. توقف و ادامه دلیل می‌خواهند و ارسال گزارش در حالت انتظار رد می‌شود. دلایل در سابقه ASM و خود گذار در Audit و Outbox ثبت می‌شوند.
+- Migration `AddAssignmentProgress` وضعیت تخصیص و جدول تاریخچه را اضافه می‌کند و پیشرفت تخصیص‌های دارای گزارش قدیمی را از همان گزارش تشخیص می‌دهد. اسکریپت رفت و برگشت تولید شد. Release با ۶۱۵ PASS، صفر FAIL و ۲۹۷ SKIP. اجرای SQL و Browser همچنان در انتظار `IC_Developer` است.

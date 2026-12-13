@@ -91,6 +91,7 @@ public sealed class AuthorizationPolicyTests
             "POST /api/assessment-offers/{offerId:guid}/accept -> AssessmentOffer.Respond",
             "POST /api/assessment-offers/{offerId:guid}/revoke -> AssessmentOffer.Manage",
             "GET /api/assignments/mine -> Assignment.Work",
+            "PUT /api/assignments/{assignmentId:guid}/progress -> Assignment.Work",
             "POST /api/assignments/{assignmentId:guid}/revoke -> Assignment.Revoke",
             "GET /api/assignments/{assignmentId:guid}/report/ -> Assignment.Work",
             "PUT /api/assignments/{assignmentId:guid}/report/ -> Assignment.Work",

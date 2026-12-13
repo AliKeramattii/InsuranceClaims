@@ -49,7 +49,10 @@ internal sealed record AssignmentResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevocationReason,
     string Version,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AssignmentCase? Case = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReassessmentScope = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReassessmentScope = null,
+    string ProgressState = "Assigned");
+
+internal sealed record AssignmentProgressInput(string? State, string? Reason);
 
 internal sealed record AssignmentListResponse(IReadOnlyList<AssignmentResponse> Items);
 

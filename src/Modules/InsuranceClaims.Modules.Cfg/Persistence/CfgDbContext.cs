@@ -14,8 +14,8 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
 
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
-    internal static CfgDbContext Create(string connectionString) =>
-        new(ModulePersistence.Options<CfgDbContext>(connectionString, TablePrefix), null);
+    internal static CfgDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<CfgDbContext>(connectionString, TablePrefix), tenant);
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

@@ -125,6 +125,14 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                     b.Property<Guid>("OfferId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ProgressState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .HasDefaultValue("Assigned");
+
                     b.Property<string>("RevocationReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -164,11 +172,59 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Asm_Assignment_AcceptedAt_Utc", "DATEPART(tzoffset, [AcceptedAt]) = 0");
 
+                            t.HasCheckConstraint("CK_Asm_Assignment_Progress", "[ProgressState] IN ('Assigned','InProgress','AwaitingDocuments')");
+
                             t.HasCheckConstraint("CK_Asm_Assignment_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Asm_Assignment_State", "[State] IN ('Active','Submitted','Completed','Revoked')");
 
                             t.HasCheckConstraint("CK_Asm_Assignment_UpdatedAt_Utc", "DATEPART(tzoffset, [UpdatedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Asm.Persistence.AssignmentProgressChange", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChangeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AfterState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("BeforeState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "AssignmentId", "ChangeId");
+
+                    b.ToTable("Asm_AssignmentProgressChange", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Asm_AssignmentProgressChange_OccurredAt_Utc", "DATEPART(tzoffset, [OccurredAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Asm_AssignmentProgressChange_Transition", "([BeforeState] = 'Assigned' AND [AfterState] = 'InProgress')\r\nOR (([BeforeState] = 'InProgress' AND [AfterState] = 'AwaitingDocuments'\r\n     OR [BeforeState] = 'AwaitingDocuments' AND [AfterState] = 'InProgress')\r\n    AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)");
                         });
                 });
 
@@ -269,6 +325,15 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Asm.Persistence.AssessmentOffer", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "OfferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Asm.Persistence.AssignmentProgressChange", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Asm.Persistence.Assignment", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "AssignmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

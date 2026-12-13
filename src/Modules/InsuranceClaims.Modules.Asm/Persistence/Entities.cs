@@ -29,6 +29,10 @@ internal sealed class AssessmentOffer
 /// <summary>The responsibility of one assessor for a case, from an accepted offer.</summary>
 internal sealed class Assignment
 {
+    internal const string Assigned = "Assigned";
+    internal const string InProgress = "InProgress";
+    internal const string AwaitingDocuments = "AwaitingDocuments";
+
     public Guid OwnerTenantId { get; set; }
     public Guid CaseId { get; set; }
     public Guid AssignmentId { get; set; }
@@ -36,6 +40,7 @@ internal sealed class Assignment
 
     /// <summary>Active, Submitted, Completed or Revoked.</summary>
     public required string State { get; set; }
+    public string ProgressState { get; set; } = Assigned;
 
     /// <summary>The assessor: whoever accepted.</summary>
     public Guid AcceptedByAccountId { get; set; }
@@ -49,6 +54,19 @@ internal sealed class Assignment
     public DateTimeOffset UpdatedAt { get; set; }
 
     public byte[] RowVersion { get; set; } = [];
+}
+
+internal sealed class AssignmentProgressChange
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid AssignmentId { get; set; }
+    public Guid ChangeId { get; set; }
+    public required string BeforeState { get; set; }
+    public required string AfterState { get; set; }
+    public string? Reason { get; set; }
+    public Guid ActorAccountId { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
 }
 
 /// <summary>One version of the report. A submitted version is never rewritten (BR-054). Q-063 is open.</summary>
