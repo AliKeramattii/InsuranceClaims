@@ -196,17 +196,32 @@ internal static class DocumentRequestEndpoints
                 Description = x.Description!.Trim(),
                 Category = x.Category,
                 RecipientPartyId = x.RecipientPartyId,
+                IsRequired = x.IsRequired,
             }),
         ];
 
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
         {
+            DbTransaction shared = transaction.GetDbTransaction();
+            CaseStatus? locked = await cases.LockAsync(caseId, shared, cancellationToken);
+            if (locked is null)
+            {
+                return Unavailable();
+            }
+            if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } concurrentReceipt)
+            {
+                return await ReplayAsync(concurrentReceipt, fingerprint, caseId, http, database, cancellationToken);
+            }
+            if (!locked.AcceptsDocuments)
+            {
+                return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
+            }
+
             database.DocumentRequests.Add(request);
             database.DocumentRequestItems.AddRange(items);
             await database.SaveChangesAsync(cancellationToken);
 
-            DbTransaction shared = transaction.GetDbTransaction();
             await RecordEffectAsync(
                 shared, request, CreateAction, "DocumentRequest.Created", actor, audit, ledger, cancellationToken);
             IdempotencyReceipt receipt = new(fingerprint, ResourceKind, request.RequestId, VersionOf(request));
@@ -392,7 +407,7 @@ internal static class DocumentRequestEndpoints
         request.CancelledAt,
         request.CancellationReason,
         [.. items.OrderBy(x => x.Position).Select(x => new DocumentRequestItemResponse(
-            x.ItemId, x.Description, x.Category, x.RecipientPartyId))]);
+            x.ItemId, x.Description, x.Category, x.RecipientPartyId, x.IsRequired))]);
 
     private static TenantContext Required(ICurrentTenant tenant) =>
         tenant.Context ?? throw new InvalidOperationException("The endpoint ran without a tenant context.");
@@ -412,14 +427,16 @@ internal static class DocumentRequestEndpoints
     private static ApiProblem Unavailable() => new(StatusCodes.Status404NotFound);
 }
 
-internal sealed record DocumentRequestItemInput(string? Description, string? Category, Guid? RecipientPartyId);
+internal sealed record DocumentRequestItemInput(string? Description, string? Category, Guid? RecipientPartyId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsRequired = null);
 
 internal sealed record DocumentRequestCreate(IReadOnlyList<DocumentRequestItemInput?>? Items);
 
 internal sealed record ReasonRequest(string? Reason);
 
 internal sealed record DocumentRequestItemResponse(
-    Guid ItemId, string Description, string? Category, Guid? RecipientPartyId);
+    Guid ItemId, string Description, string? Category, Guid? RecipientPartyId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsRequired);
 
 internal sealed record DocumentRequestResponse(
     Guid RequestId,

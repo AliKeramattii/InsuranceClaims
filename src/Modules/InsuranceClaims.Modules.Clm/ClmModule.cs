@@ -1,3 +1,4 @@
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Clm.Api;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Shared.Persistence;
@@ -16,6 +17,7 @@ public static class ClmModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<ClmDbContext>(ClmDbContext.TablePrefix);
+        services.AddScoped<ICaseClosureCheck, ClaimClosureCheck>();
         return services;
     }
 

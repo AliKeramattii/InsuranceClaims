@@ -26,6 +26,7 @@ internal sealed class DocumentRequestItem
     public int Position { get; set; }
     public required string Description { get; set; }
     public string? Category { get; set; }
+    public bool? IsRequired { get; set; }
 
     /// <summary>A party of the case when the request was made. The party belongs to another module.</summary>
     public Guid? RecipientPartyId { get; set; }

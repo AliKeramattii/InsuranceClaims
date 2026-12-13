@@ -246,6 +246,36 @@
         }
       }
     },
+    "/api/cases/{caseId}/closure-readiness": {
+      "get": {
+        "operationId": "GetCaseClosureReadiness",
+        "x-permission": "Case.Read+ClaimFinance.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read the current case-closure blockers",
+        "description": "Audited advisory check. A closure needs its own authorized decision and evidence.",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": {
+            "description": "Known closure blockers and missing evidence",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["blockers"],
+              "properties": {
+                "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
+                  "case_not_open", "assessment_round_unresolved", "required_documents_open",
+                  "claim_disposition_pending", "financial_discrepancy_open", "payment_outstanding",
+                  "objection_status_unverified", "closure_evidence_unavailable"
+                ] } }
+              }
+            } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/reopen": {
       "post": {
         "operationId": "ReopenCase",
@@ -2048,6 +2078,7 @@
           "description"
         ],
         "properties": {
+          "isRequired": { "type": ["boolean", "null"], "description": "Omitted or null leaves the item unclassified and it blocks case closure while open." },
           "description": {
             "type": "string",
             "minLength": 1,
@@ -2092,6 +2123,7 @@
           "description"
         ],
         "properties": {
+          "isRequired": { "type": "boolean", "description": "Omitted for unclassified items." },
           "itemId": {
             "type": "string",
             "format": "uuid"

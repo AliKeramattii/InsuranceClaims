@@ -69,7 +69,7 @@ internal static class ExpectedSchema
             ["Cfg_"] = ["InitialCfgSchema"],
             ["Clm_"] = ["InitialClmSchema", "AddClaimDraftCancellation", "AddClaimReferralDestination",
                 "AddClaimFinancialVersions", "AddClaimPaymentDiscrepancies"],
-            ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests"],
+            ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests", "AddDocumentRequirementFlag"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",

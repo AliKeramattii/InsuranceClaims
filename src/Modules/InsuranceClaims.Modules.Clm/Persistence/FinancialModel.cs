@@ -10,6 +10,13 @@ internal sealed partial class ClmDbContext
     public DbSet<ClaimPaymentVersion> PaymentVersions => Set<ClaimPaymentVersion>();
     public DbSet<ClaimPaymentDiscrepancy> PaymentDiscrepancies => Set<ClaimPaymentDiscrepancy>();
 
+    internal IQueryable<ClaimPaymentVersion> CurrentPaymentVersions(Guid caseId)
+    {
+        var versions = PaymentVersions.Where(x => x.CaseId == caseId);
+        return versions.Where(version => !versions.Any(later => later.RequestId == version.RequestId
+            && later.PaymentId == version.PaymentId && later.VersionNumber > version.VersionNumber));
+    }
+
     private void ConfigureFinancialModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ClaimAmountDecision>(decision =>

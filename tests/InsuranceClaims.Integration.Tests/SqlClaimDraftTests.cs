@@ -87,6 +87,12 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage unchanged = await broker.GetAsync(path, Cancel);
         Assert.Equal("125", (await ReadBodyAsync(unchanged)).GetProperty("paidAmountRials").GetString());
+        using HttpResponseMessage closure = await broker.GetAsync($"/api/cases/{data.A.CaseId}/closure-readiness", Cancel);
+        Assert.Equal(HttpStatusCode.OK, closure.StatusCode);
+        var blockers = (await ReadBodyAsync(closure)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString());
+        Assert.Contains("claim_disposition_pending", blockers);
+        Assert.Contains("financial_discrepancy_open", blockers);
+        Assert.DoesNotContain("payment_outstanding", blockers);
     }
 
     private static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId)

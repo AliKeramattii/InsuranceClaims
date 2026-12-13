@@ -40,12 +40,8 @@ internal static partial class ClaimDraftEndpoints
         return Results.Ok(summary);
     }
 
-    private static IQueryable<ClaimPaymentVersion> CurrentPaymentVersions(ClmDbContext database, Guid caseId, Guid requestId)
-    {
-        var claimVersions = database.PaymentVersions.Where(x => x.CaseId == caseId && x.RequestId == requestId);
-        return claimVersions.Where(version => !claimVersions.Any(later => later.PaymentId == version.PaymentId
-            && later.VersionNumber > version.VersionNumber));
-    }
+    private static IQueryable<ClaimPaymentVersion> CurrentPaymentVersions(ClmDbContext database, Guid caseId, Guid requestId) =>
+        database.CurrentPaymentVersions(caseId).Where(version => version.RequestId == requestId);
 
     private static Task AuditFinancialReadAsync(IDisclosureAudit audit, TenantContext actor, Guid requestId,
         CancellationToken cancellationToken) =>

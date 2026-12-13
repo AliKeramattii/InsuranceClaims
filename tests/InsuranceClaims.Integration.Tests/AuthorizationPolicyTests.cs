@@ -69,6 +69,7 @@ public sealed class AuthorizationPolicyTests
             $"POST /api/auth/staff/sign-in -> {Anonymous}",
             "POST /api/cases/{caseId:guid}/register -> Case.UpdateDraft",
             "POST /api/cases/{caseId:guid}/reopen -> Case.Reopen",
+            "GET /api/cases/{caseId:guid}/closure-readiness -> Case.Read+ClaimFinance.Read",
             "PUT /api/cases/{caseId:guid}/accident-facts -> Case.UpdateDraft",
             "PUT /api/cases/{caseId:guid}/registration-facts -> Case.CorrectRegistration",
             "POST /api/cases/{caseId:guid}/assessment-offers -> AssessmentOffer.Manage",
