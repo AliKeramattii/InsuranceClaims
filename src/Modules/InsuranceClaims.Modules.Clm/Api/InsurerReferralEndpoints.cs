@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Clm.Api;
 
-internal static class InsurerReferralEndpoints
+internal static partial class InsurerReferralEndpoints
 {
     private const int PageLimit = 100;
 
@@ -19,6 +19,10 @@ internal static class InsurerReferralEndpoints
             .RequireInsurerPermission(TenantOperations.ReadInsurerClaimReferrals);
         referrals.MapGet("", ListAsync).WithName("ListInsurerClaimReferrals");
         referrals.MapGet("{referralId:guid}", GetAsync).WithName("GetInsurerClaimReferral");
+        referrals.MapPost("{referralId:guid}/review", StartReviewAsync).WithName("StartInsurerClaimReview")
+            .RequireInsurerPermission(TenantOperations.StartInsurerClaimReviews);
+        referrals.MapPost("{referralId:guid}/response", RespondAsync).WithName("RecordInsurerClaimResponse")
+            .RequireInsurerPermission(TenantOperations.RespondToInsurerClaimReferrals);
     }
 
     private static async Task<IResult> ListAsync(int? offset, int? limit, HttpContext http, ClmDbContext database,
@@ -54,8 +58,7 @@ internal static class InsurerReferralEndpoints
         InsurerContext actor = current.Context!;
         IReadOnlyList<InsurerRelationshipAccess> active = await relationships.ListActiveRelationshipsForInsurerAsync(
             actor.OrganizationId, cancellationToken);
-        var referral = await Visible(database, actor.OrganizationId, active).Where(x => x.ReferralId == referralId)
-            .Select(x => new { x.OwnerTenantId, x.ReferralId, x.ClaimVersionNumber, x.SubmittedAt })
+        ClaimReferral? referral = await Visible(database, actor.OrganizationId, active).Where(x => x.ReferralId == referralId)
             .SingleOrDefaultAsync(cancellationToken);
         if (referral is null)
         {
@@ -63,8 +66,12 @@ internal static class InsurerReferralEndpoints
         }
 
         await RecordReadAsync(audit, actor, referral.OwnerTenantId, "ClaimReferral", referralId, cancellationToken);
+        var claim = await database.Requests.IgnoreQueryFilters([TenantIsolation.FilterName])
+            .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.CaseId == referral.CaseId && x.RequestId == referral.RequestId)
+            .Select(x => new { x.State, x.RowVersion }).SingleAsync(cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new InsurerReferralSummary(referral.ReferralId, referral.ClaimVersionNumber, referral.SubmittedAt));
+        SetTag(http, claim.RowVersion);
+        return Results.Ok(new InsurerReferralDetail(referral.ReferralId, referral.ClaimVersionNumber, referral.SubmittedAt, claim.State));
     }
 
     // The insurer workspace never adopts a brokerage tenant. Only this organization-scoped
@@ -89,3 +96,4 @@ internal static class InsurerReferralEndpoints
 }
 
 internal sealed record InsurerReferralSummary(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt);
+internal sealed record InsurerReferralDetail(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string State);

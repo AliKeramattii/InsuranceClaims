@@ -35,6 +35,201 @@
         }
       }
     },
+    "/api/insurer/claim-referrals/{referralId}/review": {
+      "post": {
+        "operationId": "StartInsurerClaimReview",
+        "x-permission": "ClaimReferral.Read+ClaimReferral.StartReview",
+        "x-roles": [
+          "InsuranceClaimsOperator"
+        ],
+        "summary": "Start reviewing the current submitted version",
+        "parameters": [
+          {
+            "name": "referralId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "claimVersionNumber"
+                ],
+                "properties": {
+                  "claimVersionNumber": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferralDetail"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/insurer/claim-referrals/{referralId}/response": {
+      "post": {
+        "operationId": "RecordInsurerClaimResponse",
+        "x-permission": "ClaimReferral.Read+ClaimReferral.Respond",
+        "x-roles": [
+          "InsuranceClaimsOperator"
+        ],
+        "summary": "Record one final review response for this referred version",
+        "parameters": [
+          {
+            "name": "referralId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "claimVersionNumber",
+                  "outcome"
+                ],
+                "properties": {
+                  "claimVersionNumber": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "outcome": {
+                    "enum": [
+                      "Accepted",
+                      "RequiresCorrection",
+                      "AwaitingReassessment",
+                      "CorrectableRejection",
+                      "FinalRejection"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "Required for the four outcomes other than Accepted."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReferralDetail"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/insurer/claim-referrals/{referralId}": {
       "get": {
         "operationId": "GetInsurerClaimReferral",
@@ -45,7 +240,7 @@
           { "name": "referralId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": {
-          "200": { "description": "Audited referral metadata", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Referral" } } } },
+          "200": { "$ref": "#/components/responses/ReferralDetail" },
           "401": { "$ref": "#/components/responses/Problem" },
           "403": { "$ref": "#/components/responses/Problem" },
           "404": { "$ref": "#/components/responses/Problem" },
@@ -56,6 +251,14 @@
   },
   "components": {
     "responses": {
+      "ReferralDetail": {
+        "description": "Audited referral state",
+        "headers": { "ETag": { "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": { "allOf": [
+          { "$ref": "#/components/schemas/Referral" },
+          { "type": "object", "required": ["state"], "properties": { "state": { "type": "string" } } }
+        ] } } }
+      },
       "Problem": { "description": "Problem details with a trace identifier", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
     },
     "schemas": {

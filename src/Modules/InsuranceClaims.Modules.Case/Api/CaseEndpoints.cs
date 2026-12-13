@@ -71,6 +71,9 @@ internal static partial class CaseEndpoints
         cases.MapPost("{caseId:guid}/reopen", ReopenAsync)
             .WithName("ReopenCase")
             .RequirePermission(TenantOperations.ReopenCases);
+        cases.MapPost("{caseId:guid}/close", CloseAsync)
+            .WithName("CloseCase")
+            .RequirePermission(TenantOperations.CloseCases);
         cases.MapGet("{caseId:guid}/closure-readiness", GetClosureReadinessAsync)
             .WithName("GetCaseClosureReadiness")
             .RequirePermission(TenantOperations.ReadCase)

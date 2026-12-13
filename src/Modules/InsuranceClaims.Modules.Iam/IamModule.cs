@@ -39,6 +39,8 @@ public static class IamModule
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResults>();
         services.AddScoped<SessionService>();
         services.AddScoped<StaffSignIn>();
+        services.AddScoped<FreshActionMfa>();
+        services.AddScoped<IFreshMfaEvidence>(services => services.GetRequiredService<FreshActionMfa>());
         services.AddSingleton<Passwords>();
         services.AddSingleton<OtpCodes>();
         services.AddSingleton<PhoneProtector>();

@@ -1,12 +1,21 @@
+using System.Data.Common;
 using InsuranceClaims.Modules.Case.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Clm.Persistence;
 
-internal sealed class ClaimClosureCheck(ClmDbContext database) : ICaseClosureCheck
+internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTenant tenant) : ICaseClosureCheck
 {
-    public async Task<IReadOnlyList<string>> ListBlockersAsync(Guid caseId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> ListBlockersAsync(Guid caseId, CancellationToken cancellationToken,
+        DbTransaction? transaction = null)
     {
+        await using ClmDbContext? locked = transaction is null ? null : ClmDbContext.Create(transaction.Connection!, tenant);
+        if (locked is not null)
+        {
+            await locked.Database.UseTransactionAsync(transaction!, cancellationToken);
+        }
+        ClmDbContext database = locked ?? currentDatabase;
         List<string> blockers = [];
         if (await database.Requests.AnyAsync(x => x.CaseId == caseId && x.State != "Cancelled", cancellationToken))
         {
@@ -15,6 +24,11 @@ internal sealed class ClaimClosureCheck(ClmDbContext database) : ICaseClosureChe
         if (await database.PaymentDiscrepancies.AnyAsync(x => x.CaseId == caseId && x.State == "Open", cancellationToken))
         {
             blockers.Add("financial_discrepancy_open");
+        }
+        if (await database.Objections.AnyAsync(objection => database.Referrals.Any(
+            referral => referral.CaseId == caseId && referral.ReferralId == objection.ReferralId), cancellationToken))
+        {
+            blockers.Add("claim_objection_pending");
         }
 
         var decisions = database.AmountDecisions.Where(x => x.CaseId == caseId);

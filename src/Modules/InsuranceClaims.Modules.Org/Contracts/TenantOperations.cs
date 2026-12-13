@@ -99,14 +99,29 @@ public static class TenantOperations
     public static TenantOperation CancelClaimDrafts { get; } =
         new("ClaimDraft.Cancel", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation SubmitClaimRequests { get; } =
+        new("ClaimReferral.Submit", "ClaimRequest", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation RegisterClaimObjections { get; } =
+        new("ClaimObjection.Register", "ClaimRequest", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReopenCases { get; } =
         new("Case.Reopen", "Case", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation CloseCases { get; } =
+        new("Case.Close", "Case", Contracts.RoleTypes.Broker);
 
     public static TenantOperation ReadClaimFinancials { get; } =
         new("ClaimFinance.Read", "ClaimRequest", Contracts.RoleTypes.Broker);
 
     public static TenantOperation ReadInsurerClaimReferrals { get; } =
         new("ClaimReferral.Read", "ClaimReferral", Contracts.RoleTypes.InsuranceClaimsOperator);
+
+    public static TenantOperation StartInsurerClaimReviews { get; } =
+        new("ClaimReferral.StartReview", "ClaimReferral", Contracts.RoleTypes.InsuranceClaimsOperator);
+
+    public static TenantOperation RespondToInsurerClaimReferrals { get; } =
+        new("ClaimReferral.Respond", "ClaimReferral", Contracts.RoleTypes.InsuranceClaimsOperator);
 
     public static TenantOperation ReportPaymentDiscrepancies { get; } =
         new("PaymentDiscrepancy.Report", "PaymentDiscrepancy", Contracts.RoleTypes.Broker);

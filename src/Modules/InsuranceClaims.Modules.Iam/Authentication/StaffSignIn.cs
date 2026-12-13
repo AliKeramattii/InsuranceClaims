@@ -274,8 +274,55 @@ internal sealed partial class StaffSignIn(
     /// another code does not buy more guesses. The database allows only one active challenge per
     /// account, which settles two requests arriving together.
     /// </summary>
+    internal async Task<SignInStart> StartFreshCodeAsync(Guid accountId, Guid membershipId, string captchaResponse,
+        Func<PendingChallenge, byte[]> bind, CancellationToken cancellationToken)
+    {
+        if (!captcha.IsConfigured || !delivery.IsConfigured || !codes.IsConfigured)
+        {
+            return new(SignInOutcome.Unavailable);
+        }
+        if (!await captcha.VerifyAsync(captchaResponse, cancellationToken))
+        {
+            return new(SignInOutcome.CaptchaRejected);
+        }
+        if (!(await directory.FindActiveAsync(accountId, cancellationToken)).Any(x => x.MembershipId == membershipId))
+        {
+            return new(SignInOutcome.InvalidCredentials);
+        }
+        PhoneCredential? phone = await VerifiedPhoneAsync(accountId, cancellationToken);
+        return phone is null ? new(SignInOutcome.InvalidCredentials)
+            : await IssueCodeAsync(accountId, phone, membershipId, cancellationToken, FreshActionMfa.Purpose, bind);
+    }
+
+    internal async Task<bool> VerifyFreshCodeAsync(Guid accountId, Guid challengeId, byte[] binding, string code,
+        CancellationToken cancellationToken)
+    {
+        if (!codes.IsConfigured || !OtpCodes.IsWellFormed(code))
+        {
+            return false;
+        }
+        AuthenticationChallenge? challenge = await database.AuthenticationChallenges.AsNoTracking().SingleOrDefaultAsync(
+            x => x.ChallengeId == challengeId && x.AccountId == accountId && x.PurposeCode == FreshActionMfa.Purpose,
+            cancellationToken);
+        if (challenge?.OtpVerifier is byte[] expected
+            && CryptographicOperations.FixedTimeEquals(challenge.ContextBinding, binding)
+            && await database.PhoneCredentials.AnyAsync(x => x.PhoneCredentialId == challenge.PhoneCredentialId
+                && x.AccountId == accountId && x.BindingState == "Current" && x.VerifiedAt != null && x.RevokedAt == null,
+                cancellationToken)
+            && await ClaimCodeAttemptAsync(challengeId, cancellationToken)
+            && CryptographicOperations.FixedTimeEquals(expected, codes.Verifier(challengeId, code))
+            && await ConsumeAsync(challengeId, cancellationToken))
+        {
+            return true;
+        }
+
+        await audit.RecordRefusalAsync(new AuditRefusal("Session.FreshAction", "CodeRejected", accountId), cancellationToken);
+        return false;
+    }
+
     private async Task<SignInStart> IssueCodeAsync(
-        Guid accountId, PhoneCredential phone, Guid membershipId, CancellationToken cancellationToken)
+        Guid accountId, PhoneCredential phone, Guid membershipId, CancellationToken cancellationToken,
+        string purpose = Purpose, Func<PendingChallenge, byte[]>? bind = null)
     {
         DateTimeOffset now = clock.GetUtcNow();
         PendingChallenge pending = PendingChallenge.Create(membershipId, now + AuthenticationPolicy.OtpLifetime);
@@ -287,11 +334,11 @@ internal sealed partial class StaffSignIn(
 
             // Closing first takes the row lock, so a code being tried right now is counted before it.
             await database.AuthenticationChallenges
-                .Where(x => x.AccountId == accountId && x.PurposeCode == Purpose && x.ChallengeState == Active)
+                .Where(x => x.AccountId == accountId && x.PurposeCode == purpose && x.ChallengeState == Active)
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.ChallengeState, "Revoked"), cancellationToken);
 
             AuthenticationChallenge? previous = await database.AuthenticationChallenges.AsNoTracking()
-                .Where(x => x.AccountId == accountId && x.PurposeCode == Purpose)
+                .Where(x => x.AccountId == accountId && x.PurposeCode == purpose)
                 .OrderByDescending(x => x.ChallengeGeneration)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -316,8 +363,8 @@ internal sealed partial class StaffSignIn(
                 ChallengeId = pending.ChallengeId,
                 AccountId = accountId,
                 PhoneCredentialId = phone.PhoneCredentialId,
-                PurposeCode = Purpose,
-                ContextBinding = pending.Binding(),
+                PurposeCode = purpose,
+                ContextBinding = bind?.Invoke(pending) ?? pending.Binding(),
                 ChallengeGeneration = (previous?.ChallengeGeneration ?? 0) + 1,
                 OtpVerifier = codes.Verifier(pending.ChallengeId, code),
                 IssuedAt = now,
@@ -381,7 +428,7 @@ internal sealed partial class StaffSignIn(
         DateTimeOffset? now = clock.GetUtcNow();
 
         return await database.AuthenticationChallenges
-            .Where(x => x.ChallengeId == challengeId && x.ChallengeState == Active)
+            .Where(x => x.ChallengeId == challengeId && x.ChallengeState == Active && x.ExpiresAt > now)
             .ExecuteUpdateAsync(
                 set => set
                     .SetProperty(x => x.ChallengeState, "Consumed")

@@ -32,6 +32,10 @@ public interface ICaseDirectory
     /// <summary>Reads the current tenant's case under an update lock held by the caller's transaction.</summary>
     Task<CaseStatus?> LockAsync(Guid caseId, DbTransaction transaction, CancellationToken cancellationToken);
 
+    /// <summary>Locks a case after the caller has independently authorized the owner and case from an addressed resource.</summary>
+    Task<CaseStatus?> LockAuthorizedAsync(Guid ownerTenantId, Guid caseId, DbTransaction transaction,
+        CancellationToken cancellationToken);
+
     /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
     Task<AssessmentCaseView?> FindForAssessmentAsync(Guid caseId, CancellationToken cancellationToken);
 

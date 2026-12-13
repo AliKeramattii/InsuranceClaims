@@ -392,6 +392,292 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/responses/{version}/objections": {
+      "get": {
+        "operationId": "ListClaimObjections",
+        "x-roles": [
+          "Broker"
+        ],
+        "x-permission": "ClaimDraft.Read",
+        "summary": "List recorded objections against the exact insurer response",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited objection history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextOffset"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClaimObjection"
+                      }
+                    },
+                    "nextOffset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "RegisterClaimObjection",
+        "x-roles": [
+          "Broker"
+        ],
+        "x-permission": "ClaimDraft.Read+ClaimObjection.Register",
+        "summary": "Record an internal objection awaiting validation",
+        "description": "The receipt is bound to the exact response. It blocks case closure pending validation and has no financial or external legal effect.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "evidenceDocumentId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "evidenceVersionId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Objection registered",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimObjection"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "409": {
+            "description": "code case_not_open",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/submit": {
+      "post": {
+        "operationId": "SubmitClaimRequest",
+        "x-permission": "ClaimReferral.Submit",
+        "x-roles": [
+          "Broker"
+        ],
+        "summary": "Freeze a verified financial claim draft and refer it to its selected insurer",
+        "description": "The claim transaction checks the approved assessment, active relationship, current draft version and approved coverage and item evidence. The absent evidence provider keeps submission closed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Draft"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "409": {
+            "$ref": "#/components/responses/WorkflowConflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/WorkflowConflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/WorkflowConflict"
+          },
+          "428": {
+            "$ref": "#/components/responses/WorkflowConflict"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/submission-readiness": {
       "get": {
         "operationId": "GetClaimSubmissionReadiness",
@@ -563,6 +849,10 @@
     },
     "headers": { "ETag": { "description": "Strong version tag of the draft", "schema": { "type": "string" } } },
     "responses": {
+      "WorkflowConflict": {
+        "description": "Ineligible draft, unavailable relationship or coverage evidence, unsupported body, or missing or stale If-Match",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
       "ClaimDraftItems": {
         "description": "Proposed items and the claim's current ETag",
         "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
@@ -604,6 +894,57 @@
       }
     },
     "schemas": {
+      "ClaimObjection": {
+        "type": "object",
+        "required": [
+          "objectionId",
+          "claimVersionNumber",
+          "state",
+          "reason",
+          "recordedAt",
+          "recordedByAccountId"
+        ],
+        "properties": {
+          "objectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "claimVersionNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "const": "PendingValidation"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "evidenceDocumentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "evidenceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByAccountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ClaimDraftItemInput": {
         "type": "object",
         "required": ["description"],
@@ -677,7 +1018,7 @@
         "required": ["requestId", "state", "createdAt", "updatedAt"],
         "properties": {
           "requestId": { "type": "string", "format": "uuid" },
-          "state": { "type": "string", "enum": ["Draft", "Cancelled"] },
+          "state": { "type": "string", "enum": ["Draft", "Cancelled", "Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection"] },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }
         }

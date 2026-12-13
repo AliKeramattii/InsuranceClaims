@@ -102,6 +102,56 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimObjection", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReferralId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ObjectionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EvidenceDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RecordedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ResponseSequence")
+                        .HasColumnType("int");
+
+                    b.HasKey("OwnerTenantId", "ReferralId", "ObjectionId");
+
+                    b.HasIndex("OwnerTenantId", "ReferralId", "ResponseSequence");
+
+                    b.ToTable("Clm_ClaimObjection", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimObjection_EvidencePair", "([EvidenceDocumentId] IS NULL AND [EvidenceVersionId] IS NULL) OR ([EvidenceDocumentId] IS NOT NULL AND [EvidenceVersionId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimObjection_Reason", "LEN([Reason]) > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimObjection_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimObjection_Response", "[ResponseSequence] = 2");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -353,13 +403,50 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
                     b.ToTable("Clm_ClaimRequest", "dbo", t =>
                         {
-                            t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", "([State] = 'Draft' AND [CancellationReason] IS NULL)\nOR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)");
+                            t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", "([State] <> 'Cancelled' AND [CancellationReason] IS NULL)\nOR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)");
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled')");
+                            t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled','Submitted','UnderReview','Accepted','RequiresCorrection',\n    'AwaitingReassessment','CorrectableRejection','FinalRejection')");
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_UpdatedAt_Utc", "DATEPART(tzoffset, [UpdatedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimReviewEvent", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReferralId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("OwnerTenantId", "ReferralId", "Sequence");
+
+                    b.ToTable("Clm_ClaimReviewEvent", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimReviewEvent_OccurredAt_Utc", "DATEPART(tzoffset, [OccurredAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimReviewEvent_Outcome", "([Sequence] = 1 AND [Outcome] = 'UnderReview' AND [Reason] IS NULL)\nOR ([Sequence] = 2 AND ([Outcome] = 'Accepted'\n    OR ([Outcome] IN ('RequiresCorrection','AwaitingReassessment','CorrectableRejection','FinalRejection')\n        AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)))");
                         });
                 });
 
@@ -426,6 +513,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimObjection", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimReviewEvent", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "ReferralId", "ResponseSequence")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", null)
@@ -463,6 +559,16 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimReviewEvent", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimReferral", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "ReferralId")
+                        .HasPrincipalKey("OwnerTenantId", "ReferralId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

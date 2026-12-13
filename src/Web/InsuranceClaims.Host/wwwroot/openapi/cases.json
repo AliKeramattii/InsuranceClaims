@@ -227,6 +227,41 @@
         }
       }
     },
+    "/api/cases/{caseId}/close": {
+      "post": {
+        "operationId": "CloseCase",
+        "x-permission": "Case.Close",
+        "x-roles": ["Broker"],
+        "summary": "Close the case after a fresh MFA proof and verified closure evidence",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/FreshMfaCode" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["reason", "evidenceDocumentId", "evidenceVersionId"],
+          "properties": {
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "evidenceDocumentId": { "type": "string", "format": "uuid" },
+            "evidenceVersionId": { "type": "string", "format": "uuid" }
+          }
+        } } } },
+        "responses": {
+          "204": { "description": "Case closed", "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "description": "Invalid closure input or CSRF token", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "Insufficient permission, MFA or code fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "code case_not_open, case_closure_blocked or closure_evidence_unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/closure-readiness": {
       "get": {
         "operationId": "GetCaseClosureReadiness",
@@ -245,7 +280,7 @@
                 "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
                   "case_not_open", "assessment_round_unresolved", "required_documents_open",
                   "claim_disposition_pending", "financial_discrepancy_open", "payment_outstanding",
-                  "objection_status_unverified", "closure_evidence_unavailable"
+                  "claim_objection_pending", "closure_evidence_unavailable"
                 ] } }
               }
             } } }
@@ -267,6 +302,7 @@
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/FreshMfaCode" },
           { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
         ],
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
@@ -1570,6 +1606,7 @@
   },
   "components": {
     "parameters": {
+      "FreshMfaCode": { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "description": "One-time code issued by POST /api/auth/fresh-action for this case action and version.", "schema": { "type": "string", "pattern": "^[0-9]{6}$" } },
       "StateFilter": { "name": "state", "in": "query", "schema": { "enum": ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"] } },
       "ReviewReadinessFilter": { "name": "reviewReadiness", "in": "query", "schema": { "enum": ["NotConfirmed", "Ready"] } },
       "CaseReference": { "name": "reference", "in": "query", "description": "Exact case identifier within the current tenant.", "schema": { "type": "string", "format": "uuid" } },

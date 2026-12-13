@@ -38,7 +38,8 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
     {
         TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
         if (ChangeTracker.Entries().Any(entry => (entry.State is EntityState.Modified or EntityState.Deleted)
-            && (entry.Entity is ClaimAmountDecision or ClaimPaymentVersion or ClaimPaymentDiscrepancy or ClaimReferral)))
+            && (entry.Entity is ClaimAmountDecision or ClaimPaymentVersion or ClaimPaymentDiscrepancy
+                or ClaimReferral or ClaimReviewEvent or ClaimObjection)))
         {
             throw new InvalidOperationException("Claim referrals and financial history are append-only.");
         }
@@ -57,9 +58,12 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
             request.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
             request.ToTable(t =>
             {
-                t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled')");
+                t.HasCheckConstraint("CK_Clm_ClaimRequest_State", """
+                    [State] IN ('Draft','Cancelled','Submitted','UnderReview','Accepted','RequiresCorrection',
+                        'AwaitingReassessment','CorrectableRejection','FinalRejection')
+                    """);
                 t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", """
-                    ([State] = 'Draft' AND [CancellationReason] IS NULL)
+                    ([State] <> 'Cancelled' AND [CancellationReason] IS NULL)
                     OR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)
                     """);
             });
@@ -88,6 +92,7 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
 
         ConfigureFinancialModel(modelBuilder);
         ConfigureReferralModel(modelBuilder);
+        ConfigureObjectionModel(modelBuilder);
         modelBuilder.Entity<ClaimDraftItem>(item =>
         {
             item.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ClaimVersionNumber, x.ItemId });

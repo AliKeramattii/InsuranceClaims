@@ -31,6 +31,40 @@ public sealed partial class SqlAuthenticationTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task FreshCodeFromRegisteredPhoneIsBoundToOneCaseActionAndConsumedOnce()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema, administrator: false);
+        var owner = s.Data.A.Broker;
+        await s.Data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ReopenCases, TenantOperations.CloseCases);
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Closed' WHERE CaseId = @id", s.Data.A.CaseId);
+        using HttpClient broker = await s.Host.SignedInAsync(owner.AccountId, owner.MembershipId, owner.OrganizationId);
+        string version = await s.Data.ETagAsync(s.Data.A);
+        using HttpResponseMessage start = await broker.PostAsJsonAsync("/api/auth/fresh-action",
+            new { operation = "Case.Reopen", caseId = s.Data.A.CaseId, version, captchaResponse = ApiTestHost.SyntheticCaptcha },
+            Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+        AssertProtectedCookie(start, "__host-ic_fresh_action=");
+        string code = s.Host.Codes.Latest;
+        string path = $"/api/cases/{s.Data.A.CaseId}";
+
+        async Task<HttpResponseMessage> UseAsync(string action, object body)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, path + action) { Content = JsonContent.Create(body) };
+            request.Headers.TryAddWithoutValidation("If-Match", version);
+            request.Headers.TryAddWithoutValidation(FreshActionMfa.CodeHeader, code);
+            return await broker.SendAsync(request, Cancel);
+        }
+
+        using HttpResponseMessage wrongAction = await UseAsync("/close",
+            new { reason = "Synthetic", evidenceDocumentId = Guid.NewGuid(), evidenceVersionId = Guid.NewGuid() });
+        await AssertProblemAsync(wrongAction, HttpStatusCode.Forbidden, "fresh_mfa_required");
+        using HttpResponseMessage accepted = await UseAsync("/reopen", new { reason = "Synthetic" });
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        using HttpResponseMessage reused = await UseAsync("/reopen", new { reason = "Synthetic" });
+        await AssertProblemAsync(reused, HttpStatusCode.Forbidden, "fresh_mfa_required");
+    }
+
+    [Fact]
     public async Task PasswordAndCode_StartASession_ThatReachesOnlyItsOwnTenant()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

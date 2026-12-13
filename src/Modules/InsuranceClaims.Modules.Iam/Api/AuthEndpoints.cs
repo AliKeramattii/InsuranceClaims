@@ -37,6 +37,11 @@ internal static class AuthEndpoints
             .WithName("SignOut")
             .RequireAuthorization(AccessPolicies.SignedIn)
             .WithMetadata(new RequiresSessionMetadata());
+        auth.MapPost("fresh-action", StartFreshActionAsync)
+            .WithName("StartFreshAction")
+            .RequireAuthorization(AccessPolicies.SignedIn)
+            .WithMetadata(new RequiresSessionMetadata())
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
     }
 
     /// <summary>The token belongs to the current identity: fetch a new one after signing in or out.</summary>
@@ -185,6 +190,36 @@ internal static class AuthEndpoints
     private static Guid? CurrentSessionId(HttpContext http) =>
         Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.SessionId), out Guid id) ? id : null;
 
+    private static async Task<IResult> StartFreshActionAsync(FreshActionInput body, HttpContext http,
+        FreshActionMfa fresh, CancellationToken cancellationToken)
+    {
+        if (!FreshActionMfa.Supports(body.Operation) || body.CaseId == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version)
+            || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid_request");
+        }
+
+        SignInStart started = await fresh.StartAsync(http.User, body.Operation!, body.CaseId, body.Version!,
+            body.CaptchaResponse, cancellationToken);
+        http.Response.Headers.CacheControl = "no-store";
+        switch (started.Outcome)
+        {
+            case SignInOutcome.CodeSent:
+                PendingChallenge challenge = started.Challenge!;
+                http.Response.Cookies.Append(FreshActionMfa.Cookie, challenge.Serialize(), ChallengeCookieOptions());
+                return Results.Json(new CodeSentResponse(challenge.ExpiresAt), statusCode: StatusCodes.Status202Accepted);
+            case SignInOutcome.CaptchaRejected:
+                return Problem(StatusCodes.Status400BadRequest, "captcha_rejected");
+            case SignInOutcome.CodeRequestedTooSoon:
+            case SignInOutcome.TemporarilyLocked:
+                return Problem(StatusCodes.Status429TooManyRequests, "otp_temporarily_unavailable");
+            case SignInOutcome.InvalidCredentials:
+                return Problem(StatusCodes.Status403Forbidden, "fresh_authentication_unavailable");
+            default:
+                return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
+        }
+    }
+
     private static CookieOptions ChallengeCookieOptions() => new()
     {
         HttpOnly = true,
@@ -201,6 +236,7 @@ internal static class AuthEndpoints
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
+internal sealed record FreshActionInput(string? Operation, Guid CaseId, string? Version, string? CaptchaResponse);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 

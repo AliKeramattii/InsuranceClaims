@@ -26,6 +26,7 @@ public static class DocModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<DocDbContext>(DocDbContext.TablePrefix);
         services.AddScoped<IAssessmentFiles, AssessmentFiles>();
+        services.AddScoped<ICaseDocumentVersions, CaseDocumentVersions>();
         services.AddScoped<ICaseClosureCheck, DocumentClosureCheck>();
         services.TryAddSingleton<IPrivateFileStore>(provider => DevFileProviders.ChooseStore(
             provider.GetRequiredService<IConfiguration>(),
