@@ -1,0 +1,233 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Brokerage Branding",
+    "version": "0.1.0",
+    "description": "Theme colors for the current brokerage. A brokerage administrator needs the listed permission and an MFA-backed session. Publishing, restoring, and resetting create new immutable publication versions."
+  },
+  "paths": {
+    "/api/brand": {
+      "get": {
+        "operationId": "GetBrandSettings",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Read",
+        "summary": "Read the current draft and published colors",
+        "responses": {
+          "200": { "$ref": "#/components/responses/Settings" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/brand/history": {
+      "get": {
+        "operationId": "GetBrandHistory",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Read",
+        "summary": "List up to 50 publications, newest first",
+        "parameters": [
+          { "name": "beforeVersion", "in": "query", "description": "Exclusive version cursor. Use nextBeforeVersion from the previous page.", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publication history",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["items", "nextBeforeVersion"],
+              "properties": {
+                "items": { "type": "array", "maxItems": 50, "items": { "$ref": "#/components/schemas/Publication" } },
+                "nextBeforeVersion": { "type": ["integer", "null"], "minimum": 1 }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/brand/draft": {
+      "put": {
+        "operationId": "SaveBrandDraft",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Manage",
+        "summary": "Save draft colors and clear their previous preview",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Colors" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Settings" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "412": { "$ref": "#/components/responses/StaleVersion" },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/brand/preview": {
+      "post": {
+        "operationId": "PreviewBrandDraft",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Manage",
+        "summary": "Mark the existing draft as previewed and return its colors",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Settings" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "code brand_draft_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/StaleVersion" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/brand/publish": {
+      "post": {
+        "operationId": "PublishBrandDraft",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Publish",
+        "summary": "Publish a previewed draft that meets the contrast requirement",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Settings" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "code brand_draft_required, brand_preview_required or brand_contrast_insufficient", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/StaleVersion" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/brand/rollback/{version}": {
+      "post": {
+        "operationId": "RollbackBrand",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Publish",
+        "summary": "Publish the colors of an earlier publication as a new version",
+        "parameters": [
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Settings" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "description": "Publication unavailable in the current brokerage", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "409": { "description": "code brand_version_not_previous or brand_contrast_insufficient", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/StaleVersion" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/brand/reset": {
+      "post": {
+        "operationId": "ResetBrand",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "Brand.Publish",
+        "summary": "Publish the default colors as a new version",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Settings" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "412": { "$ref": "#/components/responses/StaleVersion" },
+          "428": { "$ref": "#/components/responses/PreconditionRequired" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "CsrfToken": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
+      "IfMatch": { "name": "If-Match", "in": "header", "required": true, "description": "Copy one strong ETag exactly as returned by the brand settings response.", "schema": { "type": "string" } }
+    },
+    "responses": {
+      "Settings": {
+        "description": "Current draft, preview state and publication",
+        "headers": {
+          "ETag": { "description": "Strong tag for all brand settings. The initial tag is \"0\".", "schema": { "type": "string" } }
+        },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } } }
+      },
+      "BadRequest": { "description": "Invalid input or CSRF token", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "AuthenticationRequired": { "description": "A valid session is required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "Forbidden": { "description": "The current tenant, permission or MFA requirement is unsatisfied", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "StaleVersion": { "description": "If-Match does not match the current strong tag", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "UnsupportedMedia": { "description": "The request body requires application/json", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "PreconditionRequired": { "description": "If-Match is required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "Failure": { "description": "Other failure with trace ID", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+    },
+    "schemas": {
+      "Colors": {
+        "type": "object",
+        "required": ["primaryColor", "accentColor"],
+        "properties": {
+          "primaryColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+        }
+      },
+      "Publication": {
+        "type": "object",
+        "required": ["version", "colors", "action", "restoredVersion", "actorAccountId", "publishedAt"],
+        "properties": {
+          "version": { "type": "integer", "minimum": 1 },
+          "colors": { "$ref": "#/components/schemas/Colors" },
+          "action": { "enum": ["Publish", "Rollback", "Reset"] },
+          "restoredVersion": { "type": ["integer", "null"], "minimum": 1 },
+          "actorAccountId": { "type": "string", "format": "uuid" },
+          "publishedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": ["draft", "previewed", "draftReadable", "published"],
+        "properties": {
+          "draft": { "oneOf": [{ "$ref": "#/components/schemas/Colors" }, { "type": "null" }] },
+          "previewed": { "type": "boolean" },
+          "draftReadable": { "type": "boolean" },
+          "published": { "oneOf": [{ "$ref": "#/components/schemas/Publication" }, { "type": "null" }] }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "traceId"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string" },
+          "traceId": { "type": "string" },
+          "errors": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+        }
+      }
+    }
+  }
+}

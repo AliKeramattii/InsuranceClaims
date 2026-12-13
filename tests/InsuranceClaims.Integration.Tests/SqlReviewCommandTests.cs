@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using InsuranceClaims.Modules.Org.Persistence.Migrations;
@@ -141,6 +142,36 @@ public sealed class SqlReviewCommandTests(SqlSchemaFixture schema)
             path, new { items = new[] { new { description = "Synthetic", recipientPartyId = Guid.NewGuid() } } },
             NewKey());
         await AssertProblemAsync(stranger, HttpStatusCode.BadRequest, "invalid_request");
+    }
+
+    [Fact]
+    public async Task DocumentRequests_PageByCase_AndDetailUsesTheFullRequestKey()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        Guid caseId = await s.AddOpenCaseAsync(s.Data.A);
+        Guid otherCaseId = await s.AddOpenCaseAsync(s.Data.A);
+        Guid older = Guid.NewGuid();
+        Guid newer = Guid.NewGuid();
+        await s.AddDocumentRequestAsync(caseId, older, "Synthetic older", Now.AddMinutes(-1));
+        await s.AddDocumentRequestAsync(caseId, newer, "Synthetic newer", Now);
+        await s.AddDocumentRequestAsync(otherCaseId, newer, "Synthetic different case", Now.AddMinutes(1));
+        string path = Requests(caseId);
+
+        using HttpResponseMessage first = await client.GetAsync($"{path}?limit=1", Cancel);
+        Assert.True(first.Headers.CacheControl?.NoStore == true);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Assert.Equal(newer, Assert.Single(firstPage.GetProperty("items").EnumerateArray()).GetProperty("requestId").GetGuid());
+        int nextOffset = firstPage.GetProperty("nextOffset").GetInt32();
+        using HttpResponseMessage second = await client.GetAsync($"{path}?limit=1&offset={nextOffset}", Cancel);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Assert.Equal(older, Assert.Single(secondPage.GetProperty("items").EnumerateArray()).GetProperty("requestId").GetGuid());
+        Assert.False(secondPage.TryGetProperty("nextOffset", out _));
+
+        using HttpResponseMessage detail = await client.GetAsync($"{path}/{newer}", Cancel);
+        Assert.True(detail.Headers.CacheControl?.NoStore == true);
+        JsonElement item = Assert.Single((await ReadBodyAsync(detail)).GetProperty("items").EnumerateArray());
+        Assert.Equal("Synthetic newer", item.GetProperty("description").GetString());
     }
 
     /// <summary>Q-023: cancelling keeps the request and its reason.</summary>
@@ -315,6 +346,31 @@ public sealed class SqlReviewCommandTests(SqlSchemaFixture schema)
             cases.Add(record);
             await cases.SaveChangesAsync(Cancel);
             return record.CaseId;
+        }
+
+        internal async Task AddDocumentRequestAsync(Guid caseId, Guid requestId, string description, DateTimeOffset createdAt)
+        {
+            Broker broker = data.A.Broker;
+            await using DocDbContext documents = DocDbContext.Create(connectionString, TestTenant.For(broker.TenantId));
+            documents.DocumentRequests.Add(new DocumentRequest
+            {
+                OwnerTenantId = broker.TenantId,
+                CaseId = caseId,
+                RequestId = requestId,
+                State = "Open",
+                CreatedAt = createdAt,
+                CreatedByAccountId = broker.AccountId,
+            });
+            documents.DocumentRequestItems.Add(new DocumentRequestItem
+            {
+                OwnerTenantId = broker.TenantId,
+                CaseId = caseId,
+                RequestId = requestId,
+                ItemId = Guid.NewGuid(),
+                Position = 1,
+                Description = description,
+            });
+            await documents.SaveChangesAsync(Cancel);
         }
 
         internal async Task<JsonElement> CaseAsync(HttpClient client, Guid caseId)

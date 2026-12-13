@@ -198,6 +198,74 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationRelationship", b =>
+                {
+                    b.Property<Guid>("OrganizationRelationshipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BrokerageOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BrokerageOrganizationType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset?>("EffectiveFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("EffectiveUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("InsurerOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("InsurerOrganizationType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<Guid>("ProposalVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RelationshipState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("OrganizationRelationshipId");
+
+                    b.HasIndex("BrokerageOrganizationId", "BrokerageOrganizationType");
+
+                    b.HasIndex("BrokerageOrganizationId", "InsurerOrganizationId")
+                        .IsUnique()
+                        .HasFilter("[RelationshipState] = 'Active'");
+
+                    b.HasIndex("InsurerOrganizationId", "InsurerOrganizationType");
+
+                    b.ToTable("Org_OrganizationRelationship", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Org_OrganizationRelationship_EffectiveFrom_Utc", "DATEPART(tzoffset, [EffectiveFrom]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_OrganizationRelationship_EffectiveUntil_Utc", "DATEPART(tzoffset, [EffectiveUntil]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_Relationship_EffectivePeriod", "([RelationshipState] <> 'Active' OR [EffectiveFrom] IS NOT NULL) AND ([EffectiveUntil] IS NULL OR ([EffectiveFrom] IS NOT NULL AND [EffectiveFrom] < [EffectiveUntil]))");
+
+                            t.HasCheckConstraint("CK_Org_Relationship_OrganizationTypes", "[BrokerageOrganizationType] = 'Brokerage' AND [InsurerOrganizationType] = 'InsuranceCompany'");
+
+                            t.HasCheckConstraint("CK_Org_Relationship_State", "[RelationshipState] IN ('Pending','Active','Suspended','Ended')");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationRole", b =>
                 {
                     b.Property<Guid>("RoleId")
@@ -261,6 +329,63 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Org_Permission", "dbo");
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.RelationshipApproval", b =>
+                {
+                    b.Property<Guid>("RelationshipApprovalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApprovalOutcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("ApprovalSide")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<Guid>("ApproverMembershipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApproverOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BrokerageOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("InsurerOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RelationshipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("RelationshipApprovalId");
+
+                    b.HasIndex("ApproverOrganizationId", "ApproverMembershipId");
+
+                    b.HasIndex("RelationshipId", "ProposalVersionId", "ApprovalSide")
+                        .IsUnique();
+
+                    b.HasIndex("RelationshipId", "ProposalVersionId", "BrokerageOrganizationId", "InsurerOrganizationId");
+
+                    b.ToTable("Org_RelationshipApproval", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Org_RelationshipApproval_DecidedAt_Utc", "DATEPART(tzoffset, [DecidedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_RelationshipApproval_Outcome", "[ApprovalOutcome] IN ('Approved','Rejected')");
+
+                            t.HasCheckConstraint("CK_Org_RelationshipApproval_Side", "([ApprovalSide] = 'Brokerage' AND [ApproverOrganizationId] = [BrokerageOrganizationId]) OR ([ApprovalSide] = 'Insurer' AND [ApproverOrganizationId] = [InsurerOrganizationId])");
+                        });
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.RolePermission", b =>
@@ -334,6 +459,23 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationRelationship", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("BrokerageOrganizationId", "BrokerageOrganizationType")
+                        .HasPrincipalKey("OrganizationId", "OrganizationType")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("InsurerOrganizationId", "InsurerOrganizationType")
+                        .HasPrincipalKey("OrganizationId", "OrganizationType")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationRole", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
@@ -348,6 +490,23 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.RelationshipApproval", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.Membership", null)
+                        .WithMany()
+                        .HasForeignKey("ApproverOrganizationId", "ApproverMembershipId")
+                        .HasPrincipalKey("OrganizationId", "MembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.OrganizationRelationship", null)
+                        .WithMany()
+                        .HasForeignKey("RelationshipId", "ProposalVersionId", "BrokerageOrganizationId", "InsurerOrganizationId")
+                        .HasPrincipalKey("OrganizationRelationshipId", "ProposalVersionId", "BrokerageOrganizationId", "InsurerOrganizationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

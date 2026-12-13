@@ -1,3 +1,4 @@
+using System.Data.Common;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,25 @@ internal sealed class StaffAccountDirectory(IServiceProvider services) : IStaffA
                 && account.AccountStatus == Active
             select (Guid?)account.AccountId)
             .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasAnyActiveStaffAsync(
+        IReadOnlyCollection<Guid> accountIds, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        DbConnection connection = transaction.Connection
+            ?? throw new InvalidOperationException("The operation needs an active transaction.");
+        await using IamDbContext database = IamDbContext.Create(connection);
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+        Guid[] ids = [.. accountIds];
+
+        return await (
+            from staff in database.StaffCredentials.FromSqlRaw("SELECT * FROM dbo.Iam_StaffCredential WITH (HOLDLOCK)")
+            join account in database.Accounts.FromSqlRaw("SELECT * FROM dbo.Iam_Account WITH (HOLDLOCK)")
+                on staff.AccountId equals account.AccountId
+            where ids.Contains(account.AccountId) && account.AccountStatus == Active
+                && staff.RevokedAt == null && staff.CredentialState == Active
+            select account.AccountId)
+            .AnyAsync(cancellationToken);
     }
 
     public async Task<bool> IsLoginInUseAsync(string loginIdentifier, CancellationToken cancellationToken)

@@ -16,6 +16,8 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<MembershipRoleGrant> MembershipRoleGrants => Set<MembershipRoleGrant>();
+    public DbSet<OrganizationRelationship> OrganizationRelationships => Set<OrganizationRelationship>();
+    public DbSet<RelationshipApproval> RelationshipApprovals => Set<RelationshipApproval>();
 
     internal static OrgDbContext Create(string connectionString) =>
         new(ModulePersistence.Options<OrgDbContext>(connectionString, TablePrefix));
@@ -120,6 +122,55 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
             grant.ToTable(t => t.HasCheckConstraint(
                 "CK_Org_MembershipRoleGrant_State",
                 "[GrantState] IN ('Active','Suspended','Revoked','Expired')"));
+        });
+
+        modelBuilder.Entity<OrganizationRelationship>(relationship =>
+        {
+            relationship.HasKey(x => x.OrganizationRelationshipId);
+            relationship.Property(x => x.RelationshipState).IsCode();
+            relationship.Property(x => x.BrokerageOrganizationType).IsCode();
+            relationship.Property(x => x.InsurerOrganizationType).IsCode();
+            relationship.Property(x => x.RowVersion).IsRowVersion();
+            relationship.HasOne<Organization>().WithMany()
+                .HasForeignKey(x => new { x.BrokerageOrganizationId, x.BrokerageOrganizationType })
+                .HasPrincipalKey(x => new { x.OrganizationId, x.OrganizationType });
+            relationship.HasOne<Organization>().WithMany()
+                .HasForeignKey(x => new { x.InsurerOrganizationId, x.InsurerOrganizationType })
+                .HasPrincipalKey(x => new { x.OrganizationId, x.OrganizationType });
+            relationship.HasIndex(x => new { x.BrokerageOrganizationId, x.InsurerOrganizationId })
+                .IsUnique().HasFilter("[RelationshipState] = 'Active'");
+            relationship.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Org_Relationship_OrganizationTypes",
+                    "[BrokerageOrganizationType] = 'Brokerage' AND [InsurerOrganizationType] = 'InsuranceCompany'");
+                t.HasCheckConstraint("CK_Org_Relationship_State",
+                    "[RelationshipState] IN ('Pending','Active','Suspended','Ended')");
+                t.HasCheckConstraint("CK_Org_Relationship_EffectivePeriod",
+                    "([RelationshipState] <> 'Active' OR [EffectiveFrom] IS NOT NULL) "
+                    + "AND ([EffectiveUntil] IS NULL OR ([EffectiveFrom] IS NOT NULL AND [EffectiveFrom] < [EffectiveUntil]))");
+            });
+        });
+
+        modelBuilder.Entity<RelationshipApproval>(approval =>
+        {
+            approval.HasKey(x => x.RelationshipApprovalId);
+            approval.Property(x => x.ApprovalSide).IsCode();
+            approval.Property(x => x.ApprovalOutcome).IsCode();
+            approval.HasOne<OrganizationRelationship>().WithMany()
+                .HasForeignKey(x => new { x.RelationshipId, x.ProposalVersionId, x.BrokerageOrganizationId, x.InsurerOrganizationId })
+                .HasPrincipalKey(x => new { x.OrganizationRelationshipId, x.ProposalVersionId, x.BrokerageOrganizationId, x.InsurerOrganizationId });
+            approval.HasOne<Membership>().WithMany()
+                .HasForeignKey(x => new { x.ApproverOrganizationId, x.ApproverMembershipId })
+                .HasPrincipalKey(x => new { x.OrganizationId, x.MembershipId });
+            approval.HasIndex(x => new { x.RelationshipId, x.ProposalVersionId, x.ApprovalSide }).IsUnique();
+            approval.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Org_RelationshipApproval_Side",
+                    "([ApprovalSide] = 'Brokerage' AND [ApproverOrganizationId] = [BrokerageOrganizationId]) "
+                    + "OR ([ApprovalSide] = 'Insurer' AND [ApproverOrganizationId] = [InsurerOrganizationId])");
+                t.HasCheckConstraint("CK_Org_RelationshipApproval_Outcome",
+                    "[ApprovalOutcome] IN ('Approved','Rejected')");
+            });
         });
 
         modelBuilder.ApplyModuleConventions(TablePrefix);

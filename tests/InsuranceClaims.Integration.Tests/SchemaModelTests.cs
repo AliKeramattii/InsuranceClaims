@@ -2,6 +2,7 @@ using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Cfg.Persistence;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
@@ -46,7 +47,7 @@ public sealed class SchemaModelTests
     }
 
     [Fact]
-    public void Model_ContainsExactlyThePhase06Tables()
+    public void Model_ContainsExactlyTheApprovedTables()
     {
         List<string> tables = [];
         foreach (string prefix in ExpectedSchema.Prefixes)
@@ -76,6 +77,7 @@ public sealed class SchemaModelTests
         "Asm_" => AsmDbContext.Create(Offline),
         "Aud_" => AudDbContext.Create(Offline),
         "Case_" => CaseDbContext.Create(Offline),
+        "Cfg_" => CfgDbContext.Create(Offline),
         "Clm_" => ClmDbContext.Create(Offline),
         "Doc_" => DocDbContext.Create(Offline),
         "Iam_" => IamDbContext.Create(Offline),

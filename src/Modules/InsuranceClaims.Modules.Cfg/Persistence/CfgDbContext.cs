@@ -1,0 +1,78 @@
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace InsuranceClaims.Modules.Cfg.Persistence;
+
+internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurrentTenant? currentTenant) : DbContext(options)
+{
+    internal const string TablePrefix = "Cfg_";
+
+    public DbSet<BrandProfile> Profiles => Set<BrandProfile>();
+    public DbSet<BrandPublication> Publications => Set<BrandPublication>();
+
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
+
+    internal static CfgDbContext Create(string connectionString) =>
+        new(ModulePersistence.Options<CfgDbContext>(connectionString, TablePrefix), null);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BrandProfile>(profile =>
+        {
+            profile.HasKey(x => x.OwnerTenantId);
+            profile.HasIndex(x => x.OrganizationId).IsUnique();
+            profile.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            profile.Property(x => x.DraftPrimaryColor).IsCode(7);
+            profile.Property(x => x.DraftAccentColor).IsCode(7);
+            profile.Property(x => x.RowVersion).IsRowVersion();
+            profile.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Cfg_BrandProfile_Draft", """
+                    ([DraftPrimaryColor] IS NULL AND [DraftAccentColor] IS NULL AND [Previewed] = 0)
+                    OR ([DraftPrimaryColor] IS NOT NULL AND [DraftAccentColor] IS NOT NULL)
+                    """);
+                t.HasCheckConstraint("CK_Cfg_BrandProfile_PublishedVersion", "[PublishedVersion] >= 0");
+            });
+        });
+
+        modelBuilder.Entity<BrandPublication>(publication =>
+        {
+            publication.HasKey(x => new { x.OwnerTenantId, x.Version });
+            publication.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            publication.HasOne<BrandProfile>().WithMany().HasForeignKey(x => x.OwnerTenantId);
+            publication.Property(x => x.PrimaryColor).IsCode(7);
+            publication.Property(x => x.AccentColor).IsCode(7);
+            publication.Property(x => x.Action).IsCode();
+            publication.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Cfg_BrandPublication_Version", "[Version] > 0");
+                t.HasCheckConstraint("CK_Cfg_BrandPublication_Action", """
+                    ([Action] IN ('Publish','Reset') AND [RestoredVersion] IS NULL)
+                    OR ([Action] = 'Rollback' AND [RestoredVersion] IS NOT NULL
+                        AND [RestoredVersion] > 0 AND [RestoredVersion] < [Version])
+                    """);
+            });
+        });
+
+        modelBuilder.ApplyModuleConventions(TablePrefix);
+    }
+}
+
+internal sealed class CfgDbContextFactory : IDesignTimeDbContextFactory<CfgDbContext>
+{
+    public CfgDbContext CreateDbContext(string[] args) => CfgDbContext.Create(ModulePersistence.DesignTimeConnectionString);
+}

@@ -48,6 +48,7 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
             offer.Property(x => x.State).IsCode();
             offer.Property(x => x.RevocationReason).HasMaxLength(500);
             offer.Property(x => x.ReassessmentReason).HasMaxLength(500);
+            offer.Property(x => x.IsDirectAssignment).HasDefaultValue(false);
             offer.HasOne<ReportVersion>().WithMany()
                 .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.PreviousAssignmentId, x.PreviousReportVersion })
                 .OnDelete(DeleteBehavior.NoAction);
@@ -64,6 +65,8 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
                     OR ([PreviousAssignmentId] IS NOT NULL AND [PreviousReportVersion] IS NOT NULL
                         AND [PreviousReportVersion] > 0 AND [ReassessmentReason] IS NOT NULL)
                     """);
+                t.HasCheckConstraint("CK_Asm_AssessmentOffer_DirectAssignment",
+                    "[IsDirectAssignment] = 0 OR ([State] = 'Accepted' AND [PreviousAssignmentId] IS NOT NULL)");
             });
         });
 

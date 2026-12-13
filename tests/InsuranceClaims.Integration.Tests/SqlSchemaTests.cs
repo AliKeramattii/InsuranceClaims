@@ -9,7 +9,7 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class SqlSchemaTests(SqlSchemaFixture schema)
 {
     [Fact]
-    public async Task Database_ContainsExactlyThePhase06TablesInDbo()
+    public async Task Database_ContainsExactlyTheApprovedTablesInDbo()
     {
         List<string> actual = await ListAsync(
             "SELECT SCHEMA_NAME(schema_id) + '.' + name FROM sys.tables WHERE is_ms_shipped = 0;");

@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace InsuranceClaims.Modules.Iam.Contracts;
 
 /// <summary>Staff accounts as other modules may know them: an identifier and a login, nothing else.</summary>
@@ -5,6 +7,10 @@ public interface IStaffAccountDirectory
 {
     /// <summary>The active account that signs in with this login, or null.</summary>
     Task<Guid?> FindActiveAccountAsync(string loginIdentifier, CancellationToken cancellationToken);
+
+    /// <summary>Checks an active staff account and holds the read in the caller's transaction.</summary>
+    Task<bool> HasAnyActiveStaffAsync(
+        IReadOnlyCollection<Guid> accountIds, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>True while any credential that is not revoked uses the login.</summary>
     Task<bool> IsLoginInUseAsync(string loginIdentifier, CancellationToken cancellationToken);

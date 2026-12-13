@@ -44,6 +44,9 @@ public static class TenantOperations
     public static TenantOperation UpdateCaseDetails { get; } =
         new("Case.UpdateDetails", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
+    public static TenantOperation CorrectCaseRegistration { get; } =
+        new("Case.CorrectRegistration", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
     /// <summary>The human confirmation that a case is ready for assessment.</summary>
     public static TenantOperation ConfirmCaseReview { get; } =
         new("Case.ConfirmReview", "Case", Contracts.RoleTypes.Operator);
@@ -62,6 +65,9 @@ public static class TenantOperations
 
     public static TenantOperation OfferReassessment { get; } =
         new("AssessmentOffer.Reassess", "AssessmentOffer", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation AssignReassessment { get; } =
+        new("Assignment.Reassess", "Assignment", Contracts.RoleTypes.Broker);
 
     public static TenantOperation ReadAssessment { get; } =
         new("Assessment.Read", "Assignment", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
@@ -87,6 +93,9 @@ public static class TenantOperations
     public static TenantOperation ManageClaimDrafts { get; } =
         new("ClaimDraft.Manage", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation CancelClaimDrafts { get; } =
+        new("ClaimDraft.Cancel", "ClaimRequest", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 
@@ -95,4 +104,13 @@ public static class TenantOperations
 
     public static TenantOperation AssignRoles { get; } =
         new("Role.Assign", "RoleGrant", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation ReadBranding { get; } =
+        new("Brand.Read", "Brand", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation ManageBranding { get; } =
+        new("Brand.Manage", "Brand", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation PublishBranding { get; } =
+        new("Brand.Publish", "Brand", Contracts.RoleTypes.BrokerageAdmin);
 }

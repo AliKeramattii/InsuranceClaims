@@ -64,7 +64,7 @@
             }
           },
           "409": {
-            "description": "code case_not_open, review_not_confirmed, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "description": "code case_not_open, review_not_confirmed, no_eligible_assessor, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -144,7 +144,61 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_open, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "description": "code case_not_open, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, no_eligible_assessor, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/financial-reassessment-assignments": {
+      "post": {
+        "operationId": "AssignFinancialReassessment",
+        "x-permission": "Assignment.Reassess",
+        "x-roles": ["Broker"],
+        "summary": "Assign a new financial reassessment to another eligible assessor",
+        "description": "Creates one active assignment in the owner's brokerage without opening a group offer. The approved predecessor report and any existing claim or payment remain fixed.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/CsrfToken" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["previousAssignmentId", "previousReportVersion", "reason", "assessorAccountId"],
+                "properties": {
+                  "previousAssignmentId": { "type": "string", "format": "uuid" },
+                  "previousReportVersion": { "type": "integer", "minimum": 1 },
+                  "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "assessorAccountId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Assignment created or replayed",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Idempotency-Replayed": { "schema": { "type": "string", "const": "true" } },
+              "Location": { "schema": { "type": "string" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Assignment" } } }
+          },
+          "400": {
+            "description": "code invalid_request, idempotency_key_required or antiforgery_rejected",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": {
+            "description": "code case_not_open, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, different_assessor_required, assessor_ineligible, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "default": { "$ref": "#/components/responses/Failure" }
@@ -455,7 +509,7 @@
             }
           },
           "409": {
-            "description": "code offer_not_open, offer_expired, case_not_open, assignment_active, idempotency_conflict or operation_in_progress",
+            "description": "code offer_not_open, offer_expired, case_not_open, assessor_ineligible, assignment_active, idempotency_conflict or operation_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1057,7 +1111,7 @@
             }
           },
           "409": {
-            "description": "code report_version_not_submitted",
+            "description": "code report_version_not_submitted or case_not_open",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1187,7 +1241,7 @@
             }
           },
           "409": {
-            "description": "code report_version_not_submitted or assignment_active",
+            "description": "code report_version_not_submitted, case_not_open, assessor_ineligible or assignment_active",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1696,6 +1750,11 @@
           "reassessmentScope": {
             "type": "string",
             "const": "Financial"
+          },
+          "isDirectAssignment": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present on the brokerage history record for a direct allocation."
           },
           "previousReport": {
             "description": "Available to brokerage staff with the corresponding case assessment access.",

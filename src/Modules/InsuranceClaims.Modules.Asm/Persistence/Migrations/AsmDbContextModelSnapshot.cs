@@ -43,6 +43,11 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("IsDirectAssignment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid?>("PreviousAssignmentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -87,6 +92,8 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                     b.ToTable("Asm_AssessmentOffer", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_DirectAssignment", "[IsDirectAssignment] = 0 OR ([State] = 'Accepted' AND [PreviousAssignmentId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_ExpiresAt_Utc", "DATEPART(tzoffset, [ExpiresAt]) = 0");
 

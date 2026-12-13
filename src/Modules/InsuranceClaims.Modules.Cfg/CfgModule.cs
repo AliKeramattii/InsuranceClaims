@@ -1,3 +1,8 @@
+using InsuranceClaims.Modules.Cfg.Branding;
+using InsuranceClaims.Modules.Cfg.Contracts;
+using InsuranceClaims.Modules.Cfg.Persistence;
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Cfg;
@@ -11,6 +16,19 @@ public static class CfgModule
     public static IServiceCollection AddCfgModule(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddModuleDbContext<CfgDbContext>(CfgDbContext.TablePrefix);
+        services.AddScoped<IPublishedBrandColors, PublishedBrandColors>();
         return services;
     }
+
+    public static IEndpointRouteBuilder MapCfgEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        BrandEndpoints.Map(endpoints);
+        return endpoints;
+    }
+
+    public static Task MigrateCfgSchemaAsync(string connectionString, string? targetMigration = null,
+        CancellationToken cancellationToken = default) =>
+        ModulePersistence.MigrateAsync(CfgDbContext.Create(connectionString), targetMigration, cancellationToken);
 }

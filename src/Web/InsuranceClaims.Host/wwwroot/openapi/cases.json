@@ -9,7 +9,7 @@
     "/api/cases": {
       "get": {
         "operationId": "ListCases",
-        "summary": "List the newest cases of the current tenant (at most 100)",
+        "summary": "List cases of the current tenant, newest first",
         "parameters": [
           {
             "name": "state",
@@ -42,7 +42,9 @@
               ]
             },
             "example": "NotConfirmed"
-          }
+          },
+          { "$ref": "#/components/parameters/PageOffset" },
+          { "$ref": "#/components/parameters/PageLimit" }
         ],
         "responses": {
           "200": {
@@ -53,7 +55,8 @@
                   "type": "object",
                   "required": ["items"],
                   "properties": {
-                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Case" } }
+                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Case" } },
+                    "nextOffset": { "$ref": "#/components/schemas/NextOffset" }
                   }
                 }
               }
@@ -61,7 +64,7 @@
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "400": {
-            "description": "code invalid_request: an unknown value of a filter",
+            "description": "code invalid_request: an invalid filter or paging value",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "403": { "$ref": "#/components/responses/Forbidden" },
@@ -148,8 +151,12 @@
         "operationId": "GetCaseHistory",
         "x-permission": "Case.Read",
         "x-roles": ["Broker", "Operator"],
-        "summary": "Read up to 100 recent events of a case in the current brokerage",
-        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "summary": "Read the events of a case in the current brokerage, newest first",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/PageOffset" },
+          { "$ref": "#/components/parameters/PageLimit" }
+        ],
         "responses": {
           "200": {
             "description": "Business events, newest first, with state, actor and time",
@@ -174,12 +181,14 @@
                           "actorAccountId": { "type": "string", "format": "uuid" }
                         }
                       }
-                    }
+                    },
+                    "nextOffset": { "$ref": "#/components/schemas/NextOffset" }
                   }
                 }
               }
             }
           },
+          "400": { "$ref": "#/components/responses/InvalidPage" },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
@@ -233,6 +242,40 @@
             "description": "code precondition_required: If-Match is missing",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/registration-facts": {
+      "put": {
+        "operationId": "CorrectCaseRegistration",
+        "x-permission": "Case.CorrectRegistration",
+        "x-roles": ["Broker", "Operator"],
+        "summary": "Correct the registration facts of an open case before review confirmation",
+        "description": "The replacement must satisfy registration requirements and preserve existing party vehicle references. A successful correction creates a case history entry and a new ETag.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccidentFacts" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The corrected case",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
+          },
+          "400": { "description": "code invalid_request or antiforgery_rejected", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "code case_not_open, registration_already_reviewed or party_vehicle_missing", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -970,6 +1013,7 @@
                   "reviewReadiness": "NotConfirmed",
                   "permissions": {
                     "updateDetails": true,
+                    "correctRegistration": true,
                     "confirmReview": true,
                     "resolveDuplicate": false,
                     "manageDocumentRequests": true
@@ -1120,11 +1164,11 @@
           "Broker",
           "Operator"
         ],
-        "summary": "The document requests of a case, newest first (at most 100)",
+        "summary": "List document requests of a case, newest first",
         "parameters": [
-          {
-            "$ref": "#/components/parameters/CaseId"
-          }
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/PageOffset" },
+          { "$ref": "#/components/parameters/PageLimit" }
         ],
         "responses": {
           "200": {
@@ -1155,6 +1199,7 @@
               }
             }
           },
+          "400": { "$ref": "#/components/responses/InvalidPage" },
           "401": {
             "$ref": "#/components/responses/AuthenticationRequired"
           },
@@ -1480,6 +1525,18 @@
   "components": {
     "parameters": {
       "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "PageOffset": {
+        "name": "offset",
+        "in": "query",
+        "description": "Number of matching records to skip. Use nextOffset from the preceding response with the same filters. New or changed records may shift the page boundaries.",
+        "schema": { "type": "integer", "format": "int32", "minimum": 0, "default": 0 }
+      },
+      "PageLimit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Maximum number of records in this page.",
+        "schema": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 100, "default": 100 }
+      },
       "CsrfToken": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
       "IfMatch": {
         "name": "If-Match",
@@ -1513,6 +1570,10 @@
       "ETag": { "description": "Strong version tag of the case", "schema": { "type": "string" } }
     },
     "responses": {
+      "InvalidPage": {
+        "description": "code invalid_request: an invalid paging value",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
       "AuthenticationRequired": {
         "description": "code authentication_required",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
@@ -1535,6 +1596,12 @@
       }
     },
     "schemas": {
+      "NextOffset": {
+        "type": "integer",
+        "format": "int32",
+        "minimum": 1,
+        "description": "Offset for the next page. Omitted on the last page."
+      },
       "Case": {
         "type": "object",
         "required": ["caseId", "state", "createdAt"],
@@ -1921,9 +1988,10 @@
           "permissions": {
             "description": "Returned by GetCaseReview. These flags describe the current membership's permissions independently of the case state.",
             "type": "object",
-            "required": ["updateDetails", "confirmReview", "resolveDuplicate", "manageDocumentRequests"],
+            "required": ["updateDetails", "correctRegistration", "confirmReview", "resolveDuplicate", "manageDocumentRequests"],
             "properties": {
               "updateDetails": { "type": "boolean" },
+              "correctRegistration": { "type": "boolean" },
               "confirmReview": { "type": "boolean" },
               "resolveDuplicate": { "type": "boolean" },
               "manageDocumentRequests": { "type": "boolean" }
@@ -2078,7 +2146,8 @@
             "items": {
               "$ref": "#/components/schemas/DocumentRequest"
             }
-          }
+          },
+          "nextOffset": { "$ref": "#/components/schemas/NextOffset" }
         }
       },
       "Problem": {

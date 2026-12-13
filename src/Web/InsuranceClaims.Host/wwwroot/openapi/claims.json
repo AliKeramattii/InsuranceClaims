@@ -72,7 +72,7 @@
         "operationId": "GetClaimDraft",
         "x-permission": "ClaimDraft.Read",
         "x-roles": ["Broker"],
-        "summary": "Read the current draft and its ETag",
+        "summary": "Read the request and its current ETag",
         "parameters": [{ "$ref": "#/components/parameters/CaseId" }, { "$ref": "#/components/parameters/RequestId" }],
         "responses": {
           "200": { "$ref": "#/components/responses/Draft" },
@@ -115,6 +115,73 @@
             "description": "code precondition_required",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/history": {
+      "get": {
+        "operationId": "GetClaimHistory",
+        "x-permission": "ClaimDraft.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read the audited activity for a request in the current brokerage",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited activity, oldest first. Use nextOffset to continue.",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["items", "nextOffset"],
+              "properties": {
+                "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Activity" } },
+                "nextOffset": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/cancel": {
+      "post": {
+        "operationId": "CancelClaimDraft",
+        "x-permission": "ClaimDraft.Cancel",
+        "x-roles": ["Broker"],
+        "summary": "Cancel a draft in an open case and retain its history",
+        "description": "The permission is currently unassigned pending the approved evidence requirements. The command records the trimmed reason and advances the ETag.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 500 } }
+          } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Draft" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "code claim_not_cancellable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -165,12 +232,21 @@
           "assessmentReportVersion": { "type": ["integer", "null"], "minimum": 1 }
         }
       },
+      "Activity": {
+        "type": "object",
+        "required": ["actionCode", "occurredAt", "resourceVersion"],
+        "properties": {
+          "actionCode": { "type": "string" },
+          "occurredAt": { "type": "string", "format": "date-time" },
+          "resourceVersion": { "type": ["string", "null"] }
+        }
+      },
       "Summary": {
         "type": "object",
         "required": ["requestId", "state", "createdAt", "updatedAt"],
         "properties": {
           "requestId": { "type": "string", "format": "uuid" },
-          "state": { "type": "string", "const": "Draft" },
+          "state": { "type": "string", "enum": ["Draft", "Cancelled"] },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }
         }
@@ -184,7 +260,8 @@
             "required": ["caseId", "versionNumber"],
             "properties": {
               "caseId": { "type": "string", "format": "uuid" },
-              "versionNumber": { "type": "integer", "const": 1 }
+              "versionNumber": { "type": "integer", "const": 1 },
+              "cancellationReason": { "type": "string", "minLength": 1, "maxLength": 500 }
             }
           }
         ]

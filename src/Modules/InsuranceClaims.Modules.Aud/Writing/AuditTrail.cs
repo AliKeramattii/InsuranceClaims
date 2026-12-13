@@ -13,7 +13,7 @@ namespace InsuranceClaims.Modules.Aud.Writing;
 /// deletes with a trigger.
 /// </summary>
 internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor http, TimeProvider clock)
-    : IAuditTrail, IAuditHistory, IDisclosureAudit
+    : IAuditTrail, IAuditHistory, IDisclosureAudit, IResourceActivity
 {
     private const string PolicyVersion = "1";
     private const string AnonymousCaller = "AnonymousCaller";
@@ -69,6 +69,24 @@ internal sealed class AuditTrail(IServiceProvider services, IHttpContextAccessor
             "C", "SecurityEvent", refusal.ActionCode, refusal.OutcomeCode, refusal.ActorAccountId,
             null, null, null, null, null));
         await database.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ResourceActivity>> ReadAsync(
+        string resourceKind, Guid resourceId, int offset, int limit, CancellationToken cancellationToken)
+    {
+        if (services.GetService<ICurrentTenant>()?.Context is not TenantContext tenant)
+        {
+            return [];
+        }
+
+        AudDbContext database = services.GetRequiredService<AudDbContext>();
+        return await database.AuditEnvelopes.AsNoTracking()
+            .Where(x => x.OwnerTenantId == tenant.TenantId && x.ResourceKind == resourceKind
+                && x.ResourceId == resourceId && x.EvidenceClass == "A" && x.AuditKind == "BusinessEffect")
+            .OrderBy(x => x.OccurredAt).ThenBy(x => x.AuditEventId)
+            .Skip(offset).Take(limit)
+            .Select(x => new ResourceActivity(x.ActionCode, x.OccurredAt, x.ResourceVersion))
+            .ToListAsync(cancellationToken);
     }
 
     /// <summary>A request acting in a tenant can only leave evidence in that tenant.</summary>

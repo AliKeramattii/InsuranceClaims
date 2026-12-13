@@ -76,3 +76,31 @@ internal sealed class MembershipRoleGrant
     public DateTimeOffset? EffectiveUntil { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
+
+internal sealed class OrganizationRelationship
+{
+    public Guid OrganizationRelationshipId { get; set; }
+    public Guid BrokerageOrganizationId { get; set; }
+    public string BrokerageOrganizationType { get; set; } = "Brokerage";
+    public Guid InsurerOrganizationId { get; set; }
+    public string InsurerOrganizationType { get; set; } = "InsuranceCompany";
+    public Guid ProposalVersionId { get; set; }
+    public required string RelationshipState { get; set; }
+    public DateTimeOffset? EffectiveFrom { get; set; }
+    public DateTimeOffset? EffectiveUntil { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+internal sealed class RelationshipApproval
+{
+    public Guid RelationshipApprovalId { get; set; }
+    public Guid RelationshipId { get; set; }
+    public Guid ProposalVersionId { get; set; }
+    public Guid BrokerageOrganizationId { get; set; }
+    public Guid InsurerOrganizationId { get; set; }
+    public required string ApprovalSide { get; set; }
+    public Guid ApproverOrganizationId { get; set; }
+    public Guid ApproverMembershipId { get; set; }
+    public required string ApprovalOutcome { get; set; }
+    public DateTimeOffset DecidedAt { get; set; }
+}

@@ -29,13 +29,13 @@ internal sealed record MembershipAuthority(
         [
             TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
             // The same data class as a draft: names and mobile numbers of the case.
-            TenantOperations.UpdateCaseDetails,
+            TenantOperations.UpdateCaseDetails, TenantOperations.CorrectCaseRegistration,
             // Decided by the project lead: review, duplicates and document requests need no second factor.
             TenantOperations.ConfirmCaseReview, TenantOperations.ResolveDuplicateCase,
             TenantOperations.ReadDocumentRequests, TenantOperations.ManageDocumentRequests,
             // Decided by the project lead: assessment offers, work and review need no second factor.
             TenantOperations.ManageAssessmentOffers, TenantOperations.ReadAssessment,
-            TenantOperations.OfferReassessment,
+            TenantOperations.OfferReassessment, TenantOperations.AssignReassessment,
             TenantOperations.RespondToAssessmentOffers, TenantOperations.WorkOnAssignments,
             TenantOperations.RevokeAssignments, TenantOperations.ReviewReports,
             TenantOperations.ReadClaimDrafts, TenantOperations.ManageClaimDrafts,
@@ -43,6 +43,10 @@ internal sealed record MembershipAuthority(
 
     internal bool Allows(TenantOperation operation) => Permissions.Any(held =>
         Matches(held, operation) && operation.RoleTypes.Contains(held.RoleType, StringComparer.Ordinal));
+
+    internal bool AllowsAsInsurer(TenantOperation operation) => Permissions.Any(held =>
+        held.RoleType is Contracts.RoleTypes.InsuranceClaimsOperator or Contracts.RoleTypes.InsuranceCompanyAdmin
+        && Matches(held, operation) && operation.RoleTypes.Contains(held.RoleType, StringComparer.Ordinal));
 
     /// <summary>
     /// False only when there is at least one role and every role and permission is known to be

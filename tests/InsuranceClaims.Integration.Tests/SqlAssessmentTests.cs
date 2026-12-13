@@ -73,6 +73,72 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task BrokerCanAssignFinancialReassessmentToADifferentEligibleAssessor()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker,
+            TenantOperations.OfferReassessment, TenantOperations.AssignReassessment);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Financial' WHERE CaseId = @id", caseId);
+        Member prior = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        Member successor = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        Member outsider = await s.AddMemberAsync(s.Data.B, RoleTypes.Assessor);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient assessor = await s.SignedInAsync(prior);
+        using HttpClient assigned = await s.SignedInAsync(successor);
+
+        Guid offerId = await OfferAsync(broker, caseId);
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Guid priorId = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(
+            Report(priorId), Draft(1000), accepted.Headers.ETag!.Tag);
+        using HttpResponseMessage submitted = await assessor.PostIfMatchAsync(
+            Report(priorId) + "/submit", saved.Headers.ETag!.Tag);
+        using HttpResponseMessage approved = await broker.PostIfMatchAsync(
+            Report(priorId) + "/versions/1/approve", submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        string path = $"/api/cases/{caseId}/financial-reassessment-assignments";
+        using HttpResponseMessage same = await broker.PostWithKeyAsync(path, Input(prior.AccountId), NewKey());
+        await AssertProblemAsync(same, HttpStatusCode.Conflict, "different_assessor_required");
+        using HttpResponseMessage foreign = await broker.PostWithKeyAsync(path, Input(outsider.AccountId), NewKey());
+        await AssertProblemAsync(foreign, HttpStatusCode.Conflict, "assessor_ineligible");
+
+        string key = NewKey();
+        var input = Input(successor.AccountId);
+        using HttpResponseMessage created = await broker.PostWithKeyAsync(path, input, key);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        JsonElement assignment = await ReadBodyAsync(created);
+        Guid directId = assignment.GetProperty("assignmentId").GetGuid();
+        Assert.Equal(successor.AccountId, assignment.GetProperty("acceptedByAccountId").GetGuid());
+        Assert.Equal("Financial", assignment.GetProperty("reassessmentScope").GetString());
+
+        using HttpResponseMessage replay = await broker.PostWithKeyAsync(path, input, key);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
+        Assert.Equal(directId, (await ReadBodyAsync(replay)).GetProperty("assignmentId").GetGuid());
+        using HttpResponseMessage conflict = await broker.PostWithKeyAsync(path, Input(outsider.AccountId), key);
+        await AssertProblemAsync(conflict, HttpStatusCode.Conflict, "idempotency_conflict");
+        using HttpResponseMessage competingOffer = await broker.PostWithKeyAsync(
+            $"/api/cases/{caseId}/financial-reassessment-offers", input, NewKey());
+        await AssertProblemAsync(competingOffer, HttpStatusCode.Conflict, "assignment_active");
+
+        Assert.Empty(await ItemsAsync(assigned, "/api/assessment-offers/mine"));
+        Assert.Equal(directId, Assert.Single(await ItemsAsync(assigned, "/api/assignments/mine"))
+            .GetProperty("assignmentId").GetGuid());
+        using HttpResponseMessage wrongAssessor = await assessor.GetAsync(Report(directId), Cancel);
+        await AssertProblemAsync(wrongAssessor, HttpStatusCode.NotFound, "resource_unavailable");
+        Assert.Single(await s.ActionsAsync(s.Data.A.Broker.AccountId), x => x == "Assignment.Reassess");
+
+        object Input(Guid assessor) => new
+        {
+            previousAssignmentId = priorId,
+            previousReportVersion = 1,
+            reason = "Synthetic reassessment",
+            assessorAccountId = assessor,
+        };
+    }
+
+    [Fact]
     public async Task FromOfferToApproval_WithACorrection_KeepsEveryVersion_AndAuditsEveryStep()
     {
         await using Scenario s = await Scenario.StartAsync(schema);
@@ -167,6 +233,9 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
         Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
 
         using HttpResponseMessage early = await broker.PostWithKeyAsync(Offers(unreviewed), new { }, NewKey());
+        using HttpResponseMessage noAssessor = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        await AssertProblemAsync(noAssessor, HttpStatusCode.Conflict, "no_eligible_assessor");
+        await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
         using HttpResponseMessage first = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
         using HttpResponseMessage second = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
 
@@ -502,6 +571,16 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
                     AccountStatus = "Active",
                     SecurityGeneration = 1,
                     CreatedAt = Now,
+                });
+                iam.Add(new StaffCredential
+                {
+                    StaffCredentialId = Guid.NewGuid(),
+                    AccountId = member.AccountId,
+                    LoginIdentifierKey = member.AccountId.ToString("N"),
+                    CredentialState = "Active",
+                    PasswordVerifier = "synthetic-session-fixture",
+                    FactorVersion = 1,
+                    ChangedAt = Now,
                 });
                 await iam.SaveChangesAsync(Cancel);
             }

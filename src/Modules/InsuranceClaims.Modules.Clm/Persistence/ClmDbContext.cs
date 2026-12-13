@@ -35,11 +35,19 @@ internal sealed class ClmDbContext(DbContextOptions<ClmDbContext> options, ICurr
         {
             request.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
             request.Property(x => x.State).IsCode();
+            request.Property(x => x.CancellationReason).HasMaxLength(500);
             request.Property(x => x.RowVersion).IsRowVersion();
             request.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.CreatedAt, x.RequestId })
                 .IsDescending(false, false, true, false);
             request.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
-            request.ToTable(t => t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] = 'Draft'"));
+            request.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled')");
+                t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", """
+                    ([State] = 'Draft' AND [CancellationReason] IS NULL)
+                    OR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)
+                    """);
+            });
         });
 
         modelBuilder.Entity<ClaimVersion>(version =>

@@ -95,6 +95,7 @@ internal static partial class CaseEndpoints
 
         CaseReviewPermissions permissions = new(
             await AllowsAsync(TenantOperations.UpdateCaseDetails),
+            await AllowsAsync(TenantOperations.CorrectCaseRegistration),
             await AllowsAsync(TenantOperations.ConfirmCaseReview),
             await AllowsAsync(TenantOperations.ResolveDuplicateCase),
             await AllowsAsync(TenantOperations.ManageDocumentRequests));
@@ -370,7 +371,7 @@ internal sealed record CaseReviewResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaseReviewPermissions? Permissions = null);
 
 internal sealed record CaseReviewPermissions(
-    bool UpdateDetails, bool ConfirmReview, bool ResolveDuplicate, bool ManageDocumentRequests);
+    bool UpdateDetails, bool CorrectRegistration, bool ConfirmReview, bool ResolveDuplicate, bool ManageDocumentRequests);
 
 internal sealed record DuplicateCandidateResponse(
     Guid CaseId,

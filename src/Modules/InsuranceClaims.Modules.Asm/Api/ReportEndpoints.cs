@@ -253,6 +253,7 @@ internal static partial class AssessmentEndpoints
         ICurrentTenant tenant,
         IOperationLedger ledger,
         IAuditTrail audit,
+        IAssessorEligibility eligibility,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -289,7 +290,7 @@ internal static partial class AssessmentEndpoints
 
         return await CommitReportAsync(
             assignment, "Report.RequestCorrection", "Report.CorrectionRequested", http, cases, database, actor,
-            ledger, audit, now, forAssessor: false, cancellationToken);
+            ledger, audit, now, forAssessor: false, cancellationToken, eligibility);
     }
 
     /// <summary>
@@ -308,12 +309,25 @@ internal static partial class AssessmentEndpoints
         IAuditTrail audit,
         DateTimeOffset now,
         bool forAssessor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IAssessorEligibility? correctionEligibility = null)
     {
         assignment.UpdatedAt = now;
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
         {
+            var shared = transaction.GetDbTransaction();
+            if (await cases.LockAsync(assignment.CaseId, shared, cancellationToken) is not { State: Open })
+            {
+                return Conflict("case_not_open");
+            }
+
+            if (correctionEligibility is not null && !await correctionEligibility.HasEligibleAssessorAsync(
+                    actor.TenantId, assignment.AcceptedByAccountId, shared, cancellationToken))
+            {
+                return Conflict("assessor_ineligible");
+            }
+
             try
             {
                 await database.SaveChangesAsync(cancellationToken);
@@ -328,7 +342,7 @@ internal static partial class AssessmentEndpoints
             }
 
             await RecordAsync(
-                transaction.GetDbTransaction(), actor, action, eventType, AssignmentKind, assignment.AssignmentId,
+                shared, actor, action, eventType, AssignmentKind, assignment.AssignmentId,
                 assignment.RowVersion, audit, ledger, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }

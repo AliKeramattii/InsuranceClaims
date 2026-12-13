@@ -1,6 +1,6 @@
 namespace InsuranceClaims.Modules.Asm.Persistence;
 
-/// <summary>A case offered to every active assessor of the brokerage. The first acceptance ends it.</summary>
+/// <summary>The allocation record for an offer or a direct reassessment assignment.</summary>
 internal sealed class AssessmentOffer
 {
     public Guid OwnerTenantId { get; set; }
@@ -22,6 +22,7 @@ internal sealed class AssessmentOffer
     public Guid? PreviousAssignmentId { get; set; }
     public int? PreviousReportVersion { get; set; }
     public string? ReassessmentReason { get; set; }
+    public bool IsDirectAssignment { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
 

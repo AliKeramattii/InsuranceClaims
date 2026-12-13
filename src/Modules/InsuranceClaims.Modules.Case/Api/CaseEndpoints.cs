@@ -3,6 +3,7 @@ using System.Buffers.Text;
 using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -31,6 +32,7 @@ internal static partial class CaseEndpoints
 
     private const string CreateOperation = "Case.CreateDraft";
     private const string UpdateOperation = "Case.UpdateDraft";
+    private const string CorrectRegistrationOperation = "Case.CorrectRegistration";
     private const int ContractVersion = 1;
     private const string CreationScope = "case:new";
     private const string RegisterOperation = "Case.Register";
@@ -58,6 +60,9 @@ internal static partial class CaseEndpoints
         cases.MapPut("{caseId:guid}/accident-facts", UpdateAccidentFactsAsync)
             .WithName("UpdateCaseAccidentFacts")
             .RequirePermission(TenantOperations.UpdateDraftCase);
+        cases.MapPut("{caseId:guid}/registration-facts", CorrectRegistrationFactsAsync)
+            .WithName("CorrectCaseRegistration")
+            .RequirePermission(TenantOperations.CorrectCaseRegistration);
         // Registering ends the draft, so it needs the right to change a draft and nothing new.
         cases.MapPost("{caseId:guid}/register", RegisterAsync)
             .WithName("RegisterCase")
@@ -67,20 +72,26 @@ internal static partial class CaseEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        string? state, string? reviewReadiness, CaseDbContext database, CancellationToken cancellationToken)
+        string? state, string? reviewReadiness, int? offset, int? limit,
+        CaseDbContext database, CancellationToken cancellationToken)
     {
         Dictionary<string, string[]> errors = ValidateFilters(state, reviewReadiness);
+        ValidatePage(offset, limit, errors);
         if (errors.Count > 0)
         {
             return ApiProblem.InvalidFields(errors);
         }
 
-        // Filtered first, so that the limit counts only the cases asked for.
+        int start = offset ?? 0;
+        int size = limit ?? ListLimit;
+        // Tenant and queue filters apply before paging. Fetch one extra row to detect the next page.
         List<CaseRecord> records = await Filtered(database, state, reviewReadiness)
             .OrderByDescending(x => x.CreatedAt)
             .ThenBy(x => x.CaseId)
-            .Take(ListLimit)
+            .Skip(start)
+            .Take(size + 1)
             .ToListAsync(cancellationToken);
+        int? nextOffset = RemoveExtraItem(records, start, size);
 
         Guid[] ids = [.. records.Select(x => x.CaseId)];
         List<CaseVehicle> vehicles = await database.CaseVehicles.AsNoTracking()
@@ -98,7 +109,7 @@ internal static partial class CaseEndpoints
         {
             ReviewReadiness = ready.Contains(x.CaseId) ? Ready : NotConfirmed,
             DuplicateOfCaseId = originals.TryGetValue(x.CaseId, out Guid original) ? original : null,
-        })]));
+        })], nextOffset));
     }
 
     /// <summary>Counts of the tenant's cases by state, from the database at this moment. Nothing is cached or estimated.</summary>
@@ -128,20 +139,53 @@ internal static partial class CaseEndpoints
         return Results.Ok(await FullResponseAsync(database, record, cancellationToken));
     }
 
-    private static async Task<IResult> GetHistoryAsync(Guid caseId, HttpContext http, CaseDbContext database,
-        CancellationToken cancellationToken)
+    private static async Task<IResult> GetHistoryAsync(Guid caseId, int? offset, int? limit, HttpContext http,
+        CaseDbContext database, CancellationToken cancellationToken)
     {
+        Dictionary<string, string[]> errors = [];
+        ValidatePage(offset, limit, errors);
+        if (errors.Count > 0)
+        {
+            return ApiProblem.InvalidFields(errors);
+        }
+
         if (!await database.CaseRecords.AnyAsync(x => x.CaseId == caseId, cancellationToken))
         {
             return Unavailable();
         }
 
+        int start = offset ?? 0;
+        int size = limit ?? ListLimit;
         List<CaseHistoryItem> items = await database.CaseHistory.AsNoTracking().Where(x => x.CaseId == caseId)
-            .OrderByDescending(x => x.OccurredAt).ThenBy(x => x.ChangeId).Take(ListLimit)
+            .OrderByDescending(x => x.OccurredAt).ThenBy(x => x.ChangeId).Skip(start).Take(size + 1)
             .Select(x => new CaseHistoryItem(x.ChangeId, x.ChangeKind, x.BeforeState, x.AfterState, x.OccurredAt, x.ActorAccountId))
             .ToListAsync(cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new CaseHistoryResponse(items));
+        return Results.Ok(new CaseHistoryResponse(items, RemoveExtraItem(items, start, size)));
+    }
+
+    private static void ValidatePage(int? offset, int? limit, Dictionary<string, string[]> errors)
+    {
+        if (offset is < 0)
+        {
+            errors["offset"] = ["Must be zero or greater."];
+        }
+
+        if (limit is < 1 or > ListLimit)
+        {
+            errors["limit"] = [$"Must be between 1 and {ListLimit}."];
+        }
+    }
+
+    private static int? RemoveExtraItem<T>(List<T> items, int offset, int limit)
+    {
+        if (items.Count <= limit)
+        {
+            return null;
+        }
+
+        items.RemoveAt(limit);
+        return offset <= int.MaxValue - limit ? offset + limit : null;
     }
 
     /// <summary>The case with what was decided about it: review readiness and the original of a duplicate.</summary>
@@ -295,8 +339,7 @@ internal static partial class CaseEndpoints
             receipt.EffectVersion);
     }
 
-    /// <summary>Needs If-Match with the ETag the caller read: 428 without it, 412 if it is out of date.</summary>
-    private static async Task<IResult> UpdateAccidentFactsAsync(
+    private static Task<IResult> UpdateAccidentFactsAsync(
         Guid caseId,
         AccidentFactsRequest request,
         HttpContext http,
@@ -305,6 +348,33 @@ internal static partial class CaseEndpoints
         IOperationLedger ledger,
         IAuditTrail audit,
         TimeProvider clock,
+        CancellationToken cancellationToken) =>
+        ChangeAccidentFactsAsync(caseId, request, http, database, tenant, ledger, audit, clock,
+            correctingRegistration: false, cancellationToken);
+
+    private static Task<IResult> CorrectRegistrationFactsAsync(
+        Guid caseId,
+        AccidentFactsRequest request,
+        HttpContext http,
+        CaseDbContext database,
+        ICurrentTenant tenant,
+        IOperationLedger ledger,
+        IAuditTrail audit,
+        TimeProvider clock,
+        CancellationToken cancellationToken) =>
+        ChangeAccidentFactsAsync(caseId, request, http, database, tenant, ledger, audit, clock,
+            correctingRegistration: true, cancellationToken);
+
+    private static async Task<IResult> ChangeAccidentFactsAsync(
+        Guid caseId,
+        AccidentFactsRequest request,
+        HttpContext http,
+        CaseDbContext database,
+        ICurrentTenant tenant,
+        IOperationLedger ledger,
+        IAuditTrail audit,
+        TimeProvider clock,
+        bool correctingRegistration,
         CancellationToken cancellationToken)
     {
         Dictionary<string, string[]> errors = Validate(request);
@@ -315,46 +385,48 @@ internal static partial class CaseEndpoints
 
         CaseRecord? record = await database.CaseRecords
             .SingleOrDefaultAsync(x => x.CaseId == caseId, cancellationToken);
-        if (record is null)
+        if (Precondition(record, http) is { } refusal)
         {
-            return Unavailable();
+            return refusal;
         }
 
-        var ifMatch = http.Request.Headers.IfMatch;
-        if (ifMatch.Count == 0)
+        string requiredState = correctingRegistration ? Open : Draft;
+        if (record!.State != requiredState)
         {
-            return new ApiProblem(StatusCodes.Status428PreconditionRequired);
+            return new ApiProblem(StatusCodes.Status409Conflict,
+                correctingRegistration ? "case_not_open" : "case_not_draft");
         }
 
-        // Exactly the one current strong tag; a wildcard, a weak tag or a list does not match.
-        if (ifMatch.Count != 1 || !string.Equals(ifMatch[0], Quoted(VersionOf(record)), StringComparison.Ordinal))
+        // Review confirmation also changes the case rowversion, so a concurrent confirmation makes this write stale.
+        if (correctingRegistration && await database.CaseReviews.AnyAsync(x => x.CaseId == caseId, cancellationToken))
         {
-            return Stale();
+            return new ApiProblem(StatusCodes.Status409Conflict, "registration_already_reviewed");
         }
 
-        if (record.State != Draft)
+        DateTimeOffset now = clock.GetUtcNow();
+        List<CaseVehicle> vehicles = NewVehicles(record, request);
+        List<CaseVehicle> oldVehicles = await database.CaseVehicles
+            .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).ToListAsync(cancellationToken);
+        string before = Facts(record, oldVehicles);
+        Apply(record, request);
+        if (correctingRegistration && RegistrationGaps(record, vehicles, now) is { Count: > 0 } missing)
         {
-            return new ApiProblem(StatusCodes.Status409Conflict, "case_not_draft");
+            return ApiProblem.InvalidFields(missing);
         }
 
-        if (await HasMissingPartyVehicleAsync(database, caseId, request.Vehicles?.Count ?? 0, cancellationToken))
+        if (await HasMissingPartyVehicleAsync(database, caseId, vehicles.Count, cancellationToken))
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "party_vehicle_missing");
         }
 
         TenantContext actor = Required(tenant);
-        DateTimeOffset now = clock.GetUtcNow();
-        List<CaseVehicle> oldVehicles = await database.CaseVehicles
-            .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).ToListAsync(cancellationToken);
-        string before = Facts(record, oldVehicles);
-        Apply(record, request);
         // The vehicles are replaced as a set.
         database.CaseVehicles.RemoveRange(oldVehicles);
-        List<CaseVehicle> vehicles = NewVehicles(record, request);
         database.CaseVehicles.AddRange(vehicles);
         // Every accepted change makes a new version, also one that repeats the same values.
         database.Entry(record).Property(x => x.State).IsModified = true;
-        database.CaseHistory.Add(History(record, "AccidentFactsUpdated", before, vehicles, actor, now));
+        string changeKind = correctingRegistration ? "CaseRegistrationCorrected" : "AccidentFactsUpdated";
+        database.CaseHistory.Add(History(record, changeKind, before, vehicles, actor, now));
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
@@ -369,8 +441,10 @@ internal static partial class CaseEndpoints
         }
 
         await RecordEffectAsync(
-            transaction.GetDbTransaction(), record, UpdateOperation, "Case.DraftUpdated", actor, audit, ledger,
-            cancellationToken);
+            transaction.GetDbTransaction(), record,
+            correctingRegistration ? CorrectRegistrationOperation : UpdateOperation,
+            correctingRegistration ? "Case.RegistrationCorrected" : "Case.DraftUpdated",
+            actor, audit, ledger, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         SetETag(http, VersionOf(record));
@@ -699,12 +773,16 @@ internal sealed record CaseResponse(
     string ReviewReadiness = "NotConfirmed",
     Guid? DuplicateOfCaseId = null);
 
-internal sealed record CaseListResponse(IReadOnlyList<CaseResponse> Items);
+internal sealed record CaseListResponse(
+    IReadOnlyList<CaseResponse> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset);
 
 internal sealed record CaseHistoryItem(Guid ChangeId, string ChangeKind, string? BeforeState, string AfterState,
     DateTimeOffset OccurredAt, Guid ActorAccountId);
 
-internal sealed record CaseHistoryResponse(IReadOnlyList<CaseHistoryItem> Items);
+internal sealed record CaseHistoryResponse(
+    IReadOnlyList<CaseHistoryItem> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset);
 
 /// <summary>The accident facts of a draft, all optional. It has no tenant or owner field by design.</summary>
 internal sealed record AccidentFactsRequest(

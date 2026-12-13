@@ -77,19 +77,28 @@ public sealed partial class UiDesignTests
     }
 
     /// <summary>After sign-in the organization of the session chooses, not the address.</summary>
-    [Fact]
-    public async Task TheOrganization_ChoosesTheBrand_AndAnUnconfiguredOneGetsThePlatforms()
-    {
-        await using ApiTestHost host = await HostAsync(TwoBrands);
-        IOrganizationBrandSource brands = host.Services.GetRequiredService<IOrganizationBrandSource>();
+/// <summary>After sign-in the organization of the session chooses, not the address.</summary>
+[Fact]
+public async Task TheOrganization_ChoosesTheBrand_AndAnUnconfiguredOneGetsThePlatforms()
+{
+    await using ApiTestHost host = await HostAsync(TwoBrands);
+    await using var scope = host.Services.CreateAsyncScope();
 
-        Assert.Equal("Synthetic brand A", brands.For(OrganizationA).ProductName);
-        Assert.Equal("/brands/test-b.svg", brands.For(OrganizationB).LogoPath);
-        Assert.Equal("test-b", brands.For(OrganizationB).Key);
-        Assert.Equal("Synthetic platform", brands.For(Guid.NewGuid()).ProductName);
-        Assert.Equal("Synthetic platform", brands.For(null).ProductName);
-        Assert.IsType<BrandCatalog>(brands);
-    }
+    IOrganizationBrandSource brands =
+        scope.ServiceProvider.GetRequiredService<IOrganizationBrandSource>();
+
+    var brandA = await brands.ForAsync(OrganizationA, Cancel);
+    var brandB = await brands.ForAsync(OrganizationB, Cancel);
+    var unknownBrand = await brands.ForAsync(Guid.NewGuid(), Cancel);
+    var platformBrand = await brands.ForAsync(null, Cancel);
+
+    Assert.Equal("Synthetic brand A", brandA.ProductName);
+    Assert.Equal("/brands/test-b.svg", brandB.LogoPath);
+    Assert.Equal("test-b", brandB.Key);
+    Assert.Equal("Synthetic platform", unknownBrand.ProductName);
+    Assert.Equal("Synthetic platform", platformBrand.ProductName);
+    Assert.IsType<BrandCatalog>(brands);
+}
 
     [Theory]
     [InlineData("/brands/test-a.svg", "image/svg+xml")]

@@ -34,6 +34,10 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.Property<Guid>("RequestId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -59,9 +63,11 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
                     b.ToTable("Clm_ClaimRequest", "dbo", t =>
                         {
+                            t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", "([State] = 'Draft' AND [CancellationReason] IS NULL)\nOR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)");
+
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] = 'Draft'");
+                            t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled')");
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_UpdatedAt_Utc", "DATEPART(tzoffset, [UpdatedAt]) = 0");
                         });

@@ -3,6 +3,7 @@ using System.Buffers.Text;
 using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -51,26 +52,54 @@ internal static class DocumentRequestEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        Guid caseId, ICaseDirectory cases, DocDbContext database, CancellationToken cancellationToken)
+        Guid caseId, int? offset, int? limit, HttpContext http, ICaseDirectory cases, DocDbContext database,
+        CancellationToken cancellationToken)
     {
+        Dictionary<string, string[]> errors = [];
+        if (offset is < 0)
+        {
+            errors["offset"] = ["Must be zero or greater."];
+        }
+
+        if (limit is < 1 or > ListLimit)
+        {
+            errors["limit"] = [$"Must be between 1 and {ListLimit}."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return ApiProblem.InvalidFields(errors);
+        }
+
         if (await cases.FindAsync(caseId, cancellationToken) is null)
         {
             return Unavailable();
         }
 
+        int start = offset ?? 0;
+        int size = limit ?? ListLimit;
         List<DocumentRequest> requests = await database.DocumentRequests.AsNoTracking()
             .Where(x => x.CaseId == caseId)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.RequestId)
-            .Take(ListLimit)
+            .Skip(start)
+            .Take(size + 1)
             .ToListAsync(cancellationToken);
+        int? nextOffset = null;
+        if (requests.Count > size)
+        {
+            requests.RemoveAt(size);
+            nextOffset = start <= int.MaxValue - size ? start + size : null;
+        }
+
         Guid[] ids = [.. requests.Select(x => x.RequestId)];
         ILookup<Guid, DocumentRequestItem> items = (await database.DocumentRequestItems.AsNoTracking()
             .Where(x => x.CaseId == caseId && ids.Contains(x.RequestId))
             .ToListAsync(cancellationToken))
             .ToLookup(x => x.RequestId);
 
+        http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new DocumentRequestListResponse(
-            [.. requests.Select(x => ToResponse(x, items[x.RequestId]))]));
+            [.. requests.Select(x => ToResponse(x, items[x.RequestId]))], nextOffset));
     }
 
     private static async Task<IResult> GetAsync(
@@ -83,8 +112,9 @@ internal static class DocumentRequestEndpoints
             return Unavailable();
         }
 
+        http.Response.Headers.CacheControl = "no-store";
         SetETag(http, VersionOf(request));
-        return Results.Ok(ToResponse(request, await ItemsOfAsync(database, requestId, cancellationToken)));
+        return Results.Ok(ToResponse(request, await ItemsOfAsync(database, caseId, requestId, cancellationToken)));
     }
 
     private static async Task<IResult> CreateAsync(
@@ -223,7 +253,7 @@ internal static class DocumentRequestEndpoints
         http.Response.Headers[ReplayedHeader] = "true";
         return Created(
             http, caseId,
-            ToResponse(request, await ItemsOfAsync(database, request.RequestId, cancellationToken)),
+            ToResponse(request, await ItemsOfAsync(database, caseId, request.RequestId, cancellationToken)),
             receipt.EffectVersion);
     }
 
@@ -292,7 +322,7 @@ internal static class DocumentRequestEndpoints
         await transaction.CommitAsync(cancellationToken);
 
         SetETag(http, VersionOf(request));
-        return Results.Ok(ToResponse(request, await ItemsOfAsync(database, requestId, cancellationToken)));
+        return Results.Ok(ToResponse(request, await ItemsOfAsync(database, caseId, requestId, cancellationToken)));
     }
 
     internal static Dictionary<string, string[]> Validate(DocumentRequestCreate body)
@@ -321,9 +351,9 @@ internal static class DocumentRequestEndpoints
         && !value.Any(c => char.IsControl(c) && c is not ('\r' or '\n'));
 
     private static async Task<List<DocumentRequestItem>> ItemsOfAsync(
-        DocDbContext database, Guid requestId, CancellationToken cancellationToken) =>
+        DocDbContext database, Guid caseId, Guid requestId, CancellationToken cancellationToken) =>
         await database.DocumentRequestItems.AsNoTracking()
-            .Where(x => x.RequestId == requestId)
+            .Where(x => x.CaseId == caseId && x.RequestId == requestId)
             .ToListAsync(cancellationToken);
 
     private static async Task RecordEffectAsync(
@@ -400,4 +430,6 @@ internal sealed record DocumentRequestResponse(
     string? CancellationReason,
     IReadOnlyList<DocumentRequestItemResponse> Items);
 
-internal sealed record DocumentRequestListResponse(IReadOnlyList<DocumentRequestResponse> Items);
+internal sealed record DocumentRequestListResponse(
+    IReadOnlyList<DocumentRequestResponse> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset);

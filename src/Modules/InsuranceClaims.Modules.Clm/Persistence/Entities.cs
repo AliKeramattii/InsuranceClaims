@@ -8,6 +8,7 @@ internal sealed class ClaimRequest
     public string State { get; set; } = "Draft";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    public string? CancellationReason { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
 

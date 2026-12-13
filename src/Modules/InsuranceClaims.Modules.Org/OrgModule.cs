@@ -25,10 +25,15 @@ public static class OrgModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<TenantContextAccessor>();
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
+        services.AddScoped<InsurerContextAccessor>();
+        services.AddScoped<ICurrentInsurer>(provider => provider.GetRequiredService<InsurerContextAccessor>());
         services.AddScoped<IStaffMembershipDirectory, StaffMembershipDirectory>();
         services.AddScoped<IFirstBrokerage, FirstBrokerage>();
         services.AddScoped<MembershipAuthorityReader>();
+        services.AddScoped<IAssessorEligibility, AssessorEligibility>();
+        services.AddScoped<IOrganizationRelationshipAuthority, OrganizationRelationshipAuthority>();
         services.AddScoped<IAuthorizationHandler, TenantPermissionHandler>();
+        services.AddScoped<IAuthorizationHandler, InsurerPermissionHandler>();
         return services;
     }
 

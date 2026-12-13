@@ -28,6 +28,15 @@ public interface IDisclosureAudit
     Task RecordDisclosureAsync(AuditEffect disclosure, CancellationToken cancellationToken);
 }
 
+/// <summary>Business activity for a resource the caller has already authorized in the current tenant.</summary>
+public interface IResourceActivity
+{
+    Task<IReadOnlyList<ResourceActivity>> ReadAsync(
+        string resourceKind, Guid resourceId, int offset, int limit, CancellationToken cancellationToken);
+}
+
+public sealed record ResourceActivity(string ActionCode, DateTimeOffset OccurredAt, string? ResourceVersion);
+
 /// <summary>Something that happened. Identifiers and codes only.</summary>
 /// <param name="ActionCode">What was done, for example Case.CreateDraft.</param>
 /// <param name="ActorAccountId">Who really did it; null only when <c>ServiceActor</c> names what did.</param>

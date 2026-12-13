@@ -48,8 +48,8 @@ internal static class ApplicationComposition
         services.AddScoped<FirstAdminBootstrap>();
         services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
-        services.AddSingleton<BrandCatalog>();
-        services.AddSingleton<IOrganizationBrandSource>(x => x.GetRequiredService<BrandCatalog>());
+        services.AddScoped<BrandCatalog>();
+        services.AddScoped<IOrganizationBrandSource>(x => x.GetRequiredService<BrandCatalog>());
         return services;
     }
 
@@ -97,5 +97,6 @@ internal static class ApplicationComposition
         app.MapDocEndpoints();
         app.MapAsmEndpoints();
         app.MapClmEndpoints();
+        app.MapCfgEndpoints();
     }
 }

@@ -13,6 +13,9 @@ internal static class RoleDefinitions
     internal static IReadOnlyList<TenantOperation> MemberAdministration =>
         [TenantOperations.ReadMembers, TenantOperations.ManageMembers, TenantOperations.AssignRoles];
 
+    internal static IReadOnlyList<TenantOperation> BrandingAdministration =>
+        [TenantOperations.ReadBranding, TenantOperations.ManageBranding, TenantOperations.PublishBranding];
+
     /// <summary>An assessor holds no case operation: a case is reached only through an offer or assignment.</summary>
     internal static IReadOnlyList<TenantOperation> Of(string assignableRole) => assignableRole switch
     {
@@ -20,6 +23,7 @@ internal static class RoleDefinitions
         [
             .. CaseWork, TenantOperations.ResolveDuplicateCase, TenantOperations.RevokeAssignments,
             TenantOperations.ReviewReports, TenantOperations.OfferReassessment,
+            TenantOperations.AssignReassessment,
             TenantOperations.ReadClaimDrafts, TenantOperations.ManageClaimDrafts,
         ],
         RoleTypes.Operator => [.. CaseWork, TenantOperations.ConfirmCaseReview],
@@ -32,7 +36,7 @@ internal static class RoleDefinitions
     private static IReadOnlyList<TenantOperation> CaseWork =>
     [
         TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
-        TenantOperations.UpdateCaseDetails, TenantOperations.ReadDocumentRequests,
+        TenantOperations.UpdateCaseDetails, TenantOperations.CorrectCaseRegistration, TenantOperations.ReadDocumentRequests,
         TenantOperations.ManageDocumentRequests, TenantOperations.ManageAssessmentOffers,
         TenantOperations.ReadAssessment,
     ];

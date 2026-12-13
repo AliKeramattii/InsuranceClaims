@@ -33,6 +33,17 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
         Assert.Equal([open], await IdsAsync(client, "?state=Open&reviewReadiness=NotConfirmed"));
         Assert.Equal(3, (await IdsAsync(client, string.Empty)).Length);
         Assert.Empty(await IdsAsync(client, "?state=Closed"));
+
+        using HttpResponseMessage first = await client.GetAsync("/api/cases?state=Open&limit=1", Cancel);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Guid firstId = Assert.Single(firstPage.GetProperty("items").EnumerateArray()).GetProperty("caseId").GetGuid();
+        int nextOffset = firstPage.GetProperty("nextOffset").GetInt32();
+        Assert.Equal(1, nextOffset);
+        using HttpResponseMessage second = await client.GetAsync($"/api/cases?state=Open&limit=1&offset={nextOffset}", Cancel);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Guid secondId = Assert.Single(secondPage.GetProperty("items").EnumerateArray()).GetProperty("caseId").GetGuid();
+        Assert.Equal(new[] { open, ready }.Order(), new[] { firstId, secondId }.Order());
+        Assert.False(secondPage.TryGetProperty("nextOffset", out _));
     }
 
     [Fact]
@@ -56,17 +67,47 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
         Assert.Equal(100, all.Length);
         Assert.DoesNotContain(oldest, all);
         Assert.Equal([oldest], await IdsAsync(client, "?state=Open"));
+        Assert.Contains(oldest, await IdsAsync(client, "?offset=100"));
     }
 
-    [Fact]
-    public async Task AnUnknownFilterValue_Is400()
+    [Theory]
+    [InlineData("state=Unknown")]
+    [InlineData("offset=-1")]
+    [InlineData("limit=0")]
+    [InlineData("limit=101")]
+    public async Task AnInvalidFilterOrPage_Is400(string query)
     {
         await using Scenario s = await Scenario.StartAsync(schema);
         using HttpClient client = await s.SignedInAsync(s.Data.A);
 
-        using HttpResponseMessage response = await client.GetAsync("/api/cases?state=Unknown", Cancel);
+        using HttpResponseMessage response = await client.GetAsync($"/api/cases?{query}", Cancel);
 
         await AssertProblemAsync(response, HttpStatusCode.BadRequest, "invalid_request");
+    }
+
+    [Fact]
+    public async Task History_PaginatesNewestFirst_WithoutReadingAnotherCase()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Guid caseId = await s.AddCaseAsync(s.Data.A, x => x.State = "Open");
+        Guid older = await s.AddHistoryAsync(s.Data.A, caseId, Now.AddMinutes(-1));
+        Guid newer = await s.AddHistoryAsync(s.Data.A, caseId, Now);
+        await s.AddHistoryAsync(s.Data.A, s.Data.A.CaseId, Now.AddMinutes(1));
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpClient other = await s.SignedInAsync(s.Data.B);
+        string path = $"/api/cases/{caseId}/history?limit=1";
+
+        using HttpResponseMessage first = await client.GetAsync(path, Cancel);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Assert.Equal(newer, Assert.Single(firstPage.GetProperty("items").EnumerateArray()).GetProperty("changeId").GetGuid());
+        int nextOffset = firstPage.GetProperty("nextOffset").GetInt32();
+        using HttpResponseMessage second = await client.GetAsync($"{path}&offset={nextOffset}", Cancel);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Assert.Equal(older, Assert.Single(secondPage.GetProperty("items").EnumerateArray()).GetProperty("changeId").GetGuid());
+        Assert.False(secondPage.TryGetProperty("nextOffset", out _));
+
+        using HttpResponseMessage foreign = await other.GetAsync(path, Cancel);
+        await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
     }
 
     [Fact]
@@ -230,6 +271,27 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
                 ConfirmedByAccountId = tenant.Broker.AccountId,
             });
             await cases.SaveChangesAsync(Cancel);
+        }
+
+        internal async Task<Guid> AddHistoryAsync(SeededTenant tenant, Guid caseId, DateTimeOffset occurredAt)
+        {
+            CaseHistory change = new()
+            {
+                OwnerTenantId = tenant.Broker.TenantId,
+                CaseId = caseId,
+                ChangeId = Guid.NewGuid(),
+                ChangeKind = "ReviewConfirmed",
+                BeforeState = "Open",
+                AfterState = "Open",
+                BeforeAfterFacts = "{}",
+                ActorAccountId = tenant.Broker.AccountId,
+                ActingOrganizationId = tenant.Broker.OrganizationId,
+                OccurredAt = occurredAt,
+            };
+            await using CaseDbContext cases = CaseDbContext.Create(connectionString, TestTenant.For(tenant.Broker.TenantId));
+            cases.Add(change);
+            await cases.SaveChangesAsync(Cancel);
+            return change.ChangeId;
         }
 
         public async ValueTask DisposeAsync()

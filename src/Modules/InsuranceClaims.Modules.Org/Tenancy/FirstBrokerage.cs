@@ -53,7 +53,8 @@ internal sealed class FirstBrokerage(TimeProvider clock) : IFirstBrokerage
             MembershipState = Active,
             EffectiveFrom = now,
         });
-        Guid adminGrantId = AddRole(database, organizationId, membershipId, RoleTypes.BrokerageAdmin, [], now);
+        Guid adminGrantId = AddRole(database, organizationId, membershipId, RoleTypes.BrokerageAdmin,
+            RoleDefinitions.BrandingAdministration, now);
         await database.SaveChangesAsync(cancellationToken);
         return new NewBrokerage(organizationId, tenantId, membershipId, adminGrantId);
     }

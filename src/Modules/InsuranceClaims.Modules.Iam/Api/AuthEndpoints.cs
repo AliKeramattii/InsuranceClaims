@@ -74,10 +74,12 @@ internal static class AuthEndpoints
         }
 
         http.Response.Headers.CacheControl = "no-store";
+        OrganizationBrand brand = await http.RequestServices.GetRequiredService<IOrganizationBrandSource>()
+            .ForAsync(membership?.OrganizationId, cancellationToken);
         return Results.Ok(new SessionResponse(
             http.User.FindFirstValue(SessionClaimTypes.AuthLevel)!,
             membership?.OrganizationName,
-            http.RequestServices.GetRequiredService<IOrganizationBrandSource>().For(membership?.OrganizationId)));
+            brand));
     }
 
     private static async Task<IResult> StartStaffSignInAsync(

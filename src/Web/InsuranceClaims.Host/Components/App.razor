@@ -38,18 +38,18 @@
     // produced before the API has confirmed who is asking.
     private static readonly IComponentRenderMode Browser = new InteractiveWebAssemblyRenderMode(prerender: false);
 
-    private OrganizationBrand brand = default!;
-    private BrandSettings settings = default!;
+    private OrganizationBrand brand = new(null, null, null, null, null);
+    private BrandSettings settings = new(null, null);
     private Dictionary<string, object> importMapAttributes = default!;
 
     [CascadingParameter]
     public HttpContext Http { get; set; } = default!;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        brand = Brands.ForPath(Http.Request.Path);
+        importMapAttributes = new() { ["nonce"] = InsuranceClaims.Host.Security.SecurityHeaders.AllowPageScript(Http) };
+        brand = await Brands.ForPathAsync(Http.Request.Path, Http.RequestAborted);
         settings = BrandSettings.From(
             brand.ProductName, brand.LogoPath, brand.PrimaryColor, brand.AccentColor, brand.Key);
-        importMapAttributes = new() { ["nonce"] = InsuranceClaims.Host.Security.SecurityHeaders.AllowPageScript(Http) };
     }
 }

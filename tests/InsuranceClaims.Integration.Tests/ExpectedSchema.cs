@@ -1,7 +1,7 @@
 namespace InsuranceClaims.Integration.Tests;
 
 /// <summary>
-/// The Phase 06 schema as agreed in TASK-032, written out independently of the EF model so that an
+/// The approved schema, written out independently of the EF model so that an
 /// unintended table or cross-module reference fails a test.
 /// </summary>
 internal static class ExpectedSchema
@@ -21,6 +21,8 @@ internal static class ExpectedSchema
         "Case_CaseRecord",
         "Case_CaseReview",
         "Case_CaseVehicle",
+        "Cfg_BrandProfile",
+        "Cfg_BrandPublication",
         "Clm_ClaimRequest",
         "Clm_ClaimVersion",
         "Doc_Document",
@@ -39,12 +41,14 @@ internal static class ExpectedSchema
         "Org_Membership",
         "Org_MembershipRoleGrant",
         "Org_Organization",
+        "Org_OrganizationRelationship",
         "Org_OrganizationRole",
         "Org_Permission",
+        "Org_RelationshipApproval",
         "Org_RolePermission",
     ];
 
-    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Clm_", "Doc_", "Iam_", "Ops_", "Org_"];
+    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Cfg_", "Clm_", "Doc_", "Iam_", "Ops_", "Org_"];
 
     internal static readonly string[] HistoryTables =
         [.. Prefixes.Select(prefix => prefix + "MigrationsHistory")];
@@ -52,14 +56,18 @@ internal static class ExpectedSchema
     internal static readonly IReadOnlyDictionary<string, string[]> Migrations =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport"],
+            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies", "AddCaseReview", "AddCaseDuplicate"],
-            ["Clm_"] = ["InitialClmSchema"],
+            ["Cfg_"] = ["InitialCfgSchema"],
+            ["Clm_"] = ["InitialClmSchema", "AddClaimDraftCancellation"],
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],
-            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions", "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions"],
+            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
+                "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
+                "AddOrganizationRelationships", "GrantBrandPermissions", "GrantCaseCorrectionPermission",
+                "GrantDirectReassessmentPermission"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>

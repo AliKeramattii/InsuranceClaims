@@ -50,6 +50,9 @@ internal static partial class AssessmentEndpoints
         cases.MapPost("financial-reassessment-offers", CreateFinancialReassessmentAsync)
             .WithName("CreateFinancialReassessmentOffer")
             .RequirePermission(TenantOperations.OfferReassessment);
+        cases.MapPost("financial-reassessment-assignments", AssignFinancialReassessmentAsync)
+            .WithName("AssignFinancialReassessment")
+            .RequirePermission(TenantOperations.AssignReassessment);
         cases.MapGet("assessment", GetCaseAssessmentAsync)
             .WithName("GetCaseAssessment")
             .RequirePermission(TenantOperations.ReadAssessment);
@@ -77,12 +80,34 @@ internal static partial class AssessmentEndpoints
 
     private static Task<IResult> CreateOfferAsync(
         Guid caseId, HttpContext http, ICaseDirectory cases, AsmDbContext database, ICurrentTenant tenant,
-        IOperationLedger ledger, IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken) =>
-        CreateOfferCoreAsync(caseId, null, http, cases, database, tenant, ledger, audit, clock, cancellationToken);
+        IOperationLedger ledger, IAuditTrail audit, IAssessorEligibility eligibility, TimeProvider clock,
+        CancellationToken cancellationToken) =>
+        AllocateAsync(caseId, null, null, http, cases, database, tenant, ledger, audit, eligibility, clock,
+            cancellationToken);
 
-    private static async Task<IResult> CreateFinancialReassessmentAsync(
+    private static Task<IResult> CreateFinancialReassessmentAsync(
         Guid caseId, FinancialReassessmentRequest body, HttpContext http, ICaseDirectory cases, AsmDbContext database,
-        ICurrentTenant tenant, IOperationLedger ledger, IAuditTrail audit, TimeProvider clock,
+        ICurrentTenant tenant, IOperationLedger ledger, IAuditTrail audit, IAssessorEligibility eligibility,
+        TimeProvider clock, CancellationToken cancellationToken) =>
+        ReassessAsync(caseId, body, null, http, cases, database, tenant, ledger, audit, eligibility, clock,
+            cancellationToken);
+
+    private static Task<IResult> AssignFinancialReassessmentAsync(
+        Guid caseId, DirectFinancialReassessmentRequest body, HttpContext http, ICaseDirectory cases,
+        AsmDbContext database, ICurrentTenant tenant, IOperationLedger ledger, IAuditTrail audit,
+        IAssessorEligibility eligibility, TimeProvider clock, CancellationToken cancellationToken) =>
+        body.AssessorAccountId is { } assessorAccountId && assessorAccountId != Guid.Empty
+            ? ReassessAsync(caseId, new(body.PreviousAssignmentId, body.PreviousReportVersion, body.Reason),
+                assessorAccountId, http, cases, database, tenant, ledger, audit, eligibility, clock, cancellationToken)
+            : Task.FromResult<IResult>(ApiProblem.InvalidFields(new Dictionary<string, string[]>
+            {
+                ["assessorAccountId"] = ["An assessor account is required."],
+            }));
+
+    private static async Task<IResult> ReassessAsync(
+        Guid caseId, FinancialReassessmentRequest body, Guid? assessorAccountId, HttpContext http,
+        ICaseDirectory cases, AsmDbContext database, ICurrentTenant tenant, IOperationLedger ledger,
+        IAuditTrail audit, IAssessorEligibility eligibility, TimeProvider clock,
         CancellationToken cancellationToken)
     {
         if (body.PreviousAssignmentId is not { } assignmentId || assignmentId == Guid.Empty
@@ -99,20 +124,22 @@ internal static partial class AssessmentEndpoints
             return invalid;
         }
 
-        return await CreateOfferCoreAsync(caseId,
+        return await AllocateAsync(caseId,
             new ReassessmentReference(assignmentId, body.PreviousReportVersion.Value, body.Reason!.Trim()),
-            http, cases, database, tenant, ledger, audit, clock, cancellationToken);
+            assessorAccountId, http, cases, database, tenant, ledger, audit, eligibility, clock, cancellationToken);
     }
 
-    private static async Task<IResult> CreateOfferCoreAsync(
+    private static async Task<IResult> AllocateAsync(
         Guid caseId,
         ReassessmentReference? previousReport,
+        Guid? assessorAccountId,
         HttpContext http,
         ICaseDirectory cases,
         AsmDbContext database,
         ICurrentTenant tenant,
         IOperationLedger ledger,
         IAuditTrail audit,
+        IAssessorEligibility eligibility,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -127,13 +154,17 @@ internal static partial class AssessmentEndpoints
         }
 
         TenantContext actor = Required(tenant);
-        string action = previousReport is null ? "AssessmentOffer.Create" : TenantOperations.OfferReassessment.Code;
+        bool direct = assessorAccountId.HasValue;
+        string action = direct ? TenantOperations.AssignReassessment.Code
+            : previousReport is null ? "AssessmentOffer.Create" : TenantOperations.OfferReassessment.Code;
         IdempotencyScope scope = new(action, ContractVersion, actor, $"case:{caseId:N}", key);
-        byte[] fingerprint = previousReport is null ? Fingerprint(scope)
+        byte[] fingerprint = direct
+            ? SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { previousReport, assessorAccountId }))
+            : previousReport is null ? Fingerprint(scope)
             : SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(previousReport));
         if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } stored)
         {
-            return await ReplayOfferAsync(stored, fingerprint, caseId, http, database, clock, cancellationToken);
+            return await ReplayAllocationAsync(stored, fingerprint, caseId, http, database, clock, cancellationToken);
         }
 
         if (target.State != "Open")
@@ -168,7 +199,7 @@ internal static partial class AssessmentEndpoints
             .SingleOrDefaultAsync(cancellationToken);
         if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } concurrentReceipt)
         {
-            return await ReplayOfferAsync(concurrentReceipt, fingerprint, caseId, http, database, clock, cancellationToken);
+            return await ReplayAllocationAsync(concurrentReceipt, fingerprint, caseId, http, database, clock, cancellationToken);
         }
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -189,11 +220,25 @@ internal static partial class AssessmentEndpoints
             return Conflict("assessment_already_exists");
         }
 
-        if (previousReport is not null && !await database.ReportVersions.AnyAsync(x =>
-                x.CaseId == caseId && x.AssignmentId == previousReport.AssignmentId
-                && x.VersionNumber == previousReport.VersionNumber && x.State == "Approved", cancellationToken))
+        if (previousReport is not null)
         {
-            return Conflict("approved_report_required");
+            ReportVersion? report = await database.ReportVersions.AsNoTracking().SingleOrDefaultAsync(x =>
+                x.CaseId == caseId && x.AssignmentId == previousReport.AssignmentId
+                && x.VersionNumber == previousReport.VersionNumber && x.State == "Approved", cancellationToken);
+            if (report is null)
+            {
+                return Conflict("approved_report_required");
+            }
+
+            if (direct && report.SubmittedByAccountId == assessorAccountId)
+            {
+                return Conflict("different_assessor_required");
+            }
+        }
+
+        if (!await eligibility.HasEligibleAssessorAsync(actor.TenantId, assessorAccountId, shared, cancellationToken))
+        {
+            return Conflict(direct ? "assessor_ineligible" : "no_eligible_assessor");
         }
 
         AssessmentOffer offer = new()
@@ -201,13 +246,14 @@ internal static partial class AssessmentEndpoints
             OwnerTenantId = actor.TenantId,
             CaseId = caseId,
             OfferId = Guid.NewGuid(),
-            State = Open,
+            State = direct ? Accepted : Open,
             CreatedAt = now,
             CreatedByAccountId = actor.AccountId,
-            ExpiresAt = now + AcceptanceWindow,
+            ExpiresAt = direct ? now : now + AcceptanceWindow,
             PreviousAssignmentId = previousReport?.AssignmentId,
             PreviousReportVersion = previousReport?.VersionNumber,
             ReassessmentReason = previousReport?.Reason,
+            IsDirectAssignment = direct,
         };
 
         if (current is not null)
@@ -216,21 +262,33 @@ internal static partial class AssessmentEndpoints
             await database.SaveChangesAsync(cancellationToken);
         }
         database.Offers.Add(offer);
+        Assignment? assignment = null;
+        if (assessorAccountId is { } assignee)
+        {
+            assignment = NewAssignment(offer, assignee, now);
+            database.Assignments.Add(assignment);
+        }
         await database.SaveChangesAsync(cancellationToken);
 
-        await RecordAsync(shared, actor, action, "AssessmentOffer.Created", OfferKind, offer.OfferId,
-            offer.RowVersion, audit, ledger, cancellationToken);
-        IdempotencyReceipt receipt = new(fingerprint, OfferKind, offer.OfferId, VersionOf(offer.RowVersion));
+        string kind = direct ? AssignmentKind : OfferKind;
+        Guid effectId = assignment?.AssignmentId ?? offer.OfferId;
+        byte[] rowVersion = assignment?.RowVersion ?? offer.RowVersion;
+        await RecordAsync(shared, actor, action, direct ? "Assignment.Created" : "AssessmentOffer.Created", kind,
+            effectId, rowVersion, audit, ledger, cancellationToken);
+        IdempotencyReceipt receipt = new(fingerprint, kind, effectId, VersionOf(rowVersion));
         if (!await ledger.TryRecordReceiptAsync(shared, scope, receipt, cancellationToken))
         {
             return Conflict("operation_in_progress");
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return Created(http, $"/api/cases/{caseId}/assessment", ToResponse(offer, now, includePreviousReport: true), offer.RowVersion);
+        string location = $"/api/cases/{caseId}/assessment";
+        return assignment is null
+            ? Created(http, location, ToResponse(offer, now, includePreviousReport: true), rowVersion)
+            : Created(http, location, ToResponse(assignment) with { ReassessmentScope = "Financial" }, rowVersion);
     }
 
-    private static async Task<IResult> ReplayOfferAsync(
+    private static async Task<IResult> ReplayAllocationAsync(
         IdempotencyReceipt receipt,
         byte[] fingerprint,
         Guid caseId,
@@ -244,6 +302,21 @@ internal static partial class AssessmentEndpoints
             return Conflict("idempotency_conflict");
         }
 
+        string location = $"/api/cases/{caseId}/assessment";
+        if (receipt.EffectKind == AssignmentKind)
+        {
+            Assignment? assignment = await database.Assignments.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.CaseId == caseId && x.AssignmentId == receipt.EffectId, cancellationToken);
+            if (assignment is null)
+            {
+                return Unavailable();
+            }
+
+            http.Response.Headers[ReplayedHeader] = "true";
+            return Created(http, location, ToResponse(assignment) with { ReassessmentScope = "Financial" },
+                assignment.RowVersion);
+        }
+
         AssessmentOffer? offer = await database.Offers.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CaseId == caseId && x.OfferId == receipt.EffectId, cancellationToken);
         if (offer is null)
@@ -253,7 +326,7 @@ internal static partial class AssessmentEndpoints
 
         http.Response.Headers[ReplayedHeader] = "true";
         return Created(
-            http, $"/api/cases/{caseId}/assessment", ToResponse(offer, clock.GetUtcNow(), includePreviousReport: true), offer.RowVersion);
+            http, location, ToResponse(offer, clock.GetUtcNow(), includePreviousReport: true), offer.RowVersion);
     }
 
     private static async Task<IResult> MyOffersAsync(
@@ -291,6 +364,7 @@ internal static partial class AssessmentEndpoints
         ICurrentTenant tenant,
         IOperationLedger ledger,
         IAuditTrail audit,
+        IAssessorEligibility eligibility,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -353,17 +427,12 @@ internal static partial class AssessmentEndpoints
                 return Conflict("case_not_open");
             }
 
-            Assignment assignment = new()
+            if (!await eligibility.HasEligibleAssessorAsync(actor.TenantId, actor.AccountId, shared, cancellationToken))
             {
-                OwnerTenantId = actor.TenantId,
-                CaseId = offer.CaseId,
-                AssignmentId = Guid.NewGuid(),
-                OfferId = offer.OfferId,
-                State = Active,
-                AcceptedByAccountId = actor.AccountId,
-                AcceptedAt = now,
-                UpdatedAt = now,
-            };
+                return Conflict("assessor_ineligible");
+            }
+
+            Assignment assignment = NewAssignment(offer, actor.AccountId, now);
             offer.State = Accepted;
             database.Assignments.Add(assignment);
             try
@@ -606,7 +675,20 @@ internal static partial class AssessmentEndpoints
         VersionOf(offer.RowVersion),
         ReassessmentScope: offer.PreviousAssignmentId is null ? null : "Financial",
         PreviousReport: includePreviousReport && offer.PreviousAssignmentId is { } previousId
-            ? new ReassessmentReference(previousId, offer.PreviousReportVersion!.Value, offer.ReassessmentReason!) : null);
+            ? new ReassessmentReference(previousId, offer.PreviousReportVersion!.Value, offer.ReassessmentReason!) : null,
+        IsDirectAssignment: offer.IsDirectAssignment);
+
+    private static Assignment NewAssignment(AssessmentOffer offer, Guid accountId, DateTimeOffset now) => new()
+    {
+        OwnerTenantId = offer.OwnerTenantId,
+        CaseId = offer.CaseId,
+        AssignmentId = Guid.NewGuid(),
+        OfferId = offer.OfferId,
+        State = Active,
+        AcceptedByAccountId = accountId,
+        AcceptedAt = now,
+        UpdatedAt = now,
+    };
 
     private static AssignmentResponse ToResponse(Assignment assignment) => new(
         assignment.AssignmentId,
