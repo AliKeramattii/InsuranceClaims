@@ -63,11 +63,12 @@ public sealed class OpenApiContractTests
                 or "RevokeAssignment" or "SubmitReport" or "ApproveReportVersion" or "RequestReportCorrection"
                 or "CancelClaimDraft" or "PreviewBrandDraft" or "PublishBrandDraft" or "RollbackBrand" or "ResetBrand"
                 or "ResolveAssessmentRound" or "CloseCase" or "ReopenCase" or "SubmitClaimRequest" or "ReviseClaimRequest"
-                or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection";
+                or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
+                or "ReportUnverifiedExternalPayment";
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
-                    or "AcceptAssessmentOffer" or "ReportClaimPaymentDiscrepancy",
+                    or "AcceptAssessmentOffer" or "ReportClaimPaymentDiscrepancy" or "ReportUnverifiedExternalPayment",
                 headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)

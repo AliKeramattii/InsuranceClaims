@@ -8,6 +8,15 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class ClaimFinancialSummaryTests
 {
     [Theory]
+    [InlineData("1000000000000000000", true)]
+    [InlineData("10000000000000000000", false)]
+    [InlineData("1.0", false)]
+    [InlineData("-1", false)]
+    [InlineData("۱۲۳", false)]
+    public void PaymentAmountParserAcceptsOnlyExactIntegerRials(string input, bool valid) =>
+        Assert.Equal(valid, ClaimDraftEndpoints.TryParseRials(input, out _));
+
+    [Theory]
     [InlineData(null, 0, null, null, null)]
     [InlineData(0, 0, "0", "0", "0")]
     [InlineData(100, 25, "75", "75", "0")]

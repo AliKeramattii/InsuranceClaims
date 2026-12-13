@@ -12,7 +12,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
     internal const string Cookie = "__Host-ic_fresh_action";
     internal const string CodeHeader = "X-Fresh-MFA-Code";
 
-    internal static bool Supports(string? operation) => operation is "Case.Close" or "Case.Reopen";
+    internal static bool Supports(string? operation) => operation is "Case.Close" or "Case.Reopen" or "ClaimFinance.ReportExternalPayment";
 
     internal Task<SignInStart> StartAsync(ClaimsPrincipal caller, string operation, Guid caseId, string version,
         string captchaResponse, CancellationToken cancellationToken)

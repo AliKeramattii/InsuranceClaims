@@ -1,9 +1,12 @@
 using System.Net;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
@@ -30,9 +33,13 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 RoleTypes.InsuranceClaimsOperator, TenantOperations.ReadInsurerClaimReferrals,
                 TenantOperations.StartInsurerClaimReviews, TenantOperations.RespondToInsurerClaimReferrals);
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
-                TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials);
+                TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
+                TenantOperations.ReportUnverifiedExternalPayments);
 
-            await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString));
+            await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
+            {
+                ConfigureServices = services => services.AddSingleton<IFreshMfaEvidence, TestExternalPaymentProof>(),
+            });
             using HttpClient carrier = await host.SignedInAsync(data.B.Broker.AccountId, membershipId, insurerId);
             var owner = data.A.Broker;
             using HttpClient broker = await host.SignedInAsync(owner.AccountId, owner.MembershipId, owner.OrganizationId);
@@ -68,6 +75,24 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal("Synthetic correction", (await ReadBodyAsync(preserved)).GetProperty("reason").GetString());
             using HttpResponseMessage old = await carrier.GetAsync(path, Cancel);
             Assert.Equal("RequiresCorrection", (await ReadBodyAsync(old)).GetProperty("state").GetString());
+
+            var receipt = await MarkReceiptAvailableAsync(connectionString, data.A);
+            string reportPath = claim + "/payments/unverified";
+            broker.DefaultRequestHeaders.Add("If-Match", revised.Headers.ETag!.Tag);
+            var payment = new
+            {
+                amountRials = "1000", paymentDate = "2026-01-01", payerOrganizationId = insurerId,
+                receiptDocumentId = data.A.DocumentId, receiptVersionId = receipt, reason = "Synthetic payment assertion",
+            };
+            const string ReportKey = "synthetic-unverified-payment";
+            using HttpResponseMessage reported = await broker.PostWithKeyAsync(reportPath, payment, ReportKey);
+            Assert.Equal(HttpStatusCode.Created, reported.StatusCode);
+            using HttpResponseMessage replay = await broker.PostWithKeyAsync(reportPath, payment, ReportKey);
+            Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
+            Assert.Equal((await ReadBodyAsync(reported)).GetProperty("paymentId").GetGuid(),
+                (await ReadBodyAsync(replay)).GetProperty("paymentId").GetGuid());
+            using HttpResponseMessage financial = await broker.GetAsync(claim + "/financial-summary", Cancel);
+            Assert.Equal("0", (await ReadBodyAsync(financial)).GetProperty("paidAmountRials").GetString());
         }
         finally
         {
@@ -76,6 +101,13 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             await using var command = connection.CreateCommand();
             command.CommandText = """
                 DELETE o FROM dbo.Clm_ClaimObjection o JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = o.ReferralId WHERE r.InsurerOrganizationId = @insurer;
+                DELETE d FROM dbo.Clm_ClaimPaymentDiscrepancy d JOIN dbo.Clm_ClaimPayment p
+                    ON p.OwnerTenantId = d.OwnerTenantId AND p.CaseId = d.CaseId AND p.RequestId = d.RequestId AND p.PaymentId = d.PaymentId
+                    WHERE p.PayerOrganizationId = @insurer;
+                DELETE v FROM dbo.Clm_ClaimPaymentVersion v JOIN dbo.Clm_ClaimPayment p
+                    ON p.OwnerTenantId = v.OwnerTenantId AND p.CaseId = v.CaseId AND p.RequestId = v.RequestId AND p.PaymentId = v.PaymentId
+                    WHERE p.PayerOrganizationId = @insurer;
+                DELETE dbo.Clm_ClaimPayment WHERE PayerOrganizationId = @insurer;
                 DELETE e FROM dbo.Clm_ClaimReviewEvent e JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = e.ReferralId WHERE r.InsurerOrganizationId = @insurer;
                 DELETE dbo.Clm_ClaimReferral WHERE InsurerOrganizationId = @insurer;
                 UPDATE dbo.Clm_ClaimVersion SET InsurerOrganizationId = NULL WHERE InsurerOrganizationId = @insurer;
@@ -92,6 +124,26 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             command.Parameters.AddWithValue("@insurer", insurerId);
             await command.ExecuteNonQueryAsync(CancellationToken.None);
         }
+    }
+
+    private static async Task<Guid> MarkReceiptAvailableAsync(string connectionString, SeededTenant owner)
+    {
+        await using DocDbContext doc = DocDbContext.Create(connectionString, TestTenant.For(owner.Broker.TenantId));
+        FileObject file = await doc.FileObjects.SingleAsync(x => x.FileId == owner.FileId, Cancel);
+        file.AvailabilityState = "Available";
+        file.ByteLength = 100;
+        file.ValidatedMediaType = "application/pdf";
+        file.ContentSha256 = System.Security.Cryptography.SHA256.HashData("synthetic receipt"u8);
+        file.InspectionEvidenceRef = "synthetic-inspection";
+        await doc.SaveChangesAsync(Cancel);
+        return await doc.DocumentVersions.Where(x => x.DocumentId == owner.DocumentId)
+            .Select(x => x.VersionId).SingleAsync(Cancel);
+    }
+
+    private sealed class TestExternalPaymentProof : IFreshMfaEvidence
+    {
+        public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
+            Task.FromResult(operationCode == "ClaimFinance.ReportExternalPayment");
     }
 
     private static async Task<Guid> SeedReferralAsync(string connectionString, TwoTenants data, Guid insurerId,

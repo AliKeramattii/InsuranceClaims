@@ -67,6 +67,9 @@ internal static partial class ClaimDraftEndpoints
             .WithName("GetClaimFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapGet("{requestId:guid}/payments", ListPaymentsAsync)
             .WithName("ListClaimPayments").RequirePermission(TenantOperations.ReadClaimFinancials);
+        claims.MapPost("{requestId:guid}/payments/unverified", ReportExternalPaymentAsync)
+            .WithName("ReportUnverifiedExternalPayment").RequirePermission(TenantOperations.ReadClaimFinancials)
+            .RequirePermission(TenantOperations.ReportUnverifiedExternalPayments);
         claims.MapGet("{requestId:guid}/payments/{paymentId:guid}/history", GetPaymentHistoryAsync)
             .WithName("GetClaimPaymentHistory").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapPost("{requestId:guid}/payments/{paymentId:guid}/discrepancies", ReportPaymentDiscrepancyAsync)
