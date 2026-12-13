@@ -5,6 +5,7 @@ namespace InsuranceClaims.Modules.Asm.Api;
 // The bodies of the assessment API. Contract: wwwroot/openapi/assessments.json in the host.
 
 internal sealed record ReasonRequest(string? Reason);
+internal sealed record FinancialReassessmentRequest(Guid? PreviousAssignmentId, int? PreviousReportVersion, string? Reason);
 
 internal sealed record ReportDraftRequest(
     long? EstimatedFinancialAmountRials, string? Notes, IReadOnlyList<Guid>? AttachmentIds);
@@ -19,7 +20,11 @@ internal sealed record OfferResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
     string Version,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OfferCase? Case = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OfferCase? Case = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReassessmentScope = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReassessmentReference? PreviousReport = null);
+
+internal sealed record ReassessmentReference(Guid AssignmentId, int VersionNumber, string Reason);
 
 internal sealed record OfferListResponse(IReadOnlyList<OfferResponse> Items);
 
@@ -40,7 +45,8 @@ internal sealed record AssignmentResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? RevokedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevocationReason,
     string Version,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AssignmentCase? Case = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AssignmentCase? Case = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReassessmentScope = null);
 
 internal sealed record AssignmentListResponse(IReadOnlyList<AssignmentResponse> Items);
 

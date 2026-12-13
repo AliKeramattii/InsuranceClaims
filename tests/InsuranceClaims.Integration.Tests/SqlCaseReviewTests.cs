@@ -88,6 +88,35 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task ReviewReportsCurrentPermissionsEvenAfterAChangeToTheSameSession()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker,
+            TenantOperations.ResolveDuplicateCase, TenantOperations.ManageDocumentRequests);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        string path = $"/api/cases/{s.Data.A.CaseId}/review";
+
+        using HttpResponseMessage broker = await client.GetAsync(path, Cancel);
+        Assert.True(broker.Headers.CacheControl?.NoStore == true);
+        JsonElement permissions = (await ReadBodyAsync(broker)).GetProperty("permissions");
+        Assert.True(permissions.GetProperty("updateDetails").GetBoolean());
+        Assert.False(permissions.GetProperty("confirmReview").GetBoolean());
+        Assert.True(permissions.GetProperty("resolveDuplicate").GetBoolean());
+        Assert.True(permissions.GetProperty("manageDocumentRequests").GetBoolean());
+
+        await s.Data.RevokeRolesAsync(s.Data.A.Broker);
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Operator,
+            TenantOperations.ReadCase, TenantOperations.ConfirmCaseReview);
+
+        using HttpResponseMessage operatorResponse = await client.GetAsync(path, Cancel);
+        permissions = (await ReadBodyAsync(operatorResponse)).GetProperty("permissions");
+        Assert.False(permissions.GetProperty("updateDetails").GetBoolean());
+        Assert.True(permissions.GetProperty("confirmReview").GetBoolean());
+        Assert.False(permissions.GetProperty("resolveDuplicate").GetBoolean());
+        Assert.False(permissions.GetProperty("manageDocumentRequests").GetBoolean());
+    }
+
+    [Fact]
     public async Task Candidates_MatchOnMobile_OrOnTimeAndModelTogether()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

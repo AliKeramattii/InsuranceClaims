@@ -60,6 +60,9 @@ public static class TenantOperations
     public static TenantOperation ManageAssessmentOffers { get; } =
         new("AssessmentOffer.Manage", "AssessmentOffer", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
+    public static TenantOperation OfferReassessment { get; } =
+        new("AssessmentOffer.Reassess", "AssessmentOffer", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadAssessment { get; } =
         new("Assessment.Read", "Assignment", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
@@ -77,6 +80,12 @@ public static class TenantOperations
     /// <summary>Approve a submitted report or send it back.</summary>
     public static TenantOperation ReviewReports { get; } =
         new("Report.Review", "Assignment", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation ReadClaimDrafts { get; } =
+        new("ClaimDraft.Read", "ClaimRequest", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation ManageClaimDrafts { get; } =
+        new("ClaimDraft.Manage", "ClaimRequest", Contracts.RoleTypes.Broker);
 
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);

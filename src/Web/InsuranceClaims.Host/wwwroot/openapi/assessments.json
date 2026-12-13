@@ -98,6 +98,59 @@
         }
       }
     },
+    "/api/cases/{caseId}/financial-reassessment-offers": {
+      "post": {
+        "operationId": "CreateFinancialReassessmentOffer",
+        "x-permission": "AssessmentOffer.Reassess",
+        "x-roles": ["Broker"],
+        "summary": "Offer a new financial reassessment after an approved report",
+        "description": "The prior version stays fixed. The same 24-hour offer and competitive acceptance rules apply. This offer is limited to the financial component of the case.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" },
+          { "$ref": "#/components/parameters/CsrfToken" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["previousAssignmentId", "previousReportVersion", "reason"],
+                "properties": {
+                  "previousAssignmentId": { "type": "string", "format": "uuid" },
+                  "previousReportVersion": { "type": "integer", "minimum": 1 },
+                  "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created or replayed",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Idempotency-Replayed": { "schema": { "type": "string", "const": "true" } },
+              "Location": { "schema": { "type": "string" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Offer" } } }
+          },
+          "400": {
+            "description": "code invalid_request, idempotency_key_required or antiforgery_rejected",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": {
+            "description": "code case_not_open, review_not_confirmed, financial_reassessment_unavailable, approved_report_required, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/assessment-offers/{offerId}/revoke": {
       "post": {
         "operationId": "RevokeAssessmentOffer",
@@ -1639,6 +1692,20 @@
           },
           "case": {
             "$ref": "#/components/schemas/OfferCase"
+          },
+          "reassessmentScope": {
+            "type": "string",
+            "const": "Financial"
+          },
+          "previousReport": {
+            "description": "Available to brokerage staff with the corresponding case assessment access.",
+            "type": "object",
+            "required": ["assignmentId", "versionNumber", "reason"],
+            "properties": {
+              "assignmentId": { "type": "string", "format": "uuid" },
+              "versionNumber": { "type": "integer", "minimum": 1 },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+            }
           }
         },
         "required": [
@@ -1750,6 +1817,11 @@
           "case": {
             "$ref": "#/components/schemas/AssignmentCase",
             "description": "Only to the assessor, and only while Active."
+          },
+          "reassessmentScope": {
+            "description": "Available to the assigned assessor while the financial reassessment is active.",
+            "type": "string",
+            "const": "Financial"
           }
         },
         "required": [

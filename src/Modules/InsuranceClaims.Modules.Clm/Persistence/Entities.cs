@@ -1,0 +1,24 @@
+namespace InsuranceClaims.Modules.Clm.Persistence;
+
+internal sealed class ClaimRequest
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public string State { get; set; } = "Draft";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+internal sealed class ClaimVersion
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public int VersionNumber { get; set; }
+    public string? ClaimKind { get; set; }
+    public Guid? RecipientPartyId { get; set; }
+    public Guid? AssessmentAssignmentId { get; set; }
+    public int? AssessmentReportVersion { get; set; }
+}

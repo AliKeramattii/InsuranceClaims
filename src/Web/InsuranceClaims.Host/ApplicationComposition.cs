@@ -44,6 +44,7 @@ internal static class ApplicationComposition
         services.AddScoped<IOperationLedger, OperationLedger>();
         services.TryAddSingleton<IOutboxPublisher, UnconfiguredOutboxPublisher>();
         services.AddScoped<OutboxDispatcher>();
+        services.AddHostedService<OutboxDispatchWorker>();
         services.AddScoped<FirstAdminBootstrap>();
         services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
@@ -95,5 +96,6 @@ internal static class ApplicationComposition
         app.MapCaseEndpoints();
         app.MapDocEndpoints();
         app.MapAsmEndpoints();
+        app.MapClmEndpoints();
     }
 }

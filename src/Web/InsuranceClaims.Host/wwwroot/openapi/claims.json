@@ -1,0 +1,206 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Claim Request Drafts",
+    "version": "0.1.0",
+    "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
+  },
+  "paths": {
+    "/api/cases/{caseId}/claims": {
+      "get": {
+        "operationId": "ListClaimDrafts",
+        "x-permission": "ClaimDraft.Read",
+        "x-roles": ["Broker"],
+        "summary": "List up to 100 requests in the case, newest first",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": {
+            "description": "Draft summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Summary" } }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "CreateClaimDraft",
+        "x-permission": "ClaimDraft.Manage",
+        "x-roles": ["Broker"],
+        "summary": "Create an empty draft for an open case",
+        "description": "The request has no body. A retry with the same scoped Idempotency-Key returns the original empty draft and ETag.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created or replayed",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotency-Replayed": { "schema": { "type": "string", "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Detail" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": {
+            "description": "code case_not_open or operation_in_progress",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}": {
+      "get": {
+        "operationId": "GetClaimDraft",
+        "x-permission": "ClaimDraft.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read the current draft and its ETag",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }, { "$ref": "#/components/parameters/RequestId" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Draft" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "put": {
+        "operationId": "UpdateClaimDraft",
+        "x-permission": "ClaimDraft.Manage",
+        "x-roles": ["Broker"],
+        "summary": "Replace the editable details of the draft",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DraftInput" } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Draft" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": {
+            "description": "code claim_not_editable",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "412": {
+            "description": "code stale_version",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "428": {
+            "description": "code precondition_required",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+          },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "RequestId": { "name": "requestId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "CsrfToken": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }
+    },
+    "headers": { "ETag": { "description": "Strong version tag of the draft", "schema": { "type": "string" } } },
+    "responses": {
+      "Draft": {
+        "description": "Draft details",
+        "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Detail" } } }
+      },
+      "BadRequest": {
+        "description": "code invalid_request, idempotency_key_required or antiforgery_rejected",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "AuthenticationRequired": {
+        "description": "code authentication_required",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Forbidden": {
+        "description": "code tenant_context_unavailable, mfa_required or permission_denied",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Unavailable": {
+        "description": "code resource_unavailable for an absent or inaccessible resource",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Failure": {
+        "description": "Other failure with trace ID",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "DraftInput": {
+        "type": "object",
+        "description": "Omitted values clear the corresponding draft fields. The two report fields must appear together for a Financial draft and identify an approved report of this case. The recipient reference may only identify a party of this case.",
+        "properties": {
+          "claimKind": { "enum": ["Financial", "Bodily", null] },
+          "recipientPartyId": { "type": ["string", "null"], "format": "uuid" },
+          "assessmentAssignmentId": { "type": ["string", "null"], "format": "uuid" },
+          "assessmentReportVersion": { "type": ["integer", "null"], "minimum": 1 }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "required": ["requestId", "state", "createdAt", "updatedAt"],
+        "properties": {
+          "requestId": { "type": "string", "format": "uuid" },
+          "state": { "type": "string", "const": "Draft" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Detail": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Summary" },
+          { "$ref": "#/components/schemas/DraftInput" },
+          {
+            "type": "object",
+            "required": ["caseId", "versionNumber"],
+            "properties": {
+              "caseId": { "type": "string", "format": "uuid" },
+              "versionNumber": { "type": "integer", "const": 1 }
+            }
+          }
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "traceId"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string" },
+          "traceId": { "type": "string" },
+          "errors": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
+        }
+      }
+    }
+  }
+}

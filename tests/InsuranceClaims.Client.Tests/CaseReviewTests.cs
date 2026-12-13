@@ -4,6 +4,7 @@ using System.Text.Json;
 using Bunit;
 using InsuranceClaims.Client.Auth;
 using InsuranceClaims.Client.Resources;
+using InsuranceClaims.Client.Review;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -36,8 +37,14 @@ public sealed class CaseReviewTests : ClientTestContext
             reviewReadiness = readiness,
         });
 
-    private static string Review(string readiness) =>
-        $$"""{"caseId":"{{CaseId}}","reviewReadiness":"{{readiness}}","note":"یادداشت بررسی"}""";
+    private static string Review(string readiness, CaseReviewPermissions? permissions = null) =>
+        JsonSerializer.Serialize(new
+        {
+            caseId = CaseId,
+            reviewReadiness = readiness,
+            note = "یادداشت بررسی",
+            permissions,
+        }, JsonSerializerOptions.Web);
 
     private static string Document(string state = "Open") =>
         $$"""{"requestId":"{{RequestId}}","state":"{{state}}","createdAt":"2026-12-01T08:00:00Z","items":[{"itemId":"44444444-2222-4333-8444-555555555555","description":"عکس خودرو"}]}""";
@@ -148,17 +155,17 @@ public sealed class CaseReviewTests : ClientTestContext
     }
 
     [Theory]
-    [InlineData("Operator", "Open", "NotConfirmed", true, false, true)]
-    [InlineData("Broker", "Open", "NotConfirmed", false, true, true)]
-    [InlineData("Assessor", "Open", "NotConfirmed", false, false, false)]
-    [InlineData(null, "Open", "NotConfirmed", false, false, false)]
-    [InlineData("Operator", "Closed", "NotConfirmed", false, false, false)]
-    [InlineData("Operator", "Open", "Ready", false, false, true)]
-    public void ActionsRequireTheContractRoleAndState(
-        string? role, string state, string readiness, bool confirm, bool duplicate, bool documents)
+    [InlineData("Open", "NotConfirmed", true, false, true, true, false, true)]
+    [InlineData("Open", "NotConfirmed", false, true, true, false, true, true)]
+    [InlineData("Open", "NotConfirmed", false, false, false, false, false, false)]
+    [InlineData("Closed", "NotConfirmed", true, true, true, false, false, false)]
+    [InlineData("Open", "Ready", true, false, true, false, false, true)]
+    public void ActionsRequireTheServerPermissionsAndState(
+        string state, string readiness, bool allowConfirm, bool allowDuplicate, bool allowDocuments,
+        bool confirm, bool duplicate, bool documents)
     {
-        AnswerCase(state, readiness);
-        IRenderedComponent<Routes> page = Open(DetailRoute, role);
+        AnswerCase(state, readiness, permissions: new(true, allowConfirm, allowDuplicate, allowDocuments));
+        IRenderedComponent<Routes> page = Open(DetailRoute);
 
         page.WaitForAssertion(() => Assert.Contains("طرف نمونه", page.Markup));
         Assert.Contains("بیمه‌گر نمونه", page.Markup);
@@ -315,7 +322,8 @@ public sealed class CaseReviewTests : ClientTestContext
 
     private static string Items(params string[] values) => "{\"items\":[" + string.Join(',', values) + "]}";
 
-    private void AnswerCase(string state = "Open", string readiness = "NotConfirmed", string documentRequests = EmptyItems)
+    private void AnswerCase(string state = "Open", string readiness = "NotConfirmed", string documentRequests = EmptyItems,
+        CaseReviewPermissions? permissions = null)
     {
         Server.Answer(CasePath, HttpStatusCode.OK, Case(state), eTag: "\"case-v1\"");
         Server.Answer(CasePath + "/attachments", HttpStatusCode.OK,
@@ -326,7 +334,8 @@ public sealed class CaseReviewTests : ClientTestContext
             """{"policies":[{"insurerName":"بیمه‌گر نمونه","side":"AtFaultParty","coverage":"ThirdParty","validFrom":"2026-01-01"}]}""", eTag: "\"policy-v1\"");
         Server.Answer(CasePath + "/duplicate-candidates", HttpStatusCode.OK,
             $$"""{"items":[{"caseId":"{{OriginalId}}","state":"Open","createdAt":"2026-12-01T08:00:00Z","matchedOn":["AccidentTime"]}]}""");
-        Server.Answer(ReviewPath, HttpStatusCode.OK, Review(readiness), eTag: "\"review-v1\"");
+        Server.Answer(ReviewPath, HttpStatusCode.OK, Review(readiness, permissions ?? new(true, true, true, true)),
+            eTag: "\"review-v1\"");
         Server.Answer(RequestsPath, HttpStatusCode.OK, documentRequests);
     }
 

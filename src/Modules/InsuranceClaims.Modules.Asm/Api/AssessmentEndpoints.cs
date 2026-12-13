@@ -47,6 +47,9 @@ internal static partial class AssessmentEndpoints
         cases.MapPost("assessment-offers", CreateOfferAsync)
             .WithName("CreateAssessmentOffer")
             .RequirePermission(TenantOperations.ManageAssessmentOffers);
+        cases.MapPost("financial-reassessment-offers", CreateFinancialReassessmentAsync)
+            .WithName("CreateFinancialReassessmentOffer")
+            .RequirePermission(TenantOperations.OfferReassessment);
         cases.MapGet("assessment", GetCaseAssessmentAsync)
             .WithName("GetCaseAssessment")
             .RequirePermission(TenantOperations.ReadAssessment);
@@ -72,8 +75,38 @@ internal static partial class AssessmentEndpoints
         MapReport(assignments.MapGroup("{assignmentId:guid}/report"));
     }
 
-    private static async Task<IResult> CreateOfferAsync(
+    private static Task<IResult> CreateOfferAsync(
+        Guid caseId, HttpContext http, ICaseDirectory cases, AsmDbContext database, ICurrentTenant tenant,
+        IOperationLedger ledger, IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken) =>
+        CreateOfferCoreAsync(caseId, null, http, cases, database, tenant, ledger, audit, clock, cancellationToken);
+
+    private static async Task<IResult> CreateFinancialReassessmentAsync(
+        Guid caseId, FinancialReassessmentRequest body, HttpContext http, ICaseDirectory cases, AsmDbContext database,
+        ICurrentTenant tenant, IOperationLedger ledger, IAuditTrail audit, TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        if (body.PreviousAssignmentId is not { } assignmentId || assignmentId == Guid.Empty
+            || body.PreviousReportVersion is not > 0)
+        {
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
+            {
+                ["previousReport"] = ["An assignment and a positive report version are required."],
+            });
+        }
+
+        if (ReasonProblem(new ReasonRequest(body.Reason)) is { } invalid)
+        {
+            return invalid;
+        }
+
+        return await CreateOfferCoreAsync(caseId,
+            new ReassessmentReference(assignmentId, body.PreviousReportVersion.Value, body.Reason!.Trim()),
+            http, cases, database, tenant, ledger, audit, clock, cancellationToken);
+    }
+
+    private static async Task<IResult> CreateOfferCoreAsync(
         Guid caseId,
+        ReassessmentReference? previousReport,
         HttpContext http,
         ICaseDirectory cases,
         AsmDbContext database,
@@ -94,11 +127,13 @@ internal static partial class AssessmentEndpoints
         }
 
         TenantContext actor = Required(tenant);
-        IdempotencyScope scope = new("AssessmentOffer.Create", ContractVersion, actor, $"case:{caseId:N}", key);
-        byte[] fingerprint = Fingerprint(scope);
+        string action = previousReport is null ? "AssessmentOffer.Create" : TenantOperations.OfferReassessment.Code;
+        IdempotencyScope scope = new(action, ContractVersion, actor, $"case:{caseId:N}", key);
+        byte[] fingerprint = previousReport is null ? Fingerprint(scope)
+            : SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(previousReport));
         if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } stored)
         {
-            return await ReplayOfferAsync(stored, caseId, http, database, clock, cancellationToken);
+            return await ReplayOfferAsync(stored, fingerprint, caseId, http, database, clock, cancellationToken);
         }
 
         if (target.State != "Open")
@@ -111,27 +146,54 @@ internal static partial class AssessmentEndpoints
             return Conflict("review_not_confirmed");
         }
 
+        if (previousReport is not null && target.LossKind is not ("Financial" or "Both"))
+        {
+            return Conflict("financial_reassessment_unavailable");
+        }
+
+        await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        DbTransaction shared = transaction.GetDbTransaction();
+        // Creation and acceptance take the case lock first to serialize against each other and case decisions.
+        if (await cases.LockAsync(caseId, shared, cancellationToken) is not { State: Open })
+        {
+            return Conflict("case_not_open");
+        }
+
+        // Revocation and expiry also update the offer row itself.
+        AssessmentOffer? current = await database.Offers
+            .FromSql($"""
+                SELECT * FROM dbo.Asm_AssessmentOffer WITH (UPDLOCK)
+                WHERE OwnerTenantId = {actor.TenantId} AND CaseId = {caseId} AND State = 'Open'
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } concurrentReceipt)
+        {
+            return await ReplayOfferAsync(concurrentReceipt, fingerprint, caseId, http, database, clock, cancellationToken);
+        }
+
         DateTimeOffset now = clock.GetUtcNow();
-        List<string> assignmentStates = await database.Assignments.AsNoTracking()
-            .Where(x => x.CaseId == caseId)
-            .Select(x => x.State)
-            .ToListAsync(cancellationToken);
-        if (assignmentStates.Contains(Active))
+        if (current is not null && now < current.ExpiresAt)
+        {
+            return Conflict("offer_already_open");
+        }
+
+        var caseAssignments = database.Assignments.AsNoTracking().Where(x => x.CaseId == caseId);
+        if (await caseAssignments.AnyAsync(x => x.State == Active, cancellationToken))
         {
             return Conflict("assignment_active");
         }
 
-        // A second round is a reassessment (FR-016), which is not built.
-        if (assignmentStates.Contains(Submitted) || assignmentStates.Contains(Completed))
+        if (await caseAssignments.AnyAsync(x => x.State == Submitted || (previousReport == null && x.State == Completed),
+                cancellationToken))
         {
             return Conflict("assessment_already_exists");
         }
 
-        AssessmentOffer? current = await database.Offers
-            .SingleOrDefaultAsync(x => x.CaseId == caseId && x.State == Open, cancellationToken);
-        if (current is not null && now < current.ExpiresAt)
+        if (previousReport is not null && !await database.ReportVersions.AnyAsync(x =>
+                x.CaseId == caseId && x.AssignmentId == previousReport.AssignmentId
+                && x.VersionNumber == previousReport.VersionNumber && x.State == "Approved", cancellationToken))
         {
-            return Conflict("offer_already_open");
+            return Conflict("approved_report_required");
         }
 
         AssessmentOffer offer = new()
@@ -143,53 +205,45 @@ internal static partial class AssessmentEndpoints
             CreatedAt = now,
             CreatedByAccountId = actor.AccountId,
             ExpiresAt = now + AcceptanceWindow,
+            PreviousAssignmentId = previousReport?.AssignmentId,
+            PreviousReportVersion = previousReport?.VersionNumber,
+            ReassessmentReason = previousReport?.Reason,
         };
 
-        await using (IDbContextTransaction transaction =
-            await database.Database.BeginTransactionAsync(cancellationToken))
+        if (current is not null)
         {
-            try
-            {
-                if (current is not null)
-                {
-                    current.State = Expired;
-                    await database.SaveChangesAsync(cancellationToken);
-                }
+            current.State = Expired;
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        database.Offers.Add(offer);
+        await database.SaveChangesAsync(cancellationToken);
 
-                database.Offers.Add(offer);
-                await database.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException)
-            {
-                // Another request opened an offer first.
-                return Conflict("offer_already_open");
-            }
-
-            DbTransaction shared = transaction.GetDbTransaction();
-            await RecordAsync(
-                shared, actor, "AssessmentOffer.Create", "AssessmentOffer.Created", OfferKind, offer.OfferId,
-                offer.RowVersion, audit, ledger, cancellationToken);
-            IdempotencyReceipt receipt = new(fingerprint, OfferKind, offer.OfferId, VersionOf(offer.RowVersion));
-            if (await ledger.TryRecordReceiptAsync(shared, scope, receipt, cancellationToken))
-            {
-                await transaction.CommitAsync(cancellationToken);
-                return Created(http, $"/api/cases/{caseId}/assessment", ToResponse(offer, now), offer.RowVersion);
-            }
-
-            await transaction.RollbackAsync(cancellationToken);
+        await RecordAsync(shared, actor, action, "AssessmentOffer.Created", OfferKind, offer.OfferId,
+            offer.RowVersion, audit, ledger, cancellationToken);
+        IdempotencyReceipt receipt = new(fingerprint, OfferKind, offer.OfferId, VersionOf(offer.RowVersion));
+        if (!await ledger.TryRecordReceiptAsync(shared, scope, receipt, cancellationToken))
+        {
+            return Conflict("operation_in_progress");
         }
 
-        return Conflict("operation_in_progress");
+        await transaction.CommitAsync(cancellationToken);
+        return Created(http, $"/api/cases/{caseId}/assessment", ToResponse(offer, now, includePreviousReport: true), offer.RowVersion);
     }
 
     private static async Task<IResult> ReplayOfferAsync(
         IdempotencyReceipt receipt,
+        byte[] fingerprint,
         Guid caseId,
         HttpContext http,
         AsmDbContext database,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
+        if (!CryptographicOperations.FixedTimeEquals(receipt.Fingerprint, fingerprint))
+        {
+            return Conflict("idempotency_conflict");
+        }
+
         AssessmentOffer? offer = await database.Offers.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CaseId == caseId && x.OfferId == receipt.EffectId, cancellationToken);
         if (offer is null)
@@ -199,7 +253,7 @@ internal static partial class AssessmentEndpoints
 
         http.Response.Headers[ReplayedHeader] = "true";
         return Created(
-            http, $"/api/cases/{caseId}/assessment", ToResponse(offer, clock.GetUtcNow()), offer.RowVersion);
+            http, $"/api/cases/{caseId}/assessment", ToResponse(offer, clock.GetUtcNow(), includePreviousReport: true), offer.RowVersion);
     }
 
     private static async Task<IResult> MyOffersAsync(
@@ -250,30 +304,37 @@ internal static partial class AssessmentEndpoints
         byte[] fingerprint = Fingerprint(scope);
         if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } stored)
         {
-            // The earlier result, without giving back any authority that has ended since.
-            Assignment? earlier = await database.Assignments.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.AssignmentId == stored.EffectId, cancellationToken);
-            if (earlier is null)
-            {
-                return Unavailable();
-            }
-
-            http.Response.Headers[ReplayedHeader] = "true";
-            return Created(
-                http, "/api/assignments/mine", await ForAssessorAsync(earlier, cases, cancellationToken),
-                earlier.RowVersion);
+            return await ReplayAsync(stored);
         }
 
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
         {
+            Guid? caseId = await database.Offers.AsNoTracking().Where(x => x.OfferId == offerId)
+                .Select(x => (Guid?)x.CaseId).SingleOrDefaultAsync(cancellationToken);
+            if (caseId is null)
+            {
+                return Unavailable();
+            }
+
+            DbTransaction shared = transaction.GetDbTransaction();
+            CaseStatus? parent = await cases.LockAsync(caseId.Value, shared, cancellationToken);
+
             // Locked, so that a second acceptance or a revocation waits for this one.
             AssessmentOffer? offer = await database.Offers
-                .FromSql($"SELECT * FROM dbo.Asm_AssessmentOffer WITH (UPDLOCK) WHERE OfferId = {offerId}")
+                .FromSql($"""
+                    SELECT * FROM dbo.Asm_AssessmentOffer WITH (UPDLOCK)
+                    WHERE OwnerTenantId = {actor.TenantId} AND CaseId = {caseId.Value} AND OfferId = {offerId}
+                    """)
                 .SingleOrDefaultAsync(cancellationToken);
             if (offer is null)
             {
                 return Unavailable();
+            }
+
+            if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } concurrentReceipt)
+            {
+                return await ReplayAsync(concurrentReceipt);
             }
 
             DateTimeOffset now = clock.GetUtcNow();
@@ -287,7 +348,7 @@ internal static partial class AssessmentEndpoints
                 return Conflict("offer_expired");
             }
 
-            if (await cases.FindForAssessmentAsync(offer.CaseId, cancellationToken) is not { State: "Open" })
+            if (parent is not { State: Open })
             {
                 return Conflict("case_not_open");
             }
@@ -314,7 +375,6 @@ internal static partial class AssessmentEndpoints
                 return Conflict("assignment_active");
             }
 
-            DbTransaction shared = transaction.GetDbTransaction();
             await RecordAsync(
                 shared, actor, "AssessmentOffer.Accept", "Assignment.Created", AssignmentKind,
                 assignment.AssignmentId, assignment.RowVersion, audit, ledger, cancellationToken);
@@ -325,13 +385,28 @@ internal static partial class AssessmentEndpoints
                 await transaction.CommitAsync(cancellationToken);
                 return Created(
                     http, "/api/assignments/mine",
-                    await ForAssessorAsync(assignment, cases, cancellationToken), assignment.RowVersion);
+                    await ForAssessorAsync(assignment, cases, database, cancellationToken), assignment.RowVersion);
             }
 
             await transaction.RollbackAsync(cancellationToken);
         }
 
         return Conflict("operation_in_progress");
+
+        async Task<IResult> ReplayAsync(IdempotencyReceipt receipt)
+        {
+            // Return the previous effect with its current scope, including any loss of case access.
+            Assignment? earlier = await database.Assignments.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.AssignmentId == receipt.EffectId, cancellationToken);
+            if (earlier is null)
+            {
+                return Unavailable();
+            }
+
+            http.Response.Headers[ReplayedHeader] = "true";
+            return Created(http, "/api/assignments/mine",
+                await ForAssessorAsync(earlier, cases, database, cancellationToken), earlier.RowVersion);
+        }
     }
 
     private static async Task<IResult> RevokeOfferAsync(
@@ -403,7 +478,7 @@ internal static partial class AssessmentEndpoints
         List<AssignmentResponse> items = [];
         foreach (Assignment assignment in assignments)
         {
-            items.Add(await ForAssessorAsync(assignment, cases, cancellationToken));
+            items.Add(await ForAssessorAsync(assignment, cases, database, cancellationToken));
         }
 
         return Results.Ok(new AssignmentListResponse(items));
@@ -498,33 +573,40 @@ internal static partial class AssessmentEndpoints
                 await VersionsAsync(database, assignment.AssignmentId, cancellationToken)));
         }
 
-        return Results.Ok(new CaseAssessmentResponse([.. offers.Select(x => ToResponse(x, now))], reports));
+        return Results.Ok(new CaseAssessmentResponse([.. offers.Select(x => ToResponse(x, now, includePreviousReport: true))], reports));
     }
 
     /// <summary>The case is shown to the assessor only while the assignment is active (BR-050).</summary>
     private static async Task<AssignmentResponse> ForAssessorAsync(
-        Assignment assignment, ICaseDirectory cases, CancellationToken cancellationToken)
+        Assignment assignment, ICaseDirectory cases, AsmDbContext database, CancellationToken cancellationToken)
     {
         if (assignment.State != Active
-            || await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken) is not { } view)
+            || await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken) is not { State: Open } view)
         {
             return ToResponse(assignment);
         }
 
+        bool isReassessment = await database.Offers.AnyAsync(x => x.CaseId == assignment.CaseId
+            && x.OfferId == assignment.OfferId && x.PreviousAssignmentId != null, cancellationToken);
+
         return ToResponse(assignment) with
         {
+            ReassessmentScope = isReassessment ? "Financial" : null,
             Case = new AssignmentCase(
                 view.AccidentKind, view.LossKind, view.VehicleModels, view.AccidentOccurredAt, view.Address),
         };
     }
 
-    private static OfferResponse ToResponse(AssessmentOffer offer, DateTimeOffset now) => new(
+    private static OfferResponse ToResponse(AssessmentOffer offer, DateTimeOffset now, bool includePreviousReport = false) => new(
         offer.OfferId,
         offer.CaseId,
         offer.State == Open && now >= offer.ExpiresAt ? Expired : offer.State,
         offer.CreatedAt,
         offer.ExpiresAt,
-        VersionOf(offer.RowVersion));
+        VersionOf(offer.RowVersion),
+        ReassessmentScope: offer.PreviousAssignmentId is null ? null : "Financial",
+        PreviousReport: includePreviousReport && offer.PreviousAssignmentId is { } previousId
+            ? new ReassessmentReference(previousId, offer.PreviousReportVersion!.Value, offer.ReassessmentReason!) : null);
 
     private static AssignmentResponse ToResponse(Assignment assignment) => new(
         assignment.AssignmentId,

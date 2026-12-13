@@ -21,6 +21,8 @@ internal static class ExpectedSchema
         "Case_CaseRecord",
         "Case_CaseReview",
         "Case_CaseVehicle",
+        "Clm_ClaimRequest",
+        "Clm_ClaimVersion",
         "Doc_Document",
         "Doc_DocumentRequest",
         "Doc_DocumentRequestItem",
@@ -42,7 +44,7 @@ internal static class ExpectedSchema
         "Org_RolePermission",
     ];
 
-    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Doc_", "Iam_", "Ops_", "Org_"];
+    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Clm_", "Doc_", "Iam_", "Ops_", "Org_"];
 
     internal static readonly string[] HistoryTables =
         [.. Prefixes.Select(prefix => prefix + "MigrationsHistory")];
@@ -50,13 +52,14 @@ internal static class ExpectedSchema
     internal static readonly IReadOnlyDictionary<string, string[]> Migrations =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["Asm_"] = ["InitialAsmSchema"],
+            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies", "AddCaseReview", "AddCaseDuplicate"],
+            ["Clm_"] = ["InitialClmSchema"],
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
             ["Ops_"] = ["InitialOperationsSchema"],
-            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions", "GrantAssessmentPermissions"],
+            ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions", "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>
@@ -75,6 +78,8 @@ internal static class ExpectedSchema
         "Case_CaseRecord(RegisteringAccountId) -> Iam_Account",
         "Case_CaseRecord(RegisteringOrganizationId) -> Org_Organization",
         "Case_CaseReview(ConfirmedByAccountId) -> Iam_Account",
+        "Clm_ClaimRequest(OwnerTenantId,CaseId) -> Case_CaseRecord",
+        "Clm_ClaimVersion(OwnerTenantId,CaseId,AssessmentAssignmentId,AssessmentReportVersion) -> Asm_ReportVersion",
         "Doc_Document(OwnerTenantId,CaseId) -> Case_CaseRecord",
         "Doc_DocumentRequest(CancelledByAccountId) -> Iam_Account",
         "Doc_DocumentRequest(CreatedByAccountId) -> Iam_Account",

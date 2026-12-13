@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace InsuranceClaims.Modules.Case.Contracts;
 
 /// <param name="IsDraft">Whether the case may still be changed.</param>
@@ -26,6 +28,9 @@ public interface ICaseDirectory
 {
     /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
     Task<CaseStatus?> FindAsync(Guid caseId, CancellationToken cancellationToken);
+
+    /// <summary>Reads the current tenant's case under an update lock held by the caller's transaction.</summary>
+    Task<CaseStatus?> LockAsync(Guid caseId, DbTransaction transaction, CancellationToken cancellationToken);
 
     /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
     Task<AssessmentCaseView?> FindForAssessmentAsync(Guid caseId, CancellationToken cancellationToken);

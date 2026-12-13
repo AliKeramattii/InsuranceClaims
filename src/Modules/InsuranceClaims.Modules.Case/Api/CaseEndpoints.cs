@@ -52,6 +52,9 @@ internal static partial class CaseEndpoints
         cases.MapGet("{caseId:guid}", GetAsync)
             .WithName("GetCase")
             .RequirePermission(TenantOperations.ReadCase);
+        cases.MapGet("{caseId:guid}/history", GetHistoryAsync)
+            .WithName("GetCaseHistory")
+            .RequirePermission(TenantOperations.ReadCase);
         cases.MapPut("{caseId:guid}/accident-facts", UpdateAccidentFactsAsync)
             .WithName("UpdateCaseAccidentFacts")
             .RequirePermission(TenantOperations.UpdateDraftCase);
@@ -123,6 +126,22 @@ internal static partial class CaseEndpoints
 
         SetETag(http, VersionOf(record));
         return Results.Ok(await FullResponseAsync(database, record, cancellationToken));
+    }
+
+    private static async Task<IResult> GetHistoryAsync(Guid caseId, HttpContext http, CaseDbContext database,
+        CancellationToken cancellationToken)
+    {
+        if (!await database.CaseRecords.AnyAsync(x => x.CaseId == caseId, cancellationToken))
+        {
+            return Unavailable();
+        }
+
+        List<CaseHistoryItem> items = await database.CaseHistory.AsNoTracking().Where(x => x.CaseId == caseId)
+            .OrderByDescending(x => x.OccurredAt).ThenBy(x => x.ChangeId).Take(ListLimit)
+            .Select(x => new CaseHistoryItem(x.ChangeId, x.ChangeKind, x.BeforeState, x.AfterState, x.OccurredAt, x.ActorAccountId))
+            .ToListAsync(cancellationToken);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new CaseHistoryResponse(items));
     }
 
     /// <summary>The case with what was decided about it: review readiness and the original of a duplicate.</summary>
@@ -318,6 +337,11 @@ internal static partial class CaseEndpoints
             return new ApiProblem(StatusCodes.Status409Conflict, "case_not_draft");
         }
 
+        if (await HasMissingPartyVehicleAsync(database, caseId, request.Vehicles?.Count ?? 0, cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "party_vehicle_missing");
+        }
+
         TenantContext actor = Required(tenant);
         DateTimeOffset now = clock.GetUtcNow();
         List<CaseVehicle> oldVehicles = await database.CaseVehicles
@@ -400,6 +424,11 @@ internal static partial class CaseEndpoints
             return ApiProblem.InvalidFields(missing);
         }
 
+        if (await HasMissingPartyVehicleAsync(database, caseId, vehicles.Count, cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "party_vehicle_missing");
+        }
+
         TenantContext actor = Required(tenant);
         string facts = Facts(record, vehicles);
         record.State = Open;
@@ -437,6 +466,10 @@ internal static partial class CaseEndpoints
         SetETag(http, VersionOf(record));
         return Results.Ok(ToResponse(record, vehicles));
     }
+
+    private static Task<bool> HasMissingPartyVehicleAsync(
+        CaseDbContext database, Guid caseId, int vehicleCount, CancellationToken cancellationToken) =>
+        database.CaseParties.AnyAsync(x => x.CaseId == caseId && x.VehiclePosition > vehicleCount, cancellationToken);
 
     /// <summary>The fields registration needs, named like the request fields; the time is checked by the server's clock.</summary>
     private static Dictionary<string, string[]> RegistrationGaps(
@@ -667,6 +700,11 @@ internal sealed record CaseResponse(
     Guid? DuplicateOfCaseId = null);
 
 internal sealed record CaseListResponse(IReadOnlyList<CaseResponse> Items);
+
+internal sealed record CaseHistoryItem(Guid ChangeId, string ChangeKind, string? BeforeState, string AfterState,
+    DateTimeOffset OccurredAt, Guid ActorAccountId);
+
+internal sealed record CaseHistoryResponse(IReadOnlyList<CaseHistoryItem> Items);
 
 /// <summary>The accident facts of a draft, all optional. It has no tenant or owner field by design.</summary>
 internal sealed record AccidentFactsRequest(

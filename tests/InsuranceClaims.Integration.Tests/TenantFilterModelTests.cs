@@ -2,6 +2,7 @@ using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Org.Persistence;
@@ -30,12 +31,13 @@ public sealed class TenantFilterModelTests
         using AsmDbContext asm = AsmDbContext.Create(Offline);
         using AudDbContext aud = AudDbContext.Create(Offline);
         using CaseDbContext cases = CaseDbContext.Create(Offline);
+        using ClmDbContext claims = ClmDbContext.Create(Offline);
         using DocDbContext doc = DocDbContext.Create(Offline);
         using IamDbContext iam = IamDbContext.Create(Offline);
         using OperationsDbContext ops = OperationsDbContext.Create(Offline);
         using OrgDbContext org = OrgDbContext.Create(Offline);
 
-        List<IEntityType> owned = new DbContext[] { asm, aud, cases, doc, iam, ops, org }
+        List<IEntityType> owned = new DbContext[] { asm, aud, cases, claims, doc, iam, ops, org }
             .SelectMany(context => context.Model.GetEntityTypes())
             .Where(entity => entity.FindProperty("OwnerTenantId") is not null)
             .Where(entity => !SystemOnly.Contains(entity.GetTableName()))
@@ -46,7 +48,7 @@ public sealed class TenantFilterModelTests
                 "Asm_AssessmentOffer", "Asm_Assignment", "Asm_ReportAttachment", "Asm_ReportVersion",
                 "Aud_AuditEnvelope", "Case_CaseDuplicate", "Case_CaseHistory", "Case_CaseInsurancePolicy", "Case_CaseParty",
                 "Case_CasePartyRole", "Case_CaseRecord", "Case_CaseReview",
-                "Case_CaseVehicle", "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem",
+                "Case_CaseVehicle", "Clm_ClaimRequest", "Clm_ClaimVersion", "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem",
                 "Doc_DocumentVersion", "Doc_FileObject", "Ops_TechnicalReceipt",
             ],
             owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
@@ -60,6 +62,7 @@ public sealed class TenantFilterModelTests
     {
         TestTenant tenant = TestTenant.For(Guid.NewGuid());
         using CaseDbContext cases = CaseDbContext.Create(Offline, tenant);
+        using ClmDbContext claims = ClmDbContext.Create(Offline, tenant);
         using DocDbContext doc = DocDbContext.Create(Offline, tenant);
         using AsmDbContext asm = AsmDbContext.Create(Offline, tenant);
         using AudDbContext aud = AudDbContext.Create(Offline, tenant);
@@ -79,6 +82,8 @@ public sealed class TenantFilterModelTests
             cases.CaseInsurancePolicies.ToQueryString(),
             cases.CaseReviews.ToQueryString(),
             cases.CaseDuplicates.ToQueryString(),
+            claims.Requests.ToQueryString(),
+            claims.Versions.ToQueryString(),
             doc.DocumentRequests.ToQueryString(),
             doc.DocumentRequestItems.ToQueryString(),
             doc.Documents.ToQueryString(),

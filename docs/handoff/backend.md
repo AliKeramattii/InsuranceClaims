@@ -94,10 +94,9 @@
 5. درخواست مدرک باز، مانع تأیید آمادگی نیست. تغییر بعدی داده، آمادگی را لغو نمی‌کند. لغو آمادگی مسیر ندارد.
 6. لغو درخواست مدرک برای Broker و Operator (Q-023)؛ پاسخ و پذیرش مدرک و دسترسی طرف پرونده بعداً.
 
-## گزارش جاری (عاطفه پس از هر برش جایگزین کند)
-- Branch / SHA: نیازمند احراز
-- Capability: P0-02/03 — اول قرارداد، بعد اجرا
-- Contract file + endpoints + DTO/sample + permission/state/error: در انتظار
-- Migration / setup / test fixture: در انتظار
-- Build / tests PASS FAIL SKIP / SQL target: در انتظار
-- Blocker / next step / message to Ali: در انتظار
+## گزارش جاری — ۲۰۲۶-۱۲-۱۳
+- `work/v1-backend-completion` روی `d1483b9` با تغییرات برش در درخت کاری. ادغام `origin/develop@4102ae1` در `e39c980` و حفظ بررسی اولیه در `d7e3b8a`.
+- `cases.json` اختیار جاری عملیات بررسی، تاریخچهٔ پرونده و خطای `party_vehicle_missing` را ثبت می‌کند. `assessments.json` عرضهٔ گروهی ارزیابی مجدد مالی از نسخهٔ تأییدشده و `claims.json` ساخت، فهرست، جزئیات و ویرایش پیش‌نویس کارگزار را پوشش می‌دهند.
+- Migrationهای تازه `LinkFinancialReassessmentToReport`، `InitialClmSchema`، `GrantReassessmentPermission` و `GrantClaimDraftPermissions`. اسکریپت‌های SQL تولید و بررسی شدند. `Outbox:DispatchEnabled` فقط با ناشر پیکربندی‌شده پردازش دوره‌ای را آغاز می‌کند.
+- Locked Restore، Release Build و Publish موفق. تست‌های Release با ۶۰۸ PASS، صفر FAIL و ۲۸۸ SKIP. اتصال خواندنی TLS و Windows به SQL Server 2019 در Dev/Test با نشست مالک برقرار است. Dev بدون جدول و Test فاقد Migrationهای جدید است. اعمال Migration، SQL Integration و مرورگر احرازشده در انتظار حساب محدود `IC_Developer` هستند.
+- ارجاع و پاسخ بیمه‌گر وابسته به رابطه و تفویض معتبر و مرجع قلم خسارت‌اند. اثر مالی، اعتراض و خاتمه، گردش‌های IAM/ORG و خدمات عملیاتی هنوز تحویل نشده‌اند.

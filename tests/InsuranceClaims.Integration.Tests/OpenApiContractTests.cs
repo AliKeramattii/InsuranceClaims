@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "cases", "members", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "cases", "claims", "members", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -62,8 +62,8 @@ public sealed class OpenApiContractTests
                 or "ConfirmCaseReview" or "MarkCaseDuplicate" or "CancelDocumentRequest" or "RevokeAssessmentOffer"
                 or "RevokeAssignment" or "SubmitReport" or "ApproveReportVersion" or "RequestReportCorrection";
             Assert.Equal(versioned, headers.Contains("If-Match"));
-            Assert.Equal(endpoint.Name is "CreateDraftCase" or "AddMember" or "CreateDocumentRequest"
-                    or "CreateAssessmentOffer" or "AcceptAssessmentOffer",
+            Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
+                    or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AcceptAssessmentOffer",
                 headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)

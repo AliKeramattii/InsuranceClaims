@@ -23,7 +23,11 @@ public sealed record DuplicateCandidate(
 public sealed record DuplicateCandidateList([property: JsonRequired] IReadOnlyList<DuplicateCandidate> Items);
 
 public sealed record CaseReview(
-    Guid CaseId, string ReviewReadiness, DateTimeOffset? ConfirmedAt, Guid? ConfirmedByAccountId, string? Note);
+    Guid CaseId, string ReviewReadiness, DateTimeOffset? ConfirmedAt, Guid? ConfirmedByAccountId, string? Note,
+    CaseReviewPermissions? Permissions = null);
+
+public sealed record CaseReviewPermissions(
+    bool UpdateDetails, bool ConfirmReview, bool ResolveDuplicate, bool ManageDocumentRequests);
 
 public sealed record DocumentRequestItemInput(string Description, string? Category, Guid? RecipientPartyId);
 public sealed record DocumentRequestItem(Guid ItemId, string Description, string? Category, Guid? RecipientPartyId);

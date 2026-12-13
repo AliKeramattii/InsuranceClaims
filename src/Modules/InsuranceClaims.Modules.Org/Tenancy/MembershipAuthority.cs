@@ -35,8 +35,10 @@ internal sealed record MembershipAuthority(
             TenantOperations.ReadDocumentRequests, TenantOperations.ManageDocumentRequests,
             // Decided by the project lead: assessment offers, work and review need no second factor.
             TenantOperations.ManageAssessmentOffers, TenantOperations.ReadAssessment,
+            TenantOperations.OfferReassessment,
             TenantOperations.RespondToAssessmentOffers, TenantOperations.WorkOnAssignments,
             TenantOperations.RevokeAssignments, TenantOperations.ReviewReports,
+            TenantOperations.ReadClaimDrafts, TenantOperations.ManageClaimDrafts,
         ];
 
     internal bool Allows(TenantOperation operation) => Permissions.Any(held =>

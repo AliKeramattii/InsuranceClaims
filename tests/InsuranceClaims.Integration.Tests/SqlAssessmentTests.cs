@@ -28,6 +28,51 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task AFinancialReassessmentKeepsItsApprovedPredecessorAndOfferPrivacy()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker, TenantOperations.OfferReassessment);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Financial' WHERE CaseId = @id", caseId);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+
+        using HttpResponseMessage offer = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        Guid offerId = (await ReadBodyAsync(offer)).GetProperty("offerId").GetGuid();
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(Report(id), Draft(1000), accepted.Headers.ETag!.Tag);
+        using HttpResponseMessage submitted = await assessor.PostIfMatchAsync(Report(id) + "/submit", saved.Headers.ETag!.Tag);
+        using HttpResponseMessage approved = await broker.PostIfMatchAsync(
+            Report(id) + "/versions/1/approve", submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        string path = $"/api/cases/{caseId}/financial-reassessment-offers";
+        string key = NewKey();
+        var body = new { previousAssignmentId = id, previousReportVersion = 1, reason = "Synthetic reason" };
+        using HttpResponseMessage created = await broker.PostWithKeyAsync(path, body, key);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        JsonElement result = await ReadBodyAsync(created);
+        Assert.Equal(id, result.GetProperty("previousReport").GetProperty("assignmentId").GetGuid());
+
+        using HttpResponseMessage replayed = await broker.PostWithKeyAsync(path, body, key);
+        Assert.Equal("true", Assert.Single(replayed.Headers.GetValues("Idempotency-Replayed")));
+        using HttpResponseMessage changed = await broker.PostWithKeyAsync(path,
+            new { previousAssignmentId = id, previousReportVersion = 1, reason = "Different synthetic reason" }, key);
+        await AssertProblemAsync(changed, HttpStatusCode.Conflict, "idempotency_conflict");
+
+        JsonElement listed = Assert.Single(await ItemsAsync(assessor, "/api/assessment-offers/mine"));
+        Assert.Equal("Financial", listed.GetProperty("reassessmentScope").GetString());
+        Assert.False(listed.TryGetProperty("previousReport", out _));
+        using HttpResponseMessage next = await assessor.PostWithKeyAsync(
+            Accept(result.GetProperty("offerId").GetGuid()), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, next.StatusCode);
+        JsonElement newAssignment = await ReadBodyAsync(next);
+        Assert.NotEqual(id, newAssignment.GetProperty("assignmentId").GetGuid());
+        Assert.Equal("Financial", newAssignment.GetProperty("reassessmentScope").GetString());
+    }
+
+    [Fact]
     public async Task FromOfferToApproval_WithACorrection_KeepsEveryVersion_AndAuditsEveryStep()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

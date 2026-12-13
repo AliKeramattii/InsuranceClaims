@@ -1,3 +1,7 @@
+using InsuranceClaims.Modules.Clm.Api;
+using InsuranceClaims.Modules.Clm.Persistence;
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Clm;
@@ -11,6 +15,18 @@ public static class ClmModule
     public static IServiceCollection AddClmModule(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddModuleDbContext<ClmDbContext>(ClmDbContext.TablePrefix);
         return services;
     }
+
+    public static IEndpointRouteBuilder MapClmEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ClaimDraftEndpoints.Map(endpoints);
+        return endpoints;
+    }
+
+    public static Task MigrateClmSchemaAsync(string connectionString, string? targetMigration = null,
+        CancellationToken cancellationToken = default) =>
+        ModulePersistence.MigrateAsync(ClmDbContext.Create(connectionString), targetMigration, cancellationToken);
 }

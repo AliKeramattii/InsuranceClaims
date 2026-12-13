@@ -43,6 +43,16 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("PreviousAssignmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("PreviousReportVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReassessmentReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("RevocationReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -72,11 +82,15 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                         .HasDatabaseName("UX_Asm_AssessmentOffer_OpenPerCase")
                         .HasFilter("[State] = 'Open'");
 
+                    b.HasIndex("OwnerTenantId", "CaseId", "PreviousAssignmentId", "PreviousReportVersion");
+
                     b.ToTable("Asm_AssessmentOffer", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_ExpiresAt_Utc", "DATEPART(tzoffset, [ExpiresAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_Reassessment", "([PreviousAssignmentId] IS NULL AND [PreviousReportVersion] IS NULL AND [ReassessmentReason] IS NULL)\r\nOR ([PreviousAssignmentId] IS NOT NULL AND [PreviousReportVersion] IS NOT NULL\r\n    AND [PreviousReportVersion] > 0 AND [ReassessmentReason] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
 
@@ -233,6 +247,14 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Asm_ReportVersion_SubmittedAt_Utc", "DATEPART(tzoffset, [SubmittedAt]) = 0");
                         });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Asm.Persistence.AssessmentOffer", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Asm.Persistence.ReportVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "PreviousAssignmentId", "PreviousReportVersion")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Asm.Persistence.Assignment", b =>

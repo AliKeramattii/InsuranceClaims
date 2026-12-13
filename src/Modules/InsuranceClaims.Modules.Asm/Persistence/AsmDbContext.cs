@@ -47,13 +47,24 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
             offer.Property(x => x.OfferId).ValueGeneratedNever();
             offer.Property(x => x.State).IsCode();
             offer.Property(x => x.RevocationReason).HasMaxLength(500);
+            offer.Property(x => x.ReassessmentReason).HasMaxLength(500);
+            offer.HasOne<ReportVersion>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.PreviousAssignmentId, x.PreviousReportVersion })
+                .OnDelete(DeleteBehavior.NoAction);
             offer.Property(x => x.RowVersion).IsRowVersion();
             // One open offer per case, also between concurrent requests. The foreign key to the case
             // crosses the module boundary, so the migration adds it by hand.
             offer.HasIndex(x => new { x.OwnerTenantId, x.CaseId }).IsUnique()
                 .HasFilter("[State] = 'Open'").HasDatabaseName("UX_Asm_AssessmentOffer_OpenPerCase");
-            offer.ToTable(t => t.HasCheckConstraint(
-                "CK_Asm_AssessmentOffer_State", "[State] IN ('Open','Accepted','Revoked','Expired')"));
+            offer.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Asm_AssessmentOffer_State", "[State] IN ('Open','Accepted','Revoked','Expired')");
+                t.HasCheckConstraint("CK_Asm_AssessmentOffer_Reassessment", """
+                    ([PreviousAssignmentId] IS NULL AND [PreviousReportVersion] IS NULL AND [ReassessmentReason] IS NULL)
+                    OR ([PreviousAssignmentId] IS NOT NULL AND [PreviousReportVersion] IS NOT NULL
+                        AND [PreviousReportVersion] > 0 AND [ReassessmentReason] IS NOT NULL)
+                    """);
+            });
         });
 
         modelBuilder.Entity<Assignment>(assignment =>

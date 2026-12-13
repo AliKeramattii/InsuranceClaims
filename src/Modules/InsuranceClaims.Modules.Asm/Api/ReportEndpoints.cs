@@ -60,7 +60,7 @@ internal static partial class AssessmentEndpoints
 
         SetETag(http, assignment.RowVersion);
         return Results.Ok(new ReportResponse(
-            await ForAssessorAsync(assignment, cases, cancellationToken),
+            await ForAssessorAsync(assignment, cases, database, cancellationToken),
             await VersionsAsync(database, assignmentId, cancellationToken)));
     }
 
@@ -336,7 +336,7 @@ internal static partial class AssessmentEndpoints
         SetETag(http, assignment.RowVersion);
         return Results.Ok(new ReportResponse(
             forAssessor
-                ? await ForAssessorAsync(assignment, cases, cancellationToken)
+                ? await ForAssessorAsync(assignment, cases, database, cancellationToken)
                 : ToResponse(assignment),
             await VersionsAsync(database, assignment.AssignmentId, cancellationToken)));
     }

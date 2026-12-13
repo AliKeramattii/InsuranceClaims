@@ -19,6 +19,7 @@ public static class AsmModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<AsmDbContext>(AsmDbContext.TablePrefix);
         services.AddScoped<IAssignmentAccess, AssignmentAccess>();
+        services.AddScoped<IApprovedAssessmentReports, ApprovedAssessmentReports>();
         return services;
     }
 

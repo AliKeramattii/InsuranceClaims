@@ -182,6 +182,7 @@
   <data name="Error_idempotency_conflict" xml:space="preserve"><value>این درخواست پیش‌تر با اطلاعات دیگری فرستاده شده است. صفحه را دوباره بارگذاری کنید.</value></data>
   <data name="Error_idempotency_key_required" xml:space="preserve"><value>درخواست کامل نبود. صفحه را دوباره بارگذاری کنید.</value></data>
   <data name="Error_case_not_draft" xml:space="preserve"><value>این پرونده دیگر پیش‌نویس نیست و تغییر نمی‌کند.</value></data>
+  <data name="Error_party_vehicle_missing" xml:space="preserve"><value>یکی از طرفین به خودرویی ارجاع دارد که در فهرست خودروها نیست. ابتدا ارجاع خودرو را در اطلاعات طرفین اصلاح کنید.</value></data>
   <data name="Error_state_conflict" xml:space="preserve"><value>وضعیت پرونده اجازه این کار را نمی‌دهد.</value></data>
   <data name="Error_operation_in_progress" xml:space="preserve"><value>همین درخواست در حال انجام است. کمی بعد دوباره امتحان کنید.</value></data>
   <data name="Error_dependency_unavailable" xml:space="preserve"><value>سرویس موقتاً در دسترس نیست. کمی بعد دوباره امتحان کنید.</value></data>

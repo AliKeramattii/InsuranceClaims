@@ -6,4 +6,5 @@
     <ProjectReference Include="../InsuranceClaims.Modules.Asm/InsuranceClaims.Modules.Asm.csproj" />
     <ProjectReference Include="../InsuranceClaims.Modules.Doc/InsuranceClaims.Modules.Doc.csproj" />
   </ItemGroup>
+  <Import Project="../../Shared/Persistence/Persistence.props" />
 </Project>

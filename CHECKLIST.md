@@ -6,16 +6,16 @@
 | ID | قابلیت | Backend (عاطفه) | Frontend (علی) | شاهد/مانع/اقدام |
 |---|---|---|---|---|
 | P0-01 | ورود، عضویت، برند و اعضا | بخشی آماده؛ API اعضا طبق ZIP | IN PROGRESS | 438 PASS؛ SQL 240 Skip؛ UI/Track B احراز ادغام نشده |
-| P0-02 | ثبت، طرفین، خودرو، بیمه، فایل | IN PROGRESS | IN PROGRESS | ثبت/پیوست موجود؛ سقف دو خودرو و اطلاعات تکمیلی بررسی |
-| P0-03 | بررسی، مدرک، تکراری | NOT EVALUATED | NOT EVALUATED | قواعد اپراتور و کارگزار |
-| P0-04 | ارزیابی | NOT EVALUATED | NOT EVALUATED | عرضه، رقابت، گزارش |
-| P0-05 | بیمه‌گر/درخواست خسارت | NOT EVALUATED | NOT EVALUATED | قرارداد و پنل مستقل |
+| P0-02 | ثبت، طرفین، خودرو، بیمه، فایل | IN PROGRESS | IN PROGRESS | ثبت و پیوست موجود. حذف جایگاه خودروی مرتبط تا اصلاح ارجاع طرفین رد می‌شود. SQL در انتظار حساب محدود |
+| P0-03 | بررسی، مدرک، تکراری | IN PROGRESS | IN PROGRESS | مجوز جاری دکمه‌ها از API، تاریخچهٔ پرونده و تست Client. گردش پاسخ مدرک و مرورگر احرازشده باز |
+| P0-04 | ارزیابی | IN PROGRESS | NOT EVALUATED | عرضه، پذیرش و گزارش موجودند. عرضهٔ مجدد مالی از نسخهٔ تأییدشده اضافه شد. SQL و Q-063 باز |
+| P0-05 | بیمه‌گر/درخواست خسارت | IN PROGRESS | NOT EVALUATED | ساخت، فهرست، جزئیات و ویرایش پیش‌نویس با Migration، ETag و ممیزی. ارجاع و پاسخ بیمه‌گر باز |
 | P0-06 | مالی/خاتمه | NOT EVALUATED | NOT EVALUATED | گیت‌های Q-016/017/024/051؛ اثر وابسته بسته |
-| P0-07 | تحویل مشترک | NOT EVALUATED | NOT EVALUATED | Build/SQL/E2E/Publish، SHA نهایی |
+| P0-07 | تحویل مشترک | IN PROGRESS | NOT EVALUATED | `work/v1-backend-completion`، Locked Restore، Release Build و Publish موفق. ۶۰۸ PASS، صفر FAIL، ۲۸۸ SKIP. SQL/E2E احرازشده باز |
 | P1-01 | پنل مرکزی/سازمان/اشتراک | NOT EVALUATED | NOT EVALUATED | حدود تفویض و روابط |
 | P1-02 | ورود شخصی/نمایندگی/تحویل بیمه‌گر | NOT EVALUATED | NOT EVALUATED | حریم خصوصی و رابطه جاری |
 | P1-03 | گردش‌های تکمیلی | NOT EVALUATED | NOT EVALUATED | نسخه‌ها و استثناها |
-| P1-04 | اعلان/برند/داشبورد/گزارش | NOT EVALUATED | NOT EVALUATED | Excel/PDF و provider |
+| P1-04 | اعلان/برند/داشبورد/گزارش | IN PROGRESS | NOT EVALUATED | پردازش دوره‌ای Outbox با انتخاب Host و ناشر پیکربندی‌شده. Excel/PDF و providerهای عملیاتی باز |
 | P1-05 | آمادگی عملیاتی | NOT EVALUATED | NOT EVALUATED | M7، SQL2019، Restore، خدمات و گیت بیرونی |
 
 ## پذیرش تحویل اولیه

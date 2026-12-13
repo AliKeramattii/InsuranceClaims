@@ -295,7 +295,8 @@
           "InsuranceClaims.Modules.Case": "[1.0.0, )",
           "InsuranceClaims.Modules.Doc": "[1.0.0, )",
           "InsuranceClaims.Modules.Iam": "[1.0.0, )",
-          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+          "InsuranceClaims.Modules.Org": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, 10.0.16]"
         }
       },
       "insuranceclaims.modules.doc": {

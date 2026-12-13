@@ -28,7 +28,7 @@ internal sealed record DispatchResult(bool Available, int Dispatched, int Unknow
 /// <summary>
 /// Publishes pending events, each at most once. An event is taken out of Pending in one atomic
 /// statement before it is sent, so two dispatchers cannot both send it, and a failure or a crash while
-/// sending leaves it Unknown for someone to reconcile (IP-07). Nothing runs this on a schedule yet.
+/// sending leaves it Unknown for someone to reconcile (IP-07).
 /// </summary>
 internal sealed partial class OutboxDispatcher(
     IServiceProvider services,

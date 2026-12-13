@@ -68,12 +68,11 @@ else if (caseResult.Value is { } item)
 
     <CaseDocuments CaseId="CaseId" CanUpload="false" SessionExpired="ExpireSessionAsync" />
 
-    <AuthorizeView Context="auth">
+    <AuthorizeView>
         <Authorized>
             @{
-                bool broker = auth.User.IsInRole(ReviewText.Broker);
-                bool operatorRole = auth.User.IsInRole(ReviewText.Operator);
-                bool canEdit = (broker || operatorRole) && item.State is (CaseLabels.DraftState or ReviewText.Open);
+                CaseReviewPermissions? permissions = review?.Value?.Permissions;
+                bool canEdit = permissions?.UpdateDetails == true && item.State is (CaseLabels.DraftState or ReviewText.Open);
             }
             <div id="review-operations-feedback">
                 <ProblemAlert Error="actionError" Message="@actionMessage" />
@@ -84,10 +83,6 @@ else if (caseResult.Value is { } item)
                 @if (needsRefresh || SectionReadFailed)
                 {
                     <button id="review-reload" type="button" class="button button-secondary" disabled="@Busy" @onclick="LoadAsync">دریافت اطلاعات تازهٔ بررسی</button>
-                }
-                @if (review is { Succeeded: true } && !broker && !operatorRole)
-                {
-                    <p class="field-hint">برای نمایش عملیات بررسی، سرویس نشست باید نقش کاربر را مشخص کند.</p>
                 }
             </div>
 
@@ -112,7 +107,7 @@ else if (caseResult.Value is { } item)
                 {
                     <p>یادداشت بررسی <bdi>@status.Note</bdi></p>
                 }
-                @if (operatorRole && item.State == ReviewText.Open && status.ReviewReadiness == ReviewText.NotConfirmed
+                @if (permissions?.ConfirmReview == true && item.State == ReviewText.Open && status.ReviewReadiness == ReviewText.NotConfirmed
                     && review?.ETag is not null && !needsRefresh)
                 {
                     <form id="confirm-review-form" class="form form-wide" @onsubmit="ConfirmAsync" @onsubmit:preventDefault>
@@ -146,7 +141,7 @@ else if (caseResult.Value is { } item)
                         }
                     </ul>
                 }
-                @if (broker && item.State == ReviewText.Open && caseResult.ETag is not null && !needsRefresh)
+                @if (permissions?.ResolveDuplicate == true && item.State == ReviewText.Open && caseResult.ETag is not null && !needsRefresh)
                 {
                     <form id="review-duplicate-form" class="form form-wide" @onsubmit="MarkDuplicateAsync" @onsubmit:preventDefault>
                         <fieldset disabled="@Busy">
@@ -175,7 +170,7 @@ else if (caseResult.Value is { } item)
 
             <ReviewSection T="DocumentRequestList" SectionId="review-document-requests" Heading="درخواست‌های تکمیل مدارک" Result="requests" Context="requestData">
                 <ReviewDocumentRequests CaseId="CaseId" Data="requestData" Parties="@(parties?.Value?.Parties ?? [])"
-                                        CanManage="@(broker || operatorRole)" CanCreate="@(item.State == ReviewText.Open)"
+                                        CanManage="@(permissions?.ManageDocumentRequests == true && !needsRefresh)" CanCreate="@(item.State == ReviewText.Open)"
                                         ParentBusy="busy" BusyChanged="OnDocumentBusyChanged"
                                         SessionExpired="ExpireSessionAsync" />
             </ReviewSection>

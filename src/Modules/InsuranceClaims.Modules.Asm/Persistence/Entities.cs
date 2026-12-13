@@ -19,6 +19,9 @@ internal sealed class AssessmentOffer
     public DateTimeOffset? RevokedAt { get; set; }
     public Guid? RevokedByAccountId { get; set; }
     public string? RevocationReason { get; set; }
+    public Guid? PreviousAssignmentId { get; set; }
+    public int? PreviousReportVersion { get; set; }
+    public string? ReassessmentReason { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
 

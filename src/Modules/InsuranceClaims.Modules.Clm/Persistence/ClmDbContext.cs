@@ -1,0 +1,72 @@
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace InsuranceClaims.Modules.Clm.Persistence;
+
+internal sealed class ClmDbContext(DbContextOptions<ClmDbContext> options, ICurrentTenant? currentTenant) : DbContext(options)
+{
+    internal const string TablePrefix = "Clm_";
+
+    public DbSet<ClaimRequest> Requests => Set<ClaimRequest>();
+    public DbSet<ClaimVersion> Versions => Set<ClaimVersion>();
+
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
+
+    internal static ClmDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
+        new(ModulePersistence.Options<ClmDbContext>(connectionString, TablePrefix), tenant);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClaimRequest>(request =>
+        {
+            request.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
+            request.Property(x => x.State).IsCode();
+            request.Property(x => x.RowVersion).IsRowVersion();
+            request.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.CreatedAt, x.RequestId })
+                .IsDescending(false, false, true, false);
+            request.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            request.ToTable(t => t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] = 'Draft'"));
+        });
+
+        modelBuilder.Entity<ClaimVersion>(version =>
+        {
+            version.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.VersionNumber });
+            version.Property(x => x.VersionNumber).ValueGeneratedNever();
+            version.Property(x => x.ClaimKind).IsCode();
+            version.HasOne<ClaimRequest>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
+            version.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            version.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Clm_ClaimVersion_Number", "[VersionNumber] > 0");
+                t.HasCheckConstraint("CK_Clm_ClaimVersion_Kind", "[ClaimKind] IN ('Financial','Bodily')");
+                t.HasCheckConstraint("CK_Clm_ClaimVersion_ReportReference", """
+                    ([AssessmentAssignmentId] IS NULL AND [AssessmentReportVersion] IS NULL)
+                    OR ([AssessmentAssignmentId] IS NOT NULL AND [AssessmentReportVersion] IS NOT NULL
+                        AND [AssessmentReportVersion] > 0 AND [ClaimKind] IS NOT NULL AND [ClaimKind] = 'Financial')
+                    """);
+            });
+        });
+
+        modelBuilder.ApplyModuleConventions(TablePrefix);
+    }
+}
+
+internal sealed class ClmDbContextFactory : IDesignTimeDbContextFactory<ClmDbContext>
+{
+    public ClmDbContext CreateDbContext(string[] args) => ClmDbContext.Create(ModulePersistence.DesignTimeConnectionString);
+}

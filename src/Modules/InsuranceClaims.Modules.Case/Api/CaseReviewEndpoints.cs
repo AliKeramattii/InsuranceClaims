@@ -1,7 +1,9 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -76,7 +78,8 @@ internal static partial class CaseEndpoints
     }
 
     private static async Task<IResult> GetReviewAsync(
-        Guid caseId, HttpContext http, CaseDbContext database, CancellationToken cancellationToken)
+        Guid caseId, HttpContext http, CaseDbContext database, IAuthorizationService authorization,
+        CancellationToken cancellationToken)
     {
         CaseRecord? record = await database.CaseRecords.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CaseId == caseId, cancellationToken);
@@ -87,13 +90,24 @@ internal static partial class CaseEndpoints
 
         CaseReview? review = await database.CaseReviews.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CaseId == caseId, cancellationToken);
+        async Task<bool> AllowsAsync(TenantOperation operation) =>
+            (await authorization.AuthorizeAsync(http.User, http, new TenantPermissionRequirement(operation))).Succeeded;
+
+        CaseReviewPermissions permissions = new(
+            await AllowsAsync(TenantOperations.UpdateCaseDetails),
+            await AllowsAsync(TenantOperations.ConfirmCaseReview),
+            await AllowsAsync(TenantOperations.ResolveDuplicateCase),
+            await AllowsAsync(TenantOperations.ManageDocumentRequests));
+
+        http.Response.Headers.CacheControl = "no-store";
         SetETag(http, VersionOf(record));
         return Results.Ok(new CaseReviewResponse(
             caseId,
             review is null ? NotConfirmed : Ready,
             review?.ConfirmedAt,
             review?.ConfirmedByAccountId,
-            review?.Note));
+            review?.Note,
+            permissions));
     }
 
     /// <summary>A human decision that offers nothing to anyone. Open document requests do not prevent it.</summary>
@@ -352,7 +366,11 @@ internal sealed record CaseReviewResponse(
     string ReviewReadiness,
     DateTimeOffset? ConfirmedAt,
     Guid? ConfirmedByAccountId,
-    string? Note);
+    string? Note,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaseReviewPermissions? Permissions = null);
+
+internal sealed record CaseReviewPermissions(
+    bool UpdateDetails, bool ConfirmReview, bool ResolveDuplicate, bool ManageDocumentRequests);
 
 internal sealed record DuplicateCandidateResponse(
     Guid CaseId,

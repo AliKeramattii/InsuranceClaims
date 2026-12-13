@@ -84,6 +84,17 @@ public sealed class SqlCasePartiesTests(SqlSchemaFixture schema)
         Assert.All(audit, x => Assert.Equal(s.Data.A.CaseId, x.ResourceId));
         Assert.Equal(2, (await s.Data.HistoryAsync(s.Data.A.CaseId)).Count(x => x.ChangeKind == "PartiesReplaced"));
         Assert.Equal(2, (await s.Data.OutboxAsync(s.Data.A)).Count(x => x.EventType == "Case.PartiesReplaced"));
+
+        string historyPath = Url(s.Data.A, "history");
+        using HttpResponseMessage history = await client.GetAsync(historyPath, Cancel);
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        JsonElement[] changes = [.. (await ReadBodyAsync(history)).GetProperty("items").EnumerateArray()];
+        Assert.Equal(2, changes.Count(x => x.GetProperty("changeKind").GetString() == "PartiesReplaced"));
+        Assert.All(changes, x => Assert.False(x.TryGetProperty("beforeAfterFacts", out _)));
+
+        using HttpClient other = await s.SignedInAsync(s.Data.B);
+        using HttpResponseMessage foreignHistory = await other.GetAsync(historyPath, Cancel);
+        await AssertProblemAsync(foreignHistory, HttpStatusCode.NotFound, "resource_unavailable");
     }
 
     [Fact]
@@ -193,6 +204,41 @@ public sealed class SqlCasePartiesTests(SqlSchemaFixture schema)
         using HttpResponseMessage policies = await client.PutIfMatchAsync(Url(s.Data.A, Policies), new { }, version);
         await AssertProblemAsync(policies, HttpStatusCode.BadRequest, "invalid_request");
         Assert.Equal(version, await s.Data.ETagAsync(s.Data.A));
+    }
+
+    [Fact]
+    public async Task RemovingAReferencedVehicleRequiresAnExplicitPartyChange()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        string factsPath = Url(s.Data.A, "accident-facts");
+        var firstVehicle = new { vehicleModel = "Synthetic first model" };
+        var secondVehicle = new { vehicleModel = "Synthetic second model" };
+        using HttpResponseMessage twoVehicles = await client.PutIfMatchAsync(
+            factsPath, new { vehicles = new[] { firstVehicle, secondVehicle } }, await s.Data.ETagAsync(s.Data.A));
+        Assert.Equal(HttpStatusCode.OK, twoVehicles.StatusCode);
+
+        string partiesPath = Url(s.Data.A, Parties);
+        using HttpResponseMessage linked = await client.PutIfMatchAsync(partiesPath,
+            new { parties = new[] { new { roles = new[] { "Driver" }, vehiclePosition = 2 } } }, twoVehicles.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
+        string version = linked.Headers.ETag!.Tag;
+        Guid partyId = (await ReadBodyAsync(linked)).GetProperty("parties")[0].GetProperty("partyId").GetGuid();
+        var oneVehicle = new { vehicles = new[] { firstVehicle } };
+
+        using HttpResponseMessage blocked = await client.PutIfMatchAsync(factsPath, oneVehicle, version);
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "party_vehicle_missing");
+        using HttpResponseMessage unchanged = await client.GetAsync(partiesPath, Cancel);
+        Assert.Equal(version, unchanged.Headers.ETag!.Tag);
+        JsonElement party = (await ReadBodyAsync(unchanged)).GetProperty("parties")[0];
+        Assert.Equal(partyId, party.GetProperty("partyId").GetGuid());
+        Assert.Equal(2, party.GetProperty("vehiclePosition").GetInt32());
+
+        using HttpResponseMessage unlinked = await client.PutIfMatchAsync(partiesPath, OneParty(partyId), version);
+        Assert.Equal(HttpStatusCode.OK, unlinked.StatusCode);
+        using HttpResponseMessage reduced = await client.PutIfMatchAsync(factsPath, oneVehicle, unlinked.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, reduced.StatusCode);
+        Assert.Equal(1, (await ReadBodyAsync(reduced)).GetProperty("vehicles").GetArrayLength());
     }
 
     [Fact]

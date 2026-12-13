@@ -143,10 +143,55 @@
         }
       }
     },
+    "/api/cases/{caseId}/history": {
+      "get": {
+        "operationId": "GetCaseHistory",
+        "x-permission": "Case.Read",
+        "x-roles": ["Broker", "Operator"],
+        "summary": "Read up to 100 recent events of a case in the current brokerage",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": {
+            "description": "Business events, newest first, with state, actor and time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "object",
+                        "required": ["changeId", "changeKind", "afterState", "occurredAt", "actorAccountId"],
+                        "properties": {
+                          "changeId": { "type": "string", "format": "uuid" },
+                          "changeKind": { "type": "string" },
+                          "beforeState": { "type": ["string", "null"] },
+                          "afterState": { "type": "string" },
+                          "occurredAt": { "type": "string", "format": "date-time" },
+                          "actorAccountId": { "type": "string", "format": "uuid" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/accident-facts": {
       "put": {
         "operationId": "UpdateCaseAccidentFacts",
         "summary": "Replace the accident facts of a draft case of the current tenant",
+        "description": "To remove a vehicle position referenced by a party, explicitly change the party's vehiclePosition first. An unsuccessful update leaves parties and vehicles unchanged.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/CsrfToken" },
@@ -176,7 +221,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_draft",
+            "description": "code case_not_draft or party_vehicle_missing (a party refers to a vehicle position that the update would remove)",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "412": {
@@ -222,7 +267,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_draft",
+            "description": "code case_not_draft or party_vehicle_missing (a party refers to a missing vehicle position)",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "412": {
@@ -906,7 +951,7 @@
           "Broker",
           "Operator"
         ],
-        "summary": "Whether the case was confirmed ready for assessment",
+        "summary": "Readiness for assessment and the current membership's review permissions",
         "parameters": [
           {
             "$ref": "#/components/parameters/CaseId"
@@ -914,7 +959,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Readiness and the ETag of the case",
+            "description": "Readiness, current membership permissions for review actions, and the ETag of the case. Each write endpoint rechecks authorization and resource state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -922,7 +967,13 @@
                 },
                 "example": {
                   "caseId": "11111111-1111-4111-8111-111111111111",
-                  "reviewReadiness": "NotConfirmed"
+                  "reviewReadiness": "NotConfirmed",
+                  "permissions": {
+                    "updateDetails": true,
+                    "confirmReview": true,
+                    "resolveDuplicate": false,
+                    "manageDocumentRequests": true
+                  }
                 }
               }
             },
@@ -1866,6 +1917,17 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "permissions": {
+            "description": "Returned by GetCaseReview. These flags describe the current membership's permissions independently of the case state.",
+            "type": "object",
+            "required": ["updateDetails", "confirmReview", "resolveDuplicate", "manageDocumentRequests"],
+            "properties": {
+              "updateDetails": { "type": "boolean" },
+              "confirmReview": { "type": "boolean" },
+              "resolveDuplicate": { "type": "boolean" },
+              "manageDocumentRequests": { "type": "boolean" }
+            }
           },
           "note": {
             "type": [

@@ -19,7 +19,8 @@ internal static class RoleDefinitions
         RoleTypes.Broker =>
         [
             .. CaseWork, TenantOperations.ResolveDuplicateCase, TenantOperations.RevokeAssignments,
-            TenantOperations.ReviewReports,
+            TenantOperations.ReviewReports, TenantOperations.OfferReassessment,
+            TenantOperations.ReadClaimDrafts, TenantOperations.ManageClaimDrafts,
         ],
         RoleTypes.Operator => [.. CaseWork, TenantOperations.ConfirmCaseReview],
         RoleTypes.Assessor =>

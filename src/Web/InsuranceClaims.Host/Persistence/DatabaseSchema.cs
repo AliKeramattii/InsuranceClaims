@@ -1,6 +1,7 @@
 using InsuranceClaims.Modules.Asm;
 using InsuranceClaims.Modules.Aud;
 using InsuranceClaims.Modules.Case;
+using InsuranceClaims.Modules.Clm;
 using InsuranceClaims.Modules.Doc;
 using InsuranceClaims.Modules.Iam;
 using InsuranceClaims.Modules.Org;
@@ -21,6 +22,7 @@ internal static class DatabaseSchema
         CaseModule.MigrateCaseSchemaAsync,
         AsmModule.MigrateAsmSchemaAsync,
         DocModule.MigrateDocSchemaAsync,
+        ClmModule.MigrateClmSchemaAsync,
         AudModule.MigrateAudSchemaAsync,
         MigrateOperationsSchemaAsync,
     ];
