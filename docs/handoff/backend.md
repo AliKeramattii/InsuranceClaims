@@ -8,26 +8,83 @@
 - ASM/CLM در ZIP اسکلت بودند؛ قبل از ساخت، GitHub تازه را بررسی کن. کار بعدی: P0-02/03/04/05/06 به ترتیب، API First؛ قرارداد هر قابلیت را از کد و قواعد PRD و state machines استخراج و Push کن. P1 نیز در صورت فرصت و ثبت ناتمام‌ها.
 
 ## قراردادهای آماده (۲۰۲۶-۱۲-۱۲) — برای علی
-هیچ‌کدام هنوز پیاده نشده‌اند؛ سرور برای مسیرهای تازه پاسخ واقعی ندارد. نقش، DTO، کدهای خطا و مثال ساختگی هر مورد در `src/Web/InsuranceClaims.Host/wwwroot/openapi/cases.json` است (`x-status`, `x-roles`, `x-permission`).
+موارد `API_READY` پیاده شده‌اند؛ بقیه هنوز پاسخ واقعی ندارند. نقش، DTO، کدهای خطا و مثال ساختگی هر مورد در `src/Web/InsuranceClaims.Host/wwwroot/openapi/cases.json` است (`x-status`, `x-roles`, `x-permission`).
 
 | ID | مسیر | OpenAPI | وضعیت | نکته برای علی |
 |---|---|---|---|---|
-| CR-01 | `GET /api/cases?state=&reviewReadiness=` | cases.json | CONTRACT_READY | فیلترها اختیاری‌اند. سرور هنوز آن‌ها را نادیده می‌گیرد. |
-| CR-02 | `GET /api/cases/{caseId}/parties` | cases.json | CONTRACT_READY | ETag همان ETag پرونده است. Broker، Operator. |
-| CR-03 | `PUT /api/cases/{caseId}/parties` | cases.json | CONTRACT_READY | کل فهرست جایگزین می‌شود؛ partyId موجود را پس بفرست. پس از موفقیت ETag پرونده عوض می‌شود. |
-| CR-04 | `GET /api/cases/{caseId}/insurance-policies` | cases.json | CONTRACT_READY | حداکثر ۴ جایگاه (طرف × پوشش). |
-| CR-05 | `PUT /api/cases/{caseId}/insurance-policies` | cases.json | CONTRACT_READY | همه فیلدها جز side و coverage اختیاری. If-Match پرونده. |
-| CR-06 | `GET /api/cases/{caseId}/duplicate-candidates` | cases.json | CONTRACT_READY | فقط سرنخ؛ چیزی تغییر نمی‌کند. |
-| CR-07 | `POST /api/cases/{caseId}/duplicate` | cases.json | CONTRACT_READY | فقط Broker. Open → Duplicate (مقدار موجود). |
-| CR-08 | `GET /api/cases/{caseId}/review` | cases.json | CONTRACT_READY | آمادگی، جدا از state. |
-| CR-09 | `POST /api/cases/{caseId}/review/confirm` | cases.json | CONTRACT_READY | فقط Operator. بدون یادداشت، {} بفرست. |
-| CR-10 | `GET /api/cases/{caseId}/document-requests` | cases.json | CONTRACT_READY | Broker، Operator. |
-| CR-11 | `POST /api/cases/{caseId}/document-requests` | cases.json | CONTRACT_READY | Idempotency-Key. پیامی برای کسی ارسال نمی‌شود. |
-| CR-12 | `GET /api/cases/{caseId}/document-requests/{requestId}` | cases.json | CONTRACT_READY | ETag خود درخواست. |
-| CR-13 | `POST /api/cases/{caseId}/document-requests/{requestId}/cancel` | cases.json | CONTRACT_READY | If-Match درخواست، نه پرونده. دلیل لازم است. |
+| CR-01 | `GET /api/cases?state=&reviewReadiness=` | cases.json | API_READY | فیلتر state و reviewReadiness اعمال می‌شود؛ مقدار ناشناخته 400. سقف همان ۱۰۰. |
+| CR-02 | `GET /api/cases/{caseId}/parties` | cases.json | API_READY | ETag همان ETag پرونده است. Broker، Operator. |
+| CR-03 | `PUT /api/cases/{caseId}/parties` | cases.json | API_READY | کل فهرست جایگزین می‌شود؛ partyId موجود را پس بفرست. پس از موفقیت ETag پرونده عوض می‌شود. |
+| CR-04 | `GET /api/cases/{caseId}/insurance-policies` | cases.json | API_READY | حداکثر ۴ جایگاه (طرف × پوشش). |
+| CR-05 | `PUT /api/cases/{caseId}/insurance-policies` | cases.json | API_READY | همه فیلدها جز side و coverage اختیاری. If-Match پرونده. |
+| CR-06 | `GET /api/cases/{caseId}/duplicate-candidates` | cases.json | API_READY | فقط سرنخ: موبایل یکسان، یا (زمان تا ۲۴ ساعت اختلاف و مدل خودرو یکسان). |
+| CR-07 | `POST /api/cases/{caseId}/duplicate` | cases.json | API_READY | فقط Broker. Open → Duplicate (مقدار موجود). |
+| CR-08 | `GET /api/cases/{caseId}/review` | cases.json | API_READY | تا پیش از تأیید NotConfirmed و بعد از آن Ready. |
+| CR-09 | `POST /api/cases/{caseId}/review/confirm` | cases.json | API_READY | فقط Operator. بدون یادداشت، {} بفرست. |
+| CR-10 | `GET /api/cases/{caseId}/document-requests` | cases.json | API_READY | Broker، Operator. |
+| CR-11 | `POST /api/cases/{caseId}/document-requests` | cases.json | API_READY | Idempotency-Key. پیامی برای کسی ارسال نمی‌شود. |
+| CR-12 | `GET /api/cases/{caseId}/document-requests/{requestId}` | cases.json | API_READY | ETag خود درخواست. |
+| CR-13 | `POST /api/cases/{caseId}/document-requests/{requestId}/cancel` | cases.json | API_READY | If-Match درخواست، نه پرونده. دلیل لازم است. |
 
-- فیلدهای اختیاری تازه در `Case`: `reviewReadiness` و `duplicateOfCaseId` (فعلاً برگردانده نمی‌شوند). هیچ ورودی اجباری به درخواست‌های قبلی و مقدار تازه‌ای به `state` اضافه نشده.
+- فیلدهای اختیاری تازه در `Case`: `reviewReadiness` و `duplicateOfCaseId` (در پاسخ فهرست، خواندن و ثبت تکراری برگردانده می‌شوند). هیچ ورودی اجباری به درخواست‌های قبلی و مقدار تازه‌ای به `state` اضافه نشده.
 - کدهای تازه: `case_not_editable`، `case_not_open`، `duplicate_target_unavailable`، `review_already_confirmed`، `document_request_not_open`.
+
+### برش ۱: طرفین و بیمه‌نامه (CR-02 تا CR-05)
+- تست غیر SQL: کل ۷۴۴، موفق ۴۸۵، ناموفق ۰، رد‌شده ۲۵۹. Build نسخه Release بدون هشدار؛ restore قفل‌شده موفق.
+- **تست SQL: NOT RUN.** ۱۳ مورد تازه در `SqlCasePartiesTests` و Migrationها هنوز روی SQL Server اجرا نشده‌اند.
+- Migration: `AddCasePartiesAndPolicies` (سه جدول تازه) و `GrantCaseUpdateDetails` (فقط داده: نقش‌هایی که `Case.UpdateDraft` دارند `Case.UpdateDetails` می‌گیرند). قبل از استفاده، `migrate-database` لازم است.
+- Migration داده‌ی `GrantCaseUpdateDetails` که `Case.UpdateDetails` را می‌دهد **هیچ رکورد ممیزی نمی‌نویسد**.
+- `Case.UpdateDetails` مثل `Case.UpdateDraft` ورود دوعاملی نمی‌خواهد.
+- برای علی: اگر بعداً تعداد خودروها کم شود، `vehiclePosition` ذخیره‌شده خودبه‌خود عوض نمی‌شود و ذخیره بعدی طرفین آن را نمی‌پذیرد.
+
+### برش ۲، بخش اول: CR-01، CR-06، CR-08
+- تست غیر SQL: کل ۷۶۳، موفق ۴۹۷، ناموفق ۰، رد‌شده ۲۶۶. Build نسخه Release بدون هشدار.
+- **تست SQL: NOT RUN** (۷ مورد تازه در `SqlCaseReviewTests`).
+- Migration: `AddCaseReview` (فقط جدول تازه).
+
+### برش ۲، بخش دوم: CR-07، CR-09 تا CR-13
+- تست غیر SQL: کل ۷۹۹، موفق ۵۲۳، ناموفق ۰، رد‌شده ۲۷۶. Build نسخه Release بدون هشدار؛ restore قفل‌شده موفق.
+- **تست SQL: NOT RUN** (۱۰ مورد تازه در `SqlReviewCommandTests`، شامل لغو Q-023).
+- Migration: `AddCaseDuplicate`، `AddDocumentRequests` (جدول‌های تازه) و `GrantCaseReviewPermissions` (فقط داده). قبل از استفاده، `migrate-database` لازم است.
+- مجوزها: `Case.ConfirmReview` (Operator)، `Case.ResolveDuplicate` (Broker)، `DocumentRequest.Read` و `DocumentRequest.Manage` (Broker و Operator). هیچ‌کدام ورود دوعاملی نمی‌خواهد.
+- Migration داده‌ی `GrantCaseReviewPermissions` (دادن مجوز به نقش‌های موجود) **هیچ رکورد ممیزی نمی‌نویسد**؛ هر عملی که با این مجوزها انجام شود ممیزی می‌شود.
+- تأیید آمادگی نقش Operator می‌خواهد؛ مدیر اول فقط نقش Broker دارد.
+- پنج کلید خارجی بین‌ماژولی تازه تأیید و در `ExpectedSchema` ثبت شد: `Case_CaseReview(ConfirmedByAccountId)`، `Case_CaseDuplicate(DecidedByAccountId)`، `Doc_DocumentRequest(CreatedByAccountId)` و `(CancelledByAccountId)` به `Iam_Account`، و `Doc_DocumentRequest(OwnerTenantId,CaseId)` به `Case_CaseRecord`.
+
+## برش ۳ و ۴: ارزیابی (API_READY) — برای علی
+قرارداد و مثال‌های ساختگی: `src/Web/InsuranceClaims.Host/wwwroot/openapi/assessments.json`.
+
+| مسیر | چه کسی |
+|---|---|
+| `POST /api/cases/{caseId}/assessment-offers` | Broker، Operator |
+| `POST /api/assessment-offers/{offerId}/revoke` | Broker، Operator |
+| `GET /api/cases/{caseId}/assessment` | Broker، Operator |
+| `GET /api/assessment-offers/mine` و `POST .../{offerId}/accept` | Assessor |
+| `GET /api/assignments/mine` | Assessor |
+| `POST /api/assignments/{assignmentId}/revoke` | Broker |
+| `GET`/`PUT /api/assignments/{assignmentId}/report` و `POST .../submit` | Assessor صاحب تخصیص |
+| `POST .../report/versions/{v}/approve` و `.../request-correction` | Broker |
+| `GET`/`POST /api/assignments/{assignmentId}/attachments` و `GET .../{attachmentId}/content` | Assessor صاحب تخصیص |
+
+- عرضه فقط برای پرونده Open با آمادگی تأییدشده؛ به همه ارزیاب‌های فعال همان کارگزاری؛ مهلت ۲۴ ساعت. اولین پذیرش برنده است و بعدی 409 می‌گیرد.
+- هر پرونده یک عرضه باز و یک تخصیص فعال دارد. ارسال گزارش تخصیص را پایان می‌دهد و ارزیاب دیگر پرونده و فایل‌ها را نمی‌بیند؛ درخواست اصلاح همان تخصیص را دوباره فعال می‌کند.
+- ETag تخصیص، گزارش را هم پوشش می‌دهد (`version` در بدنه؛ در `If-Match` داخل گیومه). `Idempotency-Key` برای ساخت و پذیرش عرضه.
+- کدهای تازه: `review_not_confirmed`، `offer_already_open`، `offer_not_open`، `offer_expired`، `assignment_active`، `assignment_not_active`، `assessment_already_exists`، `report_not_draft`، `report_incomplete`، `report_version_not_submitted`، `attachment_not_available`.
+- ساخته نشده: ارزیابی مجدد (FR-016)، اعلان انقضا یا نبود ارزیاب (Q-053)، شروع/انتظار/ادامه ارزیابی و درخواست مدرک توسط ارزیاب، لغو کل نوبت (ADR-061)، تنظیم مهلت. هیچ اثر مالی یا پرداختی ندارد.
+- مجوزها: `AssessmentOffer.Manage` و `Assessment.Read` (Broker، Operator)، `Assignment.Revoke` و `Report.Review` (Broker)، `AssessmentOffer.Respond` و `Assignment.Work` (Assessor). ورود دوعاملی نمی‌خواهند.
+- Migration: `InitialAsmSchema` (چهار جدول تازه `Asm_`) و `GrantAssessmentPermissions` (فقط داده؛ **رکورد ممیزی نمی‌نویسد**). قبل از استفاده، `migrate-database` لازم است.
+- کلیدهای خارجی تازه در `ExpectedSchema`: `Asm_AssessmentOffer(OwnerTenantId,CaseId)` به `Case_CaseRecord`؛ و به `Iam_Account`: `Asm_AssessmentOffer(CreatedByAccountId, RevokedByAccountId)`، `Asm_Assignment(AcceptedByAccountId, RevokedByAccountId)`، `Asm_ReportVersion(SubmittedByAccountId, ReviewedByAccountId)`.
+- تست غیر SQL: کل ۸۵۱، موفق ۵۶۷، ناموفق ۰، رد‌شده ۲۸۴. Build نسخه Release بدون هشدار؛ restore قفل‌شده موفق.
+- **تست SQL: NOT RUN** (۸ مورد تازه در `SqlAssessmentTests`).
+
+### Assumptions pending Q-063
+1. گزارش فقط این‌هاست: برآورد مالی به ریال (عدد صحیح، ۰ تا ۱۰^۱۵)، یادداشت متنی (حداکثر ۴۰۰۰ نویسه)، حداکثر ۲۰ پیوست، شماره نسخه و وضعیت Draft/Submitted/Approved/CorrectionRequested.
+2. برای ارسال، فقط مبلغ برآورد الزامی است؛ یادداشت و پیوست اختیاری‌اند.
+3. پیوست از همان سازوکار فایل پرونده است (PDF/JPEG/PNG، ۱۰ مگابایت، اسکن)، بدون دسته‌بندی. ارزیاب فقط فایل‌های بارگذاری‌شده خودش را می‌بیند و ارجاع می‌دهد.
+4. برآورد جانی هیچ فیلدی ندارد و بسته می‌ماند، حتی در پرونده جانی.
+5. نمای عرضه: نوع حادثه، نوع خسارت، مدل خودرو و زمان‌ها. «محدوده کلی حادثه» و «شماره مرجع» (BR-051) هنوز داده‌ای ندارند.
+6. ارزیاب تخصیص‌دار علاوه بر آن، زمان و نشانی دستی حادثه را می‌بیند؛ نام و موبایل طرف‌ها را نمی‌بیند.
+7. واجد شرایط یعنی عضو فعال با نقش Assessor؛ صلاحیت تخصصی و تعارض نقش (Q-044) کنترل نمی‌شود.
 
 ### فرض‌های قرارداد که هنوز تأیید نشده‌اند
 1. داده شخصی طرف فقط نام و موبایل (هر دو اختیاری)؛ کد ملی، گواهینامه و اطلاعات پزشکی گرفته نمی‌شود.
@@ -36,9 +93,6 @@
 4. معیار سرنخ تکراری (Q-013): موبایل، زمان حادثه، مدل خودرو. اصلاح تشخیص تکراری در این قرارداد نیست.
 5. درخواست مدرک باز، مانع تأیید آمادگی نیست. تغییر بعدی داده، آمادگی را لغو نمی‌کند. لغو آمادگی مسیر ندارد.
 6. لغو درخواست مدرک برای Broker و Operator (Q-023)؛ پاسخ و پذیرش مدرک و دسترسی طرف پرونده بعداً.
-
-### نکته پیاده‌سازی (Backend)
-مجوزهای تازه `Case.UpdateDetails`، `Case.ConfirmReview`، `Case.ResolveDuplicate`، `DocumentRequest.Read`، `DocumentRequest.Manage` به `RoleDefinitions` اضافه می‌خواهد و نقش‌های داده‌شده قبلی باید دوباره Grant شوند. طرفین و بیمه‌نامه Migration می‌خواهند. با پیاده‌سازی هر عملیات، `x-status` آن حذف شود (تست مراقب است).
 
 ## گزارش جاری (عاطفه پس از هر برش جایگزین کند)
 - Branch / SHA: نیازمند احراز

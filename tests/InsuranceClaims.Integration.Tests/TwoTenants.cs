@@ -211,7 +211,8 @@ internal sealed class TwoTenants : IAsyncDisposable
 
         await GrantRoleAsync(
             broker, RoleTypes.Broker,
-            TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase);
+            TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
+            TenantOperations.UpdateCaseDetails);
 
         TestTenant scope = TestTenant.For(broker.TenantId);
         CaseRecord record = NewDraftCase(broker);
@@ -254,12 +255,23 @@ internal sealed class TwoTenants : IAsyncDisposable
     {
         const string Delete =
             """
+            DELETE dbo.Asm_ReportAttachment WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Asm_ReportVersion WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Asm_Assignment WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Asm_AssessmentOffer WHERE OwnerTenantId = @tenant;
             UPDATE dbo.Doc_Document SET CurrentVersionId = NULL WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_DocumentVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_OutboxEvent WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_TechnicalReceipt WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseDuplicate WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Doc_DocumentRequestItem WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Doc_DocumentRequest WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseReview WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseInsurancePolicy WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CasePartyRole WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_CaseParty WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseVehicle WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseHistory WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant;

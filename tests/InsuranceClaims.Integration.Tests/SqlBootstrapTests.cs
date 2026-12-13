@@ -82,7 +82,12 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
             x => x.RoleId == brokerRole,
             x => permissions.Single(p => p.PermissionId == x.PermissionId).OperationCode);
         Assert.Equal(
-            ["Case.CreateDraft", "Case.Read", "Case.UpdateDraft"], operations[true].Order(StringComparer.Ordinal));
+            [
+                "Assessment.Read", "AssessmentOffer.Manage", "Assignment.Revoke", "Case.CreateDraft", "Case.Read", "Case.ResolveDuplicate", "Case.UpdateDetails", "Case.UpdateDraft",
+                "DocumentRequest.Manage", "DocumentRequest.Read",
+                "Report.Review",
+            ],
+            operations[true].Order(StringComparer.Ordinal));
         Assert.Equal(
             ["Member.Manage", "Member.Read", "Role.Assign"], operations[false].Order(StringComparer.Ordinal));
 

@@ -14,6 +14,10 @@ internal static class TestRequests
         this HttpClient client, string path, params string[] ifMatch) =>
         client.SendWithHeaderAsync(HttpMethod.Post, path, new { }, "If-Match", ifMatch);
 
+    internal static Task<HttpResponseMessage> PostWithHeaderIfMatchAsync(
+        this HttpClient client, string path, object body, params string[] ifMatch) =>
+        client.SendWithHeaderAsync(HttpMethod.Post, path, body, "If-Match", ifMatch);
+
     internal static Task<HttpResponseMessage> PostWithKeyAsync(
         this HttpClient client, string path, object body, params string[] idempotencyKey) =>
         client.SendWithHeaderAsync(HttpMethod.Post, path, body, "Idempotency-Key", idempotencyKey);

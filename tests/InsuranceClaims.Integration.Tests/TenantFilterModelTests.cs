@@ -1,4 +1,5 @@
 using InsuranceClaims.Host.Persistence;
+using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
@@ -26,6 +27,7 @@ public sealed class TenantFilterModelTests
     [Fact]
     public void EveryTenantOwnedEntity_HasTheTenantFilter()
     {
+        using AsmDbContext asm = AsmDbContext.Create(Offline);
         using AudDbContext aud = AudDbContext.Create(Offline);
         using CaseDbContext cases = CaseDbContext.Create(Offline);
         using DocDbContext doc = DocDbContext.Create(Offline);
@@ -33,7 +35,7 @@ public sealed class TenantFilterModelTests
         using OperationsDbContext ops = OperationsDbContext.Create(Offline);
         using OrgDbContext org = OrgDbContext.Create(Offline);
 
-        List<IEntityType> owned = new DbContext[] { aud, cases, doc, iam, ops, org }
+        List<IEntityType> owned = new DbContext[] { asm, aud, cases, doc, iam, ops, org }
             .SelectMany(context => context.Model.GetEntityTypes())
             .Where(entity => entity.FindProperty("OwnerTenantId") is not null)
             .Where(entity => !SystemOnly.Contains(entity.GetTableName()))
@@ -41,7 +43,10 @@ public sealed class TenantFilterModelTests
 
         Assert.Equal(
             [
-                "Aud_AuditEnvelope", "Case_CaseHistory", "Case_CaseRecord", "Case_CaseVehicle", "Doc_Document",
+                "Asm_AssessmentOffer", "Asm_Assignment", "Asm_ReportAttachment", "Asm_ReportVersion",
+                "Aud_AuditEnvelope", "Case_CaseDuplicate", "Case_CaseHistory", "Case_CaseInsurancePolicy", "Case_CaseParty",
+                "Case_CasePartyRole", "Case_CaseRecord", "Case_CaseReview",
+                "Case_CaseVehicle", "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem",
                 "Doc_DocumentVersion", "Doc_FileObject", "Ops_TechnicalReceipt",
             ],
             owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
@@ -56,14 +61,26 @@ public sealed class TenantFilterModelTests
         TestTenant tenant = TestTenant.For(Guid.NewGuid());
         using CaseDbContext cases = CaseDbContext.Create(Offline, tenant);
         using DocDbContext doc = DocDbContext.Create(Offline, tenant);
+        using AsmDbContext asm = AsmDbContext.Create(Offline, tenant);
         using AudDbContext aud = AudDbContext.Create(Offline, tenant);
         using OperationsDbContext ops = OperationsDbContext.Create(Offline, tenant);
 
         string[] queries =
         [
+            asm.Offers.ToQueryString(),
+            asm.Assignments.ToQueryString(),
+            asm.ReportVersions.ToQueryString(),
+            asm.ReportAttachments.ToQueryString(),
             cases.CaseRecords.ToQueryString(),
             cases.CaseHistory.ToQueryString(),
             cases.CaseVehicles.ToQueryString(),
+            cases.CaseParties.ToQueryString(),
+            cases.CasePartyRoles.ToQueryString(),
+            cases.CaseInsurancePolicies.ToQueryString(),
+            cases.CaseReviews.ToQueryString(),
+            cases.CaseDuplicates.ToQueryString(),
+            doc.DocumentRequests.ToQueryString(),
+            doc.DocumentRequestItems.ToQueryString(),
             doc.Documents.ToQueryString(),
             doc.DocumentVersions.ToQueryString(),
             doc.FileObjects.ToQueryString(),

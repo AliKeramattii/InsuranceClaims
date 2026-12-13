@@ -26,8 +26,8 @@ public sealed class TenantOperation(string code, string resourceKind, params str
 
 /// <summary>
 /// Every operation the product knows. The role types follow the general case data row of
-/// docs/13-PROPOSED_DATA_ACCESS.md: an assessor sees a case only through an offer or assignment, which
-/// is not built yet, and an administrator has no case access by position alone.
+/// docs/13-PROPOSED_DATA_ACCESS.md: an assessor sees a case only through an offer or assignment,
+/// and an administrator has no case access by position alone.
 /// </summary>
 public static class TenantOperations
 {
@@ -39,6 +39,44 @@ public static class TenantOperations
 
     public static TenantOperation UpdateDraftCase { get; } =
         new("Case.UpdateDraft", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    /// <summary>The parties and insurance policies of a draft or open case.</summary>
+    public static TenantOperation UpdateCaseDetails { get; } =
+        new("Case.UpdateDetails", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    /// <summary>The human confirmation that a case is ready for assessment.</summary>
+    public static TenantOperation ConfirmCaseReview { get; } =
+        new("Case.ConfirmReview", "Case", Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ResolveDuplicateCase { get; } =
+        new("Case.ResolveDuplicate", "Case", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation ReadDocumentRequests { get; } =
+        new("DocumentRequest.Read", "DocumentRequest", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ManageDocumentRequests { get; } =
+        new("DocumentRequest.Manage", "DocumentRequest", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ManageAssessmentOffers { get; } =
+        new("AssessmentOffer.Manage", "AssessmentOffer", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    public static TenantOperation ReadAssessment { get; } =
+        new("Assessment.Read", "Assignment", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
+    /// <summary>See the open offers and accept one.</summary>
+    public static TenantOperation RespondToAssessmentOffers { get; } =
+        new("AssessmentOffer.Respond", "AssessmentOffer", Contracts.RoleTypes.Assessor);
+
+    /// <summary>The assessor's own assignments, their files and report.</summary>
+    public static TenantOperation WorkOnAssignments { get; } =
+        new("Assignment.Work", "Assignment", Contracts.RoleTypes.Assessor);
+
+    public static TenantOperation RevokeAssignments { get; } =
+        new("Assignment.Revoke", "Assignment", Contracts.RoleTypes.Broker);
+
+    /// <summary>Approve a submitted report or send it back.</summary>
+    public static TenantOperation ReviewReports { get; } =
+        new("Report.Review", "Assignment", Contracts.RoleTypes.Broker);
 
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);

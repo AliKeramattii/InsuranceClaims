@@ -13,11 +13,28 @@ internal static class RoleDefinitions
     internal static IReadOnlyList<TenantOperation> MemberAdministration =>
         [TenantOperations.ReadMembers, TenantOperations.ManageMembers, TenantOperations.AssignRoles];
 
-    /// <summary>An assessor holds nothing: a case is reached only through an offer or assignment.</summary>
-    internal static IReadOnlyList<TenantOperation> Of(string assignableRole) =>
-        assignableRole is RoleTypes.Broker or RoleTypes.Operator
-            ? [TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase]
-            : [];
+    /// <summary>An assessor holds no case operation: a case is reached only through an offer or assignment.</summary>
+    internal static IReadOnlyList<TenantOperation> Of(string assignableRole) => assignableRole switch
+    {
+        RoleTypes.Broker =>
+        [
+            .. CaseWork, TenantOperations.ResolveDuplicateCase, TenantOperations.RevokeAssignments,
+            TenantOperations.ReviewReports,
+        ],
+        RoleTypes.Operator => [.. CaseWork, TenantOperations.ConfirmCaseReview],
+        RoleTypes.Assessor =>
+            [TenantOperations.RespondToAssessmentOffers, TenantOperations.WorkOnAssignments],
+        _ => [],
+    };
+
+    /// <summary>What a broker and an operator both do on a case.</summary>
+    private static IReadOnlyList<TenantOperation> CaseWork =>
+    [
+        TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase,
+        TenantOperations.UpdateCaseDetails, TenantOperations.ReadDocumentRequests,
+        TenantOperations.ManageDocumentRequests, TenantOperations.ManageAssessmentOffers,
+        TenantOperations.ReadAssessment,
+    ];
 
     /// <summary>
     /// The organization's role of this type that holds exactly what <see cref="Of"/> says, or a new one.

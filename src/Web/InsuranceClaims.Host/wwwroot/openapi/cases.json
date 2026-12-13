@@ -3,7 +3,7 @@
   "info": {
     "title": "InsuranceClaims Case API",
     "version": "0.4.0",
-    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Operations and parameters marked x-status CONTRACT_READY are agreed contracts that the server does not serve yet; their examples are invented."
+    "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
     "/api/cases": {
@@ -15,8 +15,7 @@
             "name": "state",
             "in": "query",
             "required": false,
-            "x-status": "CONTRACT_READY",
-            "description": "Only cases in this state. Not applied by the server yet.",
+            "description": "Only cases in this state.",
             "schema": {
               "type": "string",
               "enum": [
@@ -34,8 +33,7 @@
             "name": "reviewReadiness",
             "in": "query",
             "required": false,
-            "x-status": "CONTRACT_READY",
-            "description": "Only cases with this review readiness. Not applied by the server yet.",
+            "description": "Only cases with this review readiness.",
             "schema": {
               "type": "string",
               "enum": [
@@ -63,7 +61,7 @@
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "400": {
-            "description": "code invalid_request: an unknown value of a filter (CONTRACT_READY)",
+            "description": "code invalid_request: an unknown value of a filter",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "403": { "$ref": "#/components/responses/Forbidden" },
@@ -358,7 +356,6 @@
     "/api/cases/{caseId}/parties": {
       "get": {
         "operationId": "GetCaseParties",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.Read",
         "x-roles": [
           "Broker",
@@ -417,7 +414,6 @@
       },
       "put": {
         "operationId": "ReplaceCaseParties",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.UpdateDetails",
         "x-roles": [
           "Broker",
@@ -552,7 +548,6 @@
     "/api/cases/{caseId}/insurance-policies": {
       "get": {
         "operationId": "GetCaseInsurancePolicies",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.Read",
         "x-roles": [
           "Broker",
@@ -608,7 +603,6 @@
       },
       "put": {
         "operationId": "ReplaceCaseInsurancePolicies",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.UpdateDetails",
         "x-roles": [
           "Broker",
@@ -738,7 +732,6 @@
     "/api/cases/{caseId}/duplicate-candidates": {
       "get": {
         "operationId": "ListDuplicateCandidates",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.Read",
         "x-roles": [
           "Broker",
@@ -793,7 +786,6 @@
     "/api/cases/{caseId}/duplicate": {
       "post": {
         "operationId": "MarkCaseDuplicate",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.ResolveDuplicate",
         "x-roles": [
           "Broker"
@@ -909,7 +901,6 @@
     "/api/cases/{caseId}/review": {
       "get": {
         "operationId": "GetCaseReview",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.Read",
         "x-roles": [
           "Broker",
@@ -959,7 +950,6 @@
     "/api/cases/{caseId}/review/confirm": {
       "post": {
         "operationId": "ConfirmCaseReview",
-        "x-status": "CONTRACT_READY",
         "x-permission": "Case.ConfirmReview",
         "x-roles": [
           "Operator"
@@ -1074,7 +1064,6 @@
     "/api/cases/{caseId}/document-requests": {
       "get": {
         "operationId": "ListDocumentRequests",
-        "x-status": "CONTRACT_READY",
         "x-permission": "DocumentRequest.Read",
         "x-roles": [
           "Broker",
@@ -1131,7 +1120,6 @@
       },
       "post": {
         "operationId": "CreateDocumentRequest",
-        "x-status": "CONTRACT_READY",
         "x-permission": "DocumentRequest.Manage",
         "x-roles": [
           "Broker",
@@ -1251,7 +1239,6 @@
     "/api/cases/{caseId}/document-requests/{requestId}": {
       "get": {
         "operationId": "GetDocumentRequest",
-        "x-status": "CONTRACT_READY",
         "x-permission": "DocumentRequest.Read",
         "x-roles": [
           "Broker",
@@ -1314,7 +1301,6 @@
     "/api/cases/{caseId}/document-requests/{requestId}/cancel": {
       "post": {
         "operationId": "CancelDocumentRequest",
-        "x-status": "CONTRACT_READY",
         "x-permission": "DocumentRequest.Manage",
         "x-roles": [
           "Broker",
@@ -1511,8 +1497,8 @@
           "manualAddress": { "type": ["string", "null"] },
           "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
           "vehicles": { "type": "array", "maxItems": 10, "description": "May include older records above the V1 write limit so the user can correct them.", "items": { "$ref": "#/components/schemas/Vehicle" } },
-          "reviewReadiness": { "type": "string", "enum": ["NotConfirmed", "Ready"], "x-status": "CONTRACT_READY", "description": "Separate from state. Not returned yet." },
-          "duplicateOfCaseId": { "type": ["string", "null"], "format": "uuid", "x-status": "CONTRACT_READY", "description": "The original of a Duplicate case. Not returned yet." }
+          "reviewReadiness": { "type": "string", "enum": ["NotConfirmed", "Ready"], "description": "Separate from state." },
+          "duplicateOfCaseId": { "type": ["string", "null"], "format": "uuid", "description": "The original of a Duplicate case." }
         }
       },
       "AccidentFacts": {

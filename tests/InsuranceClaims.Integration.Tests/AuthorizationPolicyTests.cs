@@ -42,6 +42,18 @@ public sealed class AuthorizationPolicyTests
             "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",
             "GET /api/cases/summary -> Case.Read",
+            "POST /api/cases/{caseId:guid}/review/confirm -> Case.ConfirmReview",
+            "POST /api/cases/{caseId:guid}/duplicate -> Case.ResolveDuplicate",
+            "GET /api/cases/{caseId:guid}/document-requests/ -> DocumentRequest.Read",
+            "POST /api/cases/{caseId:guid}/document-requests/ -> DocumentRequest.Manage",
+            "GET /api/cases/{caseId:guid}/document-requests/{requestId:guid} -> DocumentRequest.Read",
+            "POST /api/cases/{caseId:guid}/document-requests/{requestId:guid}/cancel -> DocumentRequest.Manage",
+            "GET /api/cases/{caseId:guid}/review -> Case.Read",
+            "GET /api/cases/{caseId:guid}/duplicate-candidates -> Case.Read",
+            "GET /api/cases/{caseId:guid}/parties -> Case.Read",
+            "PUT /api/cases/{caseId:guid}/parties -> Case.UpdateDetails",
+            "GET /api/cases/{caseId:guid}/insurance-policies -> Case.Read",
+            "PUT /api/cases/{caseId:guid}/insurance-policies -> Case.UpdateDetails",
             "GET /api/cases/{caseId:guid}/attachments/ -> Case.Read",
             "GET /api/cases/{caseId:guid}/attachments/{attachmentId:guid}/content -> Case.Read",
             "POST /api/cases/{caseId:guid}/attachments/ -> Case.UpdateDraft",
@@ -56,6 +68,21 @@ public sealed class AuthorizationPolicyTests
             $"POST /api/auth/staff/sign-in -> {Anonymous}",
             "POST /api/cases/{caseId:guid}/register -> Case.UpdateDraft",
             "PUT /api/cases/{caseId:guid}/accident-facts -> Case.UpdateDraft",
+            "POST /api/cases/{caseId:guid}/assessment-offers -> AssessmentOffer.Manage",
+            "GET /api/cases/{caseId:guid}/assessment -> Assessment.Read",
+            "GET /api/assessment-offers/mine -> AssessmentOffer.Respond",
+            "POST /api/assessment-offers/{offerId:guid}/accept -> AssessmentOffer.Respond",
+            "POST /api/assessment-offers/{offerId:guid}/revoke -> AssessmentOffer.Manage",
+            "GET /api/assignments/mine -> Assignment.Work",
+            "POST /api/assignments/{assignmentId:guid}/revoke -> Assignment.Revoke",
+            "GET /api/assignments/{assignmentId:guid}/report/ -> Assignment.Work",
+            "PUT /api/assignments/{assignmentId:guid}/report/ -> Assignment.Work",
+            "POST /api/assignments/{assignmentId:guid}/report/submit -> Assignment.Work",
+            "POST /api/assignments/{assignmentId:guid}/report/versions/{v:int}/approve -> Report.Review",
+            "POST /api/assignments/{assignmentId:guid}/report/request-correction -> Report.Review",
+            "GET /api/assignments/{assignmentId:guid}/attachments/ -> Assignment.Work",
+            "POST /api/assignments/{assignmentId:guid}/attachments/ -> Assignment.Work",
+            "GET /api/assignments/{assignmentId:guid}/attachments/{attachmentId:guid}/content -> Assignment.Work",
         ];
         Assert.Equal(expected.Order(StringComparer.Ordinal), actual);
     }
@@ -190,6 +217,66 @@ public sealed class AuthorizationPolicyTests
         Assert.False(ordinary.RequiresMfa);
         Assert.True(new MembershipAuthority([RoleTypes.Broker], [.. ordinary.Permissions, payment]).RequiresMfa);
         Assert.True(new MembershipAuthority([], []).RequiresMfa);
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, true)]
+    [InlineData(RoleTypes.Operator, true)]
+    [InlineData(RoleTypes.Assessor, false)]
+    [InlineData(RoleTypes.BrokerageAdmin, false)]
+    public void CaseDetails_AreForBrokerAndOperator_WithoutASecondFactor(string roleType, bool allowed)
+    {
+        MembershipAuthority authority = new([roleType], [Held(roleType, TenantOperations.UpdateCaseDetails)]);
+
+        Assert.Equal(allowed, authority.Allows(TenantOperations.UpdateCaseDetails));
+        Assert.Equal(roleType == RoleTypes.BrokerageAdmin, authority.RequiresMfa);
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, true, true, false)]
+    [InlineData(RoleTypes.Operator, true, false, false)]
+    [InlineData(RoleTypes.Assessor, false, false, true)]
+    [InlineData(RoleTypes.BrokerageAdmin, false, false, false)]
+    public void StaffOfferAssessments_BrokersReview_AssessorsDoTheWork_WithoutASecondFactor(
+        string roleType, bool offers, bool reviews, bool works)
+    {
+        TenantOperation[] operations =
+        [
+            TenantOperations.ManageAssessmentOffers, TenantOperations.ReadAssessment,
+            TenantOperations.RevokeAssignments, TenantOperations.ReviewReports,
+            TenantOperations.RespondToAssessmentOffers, TenantOperations.WorkOnAssignments,
+        ];
+        MembershipAuthority authority = new([roleType], [.. operations.Select(x => Held(roleType, x))]);
+
+        Assert.Equal(offers, authority.Allows(TenantOperations.ManageAssessmentOffers));
+        Assert.Equal(offers, authority.Allows(TenantOperations.ReadAssessment));
+        Assert.Equal(reviews, authority.Allows(TenantOperations.RevokeAssignments));
+        Assert.Equal(reviews, authority.Allows(TenantOperations.ReviewReports));
+        Assert.Equal(works, authority.Allows(TenantOperations.RespondToAssessmentOffers));
+        Assert.Equal(works, authority.Allows(TenantOperations.WorkOnAssignments));
+        Assert.Equal(roleType == RoleTypes.BrokerageAdmin, authority.RequiresMfa);
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, false, true, true)]
+    [InlineData(RoleTypes.Operator, true, false, true)]
+    [InlineData(RoleTypes.Assessor, false, false, false)]
+    [InlineData(RoleTypes.BrokerageAdmin, false, false, false)]
+    public void ReviewIsTheOperators_DuplicatesAreTheBrokers_AndNeitherNeedsASecondFactor(
+        string roleType, bool confirms, bool resolves, bool requests)
+    {
+        TenantOperation[] operations =
+        [
+            TenantOperations.ConfirmCaseReview, TenantOperations.ResolveDuplicateCase,
+            TenantOperations.ReadDocumentRequests, TenantOperations.ManageDocumentRequests,
+        ];
+        MembershipAuthority authority = new([roleType], [.. operations.Select(x => Held(roleType, x))]);
+
+        Assert.Equal(confirms, authority.Allows(TenantOperations.ConfirmCaseReview));
+        Assert.Equal(resolves, authority.Allows(TenantOperations.ResolveDuplicateCase));
+        Assert.Equal(requests, authority.Allows(TenantOperations.ReadDocumentRequests));
+        Assert.Equal(requests, authority.Allows(TenantOperations.ManageDocumentRequests));
+        Assert.Equal(roleType == RoleTypes.BrokerageAdmin, authority.RequiresMfa);
     }
 
     private static HeldPermission Held(string roleType, TenantOperation operation) =>

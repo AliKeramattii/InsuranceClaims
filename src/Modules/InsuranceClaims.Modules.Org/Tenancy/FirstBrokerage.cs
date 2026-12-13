@@ -65,7 +65,7 @@ internal sealed class FirstBrokerage(TimeProvider clock) : IFirstBrokerage
         await using OrgDbContext database = await EnlistAsync(transaction, cancellationToken);
         Guid grantId = AddRole(
             database, brokerage.OrganizationId, brokerage.MembershipId, RoleTypes.Broker,
-            [TenantOperations.ReadCase, TenantOperations.CreateDraftCase, TenantOperations.UpdateDraftCase],
+            RoleDefinitions.Of(RoleTypes.Broker),
             clock.GetUtcNow());
         await database.SaveChangesAsync(cancellationToken);
         return grantId;
