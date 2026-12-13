@@ -246,6 +246,41 @@
         }
       }
     },
+    "/api/cases/{caseId}/reopen": {
+      "post": {
+        "operationId": "ReopenCase",
+        "x-permission": "Case.Reopen",
+        "x-roles": ["Broker"],
+        "summary": "Reopen a closed case with a reason and fresh action-bound MFA",
+        "description": "Reopens the case to Open. Existing closure records, final claims, reports and valid payments are retained, and subsequent operations require their own authorization.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["reason"],
+          "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 500 } }
+        } } } },
+        "responses": {
+          "200": {
+            "description": "Reopened case",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Case" } } }
+          },
+          "400": { "description": "Invalid reason or CSRF token", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "Insufficient permission, MFA or code fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "code case_not_closed", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/registration-facts": {
       "put": {
         "operationId": "CorrectCaseRegistration",

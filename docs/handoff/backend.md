@@ -133,3 +133,9 @@
 
 - پس از `d142f79`، `GET .../payments` نسخه‌های جاری را با `ClaimFinance.Read` می‌خواند. `POST .../payments/{paymentId}/discrepancies` افزون بر آن `PaymentDiscrepancy.Report`، MFA و Idempotency-Key می‌خواهد و گزارش را به همان نسخهٔ جاری مقید می‌کند. گزارش فقط سابقه، ممیزی و Outbox می‌سازد و بر جمع معتبر اثر ندارد. این مجوزها هنوز به نقش پیش‌فرض اعطا نشده‌اند.
 - Migration `AddClaimPaymentDiscrepancies`. Release با ۶۲۴ PASS، صفر FAIL و ۲۹۹ SKIP. تکرار فرمان و ثبات مانده پس از گزارش در تست SQL پوشش داده شده‌اند و اجرای واقعی در انتظار `IC_Developer` است.
+
+## پیش‌شرط ارجاع و بازگشایی
+
+- پس از `01aa28f`، `GET .../claims/{requestId}/submission-readiness` وابستگی‌های پیش‌نویس به نوع خسارت، گزارش مصوب، طرف پرونده و رابطهٔ جاری بیمه‌گر را می‌سنجد. شاهد پوشش Q-028، قلم واجد و گزارش تخصصی جانی Q-063 همچنان گیت دارند.
+- `POST /api/cases/{caseId}/reopen` با `Case.Reopen`، If-Match، CSRF و شاهد تازهٔ MFA مخصوص اقدام، فقط Closed را به Open برمی‌گرداند. دلیل، سابقهٔ خاتمه و دادهٔ درخواست‌ها و پرداخت‌ها حفظ می‌شوند. نبود سرویس واقعی `IFreshMfaEvidence` موجب 403 است. مجوز به نقش پیش‌فرض اعطا نشده است.
+- Migration `AddCaseReopenHistory`. Release با ۶۲۴ PASS، صفر FAIL و ۳۰۰ SKIP. تست SQL مسیر بازگشایی از fixture احراز استفاده می‌کند و هنوز اجرا نشده است.

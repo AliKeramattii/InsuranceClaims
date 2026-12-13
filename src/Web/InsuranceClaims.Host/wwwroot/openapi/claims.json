@@ -219,6 +219,41 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/submission-readiness": {
+      "get": {
+        "operationId": "GetClaimSubmissionReadiness",
+        "x-permission": "ClaimDraft.Read",
+        "x-roles": ["Broker"],
+        "summary": "Check the current draft and list barriers to referring it to the insurer",
+        "description": "Rechecks the selected organization relationship, claimant reference and approved report. The coverage and eligible-item evidence gates remain closed until the approved sources are available.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submission blockers for the current draft",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["blockers"],
+              "properties": {
+                "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
+                  "case_not_open", "claim_not_draft", "claim_kind_required", "insurer_required",
+                  "insurer_relationship_unavailable", "recipient_required", "recipient_not_in_case",
+                  "approved_report_required", "bodily_report_evidence_unavailable",
+                  "coverage_evidence_unavailable", "eligible_claim_items_unavailable"
+                ] } }
+              }
+            } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/referral-destination": {
       "get": {
         "operationId": "GetClaimReferralDestination",

@@ -186,6 +186,15 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         using HttpResponseMessage updated = await broker.PutIfMatchAsync(path, new { claimKind = "Financial" }, version);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.NotEqual(version, updated.Headers.ETag!.Tag);
+        using HttpResponseMessage readiness = await broker.GetAsync(path + "/submission-readiness", Cancel);
+        Assert.Equal(HttpStatusCode.OK, readiness.StatusCode);
+        Assert.Equal(updated.Headers.ETag, readiness.Headers.ETag);
+        Assert.Equal(
+            ["insurer_required", "recipient_required", "approved_report_required",
+                "coverage_evidence_unavailable", "eligible_claim_items_unavailable"],
+            (await ReadBodyAsync(readiness)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString()));
+        using HttpResponseMessage foreignReadiness = await outsider.GetAsync(path + "/submission-readiness", Cancel);
+        await AssertProblemAsync(foreignReadiness, HttpStatusCode.NotFound, "resource_unavailable");
         using HttpResponseMessage stale = await broker.PutIfMatchAsync(path, new { claimKind = "Bodily" }, version);
         await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
 

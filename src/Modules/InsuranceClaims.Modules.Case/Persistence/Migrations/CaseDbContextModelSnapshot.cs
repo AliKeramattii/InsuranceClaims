@@ -94,6 +94,10 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("datetimeoffset");
 
@@ -102,6 +106,8 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                     b.ToTable("Case_CaseHistory", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_Case_CaseHistory_OccurredAt_Utc", "DATEPART(tzoffset, [OccurredAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_CaseHistory_Reopen", "[ChangeKind] <> 'CaseReopened' OR ([BeforeState] IS NOT NULL AND [BeforeState] = 'Closed'\r\n    AND [AfterState] = 'Open' AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0)");
 
                             t.HasCheckConstraint("CK_Case_CaseHistory_States", "[AfterState] IN ('Draft','Open','DestinationReview','Duplicate','Cancelled','Closed') AND ([BeforeState] IS NULL OR [BeforeState] IN ('Draft','Open','DestinationReview','Duplicate','Cancelled','Closed'))");
                         });

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.Json.Serialization;
+using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -12,6 +13,75 @@ namespace InsuranceClaims.Modules.Clm.Api;
 
 internal static partial class ClaimDraftEndpoints
 {
+    private static async Task<IResult> GetSubmissionReadinessAsync(Guid caseId, Guid requestId, HttpContext http,
+        ClmDbContext database, ICaseDirectory cases, ICurrentTenant tenant, IOrganizationRelationshipAuthority relationships,
+        IApprovedAssessmentReports reports, CancellationToken cancellationToken)
+    {
+        CurrentDraft? draft = await ReadDraftAsync(database, caseId, requestId, cancellationToken);
+        CaseStatus? parent = draft is null ? null : await cases.FindAsync(caseId, cancellationToken);
+        if (draft is null || parent is null)
+        {
+            return Unavailable();
+        }
+
+        List<string> blockers = [];
+        if (parent.State != "Open")
+        {
+            blockers.Add("case_not_open");
+        }
+        if (draft.Request.State != Draft)
+        {
+            blockers.Add("claim_not_draft");
+        }
+
+        if (draft.Version.InsurerOrganizationId is not { } insurer)
+        {
+            blockers.Add("insurer_required");
+        }
+        else
+        {
+            var available = await relationships.ListActiveInsurersAsync(Tenant(tenant).TenantId, cancellationToken);
+            if (!available.Any(x => x.OrganizationId == insurer))
+            {
+                blockers.Add("insurer_relationship_unavailable");
+            }
+        }
+
+        if (draft.Version.RecipientPartyId is not { } recipient)
+        {
+            blockers.Add("recipient_required");
+        }
+        else if (!await cases.AreAllPartiesAsync(caseId, [recipient], cancellationToken))
+        {
+            blockers.Add("recipient_not_in_case");
+        }
+
+        switch (draft.Version.ClaimKind)
+        {
+            case "Financial":
+                if (draft.Version.AssessmentAssignmentId is not { } assignment
+                    || draft.Version.AssessmentReportVersion is not { } version
+                    || !await reports.IsApprovedAsync(caseId, assignment, version, cancellationToken))
+                {
+                    blockers.Add("approved_report_required");
+                }
+                break;
+            case "Bodily":
+                blockers.Add("bodily_report_evidence_unavailable");
+                break;
+            default:
+                blockers.Add("claim_kind_required");
+                break;
+        }
+
+        // The approved sources for these independent prerequisites are still unavailable.
+        blockers.Add("coverage_evidence_unavailable");
+        blockers.Add("eligible_claim_items_unavailable");
+        http.Response.Headers.CacheControl = "no-store";
+        SetETag(http, VersionOf(draft.Request));
+        return Results.Ok(new { blockers });
+    }
+
     private static async Task<IResult> GetReferralDestinationAsync(Guid caseId, Guid requestId, HttpContext http,
         ClmDbContext database, ICurrentTenant tenant, IOrganizationRelationshipAuthority relationships,
         CancellationToken cancellationToken)

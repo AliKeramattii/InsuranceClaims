@@ -161,11 +161,18 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
             history.Property(x => x.ChangeKind).IsCode(64);
             history.Property(x => x.BeforeState).IsCode();
             history.Property(x => x.AfterState).IsCode();
+            history.Property(x => x.DecisionReason).HasMaxLength(500);
             // The composite key ties every history row to a case of the same tenant (K-02).
             history.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId });
-            history.ToTable(t => t.HasCheckConstraint(
-                "CK_Case_CaseHistory_States",
-                $"[AfterState] IN {States} AND ([BeforeState] IS NULL OR [BeforeState] IN {States})"));
+            history.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Case_CaseHistory_States",
+                    $"[AfterState] IN {States} AND ([BeforeState] IS NULL OR [BeforeState] IN {States})");
+                t.HasCheckConstraint("CK_Case_CaseHistory_Reopen", """
+                    [ChangeKind] <> 'CaseReopened' OR ([BeforeState] IS NOT NULL AND [BeforeState] = 'Closed'
+                        AND [AfterState] = 'Open' AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0)
+                    """);
+            });
         });
 
         // Every read of tenant data is limited to the current tenant (AC-T032-03).

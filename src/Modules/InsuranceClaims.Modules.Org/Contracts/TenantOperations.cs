@@ -99,6 +99,9 @@ public static class TenantOperations
     public static TenantOperation CancelClaimDrafts { get; } =
         new("ClaimDraft.Cancel", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation ReopenCases { get; } =
+        new("Case.Reopen", "Case", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadClaimFinancials { get; } =
         new("ClaimFinance.Read", "ClaimRequest", Contracts.RoleTypes.Broker);
 

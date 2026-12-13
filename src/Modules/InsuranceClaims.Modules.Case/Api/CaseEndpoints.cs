@@ -67,6 +67,9 @@ internal static partial class CaseEndpoints
         cases.MapPost("{caseId:guid}/register", RegisterAsync)
             .WithName("RegisterCase")
             .RequirePermission(TenantOperations.UpdateDraftCase);
+        cases.MapPost("{caseId:guid}/reopen", ReopenAsync)
+            .WithName("ReopenCase")
+            .RequirePermission(TenantOperations.ReopenCases);
         MapDetails(cases);
         MapReview(cases);
     }

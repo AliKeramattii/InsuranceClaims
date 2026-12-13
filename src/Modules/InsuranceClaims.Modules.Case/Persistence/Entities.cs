@@ -116,6 +116,7 @@ internal sealed class CaseHistory
 
     /// <summary>Previous and new values of corrected data. Sensitive; never logged.</summary>
     public string? BeforeAfterFacts { get; set; }
+    public string? DecisionReason { get; set; }
 
     public Guid ActorAccountId { get; set; }
     public Guid? ActingOrganizationId { get; set; }

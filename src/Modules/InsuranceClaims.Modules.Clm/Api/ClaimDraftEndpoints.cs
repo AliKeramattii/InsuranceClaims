@@ -42,6 +42,8 @@ internal static partial class ClaimDraftEndpoints
             .RequirePermission(TenantOperations.CancelClaimDrafts);
         claims.MapGet("{requestId:guid}/referral-destination", GetReferralDestinationAsync)
             .WithName("GetClaimReferralDestination").RequirePermission(TenantOperations.ReadClaimDrafts);
+        claims.MapGet("{requestId:guid}/submission-readiness", GetSubmissionReadinessAsync)
+            .WithName("GetClaimSubmissionReadiness").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapPut("{requestId:guid}/referral-destination", SetReferralDestinationAsync)
             .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
