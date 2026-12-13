@@ -1,5 +1,6 @@
 using System.Net;
 using System.Data.Common;
+using System.Buffers.Text;
 using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
@@ -27,6 +28,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         await using TwoTenants data = await TwoTenants.SeedAsync(connectionString);
         Guid insurerId = Guid.NewGuid();
         Guid membershipId = Guid.NewGuid();
+        Guid pendingRelationId = Guid.NewGuid();
         try
         {
             Guid requestId = Guid.NewGuid();
@@ -36,9 +38,11 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 TenantOperations.StartInsurerClaimReviews, TenantOperations.RespondToInsurerClaimReferrals,
                 TenantOperations.ApproveInsurerClaimAmounts);
             await data.GrantRoleAsync(new Broker(data.B.Broker.AccountId, insurerId, Guid.Empty, membershipId),
-                RoleTypes.InsuranceCompanyAdmin, TenantOperations.ReadRelationships);
-            await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships);
-            await data.GrantRoleAsync(data.B.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships);
+                RoleTypes.InsuranceCompanyAdmin, TenantOperations.ReadRelationships, TenantOperations.ApproveRelationships);
+            await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships,
+                TenantOperations.ApproveRelationships);
+            await data.GrantRoleAsync(data.B.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships,
+                TenantOperations.ApproveRelationships);
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
                 TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections,
@@ -51,6 +55,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                     services.AddSingleton<IFreshMfaEvidence, TestActionProof>();
                     services.AddSingleton<IApprovedAmountEvidence, TestAmountEvidence>();
                     services.AddSingleton<IClaimDispositionEvidence, TestDispositionEvidence>();
+                    services.AddSingleton<IRelationshipApprovalEvidence>(new TestRelationshipEvidence(pendingRelationId));
                 },
             });
             using HttpClient carrier = await host.SignedInAsync(data.B.Broker.AccountId, membershipId, insurerId);
@@ -165,6 +170,30 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             await AssertProblemAsync(duplicate, HttpStatusCode.Conflict, "claim_already_disposed");
             using HttpResponseMessage read = await broker.GetAsync(dispositionPath, Cancel);
             Assert.Equal(receipt, (await ReadBodyAsync(read)).GetProperty("evidenceVersionId").GetGuid());
+
+            var proposal = new OrganizationRelationship
+            {
+                OrganizationRelationshipId = pendingRelationId, BrokerageOrganizationId = otherBroker.OrganizationId,
+                InsurerOrganizationId = insurerId, ProposalVersionId = Guid.NewGuid(), RelationshipState = "Pending",
+            };
+            await using (OrgDbContext org = OrgDbContext.Create(connectionString))
+            {
+                org.OrganizationRelationships.Add(proposal);
+                await org.SaveChangesAsync(Cancel);
+            }
+            string originalTag = $"\"{Base64Url.EncodeToString(proposal.RowVersion)}\"";
+            string forBroker = $"/api/organization/relationships/{pendingRelationId}/approve";
+            string forInsurer = $"/api/insurer/organization-relationships/{pendingRelationId}/approve";
+            using HttpResponseMessage outOfScope = await broker.PostIfMatchAsync(forBroker, originalTag);
+            await AssertProblemAsync(outOfScope, HttpStatusCode.NotFound, "resource_unavailable");
+            using HttpResponseMessage firstApproval = await unrelated.PostIfMatchAsync(forBroker, originalTag);
+            Assert.Equal(HttpStatusCode.OK, firstApproval.StatusCode);
+            Assert.Equal("Pending", (await ReadBodyAsync(firstApproval)).GetProperty("recordedState").GetString());
+            using HttpResponseMessage staleApproval = await carrier.PostIfMatchAsync(forInsurer, originalTag);
+            await AssertProblemAsync(staleApproval, HttpStatusCode.PreconditionFailed, "stale_version");
+            using HttpResponseMessage secondApproval = await carrier.PostIfMatchAsync(forInsurer, firstApproval.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.OK, secondApproval.StatusCode);
+            Assert.Equal("Active", (await ReadBodyAsync(secondApproval)).GetProperty("recordedState").GetString());
         }
         finally
         {
@@ -218,7 +247,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
     private sealed class TestActionProof : IFreshMfaEvidence
     {
         public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
-            Task.FromResult(operationCode is "ClaimFinance.ReportExternalPayment" or "ClaimFinance.ApproveInitialAmount" or "ClaimDisposition.Record");
+            Task.FromResult(operationCode is "ClaimFinance.ReportExternalPayment" or "ClaimFinance.ApproveInitialAmount"
+                or "ClaimDisposition.Record" or "Relationship.Approve");
     }
 
     private sealed class TestAmountEvidence : IApprovedAmountEvidence
@@ -233,6 +263,12 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         public Task<bool> IsVerifiedAsync(TenantContext actor, Guid caseId, Guid requestId, int versionNumber, string outcome,
             Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
             Task.FromResult(outcome == "ZeroApproved" && versionNumber == 1);
+    }
+
+    private sealed class TestRelationshipEvidence(Guid onlyRelationshipId) : IRelationshipApprovalEvidence
+    {
+        public Task<bool> IsVerifiedAsync(Guid accountId, Guid membershipId, Guid organizationId, Guid relationshipId, Guid proposalVersionId,
+            DbTransaction transaction, CancellationToken cancellationToken) => Task.FromResult(relationshipId == onlyRelationshipId);
     }
 
     private static async Task<Guid> SeedReferralAsync(string connectionString, TwoTenants data, Guid insurerId,

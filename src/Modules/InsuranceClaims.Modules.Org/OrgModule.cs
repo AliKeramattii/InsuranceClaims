@@ -42,11 +42,15 @@ public static class OrgModule
     {
         ArgumentNullException.ThrowIfNull(app);
         MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
-        app.MapGroup("/api/organization").RequireTenantContext()
-            .MapGet("relationships", RelationshipEndpoints.ListForBrokerageAsync)
+        var brokerage = app.MapGroup("/api/organization").RequireTenantContext();
+        brokerage.MapGet("relationships", RelationshipEndpoints.ListForBrokerageAsync)
             .WithName("ListBrokerageRelationships").RequirePermission(TenantOperations.ReadRelationships);
+        brokerage.MapPost("relationships/{relationshipId:guid}/approve", RelationshipEndpoints.ApproveForBrokerageAsync)
+            .WithName("ApproveBrokerageRelationship").RequirePermission(TenantOperations.ApproveRelationships);
         app.MapGet("/api/insurer/organization-relationships", RelationshipEndpoints.ListForInsurerAsync)
             .WithName("ListInsurerRelationships").RequireInsurerPermission(TenantOperations.ReadRelationships);
+        app.MapPost("/api/insurer/organization-relationships/{relationshipId:guid}/approve", RelationshipEndpoints.ApproveForInsurerAsync)
+            .WithName("ApproveInsurerRelationship").RequireInsurerPermission(TenantOperations.ApproveRelationships);
         return app;
     }
 

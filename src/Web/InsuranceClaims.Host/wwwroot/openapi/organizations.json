@@ -111,10 +111,188 @@
           }
         }
       }
+    },
+    "/api/organization/relationships/{relationshipId}/approve": {
+      "post": {
+        "operationId": "ApproveBrokerageRelationship",
+        "x-roles": [
+          "BrokerageAdmin"
+        ],
+        "x-permission": "Relationship.Approve",
+        "summary": "Approve the current proposal for the caller's organization",
+        "description": "Use the quoted version from the relationship list as If-Match. Both organizations must approve the same proposal before it becomes active.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fresh-MFA-Code",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Approved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "409": {
+            "description": "The proposal, pair, organization or approval evidence is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "428": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/insurer/organization-relationships/{relationshipId}/approve": {
+      "post": {
+        "operationId": "ApproveInsurerRelationship",
+        "x-roles": [
+          "InsuranceCompanyAdmin"
+        ],
+        "x-permission": "Relationship.Approve",
+        "summary": "Approve the current proposal for the caller's organization",
+        "description": "Use the quoted version from the relationship list as If-Match. Both organizations must approve the same proposal before it becomes active.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fresh-MFA-Code",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Approved"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "409": {
+            "description": "The proposal, pair, organization or approval evidence is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "428": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
     }
   },
   "components": {
     "responses": {
+      "Approved": {
+        "description": "Approval recorded for the caller's side",
+        "headers": { "ETag": { "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["relationshipId", "proposalVersionId", "recordedState", "approvalSide"],
+          "properties": {
+            "relationshipId": { "type": "string", "format": "uuid" },
+            "proposalVersionId": { "type": "string", "format": "uuid" },
+            "recordedState": { "enum": ["Pending", "Active"] },
+            "approvalSide": { "enum": ["Brokerage", "Insurer"] }
+          }
+        } } }
+      },
       "Failure": {
         "description": "Refused request with trace ID",
         "content": {
@@ -160,7 +338,8 @@
           "effectiveFrom",
           "effectiveUntil",
           "brokerageDecision",
-          "insurerDecision"
+          "insurerDecision",
+          "version"
         ],
         "properties": {
           "relationshipId": {
@@ -178,6 +357,7 @@
             "type": "string",
             "format": "uuid"
           },
+          "version": { "type": "string", "description": "Quote this version when supplying If-Match for approval." },
           "recordedState": {
             "enum": [
               "Pending",

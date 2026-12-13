@@ -213,13 +213,15 @@ internal static class AuthEndpoints
     {
         Guid? resourceId = FreshActionMfa.ResourceParameter(body.Operation) switch
         {
-            "caseId" when body.ReferralId is null && body.RequestId is null => body.CaseId,
-            "referralId" when body.CaseId is null && body.RequestId is null => body.ReferralId,
-            "requestId" when body.CaseId is null && body.ReferralId is null => body.RequestId,
+            "caseId" => body.CaseId,
+            "referralId" => body.ReferralId,
+            "requestId" => body.RequestId,
+            "relationshipId" => body.RelationshipId,
             _ => null,
         };
+        Guid?[] specifiedTargets = [body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId];
         if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version)
-            || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
+            || specifiedTargets.Count(id => id.HasValue) != 1 || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_request");
         }
@@ -261,8 +263,8 @@ internal static class AuthEndpoints
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
-internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, string? Version,
-    string? CaptchaResponse);
+internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
+    string? Version, string? CaptchaResponse);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 

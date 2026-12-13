@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Org.Api;
 
-internal static class RelationshipEndpoints
+internal static partial class RelationshipEndpoints
 {
     internal static Task<IResult> ListForBrokerageAsync(int? offset, int? limit, HttpContext http, ICurrentTenant tenant,
         OrgDbContext database, IDisclosureAudit audit, CancellationToken cancellationToken)
@@ -53,6 +53,7 @@ internal static class RelationshipEndpoints
                 recordedState = relation.RelationshipState,
                 relation.EffectiveFrom,
                 relation.EffectiveUntil,
+                relation.RowVersion,
                 brokerageDecision = approvals.Where(x => x.ApprovalSide == "Brokerage").Select(x => x.ApprovalOutcome).FirstOrDefault(),
                 insurerDecision = approvals.Where(x => x.ApprovalSide == "Insurer").Select(x => x.ApprovalOutcome).FirstOrDefault(),
             }).Skip(skip).Take(take + 1).ToListAsync(cancellationToken);
@@ -60,6 +61,11 @@ internal static class RelationshipEndpoints
         await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadRelationships.Code, accountId, tenantId,
             organizationId, "Organization", organizationId) { AuditKind = "SensitiveAccess" }, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { items = records.Take(take), nextOffset = records.Count > take ? (int?)(skip + take) : null });
+        var items = records.Take(take).Select(x => new
+        {
+            x.relationshipId, x.counterpartyOrganizationId, x.counterpartyName, x.ProposalVersionId, x.recordedState,
+            x.EffectiveFrom, x.EffectiveUntil, x.brokerageDecision, x.insurerDecision, version = VersionOf(x.RowVersion),
+        });
+        return Results.Ok(new { items, nextOffset = records.Count > take ? (int?)(skip + take) : null });
     }
 }

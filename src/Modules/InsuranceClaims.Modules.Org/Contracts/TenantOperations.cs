@@ -148,6 +148,10 @@ public static class TenantOperations
         new("Relationship.Read", "OrganizationRelationship", Contracts.RoleTypes.BrokerageAdmin,
             Contracts.RoleTypes.InsuranceCompanyAdmin);
 
+    public static TenantOperation ApproveRelationships { get; } =
+        new("Relationship.Approve", "OrganizationRelationship", Contracts.RoleTypes.BrokerageAdmin,
+            Contracts.RoleTypes.InsuranceCompanyAdmin);
+
     public static TenantOperation ManageMembers { get; } =
         new("Member.Manage", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 
