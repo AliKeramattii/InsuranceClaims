@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["auth", "cases", "members", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "cases", "members", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -59,9 +59,11 @@ public sealed class OpenApiContractTests
 
             Assert.Equal(endpoint.Method != "GET", headers.Contains("X-CSRF-TOKEN"));
             bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember"
-                or "ConfirmCaseReview" or "MarkCaseDuplicate" or "CancelDocumentRequest";
+                or "ConfirmCaseReview" or "MarkCaseDuplicate" or "CancelDocumentRequest" or "RevokeAssessmentOffer"
+                or "RevokeAssignment" or "SubmitReport" or "ApproveReportVersion" or "RequestReportCorrection";
             Assert.Equal(versioned, headers.Contains("If-Match"));
-            Assert.Equal(endpoint.Name is "CreateDraftCase" or "AddMember" or "CreateDocumentRequest",
+            Assert.Equal(endpoint.Name is "CreateDraftCase" or "AddMember" or "CreateDocumentRequest"
+                    or "CreateAssessmentOffer" or "AcceptAssessmentOffer",
                 headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)
@@ -70,7 +72,9 @@ public sealed class OpenApiContractTests
             }
 
             if (endpoint.Path.StartsWith("/api/cases", StringComparison.Ordinal)
-                || endpoint.Path.StartsWith("/api/members", StringComparison.Ordinal))
+                || endpoint.Path.StartsWith("/api/members", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/assi", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/assessment-offers", StringComparison.Ordinal))
             {
                 Assert.Contains("403", operation.Statuses);
             }
@@ -125,11 +129,14 @@ public sealed class OpenApiContractTests
         await using ApiTestHost host = await HostAsync();
         using HttpClient client = host.Anonymous();
 
-        foreach (Operation operation in (await OperationsAsync(host)).Where(x => x.Document is "cases" or "members"))
+        foreach (Operation operation in (await OperationsAsync(host)).Where(x => x.Document is "assessments" or "cases" or "members"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),
                 operation.Path
+                    .Replace("{offerId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{assignmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{v}", "1", StringComparison.Ordinal)
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{requestId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
@@ -224,7 +231,8 @@ public sealed class OpenApiContractTests
             .Where(x => x.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal))
             .Select(x => (
                 x.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single(),
-                x.RoutePattern.RawText!.Replace(":guid", string.Empty, StringComparison.Ordinal).TrimEnd('/'),
+                x.RoutePattern.RawText!.Replace(":guid", string.Empty, StringComparison.Ordinal)
+                    .Replace(":int", string.Empty, StringComparison.Ordinal).TrimEnd('/'),
                 x.Metadata.GetMetadata<IEndpointNameMetadata>()!.EndpointName,
                 x.Metadata.GetMetadata<IAllowAnonymous>() is not null))];
 

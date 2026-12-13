@@ -1,0 +1,2007 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Assessment API",
+    "version": "0.1.0",
+    "description": "Every operation acts in the brokerage tenant of the authenticated session; nothing in a request selects a tenant. Session, antiforgery token, ETag/If-Match and Idempotency-Key work as in cases.json. An assessor reaches a case only through an open offer or an own active assignment. The ETag of an assignment also covers its report. Every change is committed with its audit record. Nothing here has a financial or payment effect, and there is no bodily-injury estimate. Examples are invented."
+  },
+  "paths": {
+    "/api/cases/{caseId}/assessment-offers": {
+      "post": {
+        "operationId": "CreateAssessmentOffer",
+        "x-status": "API_READY",
+        "x-permission": "AssessmentOffer.Manage",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Offer a reviewed case to all assessors of the brokerage for 24 hours",
+        "description": "No body. No message is sent to anyone.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                },
+                "example": {
+                  "offerId": "77777777-7777-4777-8777-777777777777",
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "state": "Open",
+                  "createdAt": "2026-01-01T08:00:00Z",
+                  "expiresAt": "2026-01-02T08:00:00Z",
+                  "version": "AAAAAAAAB9E"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code case_not_open, review_not_confirmed, offer_already_open, assignment_active, assessment_already_exists, idempotency_conflict or operation_in_progress",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, idempotency_key_required, antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assessment-offers/{offerId}/revoke": {
+      "post": {
+        "operationId": "RevokeAssessmentOffer",
+        "x-status": "API_READY",
+        "x-permission": "AssessmentOffer.Manage",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Withdraw an open offer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OfferId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              },
+              "example": {
+                "reason": "Sample: offered too early"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offer"
+                },
+                "example": {
+                  "offerId": "77777777-7777-4777-8777-777777777777",
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "state": "Revoked",
+                  "createdAt": "2026-01-01T08:00:00Z",
+                  "expiresAt": "2026-01-02T08:00:00Z",
+                  "version": "AAAAAAAAB9E"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code offer_not_open",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: read again and retry",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/assessment": {
+      "get": {
+        "operationId": "GetCaseAssessment",
+        "x-status": "API_READY",
+        "x-permission": "Assessment.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Offers, assignments and report versions of a case",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The assessment of the case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseAssessment"
+                },
+                "example": {
+                  "offers": [
+                    {
+                      "offerId": "77777777-7777-4777-8777-777777777777",
+                      "caseId": "11111111-1111-4111-8111-111111111111",
+                      "state": "Accepted",
+                      "createdAt": "2026-01-01T08:00:00Z",
+                      "expiresAt": "2026-01-02T08:00:00Z",
+                      "version": "AAAAAAAAB9E"
+                    }
+                  ],
+                  "assignments": [
+                    {
+                      "assignment": {
+                        "assignmentId": "88888888-8888-4888-8888-888888888888",
+                        "caseId": "11111111-1111-4111-8111-111111111111",
+                        "offerId": "77777777-7777-4777-8777-777777777777",
+                        "state": "Active",
+                        "acceptedAt": "2026-01-01T09:00:00Z",
+                        "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                        "version": "AAAAAAAAB9F"
+                      },
+                      "versions": [
+                        {
+                          "versionNumber": 1,
+                          "state": "Draft",
+                          "estimatedFinancialAmountRials": 25000000,
+                          "notes": "Sample: front bumper",
+                          "attachmentIds": [
+                            "99999999-9999-4999-8999-999999999999"
+                          ],
+                          "createdAt": "2026-01-01T10:00:00Z"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assessment-offers/mine": {
+      "get": {
+        "operationId": "ListMyAssessmentOffers",
+        "x-status": "API_READY",
+        "x-permission": "AssessmentOffer.Respond",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Open offers, each with the least data needed to decide",
+        "responses": {
+          "200": {
+            "description": "Open, unexpired offers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "offerId": "77777777-7777-4777-8777-777777777777",
+                      "caseId": "11111111-1111-4111-8111-111111111111",
+                      "state": "Open",
+                      "createdAt": "2026-01-01T08:00:00Z",
+                      "expiresAt": "2026-01-02T08:00:00Z",
+                      "version": "AAAAAAAAB9E",
+                      "case": {
+                        "accidentKind": "Collision",
+                        "lossKind": "Financial",
+                        "vehicleModels": [
+                          "Sample model"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assessment-offers/{offerId}/accept": {
+      "post": {
+        "operationId": "AcceptAssessmentOffer",
+        "x-status": "API_READY",
+        "x-permission": "AssessmentOffer.Respond",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Accept an offer; the first acceptance wins",
+        "description": "No body and no If-Match: whoever comes second gets 409.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OfferId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The assignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                },
+                "example": {
+                  "assignmentId": "88888888-8888-4888-8888-888888888888",
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "offerId": "77777777-7777-4777-8777-777777777777",
+                  "state": "Active",
+                  "acceptedAt": "2026-01-01T09:00:00Z",
+                  "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                  "version": "AAAAAAAAB9F",
+                  "case": {
+                    "accidentKind": "Collision",
+                    "lossKind": "Financial",
+                    "vehicleModels": [
+                      "Sample model"
+                    ],
+                    "accidentOccurredAt": "2025-12-31T10:00:00Z",
+                    "address": "Sample address"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code offer_not_open, offer_expired, case_not_open, assignment_active, idempotency_conflict or operation_in_progress",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, idempotency_key_required, antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/mine": {
+      "get": {
+        "operationId": "ListMyAssignments",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Own assignments, newest first; case data only for Active ones",
+        "responses": {
+          "200": {
+            "description": "Own assignments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "assignmentId": "88888888-8888-4888-8888-888888888888",
+                      "caseId": "11111111-1111-4111-8111-111111111111",
+                      "offerId": "77777777-7777-4777-8777-777777777777",
+                      "state": "Active",
+                      "acceptedAt": "2026-01-01T09:00:00Z",
+                      "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                      "version": "AAAAAAAAB9F",
+                      "case": {
+                        "accidentKind": "Collision",
+                        "lossKind": "Financial",
+                        "vehicleModels": [
+                          "Sample model"
+                        ],
+                        "accidentOccurredAt": "2025-12-31T10:00:00Z",
+                        "address": "Sample address"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/revoke": {
+      "post": {
+        "operationId": "RevokeAssignment",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Revoke",
+        "x-roles": [
+          "Broker"
+        ],
+        "summary": "Take an active assignment back, with a reason",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              },
+              "example": {
+                "reason": "Sample: no progress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assignment"
+                },
+                "example": {
+                  "assignmentId": "88888888-8888-4888-8888-888888888888",
+                  "caseId": "11111111-1111-4111-8111-111111111111",
+                  "offerId": "77777777-7777-4777-8777-777777777777",
+                  "state": "Revoked",
+                  "acceptedAt": "2026-01-01T09:00:00Z",
+                  "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                  "version": "AAAAAAAAB9F",
+                  "revokedAt": "2026-01-01T11:00:00Z",
+                  "revocationReason": "Sample: no progress"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code assignment_not_active",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: read again and retry",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/report": {
+      "get": {
+        "operationId": "GetAssignmentReport",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "The report of an own active assignment",
+        "description": "404 once the assignment is no longer Active.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report; the ETag is that of the assignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                },
+                "example": {
+                  "assignment": {
+                    "assignmentId": "88888888-8888-4888-8888-888888888888",
+                    "caseId": "11111111-1111-4111-8111-111111111111",
+                    "offerId": "77777777-7777-4777-8777-777777777777",
+                    "state": "Active",
+                    "acceptedAt": "2026-01-01T09:00:00Z",
+                    "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                    "version": "AAAAAAAAB9F",
+                    "case": {
+                      "accidentKind": "Collision",
+                      "lossKind": "Financial",
+                      "vehicleModels": [
+                        "Sample model"
+                      ],
+                      "accidentOccurredAt": "2025-12-31T10:00:00Z",
+                      "address": "Sample address"
+                    }
+                  },
+                  "versions": [
+                    {
+                      "versionNumber": 1,
+                      "state": "Draft",
+                      "estimatedFinancialAmountRials": 25000000,
+                      "notes": "Sample: front bumper",
+                      "attachmentIds": [
+                        "99999999-9999-4999-8999-999999999999"
+                      ],
+                      "createdAt": "2026-01-01T10:00:00Z"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "put": {
+        "operationId": "SaveReportDraft",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Save the draft report, replacing all its fields",
+        "description": "After a correction request this starts the next version. attachmentIds must be files uploaded through this assignment.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportDraft"
+              },
+              "example": {
+                "estimatedFinancialAmountRials": 25000000,
+                "notes": "Sample: front bumper",
+                "attachmentIds": [
+                  "99999999-9999-4999-8999-999999999999"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                },
+                "example": {
+                  "assignment": {
+                    "assignmentId": "88888888-8888-4888-8888-888888888888",
+                    "caseId": "11111111-1111-4111-8111-111111111111",
+                    "offerId": "77777777-7777-4777-8777-777777777777",
+                    "state": "Active",
+                    "acceptedAt": "2026-01-01T09:00:00Z",
+                    "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                    "version": "AAAAAAAAB9F",
+                    "case": {
+                      "accidentKind": "Collision",
+                      "lossKind": "Financial",
+                      "vehicleModels": [
+                        "Sample model"
+                      ],
+                      "accidentOccurredAt": "2025-12-31T10:00:00Z",
+                      "address": "Sample address"
+                    }
+                  },
+                  "versions": [
+                    {
+                      "versionNumber": 1,
+                      "state": "Draft",
+                      "estimatedFinancialAmountRials": 25000000,
+                      "notes": "Sample: front bumper",
+                      "attachmentIds": [
+                        "99999999-9999-4999-8999-999999999999"
+                      ],
+                      "createdAt": "2026-01-01T10:00:00Z"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code assignment_not_active or case_not_open",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: read again and retry",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/report/submit": {
+      "post": {
+        "operationId": "SubmitReport",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Submit the draft; the assignment ends",
+        "description": "Send {}. The amount is required. Afterwards the assessor no longer sees the case or its files.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                },
+                "example": {
+                  "assignment": {
+                    "assignmentId": "88888888-8888-4888-8888-888888888888",
+                    "caseId": "11111111-1111-4111-8111-111111111111",
+                    "offerId": "77777777-7777-4777-8777-777777777777",
+                    "state": "Submitted",
+                    "acceptedAt": "2026-01-01T09:00:00Z",
+                    "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                    "version": "AAAAAAAAB9F"
+                  },
+                  "versions": [
+                    {
+                      "versionNumber": 1,
+                      "state": "Submitted",
+                      "estimatedFinancialAmountRials": 25000000,
+                      "notes": "Sample: front bumper",
+                      "attachmentIds": [
+                        "99999999-9999-4999-8999-999999999999"
+                      ],
+                      "createdAt": "2026-01-01T10:00:00Z",
+                      "submittedAt": "2026-01-01T12:00:00Z"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code assignment_not_active, case_not_open, report_not_draft, report_incomplete or attachment_not_available",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: read again and retry",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/report/versions/{v}/approve": {
+      "post": {
+        "operationId": "ApproveReportVersion",
+        "x-status": "API_READY",
+        "x-permission": "Report.Review",
+        "x-roles": [
+          "Broker"
+        ],
+        "summary": "Approve the submitted version",
+        "description": "Send {}. Approval has no payment or claim effect.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/VersionNumber"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                },
+                "example": {
+                  "assignment": {
+                    "assignmentId": "88888888-8888-4888-8888-888888888888",
+                    "caseId": "11111111-1111-4111-8111-111111111111",
+                    "offerId": "77777777-7777-4777-8777-777777777777",
+                    "state": "Completed",
+                    "acceptedAt": "2026-01-01T09:00:00Z",
+                    "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                    "version": "AAAAAAAAB9F"
+                  },
+                  "versions": [
+                    {
+                      "versionNumber": 1,
+                      "state": "Approved",
+                      "estimatedFinancialAmountRials": 25000000,
+                      "notes": "Sample: front bumper",
+                      "attachmentIds": [
+                        "99999999-9999-4999-8999-999999999999"
+                      ],
+                      "createdAt": "2026-01-01T10:00:00Z",
+                      "submittedAt": "2026-01-01T12:00:00Z",
+                      "reviewedAt": "2026-01-01T13:00:00Z"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code report_version_not_submitted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: read again and retry",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/report/request-correction": {
+      "post": {
+        "operationId": "RequestReportCorrection",
+        "x-status": "API_READY",
+        "x-permission": "Report.Review",
+        "x-roles": [
+          "Broker"
+        ],
+        "summary": "Send the submitted version back, with a reason",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonRequest"
+              },
+              "example": {
+                "reason": "Sample: add a photo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The assignment is Active again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                },
+                "example": {
+                  "assignment": {
+                    "assignmentId": "88888888-8888-4888-8888-888888888888",
+                    "caseId": "11111111-1111-4111-8111-111111111111",
+                    "offerId": "77777777-7777-4777-8777-777777777777",
+                    "state": "Active",
+                    "acceptedAt": "2026-01-01T09:00:00Z",
+                    "acceptedByAccountId": "66666666-6666-4666-8666-666666666666",
+                    "version": "AAAAAAAAB9F"
+                  },
+                  "versions": [
+                    {
+                      "versionNumber": 1,
+                      "state": "CorrectionRequested",
+                      "estimatedFinancialAmountRials": 25000000,
+                      "notes": "Sample: front bumper",
+                      "attachmentIds": [
+                        "99999999-9999-4999-8999-999999999999"
+                      ],
+                      "createdAt": "2026-01-01T10:00:00Z",
+                      "submittedAt": "2026-01-01T12:00:00Z",
+                      "reviewedAt": "2026-01-01T13:00:00Z",
+                      "correctionReason": "Sample: add a photo"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "409": {
+            "description": "code report_version_not_submitted or assignment_active",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request, antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "code stale_version: read again and retry",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "code precondition_required: If-Match is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/attachments": {
+      "get": {
+        "operationId": "ListAssignmentAttachments",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Files this assessor uploaded for an active assignment",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Attachment"
+                      },
+                      "maxItems": 100
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                },
+                "example": {
+                  "items": [
+                    {
+                      "attachmentId": "99999999-9999-4999-8999-999999999999",
+                      "fileName": "sample.jpg",
+                      "mediaType": "image/jpeg",
+                      "sizeBytes": 1024,
+                      "state": "Available",
+                      "createdAt": "2026-01-01T10:00:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "UploadAssignmentAttachment",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Upload a photo or document, with the rules of the case attachments",
+        "description": "The body is the file; Content-Type and Content-Disposition as for /api/cases/{caseId}/attachments.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/CsrfToken"
+          },
+          {
+            "name": "Content-Disposition",
+            "in": "header",
+            "required": true,
+            "description": "Names the file, for example attachment; filename=\"report.pdf\" or, for other than ASCII, filename*=UTF-8''... The extension must belong to the Content-Type.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                },
+                "example": {
+                  "attachmentId": "99999999-9999-4999-8999-999999999999",
+                  "fileName": "sample.jpg",
+                  "mediaType": "image/jpeg",
+                  "sizeBytes": 1024,
+                  "state": "Available",
+                  "createdAt": "2026-01-01T10:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code invalid_request or antiforgery_rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code case_not_accepting_documents",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code payload_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "code unsupported_media_type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code file_storage_unavailable or file_scanner_unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "At most 10485760 bytes. The content must be what Content-Type says.",
+          "content": {
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/attachments/{attachmentId}/content": {
+      "get": {
+        "operationId": "DownloadAssignmentAttachment",
+        "x-status": "API_READY",
+        "x-permission": "Assignment.Work",
+        "x-roles": [
+          "Assessor"
+        ],
+        "summary": "Download one of those files",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AssignmentId"
+          },
+          {
+            "$ref": "#/components/parameters/AttachmentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code file_quarantined",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code file_storage_unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "CaseId": {
+        "name": "caseId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "CsrfToken": {
+        "name": "X-CSRF-TOKEN",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "The ETag of the version being changed, exactly as received.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,128}$"
+        }
+      },
+      "OfferId": {
+        "name": "offerId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "77777777-7777-4777-8777-777777777777"
+      },
+      "AssignmentId": {
+        "name": "assignmentId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "88888888-8888-4888-8888-888888888888"
+      },
+      "AttachmentId": {
+        "name": "attachmentId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "99999999-9999-4999-8999-999999999999"
+      },
+      "VersionNumber": {
+        "name": "v",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "example": 1
+      }
+    },
+    "headers": {
+      "ETag": {
+        "description": "Strong version tag of the case",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "AuthenticationRequired": {
+        "description": "code authentication_required",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "code tenant_context_unavailable (no currently valid membership of an active brokerage, which includes any suspension), mfa_required (the membership needs a session made with the one-time code) permission_denied (it does not hold the operation) or access_denied (the request matches no operation, for example a body that is not declared as JSON)",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "ResourceUnavailable": {
+        "description": "code resource_unavailable: the case or attachment does not exist or belongs to another tenant",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Failure": {
+        "description": "Any other failure, for example code unexpected_failure with status 500. It carries no internal detail; the traceId finds it in the server's log.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "OfferCase": {
+        "type": "object",
+        "properties": {
+          "accidentKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lossKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vehicleModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "vehicleModels"
+        ]
+      },
+      "Offer": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Open",
+              "Accepted",
+              "Revoked",
+              "Expired"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string",
+            "description": "The ETag without quotes."
+          },
+          "case": {
+            "$ref": "#/components/schemas/OfferCase"
+          }
+        },
+        "required": [
+          "offerId",
+          "caseId",
+          "state",
+          "createdAt",
+          "expiresAt",
+          "version"
+        ]
+      },
+      "OfferList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AssignmentCase": {
+        "type": "object",
+        "properties": {
+          "accidentKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lossKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vehicleModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accidentOccurredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "vehicleModels"
+        ]
+      },
+      "Assignment": {
+        "type": "object",
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Submitted",
+              "Completed",
+              "Revoked"
+            ]
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "acceptedByAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revocationReason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "The ETag without quotes; send it quoted in If-Match."
+          },
+          "case": {
+            "$ref": "#/components/schemas/AssignmentCase",
+            "description": "Only to the assessor, and only while Active."
+          }
+        },
+        "required": [
+          "assignmentId",
+          "caseId",
+          "offerId",
+          "state",
+          "acceptedAt",
+          "acceptedByAccountId",
+          "version"
+        ]
+      },
+      "AssignmentList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ReportDraft": {
+        "type": "object",
+        "properties": {
+          "estimatedFinancialAmountRials": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000000000000
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "attachmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "ReportVersion": {
+        "type": "object",
+        "properties": {
+          "versionNumber": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Draft",
+              "Submitted",
+              "Approved",
+              "CorrectionRequested"
+            ]
+          },
+          "estimatedFinancialAmountRials": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attachmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correctionReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionNumber",
+          "state",
+          "attachmentIds",
+          "createdAt"
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/Assignment"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportVersion"
+            }
+          }
+        },
+        "required": [
+          "assignment",
+          "versions"
+        ]
+      },
+      "CaseAssessment": {
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Offer"
+            }
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            }
+          }
+        },
+        "required": [
+          "offers",
+          "assignments"
+        ]
+      },
+      "ReasonRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "required": [
+          "attachmentId",
+          "state",
+          "createdAt"
+        ],
+        "properties": {
+          "attachmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "mediaType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              null
+            ]
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "Quarantined",
+              "Available"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "description": "Only with invalid_request: the rule each field broke",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

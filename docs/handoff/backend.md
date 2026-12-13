@@ -51,6 +51,41 @@
 - تأیید آمادگی نقش Operator می‌خواهد؛ مدیر اول فقط نقش Broker دارد.
 - پنج کلید خارجی بین‌ماژولی تازه تأیید و در `ExpectedSchema` ثبت شد: `Case_CaseReview(ConfirmedByAccountId)`، `Case_CaseDuplicate(DecidedByAccountId)`، `Doc_DocumentRequest(CreatedByAccountId)` و `(CancelledByAccountId)` به `Iam_Account`، و `Doc_DocumentRequest(OwnerTenantId,CaseId)` به `Case_CaseRecord`.
 
+## برش ۳ و ۴: ارزیابی (API_READY) — برای علی
+قرارداد و مثال‌های ساختگی: `src/Web/InsuranceClaims.Host/wwwroot/openapi/assessments.json`.
+
+| مسیر | چه کسی |
+|---|---|
+| `POST /api/cases/{caseId}/assessment-offers` | Broker، Operator |
+| `POST /api/assessment-offers/{offerId}/revoke` | Broker، Operator |
+| `GET /api/cases/{caseId}/assessment` | Broker، Operator |
+| `GET /api/assessment-offers/mine` و `POST .../{offerId}/accept` | Assessor |
+| `GET /api/assignments/mine` | Assessor |
+| `POST /api/assignments/{assignmentId}/revoke` | Broker |
+| `GET`/`PUT /api/assignments/{assignmentId}/report` و `POST .../submit` | Assessor صاحب تخصیص |
+| `POST .../report/versions/{v}/approve` و `.../request-correction` | Broker |
+| `GET`/`POST /api/assignments/{assignmentId}/attachments` و `GET .../{attachmentId}/content` | Assessor صاحب تخصیص |
+
+- عرضه فقط برای پرونده Open با آمادگی تأییدشده؛ به همه ارزیاب‌های فعال همان کارگزاری؛ مهلت ۲۴ ساعت. اولین پذیرش برنده است و بعدی 409 می‌گیرد.
+- هر پرونده یک عرضه باز و یک تخصیص فعال دارد. ارسال گزارش تخصیص را پایان می‌دهد و ارزیاب دیگر پرونده و فایل‌ها را نمی‌بیند؛ درخواست اصلاح همان تخصیص را دوباره فعال می‌کند.
+- ETag تخصیص، گزارش را هم پوشش می‌دهد (`version` در بدنه؛ در `If-Match` داخل گیومه). `Idempotency-Key` برای ساخت و پذیرش عرضه.
+- کدهای تازه: `review_not_confirmed`، `offer_already_open`، `offer_not_open`، `offer_expired`، `assignment_active`، `assignment_not_active`، `assessment_already_exists`، `report_not_draft`، `report_incomplete`، `report_version_not_submitted`، `attachment_not_available`.
+- ساخته نشده: ارزیابی مجدد (FR-016)، اعلان انقضا یا نبود ارزیاب (Q-053)، شروع/انتظار/ادامه ارزیابی و درخواست مدرک توسط ارزیاب، لغو کل نوبت (ADR-061)، تنظیم مهلت. هیچ اثر مالی یا پرداختی ندارد.
+- مجوزها: `AssessmentOffer.Manage` و `Assessment.Read` (Broker، Operator)، `Assignment.Revoke` و `Report.Review` (Broker)، `AssessmentOffer.Respond` و `Assignment.Work` (Assessor). ورود دوعاملی نمی‌خواهند.
+- Migration: `InitialAsmSchema` (چهار جدول تازه `Asm_`) و `GrantAssessmentPermissions` (فقط داده؛ **رکورد ممیزی نمی‌نویسد**). قبل از استفاده، `migrate-database` لازم است.
+- کلیدهای خارجی تازه در `ExpectedSchema`: `Asm_AssessmentOffer(OwnerTenantId,CaseId)` به `Case_CaseRecord`؛ و به `Iam_Account`: `Asm_AssessmentOffer(CreatedByAccountId, RevokedByAccountId)`، `Asm_Assignment(AcceptedByAccountId, RevokedByAccountId)`، `Asm_ReportVersion(SubmittedByAccountId, ReviewedByAccountId)`.
+- تست غیر SQL: کل ۸۵۱، موفق ۵۶۷، ناموفق ۰، رد‌شده ۲۸۴. Build نسخه Release بدون هشدار؛ restore قفل‌شده موفق.
+- **تست SQL: NOT RUN** (۸ مورد تازه در `SqlAssessmentTests`).
+
+### Assumptions pending Q-063
+1. گزارش فقط این‌هاست: برآورد مالی به ریال (عدد صحیح، ۰ تا ۱۰^۱۵)، یادداشت متنی (حداکثر ۴۰۰۰ نویسه)، حداکثر ۲۰ پیوست، شماره نسخه و وضعیت Draft/Submitted/Approved/CorrectionRequested.
+2. برای ارسال، فقط مبلغ برآورد الزامی است؛ یادداشت و پیوست اختیاری‌اند.
+3. پیوست از همان سازوکار فایل پرونده است (PDF/JPEG/PNG، ۱۰ مگابایت، اسکن)، بدون دسته‌بندی. ارزیاب فقط فایل‌های بارگذاری‌شده خودش را می‌بیند و ارجاع می‌دهد.
+4. برآورد جانی هیچ فیلدی ندارد و بسته می‌ماند، حتی در پرونده جانی.
+5. نمای عرضه: نوع حادثه، نوع خسارت، مدل خودرو و زمان‌ها. «محدوده کلی حادثه» و «شماره مرجع» (BR-051) هنوز داده‌ای ندارند.
+6. ارزیاب تخصیص‌دار علاوه بر آن، زمان و نشانی دستی حادثه را می‌بیند؛ نام و موبایل طرف‌ها را نمی‌بیند.
+7. واجد شرایط یعنی عضو فعال با نقش Assessor؛ صلاحیت تخصصی و تعارض نقش (Q-044) کنترل نمی‌شود.
+
 ### فرض‌های قرارداد که هنوز تأیید نشده‌اند
 1. داده شخصی طرف فقط نام و موبایل (هر دو اختیاری)؛ کد ملی، گواهینامه و اطلاعات پزشکی گرفته نمی‌شود.
 2. پوشاندن موبایل و شماره بیمه‌نامه (ADR-016): فعلاً Broker و Operator مقدار کامل می‌بینند.

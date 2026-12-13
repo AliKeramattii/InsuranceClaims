@@ -52,17 +52,21 @@ internal static partial class AttachmentEndpoints
     private static async Task<IResult> ListAsync(
         Guid caseId, ICaseDirectory cases, DocDbContext database, CancellationToken cancellationToken)
     {
-        if (await cases.FindAsync(caseId, cancellationToken) is null)
-        {
-            return Unavailable();
-        }
+        return await cases.FindAsync(caseId, cancellationToken) is null
+            ? Unavailable()
+            : Results.Ok(await AttachmentsAsync(database, caseId, uploadedBy: null, cancellationToken));
+    }
 
+    private static async Task<AttachmentListResponse> AttachmentsAsync(
+        DocDbContext database, Guid caseId, Guid? uploadedBy, CancellationToken cancellationToken)
+    {
         var rows = await (
             from document in database.Documents.AsNoTracking()
             where document.CaseId == caseId
             join version in database.DocumentVersions
                 on new { document.DocumentId, VersionId = document.CurrentVersionId }
                 equals new { version.DocumentId, VersionId = (Guid?)version.VersionId }
+            where uploadedBy == null || version.CreatedByAccountId == uploadedBy
             join file in database.FileObjects
                 on new { version.CaseId, version.FileId } equals new { file.CaseId, file.FileId }
             orderby document.CreatedAt descending, document.DocumentId
@@ -78,17 +82,35 @@ internal static partial class AttachmentEndpoints
             .Take(ListLimit)
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(new AttachmentListResponse([.. rows.Select(x => new AttachmentResponse(
+        return new AttachmentListResponse([.. rows.Select(x => new AttachmentResponse(
             x.DocumentId, x.DisplayName, x.ValidatedMediaType, x.ByteLength,
-            StateOf(x.AvailabilityState), x.CreatedAt))]));
+            StateOf(x.AvailabilityState), x.CreatedAt))]);
     }
 
     /// <summary>
     /// The body is the file itself; Content-Type gives its type and Content-Disposition its name.
     /// Everything is checked before the file is stored.
     /// </summary>
-    private static async Task<IResult> UploadAsync(
+    private static Task<IResult> UploadAsync(
         Guid caseId,
+        HttpContext http,
+        ICaseDirectory cases,
+        DocDbContext database,
+        ICurrentTenant tenant,
+        IPrivateFileStore store,
+        IFileScanner scanner,
+        IAuditTrail audit,
+        TimeProvider clock,
+        ILoggerFactory loggers,
+        CancellationToken cancellationToken) =>
+        StoreAsync(
+            caseId, $"/api/cases/{caseId}/attachments", http, cases, database, tenant, store, scanner, audit,
+            clock, loggers, cancellationToken);
+
+    /// <summary>The same checks and records, whoever adds the file. The caller has checked the right to.</summary>
+    private static async Task<IResult> StoreAsync(
+        Guid caseId,
+        string collection,
         HttpContext http,
         ICaseDirectory cases,
         DocDbContext database,
@@ -244,7 +266,7 @@ internal static partial class AttachmentEndpoints
         }
 
         return Results.Created(
-            $"/api/cases/{caseId}/attachments/{document.DocumentId}/content",
+            $"{collection}/{document.DocumentId}/content",
             new AttachmentResponse(
                 document.DocumentId, name, kind.MediaType, content.Length, StateOf(file.AvailabilityState), now));
     }

@@ -8,11 +8,27 @@ public sealed record CaseStatus(bool IsDraft, string State)
     public bool AcceptsDocuments => State is "Draft" or "Open";
 }
 
+/// <summary>
+/// What the assessment of a case needs. No names or mobile numbers. The address is for the assigned
+/// assessor only, never for an offer.
+/// </summary>
+public sealed record AssessmentCaseView(
+    string State,
+    bool ReviewConfirmed,
+    string? AccidentKind,
+    string? LossKind,
+    DateTimeOffset? AccidentOccurredAt,
+    string? Address,
+    IReadOnlyList<string> VehicleModels);
+
 /// <summary>What other modules may ask about a case. Only cases of the current tenant exist here.</summary>
 public interface ICaseDirectory
 {
     /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
     Task<CaseStatus?> FindAsync(Guid caseId, CancellationToken cancellationToken);
+
+    /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
+    Task<AssessmentCaseView?> FindForAssessmentAsync(Guid caseId, CancellationToken cancellationToken);
 
     /// <summary>True if every one of these is a party of that case of the current tenant.</summary>
     Task<bool> AreAllPartiesAsync(
