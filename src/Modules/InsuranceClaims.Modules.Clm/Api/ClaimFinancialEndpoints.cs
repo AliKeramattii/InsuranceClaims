@@ -27,25 +27,33 @@ internal static partial class ClaimDraftEndpoints
                 .OrderByDescending(x => x.VersionNumber)
                 .Select(x => (decimal?)x.AmountRials).FirstOrDefaultAsync(cancellationToken);
 
-            var claimVersions = database.PaymentVersions.Where(x => x.CaseId == caseId && x.RequestId == requestId);
-            decimal paid = await claimVersions.Where(version => version.State == "Valid"
-                && !claimVersions.Any(later => later.PaymentId == version.PaymentId
-                    && later.VersionNumber > version.VersionNumber))
+            decimal paid = await CurrentPaymentVersions(database, caseId, requestId)
+                .Where(version => version.State == "Valid")
                 .SumAsync(x => x.AmountRials, cancellationToken);
 
             summary = ClaimFinancialSummary.FromTotals(approved, paid);
             await transaction.CommitAsync(cancellationToken);
         }
 
-        TenantContext actor = Tenant(tenant);
-        await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadClaimFinancials.Code,
+        await AuditFinancialReadAsync(audit, Tenant(tenant), requestId, cancellationToken);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(summary);
+    }
+
+    private static IQueryable<ClaimPaymentVersion> CurrentPaymentVersions(ClmDbContext database, Guid caseId, Guid requestId)
+    {
+        var claimVersions = database.PaymentVersions.Where(x => x.CaseId == caseId && x.RequestId == requestId);
+        return claimVersions.Where(version => !claimVersions.Any(later => later.PaymentId == version.PaymentId
+            && later.VersionNumber > version.VersionNumber));
+    }
+
+    private static Task AuditFinancialReadAsync(IDisclosureAudit audit, TenantContext actor, Guid requestId,
+        CancellationToken cancellationToken) =>
+        audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadClaimFinancials.Code,
             actor.AccountId, actor.TenantId, actor.OrganizationId, ResourceKind, requestId)
         {
             AuditKind = "SensitiveAccess",
         }, cancellationToken);
-        http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(summary);
-    }
 }
 
 internal sealed record ClaimFinancialSummary(string? ApprovedAmountRials, string PaidAmountRials,
@@ -63,5 +71,5 @@ internal sealed record ClaimFinancialSummary(string? ApprovedAmountRials, string
             Rials(Math.Max(-balance, 0)));
     }
 
-    private static string Rials(decimal amount) => amount.ToString("0", CultureInfo.InvariantCulture);
+    internal static string Rials(decimal amount) => amount.ToString("0", CultureInfo.InvariantCulture);
 }

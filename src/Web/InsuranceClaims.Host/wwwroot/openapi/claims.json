@@ -119,6 +119,83 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/payments": {
+      "get": {
+        "operationId": "ListClaimPayments",
+        "x-permission": "ClaimFinance.Read",
+        "x-roles": ["Broker"],
+        "summary": "List current versions of recorded payments, newest payment date first",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Audited list of payments", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["items", "nextOffset"],
+            "properties": {
+              "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/PaymentSummary" } },
+              "nextOffset": { "type": ["integer", "null"], "minimum": 0 }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/payments/{paymentId}/discrepancies": {
+      "post": {
+        "operationId": "ReportClaimPaymentDiscrepancy",
+        "x-permission": "ClaimFinance.Read+PaymentDiscrepancy.Report",
+        "x-roles": ["Broker"],
+        "summary": "Report a discrepancy against the current version of a recorded payment",
+        "description": "The report keeps the payment and its original receipt reference. The amount, payment state and balance are unaffected. The reporter needs current financial access, an independent reporting permission and an MFA-backed session.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "paymentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["paymentVersionNumber", "reason"],
+          "properties": {
+            "paymentVersionNumber": { "type": "integer", "minimum": 1 },
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+          }
+        } } } },
+        "responses": {
+          "201": {
+            "description": "Discrepancy recorded or replayed",
+            "headers": { "Idempotency-Replayed": { "schema": { "type": "string", "const": "true" } } },
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["discrepancyId", "paymentId", "paymentVersionNumber", "state", "reportedAt"],
+              "properties": {
+                "discrepancyId": { "type": "string", "format": "uuid" },
+                "paymentId": { "type": "string", "format": "uuid" },
+                "paymentVersionNumber": { "type": "integer", "minimum": 1 },
+                "state": { "const": "Open" },
+                "reportedAt": { "type": "string", "format": "date-time" }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "code payment_version_changed, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/financial-summary": {
       "get": {
         "operationId": "GetClaimFinancialSummary",
@@ -312,6 +389,17 @@
           "recipientPartyId": { "type": ["string", "null"], "format": "uuid" },
           "assessmentAssignmentId": { "type": ["string", "null"], "format": "uuid" },
           "assessmentReportVersion": { "type": ["integer", "null"], "minimum": 1 }
+        }
+      },
+      "PaymentSummary": {
+        "type": "object",
+        "required": ["paymentId", "versionNumber", "state", "paymentDate", "amountRials"],
+        "properties": {
+          "paymentId": { "type": "string", "format": "uuid" },
+          "versionNumber": { "type": "integer", "minimum": 1 },
+          "state": { "enum": ["Valid", "SuspectedDuplicate", "Discrepancy", "Voided"] },
+          "paymentDate": { "type": "string", "format": "date" },
+          "amountRials": { "type": "string", "pattern": "^[0-9]+$" }
         }
       },
       "FinancialSummary": {

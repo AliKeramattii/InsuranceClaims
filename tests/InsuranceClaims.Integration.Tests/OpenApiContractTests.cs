@@ -66,7 +66,7 @@ public sealed class OpenApiContractTests
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
-                    or "AcceptAssessmentOffer",
+                    or "AcceptAssessmentOffer" or "ReportClaimPaymentDiscrepancy",
                 headers.Contains("Idempotency-Key"));
             Assert.Contains("default", operation.Statuses);
             if (!endpoint.Anonymous)
@@ -145,6 +145,7 @@ public sealed class OpenApiContractTests
                     .Replace("{version}", "1", StringComparison.Ordinal)
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{requestId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{paymentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 

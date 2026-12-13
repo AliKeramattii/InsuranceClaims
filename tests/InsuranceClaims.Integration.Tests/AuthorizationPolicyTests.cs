@@ -79,6 +79,8 @@ public sealed class AuthorizationPolicyTests
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid} -> ClaimDraft.Manage",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/history -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/financial-summary -> ClaimFinance.Read",
+            "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/payments -> ClaimFinance.Read",
+            "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/{paymentId:guid}/discrepancies -> ClaimFinance.Read+PaymentDiscrepancy.Report",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/cancel -> ClaimDraft.Cancel",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Read",
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Manage",

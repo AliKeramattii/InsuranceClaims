@@ -8,6 +8,7 @@ internal sealed partial class ClmDbContext
     public DbSet<ClaimAmountDecision> AmountDecisions => Set<ClaimAmountDecision>();
     public DbSet<ClaimPayment> Payments => Set<ClaimPayment>();
     public DbSet<ClaimPaymentVersion> PaymentVersions => Set<ClaimPaymentVersion>();
+    public DbSet<ClaimPaymentDiscrepancy> PaymentDiscrepancies => Set<ClaimPaymentDiscrepancy>();
 
     private void ConfigureFinancialModel(ModelBuilder modelBuilder)
     {
@@ -66,6 +67,21 @@ internal sealed partial class ClmDbContext
                     "[State] <> 'Voided' OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0)");
             });
         });
+
+        modelBuilder.Entity<ClaimPaymentDiscrepancy>(discrepancy =>
+        {
+            discrepancy.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.PaymentId, x.DiscrepancyId });
+            discrepancy.Property(x => x.Reason).HasMaxLength(500);
+            discrepancy.Property(x => x.State).IsCode();
+            discrepancy.HasOne<ClaimPaymentVersion>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.PaymentId, x.PaymentVersionNumber });
+            discrepancy.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            discrepancy.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentDiscrepancy_State", "[State] = 'Open'");
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentDiscrepancy_Reason", "LEN([Reason]) > 0");
+            });
+        });
     }
 }
 
@@ -109,4 +125,19 @@ internal sealed class ClaimPaymentVersion
     public string? Reason { get; set; }
     public Guid RecordedByAccountId { get; set; }
     public DateTimeOffset RecordedAt { get; set; }
+}
+
+internal sealed class ClaimPaymentDiscrepancy
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public Guid PaymentId { get; set; }
+    public Guid DiscrepancyId { get; set; }
+    public int PaymentVersionNumber { get; set; }
+    public string State { get; set; } = "Open";
+    public required string Reason { get; set; }
+    public DateTimeOffset ReportedAt { get; set; }
+    public Guid ReportedByAccountId { get; set; }
+    public Guid ReportingOrganizationId { get; set; }
 }

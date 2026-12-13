@@ -102,6 +102,9 @@ public static class TenantOperations
     public static TenantOperation ReadClaimFinancials { get; } =
         new("ClaimFinance.Read", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation ReportPaymentDiscrepancies { get; } =
+        new("PaymentDiscrepancy.Report", "PaymentDiscrepancy", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 

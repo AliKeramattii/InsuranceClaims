@@ -46,6 +46,11 @@ internal static partial class ClaimDraftEndpoints
             .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
             .WithName("GetClaimFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
+        claims.MapGet("{requestId:guid}/payments", ListPaymentsAsync)
+            .WithName("ListClaimPayments").RequirePermission(TenantOperations.ReadClaimFinancials);
+        claims.MapPost("{requestId:guid}/payments/{paymentId:guid}/discrepancies", ReportPaymentDiscrepancyAsync)
+            .WithName("ReportClaimPaymentDiscrepancy").RequirePermission(TenantOperations.ReadClaimFinancials)
+            .RequirePermission(TenantOperations.ReportPaymentDiscrepancies);
     }
 
     private static async Task<IResult> ListAsync(Guid caseId, ICaseDirectory cases, ClmDbContext database,
@@ -115,18 +120,9 @@ internal static partial class ClaimDraftEndpoints
         ICaseDirectory cases, ICurrentTenant tenant, IAuditTrail audit, IOperationLedger ledger,
         TimeProvider clock, CancellationToken cancellationToken)
     {
-        const string HeaderName = "Idempotency-Key";
-        if (http.Request.Headers[HeaderName] is not [{ } key])
+        if (IdempotencyKeyProblem(http, out string key) is { } invalid)
         {
-            return new ApiProblem(StatusCodes.Status400BadRequest, "idempotency_key_required");
-        }
-
-        if (key.Length is < 8 or > 128 || key.Any(x => !char.IsAsciiLetterOrDigit(x) && x is not ('-' or '_')))
-        {
-            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
-            {
-                [HeaderName] = ["Must be 8 to 128 ASCII letters, digits, hyphens or underscores."],
-            });
+            return invalid;
         }
 
         TenantContext actor = Tenant(tenant);
@@ -368,6 +364,28 @@ internal static partial class ClaimDraftEndpoints
     }
 
     private static void SetETag(HttpContext http, string version) => http.Response.Headers.ETag = Quoted(version);
+
+    private static ApiProblem? IdempotencyKeyProblem(HttpContext http, out string key)
+    {
+        const string Header = "Idempotency-Key";
+        key = "";
+        if (http.Request.Headers[Header] is not [{ } value])
+        {
+            return new ApiProblem(StatusCodes.Status400BadRequest, "idempotency_key_required");
+        }
+
+        if (value.Length is < 8 or > 128 || value.Any(x => !char.IsAsciiLetterOrDigit(x) && x is not ('-' or '_')))
+        {
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
+            {
+                [Header] = ["Must be 8 to 128 ASCII letters, digits, hyphens or underscores."],
+            });
+        }
+
+        key = value;
+        return null;
+    }
+
     private static ApiProblem Unavailable() => new(StatusCodes.Status404NotFound);
     private static ApiProblem Conflict(string code) => new(StatusCodes.Status409Conflict, code);
     private static ApiProblem Stale() => new(StatusCodes.Status412PreconditionFailed);

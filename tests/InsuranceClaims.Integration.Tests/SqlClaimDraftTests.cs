@@ -57,6 +57,36 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal("-25", summary.GetProperty("balanceRials").GetString());
         Assert.Equal("25", summary.GetProperty("overpaymentRials").GetString());
         Assert.Contains(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimFinance.Read");
+
+        string payments = created.Headers.Location!.OriginalString + "/payments";
+        using HttpResponseMessage paymentList = await broker.GetAsync(payments, Cancel);
+        Assert.Equal(HttpStatusCode.OK, paymentList.StatusCode);
+        var current = Assert.Single((await ReadBodyAsync(paymentList)).GetProperty("items").EnumerateArray(),
+            x => x.GetProperty("amountRials").GetString() == "55");
+        Guid paymentId = current.GetProperty("paymentId").GetGuid();
+        int paymentVersion = current.GetProperty("versionNumber").GetInt32();
+        string reportPath = payments + $"/{paymentId}/discrepancies";
+        var report = new { paymentVersionNumber = paymentVersion, reason = "Synthetic discrepancy report" };
+        const string Key = "synthetic-financial-discrepancy";
+        using HttpResponseMessage unauthorizedReport = await broker.PostWithKeyAsync(reportPath, report, Key);
+        await AssertProblemAsync(unauthorizedReport, HttpStatusCode.Forbidden, "permission_denied");
+
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ReportPaymentDiscrepancies);
+        using HttpResponseMessage stale = await broker.PostWithKeyAsync(reportPath,
+            new { paymentVersionNumber = paymentVersion - 1, report.reason }, Key);
+        await AssertProblemAsync(stale, HttpStatusCode.Conflict, "payment_version_changed");
+        using HttpResponseMessage recorded = await broker.PostWithKeyAsync(reportPath, report, Key);
+        Assert.Equal(HttpStatusCode.Created, recorded.StatusCode);
+        using HttpResponseMessage replayed = await broker.PostWithKeyAsync(reportPath, report, Key);
+        Assert.Equal(HttpStatusCode.Created, replayed.StatusCode);
+        Assert.Equal("true", Assert.Single(replayed.Headers.GetValues("Idempotency-Replayed")));
+        Assert.Equal((await ReadBodyAsync(recorded)).GetProperty("discrepancyId").GetGuid(),
+            (await ReadBodyAsync(replayed)).GetProperty("discrepancyId").GetGuid());
+        Assert.Single(await data.AuditAsync(data.A), x => x.ActionCode == "PaymentDiscrepancy.Report");
+        Assert.Single(await data.OutboxAsync(data.A), x => x.EventType == "PaymentDiscrepancyReported");
+
+        using HttpResponseMessage unchanged = await broker.GetAsync(path, Cancel);
+        Assert.Equal("125", (await ReadBodyAsync(unchanged)).GetProperty("paidAmountRials").GetString());
     }
 
     private static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId)
