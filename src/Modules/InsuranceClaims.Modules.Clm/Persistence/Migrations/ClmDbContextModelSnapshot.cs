@@ -98,10 +98,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(32)");
 
+                    b.Property<Guid?>("InsurerOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("RecipientPartyId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("OwnerTenantId", "CaseId", "RequestId", "VersionNumber");
+
+                    b.HasIndex("InsurerOrganizationId");
 
                     b.ToTable("Clm_ClaimVersion", "dbo", t =>
                         {

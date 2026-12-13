@@ -119,6 +119,65 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/referral-destination": {
+      "get": {
+        "operationId": "GetClaimReferralDestination",
+        "x-permission": "ClaimDraft.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read the proposed insurer and the currently available insurer organizations",
+        "description": "The options come from active bilateral relationships of the owning brokerage. The proposed insurer may remain recorded after its relationship ends. Coverage evidence and eligibility to submit are checked separately.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proposed destination and insurer options",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReferralDestination" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "put": {
+        "operationId": "SetClaimReferralDestination",
+        "x-permission": "ClaimDraft.Manage",
+        "x-roles": ["Broker"],
+        "summary": "Select or clear the proposed insurer for an open case's draft",
+        "description": "A selection requires a current active relationship with both approvals. This only records the proposal. Sending the request remains subject to coverage and version evidence.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["insurerOrganizationId"],
+            "properties": {
+              "insurerOrganizationId": { "type": ["string", "null"], "format": "uuid", "description": "An available insurer organization ID, or null to clear the proposal." }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Draft" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "code claim_not_editable or insurer_relationship_unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/history": {
       "get": {
         "operationId": "GetClaimHistory",
@@ -232,6 +291,24 @@
           "assessmentReportVersion": { "type": ["integer", "null"], "minimum": 1 }
         }
       },
+      "ReferralDestination": {
+        "type": "object",
+        "required": ["insurerOrganizationId", "availableInsurers"],
+        "properties": {
+          "insurerOrganizationId": { "type": ["string", "null"], "format": "uuid" },
+          "availableInsurers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["organizationId", "displayName"],
+              "properties": {
+                "organizationId": { "type": "string", "format": "uuid" },
+                "displayName": { "type": "string", "maxLength": 200 }
+              }
+            }
+          }
+        }
+      },
       "Activity": {
         "type": "object",
         "required": ["actionCode", "occurredAt", "resourceVersion"],
@@ -261,7 +338,8 @@
             "properties": {
               "caseId": { "type": "string", "format": "uuid" },
               "versionNumber": { "type": "integer", "const": 1 },
-              "cancellationReason": { "type": "string", "minLength": 1, "maxLength": 500 }
+              "cancellationReason": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "insurerOrganizationId": { "type": "string", "format": "uuid" }
             }
           }
         ]

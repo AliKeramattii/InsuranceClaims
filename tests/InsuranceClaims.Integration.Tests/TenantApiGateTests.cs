@@ -43,6 +43,8 @@ public sealed class TenantApiGateTests
         { "POST", "/api/cases/11111111-1111-1111-1111-111111111111/claims" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/claims/22222222-2222-2222-2222-222222222222" },
         { "PUT", "/api/cases/11111111-1111-1111-1111-111111111111/claims/22222222-2222-2222-2222-222222222222" },
+        { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/claims/22222222-2222-2222-2222-222222222222/referral-destination" },
+        { "PUT", "/api/cases/11111111-1111-1111-1111-111111111111/claims/22222222-2222-2222-2222-222222222222/referral-destination" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/assessment" },
         { "GET", "/api/assessment-offers/mine" },
         { "POST", "/api/assessment-offers/66666666-6666-6666-6666-666666666666/accept" },

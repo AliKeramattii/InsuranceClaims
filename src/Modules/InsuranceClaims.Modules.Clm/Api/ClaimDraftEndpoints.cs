@@ -16,7 +16,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace InsuranceClaims.Modules.Clm.Api;
 
-internal static class ClaimDraftEndpoints
+internal static partial class ClaimDraftEndpoints
 {
     private const int InitialVersion = 1;
     private const int ListLimit = 100;
@@ -40,6 +40,10 @@ internal static class ClaimDraftEndpoints
             .RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapPost("{requestId:guid}/cancel", CancelAsync).WithName("CancelClaimDraft")
             .RequirePermission(TenantOperations.CancelClaimDrafts);
+        claims.MapGet("{requestId:guid}/referral-destination", GetReferralDestinationAsync)
+            .WithName("GetClaimReferralDestination").RequirePermission(TenantOperations.ReadClaimDrafts);
+        claims.MapPut("{requestId:guid}/referral-destination", SetReferralDestinationAsync)
+            .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
     }
 
     private static async Task<IResult> ListAsync(Guid caseId, ICaseDirectory cases, ClmDbContext database,
@@ -62,13 +66,7 @@ internal static class ClaimDraftEndpoints
     private static async Task<IResult> GetAsync(Guid caseId, Guid requestId, HttpContext http, ClmDbContext database,
         CancellationToken cancellationToken)
     {
-        var result = await (
-            from request in database.Requests.AsNoTracking()
-            join version in database.Versions.AsNoTracking()
-                on new { request.OwnerTenantId, request.CaseId, request.RequestId }
-                equals new { version.OwnerTenantId, version.CaseId, version.RequestId }
-            where request.CaseId == caseId && request.RequestId == requestId && version.VersionNumber == InitialVersion
-            select new { Request = request, Version = version }).SingleOrDefaultAsync(cancellationToken);
+        CurrentDraft? result = await ReadDraftAsync(database, caseId, requestId, cancellationToken);
         if (result is null)
         {
             return Unavailable();
@@ -77,6 +75,15 @@ internal static class ClaimDraftEndpoints
         SetETag(http, VersionOf(result.Request));
         return Results.Ok(Detail(result.Request, result.Version));
     }
+
+    private static Task<CurrentDraft?> ReadDraftAsync(ClmDbContext database, Guid caseId, Guid requestId,
+        CancellationToken cancellationToken) =>
+        (from request in database.Requests.AsNoTracking()
+         join version in database.Versions.AsNoTracking()
+             on new { request.OwnerTenantId, request.CaseId, request.RequestId }
+             equals new { version.OwnerTenantId, version.CaseId, version.RequestId }
+         where request.CaseId == caseId && request.RequestId == requestId && version.VersionNumber == InitialVersion
+         select new CurrentDraft(request, version)).SingleOrDefaultAsync(cancellationToken);
 
     private static async Task<IResult> HistoryAsync(Guid caseId, Guid requestId, int? offset, int? limit,
         ClmDbContext database, IResourceActivity activity, CancellationToken cancellationToken)
@@ -235,21 +242,8 @@ internal static class ClaimDraftEndpoints
         version.RecipientPartyId = body.RecipientPartyId;
         version.AssessmentAssignmentId = body.AssessmentAssignmentId;
         version.AssessmentReportVersion = body.AssessmentReportVersion;
-        request.UpdatedAt = clock.GetUtcNow();
-        database.Entry(request).Property(x => x.UpdatedAt).IsModified = true;
-
-        try
-        {
-            await database.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Stale();
-        }
-        await RecordAsync(shared, request, Tenant(tenant), UpdateAction, DraftUpdated, audit, ledger, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        SetETag(http, VersionOf(request));
-        return Results.Ok(Detail(request, version));
+        return await SaveDraftChangeAsync(transaction, database, request, version, http, Tenant(tenant),
+            UpdateAction, DraftUpdated, audit, ledger, clock, cancellationToken);
     }
 
     private static async Task<IResult> CancelAsync(Guid caseId, Guid requestId, ClaimCancellationInput body,
@@ -288,7 +282,17 @@ internal static class ClaimDraftEndpoints
             && x.VersionNumber == InitialVersion, cancellationToken);
         request.State = Cancelled;
         request.CancellationReason = reason;
+        return await SaveDraftChangeAsync(transaction, database, request, version, http, Tenant(tenant),
+            TenantOperations.CancelClaimDrafts.Code, DraftCancelled, audit, ledger, clock, cancellationToken);
+    }
+
+    private static async Task<IResult> SaveDraftChangeAsync(IDbContextTransaction transaction, ClmDbContext database,
+        ClaimRequest request, ClaimVersion version, HttpContext http, TenantContext actor, string action,
+        string eventType, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
         request.UpdatedAt = clock.GetUtcNow();
+        database.Entry(request).Property(x => x.UpdatedAt).IsModified = true;
         try
         {
             await database.SaveChangesAsync(cancellationToken);
@@ -297,8 +301,8 @@ internal static class ClaimDraftEndpoints
         {
             return Stale();
         }
-        await RecordAsync(shared, request, Tenant(tenant), TenantOperations.CancelClaimDrafts.Code, DraftCancelled,
-            audit, ledger, cancellationToken);
+        await RecordAsync(transaction.GetDbTransaction(), request, actor, action, eventType, audit, ledger,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         SetETag(http, VersionOf(request));
         return Results.Ok(Detail(request, version));
@@ -338,7 +342,7 @@ internal static class ClaimDraftEndpoints
     private static ClaimDraftDetail Detail(ClaimRequest request, ClaimVersion version) => new(
         request.CaseId, request.RequestId, request.State, request.CreatedAt, request.UpdatedAt, version.VersionNumber,
         version.ClaimKind, version.RecipientPartyId, version.AssessmentAssignmentId, version.AssessmentReportVersion,
-        request.CancellationReason);
+        request.CancellationReason, version.InsurerOrganizationId);
 
     private static IResult Created(HttpContext http, ClaimDraftDetail body, string version)
     {
@@ -365,6 +369,8 @@ internal static class ClaimDraftEndpoints
     private static ApiProblem Unavailable() => new(StatusCodes.Status404NotFound);
     private static ApiProblem Conflict(string code) => new(StatusCodes.Status409Conflict, code);
     private static ApiProblem Stale() => new(StatusCodes.Status412PreconditionFailed);
+
+    private sealed record CurrentDraft(ClaimRequest Request, ClaimVersion Version);
 }
 
 internal sealed record ClaimDraftInput(string? ClaimKind, Guid? RecipientPartyId, Guid? AssessmentAssignmentId,
@@ -374,6 +380,7 @@ internal sealed record ClaimDraftList(IReadOnlyList<ClaimDraftSummary> Items);
 internal sealed record ClaimDraftDetail(Guid CaseId, Guid RequestId, string State, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, int VersionNumber, string? ClaimKind, Guid? RecipientPartyId,
     Guid? AssessmentAssignmentId, int? AssessmentReportVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CancellationReason = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CancellationReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InsurerOrganizationId = null);
 internal sealed record ClaimCancellationInput(string? Reason);
 internal sealed record ClaimHistory(IReadOnlyList<ResourceActivity> Items, int? NextOffset);

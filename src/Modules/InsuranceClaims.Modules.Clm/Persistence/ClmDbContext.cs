@@ -55,6 +55,7 @@ internal sealed class ClmDbContext(DbContextOptions<ClmDbContext> options, ICurr
             version.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.VersionNumber });
             version.Property(x => x.VersionNumber).ValueGeneratedNever();
             version.Property(x => x.ClaimKind).IsCode();
+            version.HasIndex(x => x.InsurerOrganizationId);
             version.HasOne<ClaimRequest>().WithMany()
                 .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
             version.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);

@@ -35,6 +35,16 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
         using HttpResponseMessage foreignList = await outsider.GetAsync(collection, Cancel);
         await AssertProblemAsync(foreignList, HttpStatusCode.NotFound, "resource_unavailable");
+        string destination = path + "/referral-destination";
+        using HttpResponseMessage foreignOptions = await outsider.GetAsync(destination, Cancel);
+        await AssertProblemAsync(foreignOptions, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage options = await broker.GetAsync(destination, Cancel);
+        Assert.Equal(HttpStatusCode.OK, options.StatusCode);
+        Assert.Equal(version, options.Headers.ETag!.Tag);
+        Assert.Empty((await ReadBodyAsync(options)).GetProperty("availableInsurers").EnumerateArray());
+        using HttpResponseMessage unverified = await broker.PutIfMatchAsync(destination,
+            new { insurerOrganizationId = data.B.Broker.OrganizationId }, version);
+        await AssertProblemAsync(unverified, HttpStatusCode.Conflict, "insurer_relationship_unavailable");
         using HttpResponseMessage noSuchParty = await broker.PutIfMatchAsync(path,
             new { claimKind = "Financial", recipientPartyId = Guid.NewGuid() }, version);
         await AssertProblemAsync(noSuchParty, HttpStatusCode.BadRequest, "invalid_request");
