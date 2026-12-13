@@ -24,3 +24,15 @@ internal sealed class ClaimVersion
     public int? AssessmentReportVersion { get; set; }
     public Guid? InsurerOrganizationId { get; set; }
 }
+
+internal sealed class ClaimDraftItem
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public int ClaimVersionNumber { get; set; }
+    public Guid ItemId { get; set; }
+    public int Position { get; set; }
+    public required string Description { get; set; }
+    public Guid? AffectedPartyId { get; set; }
+}

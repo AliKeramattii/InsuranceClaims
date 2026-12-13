@@ -196,7 +196,7 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.OK, readiness.StatusCode);
         Assert.Equal(updated.Headers.ETag, readiness.Headers.ETag);
         Assert.Equal(
-            ["insurer_required", "recipient_required", "approved_report_required",
+            ["insurer_required", "recipient_required", "approved_report_required", "claim_items_required",
                 "coverage_evidence_unavailable", "eligible_claim_items_unavailable"],
             (await ReadBodyAsync(readiness)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString()));
         using HttpResponseMessage foreignReadiness = await outsider.GetAsync(path + "/submission-readiness", Cancel);
@@ -219,6 +219,25 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         using HttpResponseMessage detail = await broker.GetAsync(path, Cancel);
         Assert.Equal(updated.Headers.ETag, detail.Headers.ETag);
         Assert.Equal("Financial", (await ReadBodyAsync(detail)).GetProperty("claimKind").GetString());
+
+        string itemsPath = path + "/items";
+        using HttpResponseMessage foreignItems = await outsider.GetAsync(itemsPath, Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, foreignItems.StatusCode);
+        using HttpResponseMessage newItem = await broker.PutIfMatchAsync(itemsPath,
+            new { items = new[] { new { description = "Synthetic proposed damage" } } }, updated.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, newItem.StatusCode);
+        Guid itemId = Assert.Single((await ReadBodyAsync(newItem)).GetProperty("items").EnumerateArray())
+            .GetProperty("itemId").GetGuid();
+        using HttpResponseMessage items = await broker.GetAsync(itemsPath, Cancel);
+        Assert.Equal(newItem.Headers.ETag, items.Headers.ETag);
+        Assert.Equal(itemId, Assert.Single((await ReadBodyAsync(items)).GetProperty("items").EnumerateArray()).GetProperty("itemId").GetGuid());
+        using HttpResponseMessage oldTag = await broker.PutIfMatchAsync(itemsPath, new { items = Array.Empty<object>() },
+            updated.Headers.ETag!.Tag);
+        await AssertProblemAsync(oldTag, HttpStatusCode.PreconditionFailed, "stale_version");
+        using HttpResponseMessage itemsReadiness = await broker.GetAsync(path + "/submission-readiness", Cancel);
+        var itemBlockers = (await ReadBodyAsync(itemsReadiness)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString());
+        Assert.DoesNotContain("claim_items_required", itemBlockers);
+        Assert.Contains("eligible_claim_items_unavailable", itemBlockers);
 
         Assert.Equal(2, (await data.AuditAsync(data.A)).Count(x => x.ActionCode == "ClaimDraft.Create"));
         Assert.Single(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimDraft.Update");

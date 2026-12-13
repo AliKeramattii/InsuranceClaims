@@ -44,6 +44,10 @@ internal static partial class ClaimDraftEndpoints
             .WithName("GetClaimReferralDestination").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapGet("{requestId:guid}/submission-readiness", GetSubmissionReadinessAsync)
             .WithName("GetClaimSubmissionReadiness").RequirePermission(TenantOperations.ReadClaimDrafts);
+        claims.MapGet("{requestId:guid}/items", ListDraftItemsAsync)
+            .WithName("ListClaimDraftItems").RequirePermission(TenantOperations.ReadClaimDrafts);
+        claims.MapPut("{requestId:guid}/items", ReplaceDraftItemsAsync)
+            .WithName("ReplaceClaimDraftItems").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapPut("{requestId:guid}/referral-destination", SetReferralDestinationAsync)
             .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
@@ -289,7 +293,7 @@ internal static partial class ClaimDraftEndpoints
     private static async Task<IResult> SaveDraftChangeAsync(IDbContextTransaction transaction, ClmDbContext database,
         ClaimRequest request, ClaimVersion version, HttpContext http, TenantContext actor, string action,
         string eventType, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, object? responseBody = null)
     {
         request.UpdatedAt = clock.GetUtcNow();
         database.Entry(request).Property(x => x.UpdatedAt).IsModified = true;
@@ -305,7 +309,7 @@ internal static partial class ClaimDraftEndpoints
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         SetETag(http, VersionOf(request));
-        return Results.Ok(Detail(request, version));
+        return Results.Ok(responseBody ?? Detail(request, version));
     }
 
     internal static Dictionary<string, string[]> Validate(ClaimDraftInput body)

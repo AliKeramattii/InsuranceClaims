@@ -260,6 +260,7 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Clm_ClaimPayment WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimAmountDecision WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimReferral WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Clm_ClaimDraftItem WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimRequest WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_ReportAttachment WHERE OwnerTenantId = @tenant;

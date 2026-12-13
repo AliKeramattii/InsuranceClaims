@@ -75,6 +75,17 @@ internal static partial class ClaimDraftEndpoints
         }
 
         // The approved sources for these independent prerequisites are still unavailable.
+        List<Guid?> itemParties = await DraftItems(database, draft.Version)
+            .Select(x => x.AffectedPartyId).ToListAsync(cancellationToken);
+        if (itemParties.Count == 0)
+        {
+            blockers.Add("claim_items_required");
+        }
+        else if (!await cases.AreAllPartiesAsync(caseId,
+            [.. itemParties.OfType<Guid>().Distinct()], cancellationToken))
+        {
+            blockers.Add("claim_item_party_not_in_case");
+        }
         blockers.Add("coverage_evidence_unavailable");
         blockers.Add("eligible_claim_items_unavailable");
         http.Response.Headers.CacheControl = "no-store";

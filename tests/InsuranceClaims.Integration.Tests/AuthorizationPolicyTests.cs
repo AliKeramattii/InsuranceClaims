@@ -88,6 +88,8 @@ public sealed class AuthorizationPolicyTests
             "GET /api/insurer/claim-referrals/{referralId:guid} -> ClaimReferral.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/submission-readiness -> ClaimDraft.Read",
+            "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/items -> ClaimDraft.Read",
+            "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/items -> ClaimDraft.Manage",
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Manage",
             "GET /api/brand/ -> Brand.Read",
             "GET /api/brand/history -> Brand.Read",

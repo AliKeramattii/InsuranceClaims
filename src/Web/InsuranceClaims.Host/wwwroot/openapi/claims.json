@@ -219,6 +219,57 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/items": {
+      "get": {
+        "operationId": "ListClaimDraftItems",
+        "x-permission": "ClaimDraft.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read the proposed items of the claim draft",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/ClaimDraftItems" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "put": {
+        "operationId": "ReplaceClaimDraftItems",
+        "x-permission": "ClaimDraft.Manage",
+        "x-roles": ["Broker"],
+        "summary": "Replace the proposed items of an open case's draft",
+        "description": "Reuse itemId for an existing item and omit it for a new item. An affected party must belong to this case. A proposed item does not constitute validated coverage or entitlement.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["items"],
+          "properties": {
+            "items": { "type": "array", "items": { "$ref": "#/components/schemas/ClaimDraftItemInput" } }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/ClaimDraftItems" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "code claim_not_editable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/submission-readiness": {
       "get": {
         "operationId": "GetClaimSubmissionReadiness",
@@ -241,7 +292,8 @@
                 "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
                   "case_not_open", "claim_not_draft", "claim_kind_required", "insurer_required",
                   "insurer_relationship_unavailable", "recipient_required", "recipient_not_in_case",
-                  "approved_report_required", "bodily_report_evidence_unavailable",
+                  "approved_report_required", "bodily_report_evidence_unavailable", "claim_items_required",
+                  "claim_item_party_not_in_case",
                   "coverage_evidence_unavailable", "eligible_claim_items_unavailable"
                 ] } }
               }
@@ -389,6 +441,20 @@
     },
     "headers": { "ETag": { "description": "Strong version tag of the draft", "schema": { "type": "string" } } },
     "responses": {
+      "ClaimDraftItems": {
+        "description": "Proposed items and the claim's current ETag",
+        "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["items"],
+          "properties": {
+            "items": { "type": "array", "items": { "allOf": [
+              { "$ref": "#/components/schemas/ClaimDraftItemInput" },
+              { "required": ["itemId"] }
+            ] } }
+          }
+        } } }
+      },
       "Draft": {
         "description": "Draft details",
         "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
@@ -416,6 +482,15 @@
       }
     },
     "schemas": {
+      "ClaimDraftItemInput": {
+        "type": "object",
+        "required": ["description"],
+        "properties": {
+          "itemId": { "type": ["string", "null"], "format": "uuid" },
+          "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "affectedPartyId": { "type": ["string", "null"], "format": "uuid" }
+        }
+      },
       "DraftInput": {
         "type": "object",
         "description": "Omitted values clear the corresponding draft fields. The two report fields must appear together for a Financial draft and identify an approved report of this case. The recipient reference may only identify a party of this case.",

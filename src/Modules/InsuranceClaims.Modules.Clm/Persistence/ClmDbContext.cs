@@ -11,6 +11,7 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
 
     public DbSet<ClaimRequest> Requests => Set<ClaimRequest>();
     public DbSet<ClaimVersion> Versions => Set<ClaimVersion>();
+    public DbSet<ClaimDraftItem> DraftItems => Set<ClaimDraftItem>();
 
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
@@ -73,6 +74,20 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
 
         ConfigureFinancialModel(modelBuilder);
         ConfigureReferralModel(modelBuilder);
+        modelBuilder.Entity<ClaimDraftItem>(item =>
+        {
+            item.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ClaimVersionNumber, x.ItemId });
+            item.Property(x => x.ItemId).ValueGeneratedNever();
+            item.Property(x => x.Description).HasMaxLength(500);
+            item.HasOne<ClaimVersion>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ClaimVersionNumber });
+            item.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            item.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Clm_ClaimDraftItem_Position", "[Position] > 0");
+                t.HasCheckConstraint("CK_Clm_ClaimDraftItem_Description", "LEN([Description]) > 0");
+            });
+        });
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }
 }

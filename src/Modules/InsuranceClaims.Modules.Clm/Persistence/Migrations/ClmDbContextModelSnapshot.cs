@@ -64,6 +64,44 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimDraftItem", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ClaimVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AffectedPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber", "ItemId");
+
+                    b.ToTable("Clm_ClaimDraftItem", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimDraftItem_Description", "LEN([Description]) > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimDraftItem_Position", "[Position] > 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -371,6 +409,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimDraftItem", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
                         .WithMany()
