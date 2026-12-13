@@ -34,14 +34,26 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         }
 
         var decisions = database.AmountDecisions.Where(x => x.CaseId == caseId);
+        var latestDecisions = decisions.Where(decision => !decisions.Any(later =>
+            later.RequestId == decision.RequestId && later.VersionNumber > decision.VersionNumber));
         var currentPayments = database.CurrentPaymentVersions(caseId).Where(x => x.State == "Valid");
-        bool outstanding = await decisions.Where(decision => !decisions.Any(later =>
-                later.RequestId == decision.RequestId && later.VersionNumber > decision.VersionNumber))
-            .AnyAsync(decision => decision.AmountRials > currentPayments.Where(x => x.RequestId == decision.RequestId)
-                .Sum(x => x.AmountRials), cancellationToken);
-        if (outstanding)
+        var balances = latestDecisions.Select(decision => new
+        {
+            Approved = decision.AmountRials,
+            Paid = currentPayments.Where(payment => payment.RequestId == decision.RequestId).Sum(payment => payment.AmountRials),
+        });
+        if (await balances.AnyAsync(balance => balance.Approved > balance.Paid, cancellationToken))
         {
             blockers.Add("payment_outstanding");
+        }
+        if (await balances.AnyAsync(balance => balance.Approved < balance.Paid, cancellationToken))
+        {
+            blockers.Add("payment_excess");
+        }
+        if (await currentPayments.AnyAsync(payment => !decisions.Any(decision => decision.RequestId == payment.RequestId),
+            cancellationToken))
+        {
+            blockers.Add("payment_basis_missing");
         }
         return blockers;
     }

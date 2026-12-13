@@ -108,7 +108,10 @@ internal static partial class CaseEndpoints
             blockers.AddRange(await check.ListBlockersAsync(caseId, cancellationToken));
         }
 
-        blockers.Add("closure_evidence_unavailable");
+        if (http.RequestServices.GetService<ICaseClosureEvidence>() is null)
+        {
+            blockers.Add("closure_evidence_unavailable");
+        }
         TenantContext actor = Required(tenant);
         await audit.RecordDisclosureAsync(new AuditEffect("Case.ReadClosureReadiness", actor.AccountId,
             actor.TenantId, actor.OrganizationId, ResourceKind, caseId)

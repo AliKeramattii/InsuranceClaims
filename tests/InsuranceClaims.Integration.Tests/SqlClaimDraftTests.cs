@@ -58,6 +58,12 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal("25", summary.GetProperty("overpaymentRials").GetString());
         Assert.Contains(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimFinance.Read");
 
+        string readiness = $"/api/cases/{data.A.CaseId}/closure-readiness";
+        using HttpResponseMessage overpaid = await broker.GetAsync(readiness, Cancel);
+        var beforeReport = (await ReadBodyAsync(overpaid)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString());
+        Assert.Contains("payment_excess", beforeReport);
+        Assert.DoesNotContain("financial_discrepancy_open", beforeReport);
+
         string payments = created.Headers.Location!.OriginalString + "/payments";
         using HttpResponseMessage paymentList = await broker.GetAsync(payments, Cancel);
         Assert.Equal(HttpStatusCode.OK, paymentList.StatusCode);
@@ -91,11 +97,12 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
 
         using HttpResponseMessage unchanged = await broker.GetAsync(path, Cancel);
         Assert.Equal("125", (await ReadBodyAsync(unchanged)).GetProperty("paidAmountRials").GetString());
-        using HttpResponseMessage closure = await broker.GetAsync($"/api/cases/{data.A.CaseId}/closure-readiness", Cancel);
+        using HttpResponseMessage closure = await broker.GetAsync(readiness, Cancel);
         Assert.Equal(HttpStatusCode.OK, closure.StatusCode);
         var blockers = (await ReadBodyAsync(closure)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString());
         Assert.Contains("claim_disposition_pending", blockers);
         Assert.Contains("financial_discrepancy_open", blockers);
+        Assert.Contains("payment_excess", blockers);
         Assert.DoesNotContain("payment_outstanding", blockers);
     }
 

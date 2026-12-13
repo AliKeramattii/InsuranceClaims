@@ -279,7 +279,7 @@
               "properties": {
                 "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
                   "case_not_open", "assessment_round_unresolved", "required_documents_open",
-                  "claim_disposition_pending", "financial_discrepancy_open", "payment_outstanding",
+                  "claim_disposition_pending", "financial_discrepancy_open", "payment_outstanding", "payment_excess", "payment_basis_missing",
                   "claim_objection_pending", "closure_evidence_unavailable"
                 ] } }
               }
