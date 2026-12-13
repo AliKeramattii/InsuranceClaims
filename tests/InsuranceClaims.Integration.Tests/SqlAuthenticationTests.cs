@@ -444,6 +444,32 @@ public sealed partial class SqlAuthenticationTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task SignOutAll_RevokesOtherDevicesForThatAccountOnly()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient caller = await s.SignedInAsync();
+        using HttpClient otherDevice = await s.SignedInAsync();
+        var otherAccount = s.Data.B.Broker;
+        using HttpClient unaffected = await s.Host.SignedInAsync(
+            otherAccount.AccountId, otherAccount.MembershipId, otherAccount.OrganizationId);
+
+        using HttpResponseMessage signedOut = await caller.PostAsync("/api/auth/sign-out-all", null, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
+
+        using HttpResponseMessage revoked = await otherDevice.GetAsync(Cases, Cancel);
+        await AssertProblemAsync(revoked, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage other = await unaffected.GetAsync("/api/auth/session", Cancel);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        Assert.Collection(await s.SessionsAsync(),
+            session => Assert.Equal("SignOutAll", session.RevocationReasonCode),
+            session => Assert.Equal("SignOutAll", session.RevocationReasonCode));
+
+        using HttpClient newDevice = await s.SignedInAsync();
+        using HttpResponseMessage fresh = await newDevice.GetAsync(Cases, Cancel);
+        Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+    }
+
+    [Fact]
     public async Task SigningInAgain_ReplacesTheBrowsersSession()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

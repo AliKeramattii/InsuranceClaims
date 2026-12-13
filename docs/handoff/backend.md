@@ -195,3 +195,8 @@
 
 - پس از `b2e49a3`، `GET/POST .../responses/{version}/objections/{objectionId}/reviews` سابقهٔ فقط‌افزودنی و آغاز بررسی داخلی با If-Match را فراهم می‌کند. اعتراض در انتظار، در حال بررسی یا معتبر و باز مانع خاتمه است. نتیجهٔ تخصصی به سند اسکن‌شده و ارائه‌دهندهٔ معتبر `IObjectionDeterminationEvidence` وابسته است (Q-018).
 - Migration `AddClaimObjectionReviews`. Release با ۶۵۲ PASS، صفر FAIL، ۳۰۴ SKIP. آزمون SQL تغییر وضعیت و گیت شواهد نوشته شده و در حساب محدود اجرا می‌شود.
+
+## خروج از همهٔ نشست‌ها
+
+- پس از `cc3ea0c`، `POST /api/auth/sign-out-all` با نشست جاری، HTTPS و CSRF همهٔ نشست‌های فعال همان حساب را در یک تراکنش ابطال می‌کند. ابتدا ابطال و ممیزی ثبت می‌شوند، سپس کوکی جاری پاک می‌شود.
+- Migration ندارد. Release با ۶۵۴ PASS، صفر FAIL، ۳۰۵ SKIP. آزمون چند دستگاه و استقلال حساب دیگر در SQL هنوز اجرا نشده است.

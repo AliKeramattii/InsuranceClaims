@@ -191,6 +191,31 @@ internal sealed class SessionService(
     private async Task<Guid?> TenantOfAsync(Guid? organizationId, CancellationToken cancellationToken) =>
         organizationId is Guid id ? await directory.FindTenantAsync(id, cancellationToken) : null;
 
+    internal async Task CloseAllAsync(Guid accountId, Guid initiatingSessionId, CancellationToken cancellationToken)
+    {
+        const string Reason = "SignOutAll";
+        DateTimeOffset now = clock.GetUtcNow();
+        await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
+        int closed = await database.ReferenceSessions
+            .Where(x => x.AccountId == accountId && x.SessionState == Active)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(x => x.SessionState, "Revoked")
+                .SetProperty(x => x.RevokedAt, now)
+                .SetProperty(x => x.RevocationReasonCode, Reason), cancellationToken);
+        if (closed > 0)
+        {
+            await audit.AppendAsync(transaction.GetDbTransaction(),
+                new AuditEffect("Session.SignOutAll", accountId, null, null, "Session", initiatingSessionId)
+                {
+                    AuditKind = "SecurityEvent",
+                    OutcomeCode = Reason,
+                }, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private static TimeSpan IdleLimit(bool organization) => organization
         ? AuthenticationPolicy.OrganizationSessionIdle
         : AuthenticationPolicy.PersonalSessionIdle;

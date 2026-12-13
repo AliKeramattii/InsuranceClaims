@@ -65,6 +65,7 @@ public sealed class AuthorizationPolicyTests
             "PUT /api/members/{membershipId:guid}/roles -> Role.Assign",
             "POST /api/members/{membershipId:guid}/deactivate -> Member.Manage",
             $"POST /api/auth/sign-out -> {AccessPolicies.SignedIn}",
+            $"POST /api/auth/sign-out-all -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/fresh-action -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/staff/otp -> {Anonymous}",
             $"POST /api/auth/staff/sign-in -> {Anonymous}",

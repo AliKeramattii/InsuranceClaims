@@ -37,6 +37,10 @@ internal static class AuthEndpoints
             .WithName("SignOut")
             .RequireAuthorization(AccessPolicies.SignedIn)
             .WithMetadata(new RequiresSessionMetadata());
+        auth.MapPost("sign-out-all", SignOutAllAsync)
+            .WithName("SignOutAll")
+            .RequireAuthorization(AccessPolicies.SignedIn)
+            .WithMetadata(new RequiresSessionMetadata());
         auth.MapPost("fresh-action", StartFreshActionAsync)
             .WithName("StartFreshAction")
             .RequireAuthorization(AccessPolicies.SignedIn)
@@ -189,6 +193,20 @@ internal static class AuthEndpoints
 
     private static Guid? CurrentSessionId(HttpContext http) =>
         Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.SessionId), out Guid id) ? id : null;
+
+    private static async Task<IResult> SignOutAllAsync(HttpContext http, CancellationToken cancellationToken)
+    {
+        if (CurrentSessionId(http) is not Guid sessionId
+            || !Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.AccountId), out Guid accountId))
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "authentication_required");
+        }
+
+        await http.RequestServices.GetRequiredService<SessionService>()
+            .CloseAllAsync(accountId, sessionId, cancellationToken);
+        await http.SignOutAsync(SessionCookie.Scheme);
+        return Results.NoContent();
+    }
 
     private static async Task<IResult> StartFreshActionAsync(FreshActionInput body, HttpContext http,
         FreshActionMfa fresh, CancellationToken cancellationToken)

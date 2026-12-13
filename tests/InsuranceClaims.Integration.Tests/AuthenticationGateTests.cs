@@ -148,13 +148,15 @@ public sealed class AuthenticationGateTests
         Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
-    [Fact]
-    public async Task SignOut_WithoutASession_Is401()
+    [Theory]
+    [InlineData("/api/auth/sign-out")]
+    [InlineData("/api/auth/sign-out-all")]
+    public async Task SignOut_WithoutASession_Is401(string path)
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync();
         using HttpClient client = host.Anonymous();
 
-        using HttpResponseMessage response = await client.PostAsync("/api/auth/sign-out", null, Cancel);
+        using HttpResponseMessage response = await client.PostAsync(path, null, Cancel);
 
         await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "authentication_required");
     }
@@ -198,6 +200,7 @@ public sealed class AuthenticationGateTests
     [InlineData("POST", SignIn)]
     [InlineData("POST", Otp)]
     [InlineData("POST", "/api/auth/sign-out")]
+    [InlineData("POST", "/api/auth/sign-out-all")]
     public async Task OverPlainHttp_TheSignInEndpointsAreRefused(string method, string path)
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
