@@ -27,14 +27,19 @@ internal static partial class ClaimDraftEndpoints
         }
         var records = await database.Objections.Where(x => x.ReferralId == response.ReferralId)
             .OrderBy(x => x.RecordedAt).ThenBy(x => x.ObjectionId).Skip(skip).Take(ListLimit + 1)
-            .ToListAsync(cancellationToken);
+            .Select(x => new
+            {
+                Objection = x,
+                State = database.ObjectionReviews.Where(review => review.ReferralId == x.ReferralId && review.ObjectionId == x.ObjectionId)
+                    .OrderByDescending(review => review.Sequence).Select(review => review.State).FirstOrDefault() ?? "PendingValidation",
+            }).ToListAsync(cancellationToken);
         TenantContext actor = Tenant(tenant);
         await audit.RecordDisclosureAsync(new AuditEffect("ClaimObjection.Read", actor.AccountId, actor.TenantId,
             actor.OrganizationId, "ClaimReferral", response.ReferralId) { AuditKind = "SensitiveAccess" }, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new
         {
-            items = records.Take(ListLimit).Select(x => ObjectionDetail(x, version)),
+            items = records.Take(ListLimit).Select(x => ObjectionDetail(x.Objection, version, x.State)),
             nextOffset = records.Count > ListLimit ? (int?)(skip + ListLimit) : null,
         });
     }
@@ -102,12 +107,12 @@ internal static partial class ClaimDraftEndpoints
         await transaction.CommitAsync(cancellationToken);
         SetETag(http, VersionOf(claim));
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Json(ObjectionDetail(objection, version), statusCode: StatusCodes.Status201Created);
+        return Results.Json(ObjectionDetail(objection, version, "PendingValidation"), statusCode: StatusCodes.Status201Created);
     }
 
-    private static object ObjectionDetail(ClaimObjection objection, int version) => new
+    private static object ObjectionDetail(ClaimObjection objection, int version, string state) => new
     {
-        objection.ObjectionId, claimVersionNumber = version, state = "PendingValidation",
+        objection.ObjectionId, claimVersionNumber = version, state,
         objection.Reason, objection.EvidenceDocumentId, objection.EvidenceVersionId,
         objection.RecordedAt, objection.RecordedByAccountId,
     };

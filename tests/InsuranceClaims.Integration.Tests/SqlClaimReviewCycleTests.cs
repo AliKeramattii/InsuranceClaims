@@ -37,7 +37,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 TenantOperations.ApproveInsurerClaimAmounts);
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
-                TenantOperations.ReportUnverifiedExternalPayments);
+                TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections);
 
             await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
             {
@@ -69,11 +69,26 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage objection = await broker.PostWithHeaderIfMatchAsync(claim + "/responses/1/objections",
                 new { reason = "Synthetic internal objection" }, response.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.Created, objection.StatusCode);
+            Guid objectionId = (await ReadBodyAsync(objection)).GetProperty("objectionId").GetGuid();
+            string reviewPath = $"{claim}/responses/1/objections/{objectionId}/reviews";
+            using HttpResponseMessage internalReview = await broker.PostWithHeaderIfMatchAsync(reviewPath,
+                new { state = "UnderReview", reason = "Synthetic internal review" }, objection.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.OK, internalReview.StatusCode);
+            using HttpResponseMessage reviewHistory = await broker.GetAsync(reviewPath, Cancel);
+            Assert.Equal("UnderReview", Assert.Single((await ReadBodyAsync(reviewHistory))
+                .GetProperty("items").EnumerateArray()).GetProperty("state").GetString());
+            using HttpResponseMessage objections = await broker.GetAsync(claim + "/responses/1/objections", Cancel);
+            Assert.Equal("UnderReview", Assert.Single((await ReadBodyAsync(objections))
+                .GetProperty("items").EnumerateArray()).GetProperty("state").GetString());
+            using HttpResponseMessage determination = await broker.PostWithHeaderIfMatchAsync(reviewPath,
+                new { state = "Resolved", reason = "Synthetic determination", evidenceDocumentId = data.A.DocumentId,
+                    evidenceVersionId = Guid.NewGuid() }, internalReview.Headers.ETag!.Tag);
+            await AssertProblemAsync(determination, HttpStatusCode.Conflict, "objection_evidence_unavailable");
             using HttpResponseMessage readiness = await broker.GetAsync($"/api/cases/{data.A.CaseId}/closure-readiness", Cancel);
             Assert.Contains("claim_objection_pending", (await ReadBodyAsync(readiness))
                 .GetProperty("blockers").EnumerateArray().Select(x => x.GetString()));
             using HttpResponseMessage revised = await broker.PostWithHeaderIfMatchAsync(claim + "/revise",
-                new { reason = "Synthetic revision" }, objection.Headers.ETag!.Tag);
+                new { reason = "Synthetic revision" }, internalReview.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
             var body = await ReadBodyAsync(revised);
             Assert.Equal(2, body.GetProperty("versionNumber").GetInt32());
@@ -130,6 +145,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             await connection.OpenAsync(CancellationToken.None);
             await using var command = connection.CreateCommand();
             command.CommandText = """
+                DELETE o FROM dbo.Clm_ClaimObjectionReview o JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = o.ReferralId WHERE r.InsurerOrganizationId = @insurer;
                 DELETE o FROM dbo.Clm_ClaimObjection o JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = o.ReferralId WHERE r.InsurerOrganizationId = @insurer;
                 DELETE d FROM dbo.Clm_ClaimPaymentDiscrepancy d JOIN dbo.Clm_ClaimPayment p
                     ON p.OwnerTenantId = d.OwnerTenantId AND p.CaseId = d.CaseId AND p.RequestId = d.RequestId AND p.PaymentId = d.PaymentId

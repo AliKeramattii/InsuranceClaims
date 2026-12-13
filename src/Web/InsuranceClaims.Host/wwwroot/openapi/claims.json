@@ -664,6 +664,156 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/responses/{version}/objections/{objectionId}/reviews": {
+      "get": {
+        "operationId": "GetClaimObjectionReviewHistory",
+        "x-roles": ["Broker"],
+        "summary": "Read audited internal objection review history",
+        "x-permission": "ClaimDraft.Read",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "objectionId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review history in sequence order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClaimObjectionReview"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      },
+      "post": {
+        "operationId": "ReviewClaimObjection",
+        "x-roles": ["Broker"],
+        "summary": "Start internal review or record an evidenced determination",
+        "description": "A determination requires specialized authority and an available evidence version from this case.",
+        "x-permission": "ClaimDraft.Read+ClaimObjection.Review",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "objectionId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimObjectionReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Review appended",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimObjectionReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "409": {
+            "description": "case_not_open, objection_transition_invalid or objection_evidence_unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "stale_version",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/responses/{version}": {
       "get": {
         "operationId": "GetClaimResponse",
@@ -1013,6 +1163,93 @@
           "reportedAt": { "type": "string", "format": "date-time" }
         }
       },
+      "ClaimObjectionReviewInput": {
+        "type": "object",
+        "required": [
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "state": {
+            "enum": [
+              "UnderReview",
+              "ValidOpen",
+              "Invalid",
+              "Resolved"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "evidenceDocumentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "evidenceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ClaimObjectionReview": {
+        "type": "object",
+        "required": [
+          "sequence",
+          "state",
+          "reason",
+          "actorAccountId",
+          "recordedAt"
+        ],
+        "properties": {
+          "state": {
+            "enum": [
+              "UnderReview",
+              "ValidOpen",
+              "Invalid",
+              "Resolved"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "evidenceDocumentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "evidenceVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "actorAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ClaimObjection": {
         "type": "object",
         "required": [
@@ -1033,7 +1270,7 @@
             "minimum": 1
           },
           "state": {
-            "const": "PendingValidation"
+            "enum": ["PendingValidation", "UnderReview", "ValidOpen", "Invalid", "Resolved"]
           },
           "reason": {
             "type": "string",

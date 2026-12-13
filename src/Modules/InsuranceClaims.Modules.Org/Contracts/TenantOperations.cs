@@ -108,6 +108,9 @@ public static class TenantOperations
     public static TenantOperation RegisterClaimObjections { get; } =
         new("ClaimObjection.Register", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation ReviewClaimObjections { get; } =
+        new("ClaimObjection.Review", "ClaimRequest", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReopenCases { get; } =
         new("Case.Reopen", "Case", Contracts.RoleTypes.Broker);
 

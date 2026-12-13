@@ -98,6 +98,8 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int} -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections -> ClaimDraft.Read",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections -> ClaimDraft.Read+ClaimObjection.Register",
+            "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections/{objectionId:guid}/reviews -> ClaimDraft.Read",
+            "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections/{objectionId:guid}/reviews -> ClaimDraft.Read+ClaimObjection.Review",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/submission-readiness -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/items -> ClaimDraft.Read",

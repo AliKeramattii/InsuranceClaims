@@ -25,8 +25,11 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         {
             blockers.Add("financial_discrepancy_open");
         }
-        if (await database.Objections.AnyAsync(objection => database.Referrals.Any(
-            referral => referral.CaseId == caseId && referral.ReferralId == objection.ReferralId), cancellationToken))
+        if (await database.Objections.Where(objection => objection.CaseId == caseId)
+            .AnyAsync(objection => !database.ObjectionReviews
+                .Where(review => review.ReferralId == objection.ReferralId && review.ObjectionId == objection.ObjectionId)
+                .OrderByDescending(review => review.Sequence)
+                .Take(1).Any(review => review.State == "Invalid" || review.State == "Resolved"), cancellationToken))
         {
             blockers.Add("claim_objection_pending");
         }
