@@ -118,3 +118,8 @@
 - پس از `6dc17c1`، قرارداد `GET/PUT /api/cases/{caseId}/claims/{requestId}/referral-destination` در `claims.json` است. فقط سازمان بیمه با رابطهٔ فعال دوسویهٔ همان کارگزاری قابل انتخاب است. PUT مجوز Draft.Manage و If-Match/CSRF می‌خواهد و ETag تازه برمی‌گرداند. انتخاب با شناسهٔ ORG ثبت می‌شود و متن آزاد نام بیمه‌گر مرجع انتخاب نیست.
 - Migration `AddClaimReferralDestination` با FK واقعی به `Org_Organization`. اسکریپت رفت و برگشت تولید شد. Release با ۶۱۹ PASS، صفر FAIL و ۲۹۷ SKIP. اتصال واقعی همچنان نیازمند نتیجهٔ فرمان‌های SQL بالاست.
 - ارسال واقعی و پاسخ بیمه‌گر به شاهد اعتبار پوشش Q-028، قلم واجد، مرجع نسخه‌ای مدارک و تفویض همان بیمه‌گر نیاز دارند. لغو CLM تا شاهد لازم و آثار مالی وابسته تا احراز Q-016/017/024/051 بسته‌اند.
+
+## تعیین تکلیف نوبت ASM
+
+- پس از `d688a38`، `POST /api/cases/{caseId}/assessment-rounds/{offerId}/resolve` در `assessments.json` لغو یا خاتمه با دلیل، If-Match و CSRF را برای Broker دارای `Assessment.Resolve` ثبت می‌کند. نسخه ارسالی گزارش و درخواست‌های مدرک حفظ می‌شوند. نوبت تأییدشده رد می‌شود.
+- Migrationهای `AddAssessmentRoundResolution` و `GrantAssessmentRoundResolution`. Release با ۶۱۹ PASS، صفر FAIL و ۲۹۸ SKIP. تست رقابت نسخه و جداسازی Tenant برای این برش به اجرای SQL نیاز دارد. نقش سراسری و قواعد تخصصی Q-063 بازند.

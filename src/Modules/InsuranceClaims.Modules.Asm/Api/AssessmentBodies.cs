@@ -25,7 +25,11 @@ internal sealed record OfferResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OfferCase? Case = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReassessmentScope = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReassessmentReference? PreviousReport = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsDirectAssignment = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsDirectAssignment = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoundResolution? Resolution = null);
+
+internal sealed record RoundResolutionInput(string? Outcome, string? Reason);
+internal sealed record RoundResolution(string Outcome, string Reason, DateTimeOffset ResolvedAt, Guid ResolvedByAccountId);
 
 internal sealed record ReassessmentReference(Guid AssignmentId, int VersionNumber, string Reason);
 

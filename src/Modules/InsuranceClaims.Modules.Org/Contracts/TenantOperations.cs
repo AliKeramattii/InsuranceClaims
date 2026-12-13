@@ -84,6 +84,9 @@ public static class TenantOperations
         new("Assignment.Revoke", "Assignment", Contracts.RoleTypes.Broker);
 
     /// <summary>Approve a submitted report or send it back.</summary>
+    public static TenantOperation ResolveAssessmentRounds { get; } =
+        new("Assessment.Resolve", "AssessmentOffer", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReviewReports { get; } =
         new("Report.Review", "Assignment", Contracts.RoleTypes.Broker);
 

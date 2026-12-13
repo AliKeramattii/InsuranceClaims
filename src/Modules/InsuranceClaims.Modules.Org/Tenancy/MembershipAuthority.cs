@@ -37,7 +37,7 @@ internal sealed record MembershipAuthority(
             TenantOperations.ManageAssessmentOffers, TenantOperations.ReadAssessment,
             TenantOperations.OfferReassessment, TenantOperations.AssignReassessment,
             TenantOperations.RespondToAssessmentOffers, TenantOperations.WorkOnAssignments,
-            TenantOperations.RevokeAssignments, TenantOperations.ReviewReports,
+            TenantOperations.RevokeAssignments, TenantOperations.ResolveAssessmentRounds, TenantOperations.ReviewReports,
             TenantOperations.ReadClaimDrafts, TenantOperations.ManageClaimDrafts,
         ];
 

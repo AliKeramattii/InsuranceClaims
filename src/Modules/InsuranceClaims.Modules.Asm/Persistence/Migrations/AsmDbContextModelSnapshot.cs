@@ -58,6 +58,21 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("ResolutionOutcome")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("ResolutionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ResolvedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("RevocationReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -98,6 +113,10 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_ExpiresAt_Utc", "DATEPART(tzoffset, [ExpiresAt]) = 0");
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_Reassessment", "([PreviousAssignmentId] IS NULL AND [PreviousReportVersion] IS NULL AND [ReassessmentReason] IS NULL)\r\nOR ([PreviousAssignmentId] IS NOT NULL AND [PreviousReportVersion] IS NOT NULL\r\n    AND [PreviousReportVersion] > 0 AND [ReassessmentReason] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_Resolution", "([ResolutionOutcome] IS NULL AND [ResolutionReason] IS NULL\r\n    AND [ResolvedAt] IS NULL AND [ResolvedByAccountId] IS NULL)\r\nOR ([ResolutionOutcome] IS NOT NULL AND [ResolutionOutcome] IN ('Cancelled','Terminated')\r\n    AND [ResolutionReason] IS NOT NULL AND LEN([ResolutionReason]) > 0\r\n    AND [ResolvedAt] IS NOT NULL AND [ResolvedByAccountId] IS NOT NULL AND [State] <> 'Open')");
+
+                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_ResolvedAt_Utc", "DATEPART(tzoffset, [ResolvedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
 

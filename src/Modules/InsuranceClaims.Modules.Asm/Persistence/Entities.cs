@@ -23,6 +23,10 @@ internal sealed class AssessmentOffer
     public int? PreviousReportVersion { get; set; }
     public string? ReassessmentReason { get; set; }
     public bool IsDirectAssignment { get; set; }
+    public string? ResolutionOutcome { get; set; }
+    public string? ResolutionReason { get; set; }
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public Guid? ResolvedByAccountId { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
 

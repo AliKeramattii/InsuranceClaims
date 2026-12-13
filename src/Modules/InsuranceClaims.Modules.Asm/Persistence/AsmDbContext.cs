@@ -50,6 +50,8 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
             offer.Property(x => x.RevocationReason).HasMaxLength(500);
             offer.Property(x => x.ReassessmentReason).HasMaxLength(500);
             offer.Property(x => x.IsDirectAssignment).HasDefaultValue(false);
+            offer.Property(x => x.ResolutionOutcome).IsCode();
+            offer.Property(x => x.ResolutionReason).HasMaxLength(500);
             offer.HasOne<ReportVersion>().WithMany()
                 .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.PreviousAssignmentId, x.PreviousReportVersion })
                 .OnDelete(DeleteBehavior.NoAction);
@@ -68,6 +70,13 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
                     """);
                 t.HasCheckConstraint("CK_Asm_AssessmentOffer_DirectAssignment",
                     "[IsDirectAssignment] = 0 OR ([State] = 'Accepted' AND [PreviousAssignmentId] IS NOT NULL)");
+                t.HasCheckConstraint("CK_Asm_AssessmentOffer_Resolution", """
+                    ([ResolutionOutcome] IS NULL AND [ResolutionReason] IS NULL
+                        AND [ResolvedAt] IS NULL AND [ResolvedByAccountId] IS NULL)
+                    OR ([ResolutionOutcome] IS NOT NULL AND [ResolutionOutcome] IN ('Cancelled','Terminated')
+                        AND [ResolutionReason] IS NOT NULL AND LEN([ResolutionReason]) > 0
+                        AND [ResolvedAt] IS NOT NULL AND [ResolvedByAccountId] IS NOT NULL AND [State] <> 'Open')
+                    """);
             });
         });
 

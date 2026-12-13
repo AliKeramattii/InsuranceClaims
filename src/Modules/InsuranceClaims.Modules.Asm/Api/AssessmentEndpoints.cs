@@ -56,6 +56,9 @@ internal static partial class AssessmentEndpoints
         cases.MapGet("assessment", GetCaseAssessmentAsync)
             .WithName("GetCaseAssessment")
             .RequirePermission(TenantOperations.ReadAssessment);
+        cases.MapPost("assessment-rounds/{offerId:guid}/resolve", ResolveRoundAsync)
+            .WithName("ResolveAssessmentRound")
+            .RequirePermission(TenantOperations.ResolveAssessmentRounds);
 
         RouteGroupBuilder offers = endpoints.MapGroup("/api/assessment-offers").RequireTenantContext();
         offers.MapGet("mine", MyOffersAsync)
@@ -679,7 +682,8 @@ internal static partial class AssessmentEndpoints
         ReassessmentScope: offer.PreviousAssignmentId is null ? null : "Financial",
         PreviousReport: includePreviousReport && offer.PreviousAssignmentId is { } previousId
             ? new ReassessmentReference(previousId, offer.PreviousReportVersion!.Value, offer.ReassessmentReason!) : null,
-        IsDirectAssignment: offer.IsDirectAssignment);
+        IsDirectAssignment: offer.IsDirectAssignment,
+        Resolution: includePreviousReport && offer.ResolutionOutcome is not null ? ResolutionOf(offer) : null);
 
     private static Assignment NewAssignment(AssessmentOffer offer, Guid accountId, DateTimeOffset now) => new()
     {

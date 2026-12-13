@@ -28,6 +28,48 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task BrokerResolvesSubmittedRound_WithoutRewritingItsReport()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker, TenantOperations.ResolveAssessmentRounds);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient outsider = await s.BrokerAsync(s.Data.B);
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+
+        Guid offerId = await OfferAsync(broker, caseId);
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(Report(id), Draft(1000), accepted.Headers.ETag!.Tag);
+        using HttpResponseMessage submitted = await assessor.PostIfMatchAsync(Report(id) + "/submit", saved.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+
+        string path = $"/api/cases/{caseId}/assessment-rounds/{offerId}/resolve";
+        var outcome = new { outcome = "Terminated", reason = "Synthetic closure reason" };
+        using HttpResponseMessage denied = await assessor.PostWithHeaderIfMatchAsync(path, outcome, submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await s.Data.GrantRoleAsync(s.Data.B.Broker, RoleTypes.Broker, TenantOperations.ResolveAssessmentRounds);
+        using HttpResponseMessage foreign = await outsider.PostWithHeaderIfMatchAsync(path, outcome, submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+        using HttpResponseMessage stale = await broker.PostWithHeaderIfMatchAsync(path, outcome, saved.Headers.ETag!.Tag);
+        await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
+
+        using HttpResponseMessage resolved = await broker.PostWithHeaderIfMatchAsync(path, outcome, submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
+        Assert.Equal("Terminated", (await ReadBodyAsync(resolved)).GetProperty("outcome").GetString());
+        using HttpResponseMessage approve = await broker.PostIfMatchAsync(
+            Report(id) + "/versions/1/approve", resolved.Headers.ETag!.Tag);
+        await AssertProblemAsync(approve, HttpStatusCode.Conflict, "report_version_not_submitted");
+        await using AsmDbContext asm = s.Asm(s.Data.A);
+        Assert.Equal("Submitted", await asm.ReportVersions.Where(x => x.AssignmentId == id)
+            .Select(x => x.State).SingleAsync(Cancel));
+        Assert.Equal("Revoked", await asm.Assignments.Where(x => x.AssignmentId == id)
+            .Select(x => x.State).SingleAsync(Cancel));
+        Assert.Contains("Assessment.Resolve", await s.ActionsAsync(s.Data.A.Broker.AccountId));
+        Assert.NotEqual(offerId, await OfferAsync(broker, caseId));
+    }
+
+    [Fact]
     public async Task OnlyTheAssignedAssessorCanRecordProgressAndSubmissionRequiresResuming()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

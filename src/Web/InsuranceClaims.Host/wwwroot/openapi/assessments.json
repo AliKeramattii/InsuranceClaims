@@ -205,6 +205,48 @@
         }
       }
     },
+    "/api/cases/{caseId}/assessment-rounds/{offerId}/resolve": {
+      "post": {
+        "operationId": "ResolveAssessmentRound",
+        "x-permission": "Assessment.Resolve",
+        "x-roles": ["Broker"],
+        "summary": "Cancel or terminate an assessment round with a reason",
+        "description": "Use the quoted assignment version if the round has an assignment, or the quoted offer version otherwise. A resolution ends the authority of the round while retaining its reports and leaving document requests to their own lifecycle.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "name": "offerId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["outcome", "reason"],
+            "properties": {
+              "outcome": { "enum": ["Cancelled", "Terminated"] },
+              "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+            }
+          } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved round and the new version of its offer or assignment",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RoundResolution" } } }
+          },
+          "400": { "description": "Invalid outcome, reason or CSRF token", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "code case_not_open or assessment_round_final", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/assessment-offers/{offerId}/revoke": {
       "post": {
         "operationId": "RevokeAssessmentOffer",
@@ -1797,6 +1839,7 @@
             "const": true,
             "description": "Present on the brokerage history record for a direct allocation."
           },
+          "resolution": { "$ref": "#/components/schemas/RoundResolution" },
           "previousReport": {
             "description": "Available to brokerage staff with the corresponding case assessment access.",
             "type": "object",
@@ -1870,6 +1913,16 @@
         "required": [
           "vehicleModels"
         ]
+      },
+      "RoundResolution": {
+        "type": "object",
+        "required": ["outcome", "reason", "resolvedAt", "resolvedByAccountId"],
+        "properties": {
+          "outcome": { "enum": ["Cancelled", "Terminated"] },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "resolvedAt": { "type": "string", "format": "date-time" },
+          "resolvedByAccountId": { "type": "string", "format": "uuid" }
+        }
       },
       "Assignment": {
         "type": "object",

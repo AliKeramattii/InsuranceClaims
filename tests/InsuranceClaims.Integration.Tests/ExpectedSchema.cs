@@ -57,7 +57,8 @@ internal static class ExpectedSchema
     internal static readonly IReadOnlyDictionary<string, string[]> Migrations =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment", "AddAssignmentProgress"],
+            ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment",
+                "AddAssignmentProgress", "AddAssessmentRoundResolution"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies", "AddCaseReview", "AddCaseDuplicate"],
             ["Cfg_"] = ["InitialCfgSchema"],
@@ -68,7 +69,7 @@ internal static class ExpectedSchema
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
                 "AddOrganizationRelationships", "GrantBrandPermissions", "GrantCaseCorrectionPermission",
-                "GrantDirectReassessmentPermission"],
+                "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>
@@ -76,6 +77,7 @@ internal static class ExpectedSchema
     [
         "Asm_AssessmentOffer(CreatedByAccountId) -> Iam_Account",
         "Asm_AssessmentOffer(OwnerTenantId,CaseId) -> Case_CaseRecord",
+        "Asm_AssessmentOffer(ResolvedByAccountId) -> Iam_Account",
         "Asm_AssessmentOffer(RevokedByAccountId) -> Iam_Account",
         "Asm_Assignment(AcceptedByAccountId) -> Iam_Account",
         "Asm_Assignment(RevokedByAccountId) -> Iam_Account",

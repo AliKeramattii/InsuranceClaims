@@ -323,6 +323,7 @@ internal static partial class AssessmentEndpoints
         IAssessorEligibility? assessorEligibility = null)
     {
         assignment.UpdatedAt = now;
+        database.Entry(assignment).Property(x => x.UpdatedAt).IsModified = true;
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
         {

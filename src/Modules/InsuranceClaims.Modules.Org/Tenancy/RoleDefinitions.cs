@@ -22,7 +22,7 @@ internal static class RoleDefinitions
         RoleTypes.Broker =>
         [
             .. CaseWork, TenantOperations.ResolveDuplicateCase, TenantOperations.RevokeAssignments,
-            TenantOperations.ReviewReports, TenantOperations.OfferReassessment,
+            TenantOperations.ReviewReports, TenantOperations.ResolveAssessmentRounds, TenantOperations.OfferReassessment,
             TenantOperations.AssignReassessment,
             TenantOperations.ReadClaimDrafts, TenantOperations.ManageClaimDrafts,
         ],
