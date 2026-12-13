@@ -2,6 +2,17 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Microsoft.EntityFrameworkCore.SqlServer": {
+        "type": "Direct",
+        "requested": "[10.0.16, 10.0.16]",
+        "resolved": "10.0.16",
+        "contentHash": "r3jGBpPwzGkQPVWwE0pAoVm88mFl+RYPtoULl1WbbCq7YIZkUI/FgbILXByrs2ccAwBTm2LXvh42WvFZiCpZvg==",
+        "dependencies": {
+          "Microsoft.Data.SqlClient": "6.1.8",
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.16",
+          "System.Security.Cryptography.Pkcs": "10.0.13"
+        }
+      },
       "Azure.Core": {
         "type": "Transitive",
         "resolved": "1.50.0",
@@ -75,16 +86,6 @@
         "contentHash": "tIg2/qG9bgBhksejMon7Qm79H6p+pQZms28Z9u7qKaSFLExEzgLiPyYtjb0rn2ENkUHshtuNDYnCfBvSa/EwJA==",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "10.0.16"
-        }
-      },
-      "Microsoft.EntityFrameworkCore.SqlServer": {
-        "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "r3jGBpPwzGkQPVWwE0pAoVm88mFl+RYPtoULl1WbbCq7YIZkUI/FgbILXByrs2ccAwBTm2LXvh42WvFZiCpZvg==",
-        "dependencies": {
-          "Microsoft.Data.SqlClient": "6.1.8",
-          "Microsoft.EntityFrameworkCore.Relational": "10.0.16",
-          "System.Security.Cryptography.Pkcs": "10.0.13"
         }
       },
       "Microsoft.Identity.Client": {
@@ -214,7 +215,8 @@
         "dependencies": {
           "InsuranceClaims.Modules.Case": "[1.0.0, )",
           "InsuranceClaims.Modules.Iam": "[1.0.0, )",
-          "InsuranceClaims.Modules.Org": "[1.0.0, )"
+          "InsuranceClaims.Modules.Org": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, 10.0.16]"
         }
       },
       "insuranceclaims.modules.case": {
