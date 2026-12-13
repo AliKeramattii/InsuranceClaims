@@ -60,11 +60,20 @@ internal static partial class CaseEndpoints
             .WithName("RegisterCase")
             .RequirePermission(TenantOperations.UpdateDraftCase);
         MapDetails(cases);
+        MapReview(cases);
     }
 
-    private static async Task<IResult> ListAsync(CaseDbContext database, CancellationToken cancellationToken)
+    private static async Task<IResult> ListAsync(
+        string? state, string? reviewReadiness, CaseDbContext database, CancellationToken cancellationToken)
     {
-        List<CaseRecord> records = await database.CaseRecords.AsNoTracking()
+        Dictionary<string, string[]> errors = ValidateFilters(state, reviewReadiness);
+        if (errors.Count > 0)
+        {
+            return ApiProblem.InvalidFields(errors);
+        }
+
+        // Filtered first, so that the limit counts only the cases asked for.
+        List<CaseRecord> records = await Filtered(database, state, reviewReadiness)
             .OrderByDescending(x => x.CreatedAt)
             .ThenBy(x => x.CaseId)
             .Take(ListLimit)
@@ -76,7 +85,17 @@ internal static partial class CaseEndpoints
             .ToListAsync(cancellationToken);
         ILookup<Guid, CaseVehicle> byCase = vehicles.ToLookup(x => x.CaseId);
 
-        return Results.Ok(new CaseListResponse([.. records.Select(x => ToResponse(x, byCase[x.CaseId]))]));
+        HashSet<Guid> ready = [.. await database.CaseReviews.AsNoTracking()
+            .Where(x => ids.Contains(x.CaseId)).Select(x => x.CaseId).ToListAsync(cancellationToken)];
+        Dictionary<Guid, Guid> originals = await database.CaseDuplicates.AsNoTracking()
+            .Where(x => ids.Contains(x.CaseId))
+            .ToDictionaryAsync(x => x.CaseId, x => x.OriginalCaseId, cancellationToken);
+
+        return Results.Ok(new CaseListResponse([.. records.Select(x => ToResponse(x, byCase[x.CaseId]) with
+        {
+            ReviewReadiness = ready.Contains(x.CaseId) ? Ready : NotConfirmed,
+            DuplicateOfCaseId = originals.TryGetValue(x.CaseId, out Guid original) ? original : null,
+        })]));
     }
 
     /// <summary>Counts of the tenant's cases by state, from the database at this moment. Nothing is cached or estimated.</summary>
@@ -87,10 +106,9 @@ internal static partial class CaseEndpoints
             .Select(group => new { State = group.Key, Count = group.Count() })
             .ToDictionaryAsync(x => x.State, x => x.Count, cancellationToken);
 
-        string[] states = ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"];
         return Results.Ok(new CaseSummaryResponse(
             counts.Values.Sum(),
-            [.. states.Select(state => new StateCount(state, counts.GetValueOrDefault(state)))]));
+            [.. States.Select(state => new StateCount(state, counts.GetValueOrDefault(state)))]));
     }
 
     private static async Task<IResult> GetAsync(
@@ -104,8 +122,22 @@ internal static partial class CaseEndpoints
         }
 
         SetETag(http, VersionOf(record));
-        return Results.Ok(ToResponse(record, await VehiclesOfAsync(database, caseId, cancellationToken)));
+        return Results.Ok(await FullResponseAsync(database, record, cancellationToken));
     }
+
+    /// <summary>The case with what was decided about it: review readiness and the original of a duplicate.</summary>
+    private static async Task<CaseResponse> FullResponseAsync(
+        CaseDbContext database, CaseRecord record, CancellationToken cancellationToken) =>
+        ToResponse(record, await VehiclesOfAsync(database, record.CaseId, cancellationToken)) with
+        {
+            ReviewReadiness = await database.CaseReviews.AnyAsync(x => x.CaseId == record.CaseId, cancellationToken)
+                ? Ready
+                : NotConfirmed,
+            DuplicateOfCaseId = await database.CaseDuplicates.AsNoTracking()
+                .Where(x => x.CaseId == record.CaseId)
+                .Select(x => (Guid?)x.OriginalCaseId)
+                .SingleOrDefaultAsync(cancellationToken),
+        };
 
     private static async Task<List<CaseVehicle>> VehiclesOfAsync(
         CaseDbContext database, Guid caseId, CancellationToken cancellationToken) =>
@@ -630,7 +662,9 @@ internal sealed record CaseResponse(
     DateTimeOffset? AccidentOccurredAt,
     string? ManualAddress,
     string? RegistrantMobile,
-    IReadOnlyList<VehicleResponse> Vehicles);
+    IReadOnlyList<VehicleResponse> Vehicles,
+    string ReviewReadiness = "NotConfirmed",
+    Guid? DuplicateOfCaseId = null);
 
 internal sealed record CaseListResponse(IReadOnlyList<CaseResponse> Items);
 

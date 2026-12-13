@@ -15,6 +15,9 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
     public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
     public DbSet<FileObject> FileObjects => Set<FileObject>();
 
+    public DbSet<DocumentRequest> DocumentRequests => Set<DocumentRequest>();
+    public DbSet<DocumentRequestItem> DocumentRequestItems => Set<DocumentRequestItem>();
+
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
     private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
 
@@ -91,12 +94,42 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
             });
         });
 
+        modelBuilder.Entity<DocumentRequest>(request =>
+        {
+            request.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
+            request.Property(x => x.RequestId).ValueGeneratedNever();
+            request.Property(x => x.State).IsCode();
+            request.Property(x => x.CancellationReason).HasMaxLength(500);
+            request.Property(x => x.RowVersion).IsRowVersion();
+            request.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.CreatedAt });
+            // The foreign key to the case crosses the module boundary, so the migration adds it by hand.
+            request.ToTable(t => t.HasCheckConstraint(
+                "CK_Doc_DocumentRequest_State",
+                "([State] = 'Open' AND [CancelledAt] IS NULL) OR ([State] = 'Cancelled' AND [CancelledAt] IS NOT NULL AND [CancellationReason] IS NOT NULL)"));
+        });
+
+        modelBuilder.Entity<DocumentRequestItem>(item =>
+        {
+            item.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ItemId });
+            item.Property(x => x.ItemId).ValueGeneratedNever();
+            item.Property(x => x.Description).HasMaxLength(500);
+            item.Property(x => x.Category).IsCode(64);
+            item.HasOne<DocumentRequest>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         // Every read of tenant data is limited to the current tenant (AC-T032-03).
         modelBuilder.Entity<Document>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<DocumentVersion>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<FileObject>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+
+        modelBuilder.Entity<DocumentRequest>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<DocumentRequestItem>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
 
         modelBuilder.ApplyModuleConventions(TablePrefix);

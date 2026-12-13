@@ -42,6 +42,14 @@ public sealed class AuthorizationPolicyTests
             "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",
             "GET /api/cases/summary -> Case.Read",
+            "POST /api/cases/{caseId:guid}/review/confirm -> Case.ConfirmReview",
+            "POST /api/cases/{caseId:guid}/duplicate -> Case.ResolveDuplicate",
+            "GET /api/cases/{caseId:guid}/document-requests/ -> DocumentRequest.Read",
+            "POST /api/cases/{caseId:guid}/document-requests/ -> DocumentRequest.Manage",
+            "GET /api/cases/{caseId:guid}/document-requests/{requestId:guid} -> DocumentRequest.Read",
+            "POST /api/cases/{caseId:guid}/document-requests/{requestId:guid}/cancel -> DocumentRequest.Manage",
+            "GET /api/cases/{caseId:guid}/review -> Case.Read",
+            "GET /api/cases/{caseId:guid}/duplicate-candidates -> Case.Read",
             "GET /api/cases/{caseId:guid}/parties -> Case.Read",
             "PUT /api/cases/{caseId:guid}/parties -> Case.UpdateDetails",
             "GET /api/cases/{caseId:guid}/insurance-policies -> Case.Read",
@@ -206,6 +214,28 @@ public sealed class AuthorizationPolicyTests
         MembershipAuthority authority = new([roleType], [Held(roleType, TenantOperations.UpdateCaseDetails)]);
 
         Assert.Equal(allowed, authority.Allows(TenantOperations.UpdateCaseDetails));
+        Assert.Equal(roleType == RoleTypes.BrokerageAdmin, authority.RequiresMfa);
+    }
+
+    [Theory]
+    [InlineData(RoleTypes.Broker, false, true, true)]
+    [InlineData(RoleTypes.Operator, true, false, true)]
+    [InlineData(RoleTypes.Assessor, false, false, false)]
+    [InlineData(RoleTypes.BrokerageAdmin, false, false, false)]
+    public void ReviewIsTheOperators_DuplicatesAreTheBrokers_AndNeitherNeedsASecondFactor(
+        string roleType, bool confirms, bool resolves, bool requests)
+    {
+        TenantOperation[] operations =
+        [
+            TenantOperations.ConfirmCaseReview, TenantOperations.ResolveDuplicateCase,
+            TenantOperations.ReadDocumentRequests, TenantOperations.ManageDocumentRequests,
+        ];
+        MembershipAuthority authority = new([roleType], [.. operations.Select(x => Held(roleType, x))]);
+
+        Assert.Equal(confirms, authority.Allows(TenantOperations.ConfirmCaseReview));
+        Assert.Equal(resolves, authority.Allows(TenantOperations.ResolveDuplicateCase));
+        Assert.Equal(requests, authority.Allows(TenantOperations.ReadDocumentRequests));
+        Assert.Equal(requests, authority.Allows(TenantOperations.ManageDocumentRequests));
         Assert.Equal(roleType == RoleTypes.BrokerageAdmin, authority.RequiresMfa);
     }
 

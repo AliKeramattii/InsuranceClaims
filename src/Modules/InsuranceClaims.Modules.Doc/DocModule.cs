@@ -54,6 +54,8 @@ public static class DocModule
         _ = endpoints.ServiceProvider.GetRequiredService<IFileScanner>();
         AttachmentEndpoints.Map(
             endpoints.MapGroup("/api/cases/{caseId:guid}/attachments").RequireTenantContext());
+        DocumentRequestEndpoints.Map(
+            endpoints.MapGroup("/api/cases/{caseId:guid}/document-requests").RequireTenantContext());
         return endpoints;
     }
 
