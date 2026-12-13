@@ -1,0 +1,112 @@
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace InsuranceClaims.Modules.Clm.Persistence;
+
+internal sealed partial class ClmDbContext
+{
+    public DbSet<ClaimAmountDecision> AmountDecisions => Set<ClaimAmountDecision>();
+    public DbSet<ClaimPayment> Payments => Set<ClaimPayment>();
+    public DbSet<ClaimPaymentVersion> PaymentVersions => Set<ClaimPaymentVersion>();
+
+    private void ConfigureFinancialModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ClaimAmountDecision>(decision =>
+        {
+            decision.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.VersionNumber });
+            decision.Property(x => x.AmountRials).HasPrecision(19, 0);
+            decision.HasOne<ClaimVersion>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ClaimVersionNumber });
+            decision.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            decision.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Version", "[VersionNumber] > 0");
+                t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Amount", "[AmountRials] >= 0");
+            });
+        });
+
+        modelBuilder.Entity<ClaimPayment>(payment =>
+        {
+            payment.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.PaymentId });
+            payment.HasOne<ClaimRequest>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
+            payment.Property(x => x.VerifiedExternalReferenceKey).HasMaxLength(200);
+            payment.HasIndex(x => new { x.PayerOrganizationId, x.VerifiedExternalReferenceKey })
+                .IsUnique().HasFilter("[VerifiedExternalReferenceKey] IS NOT NULL")
+                .HasDatabaseName("UX_Clm_ClaimPayment_VerifiedReference");
+            payment.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        });
+
+        modelBuilder.Entity<ClaimPaymentVersion>(version =>
+        {
+            version.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.PaymentId, x.VersionNumber });
+            version.Property(x => x.AmountRials).HasPrecision(19, 0);
+            version.Property(x => x.State).IsCode();
+            version.Property(x => x.Reason).HasMaxLength(500);
+            version.HasOne<ClaimPayment>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.PaymentId });
+            version.HasOne<ClaimAmountDecision>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.AmountDecisionVersionNumber });
+            version.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            version.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Number", "[VersionNumber] > 0");
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Amount", "[AmountRials] > 0");
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_State",
+                    "[State] IN ('Valid','SuspectedDuplicate','Discrepancy','Voided')");
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Receipt", """
+                    ([ReceiptDocumentId] IS NULL AND [ReceiptVersionId] IS NULL)
+                    OR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptVersionId] IS NOT NULL)
+                    """);
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_ValidEvidence", """
+                    [State] <> 'Valid' OR ([AmountDecisionVersionNumber] IS NOT NULL
+                        AND [RecipientPartyId] IS NOT NULL AND [ReceiptVersionId] IS NOT NULL)
+                    """);
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_VoidReason",
+                    "[State] <> 'Voided' OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0)");
+            });
+        });
+    }
+}
+
+internal sealed class ClaimAmountDecision
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public int VersionNumber { get; set; }
+    public int ClaimVersionNumber { get; set; }
+    public decimal AmountRials { get; set; }
+    public Guid RecordedByAccountId { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}
+
+internal sealed class ClaimPayment
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public Guid PaymentId { get; set; }
+    public Guid PayerOrganizationId { get; set; }
+    public Guid RecordingOrganizationId { get; set; }
+    public string? VerifiedExternalReferenceKey { get; set; }
+}
+
+internal sealed class ClaimPaymentVersion
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid RequestId { get; set; }
+    public Guid PaymentId { get; set; }
+    public int VersionNumber { get; set; }
+    public int? AmountDecisionVersionNumber { get; set; }
+    public Guid? RecipientPartyId { get; set; }
+    public Guid? ReceiptDocumentId { get; set; }
+    public Guid? ReceiptVersionId { get; set; }
+    public decimal AmountRials { get; set; }
+    public DateOnly PaymentDate { get; set; }
+    public required string State { get; set; }
+    public string? Reason { get; set; }
+    public Guid RecordedByAccountId { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+}

@@ -119,6 +119,29 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/financial-summary": {
+      "get": {
+        "operationId": "GetClaimFinancialSummary",
+        "x-permission": "ClaimFinance.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read the recorded financial position of an authorized claim",
+        "description": "Requires the independent financial permission and an MFA-backed session. Sums each current Valid payment version once. A missing approved amount leaves balance, outstanding and overpayment unknown. Amounts are exact integer rial strings.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited financial summary",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FinancialSummary" } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/referral-destination": {
       "get": {
         "operationId": "GetClaimReferralDestination",
@@ -289,6 +312,17 @@
           "recipientPartyId": { "type": ["string", "null"], "format": "uuid" },
           "assessmentAssignmentId": { "type": ["string", "null"], "format": "uuid" },
           "assessmentReportVersion": { "type": ["integer", "null"], "minimum": 1 }
+        }
+      },
+      "FinancialSummary": {
+        "type": "object",
+        "required": ["approvedAmountRials", "paidAmountRials", "balanceRials", "outstandingRials", "overpaymentRials"],
+        "properties": {
+          "approvedAmountRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+          "paidAmountRials": { "type": "string", "pattern": "^[0-9]+$" },
+          "balanceRials": { "type": ["string", "null"], "pattern": "^-?[0-9]+$" },
+          "outstandingRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+          "overpaymentRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" }
         }
       },
       "ReferralDestination": {

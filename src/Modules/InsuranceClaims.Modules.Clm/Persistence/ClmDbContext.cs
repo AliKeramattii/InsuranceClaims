@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace InsuranceClaims.Modules.Clm.Persistence;
 
-internal sealed class ClmDbContext(DbContextOptions<ClmDbContext> options, ICurrentTenant? currentTenant) : DbContext(options)
+internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> options, ICurrentTenant? currentTenant) : DbContext(options)
 {
     internal const string TablePrefix = "Clm_";
 
@@ -71,6 +71,7 @@ internal sealed class ClmDbContext(DbContextOptions<ClmDbContext> options, ICurr
             });
         });
 
+        ConfigureFinancialModel(modelBuilder);
         modelBuilder.ApplyModuleConventions(TablePrefix);
     }
 }

@@ -23,6 +23,155 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AmountRials")
+                        .HasPrecision(19)
+                        .HasColumnType("decimal(19,0)");
+
+                    b.Property<int>("ClaimVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RecordedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "VersionNumber");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber");
+
+                    b.ToTable("Clm_ClaimAmountDecision", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Amount", "[AmountRials] >= 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Version", "[VersionNumber] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PayerOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RecordingOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("VerifiedExternalReferenceKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId");
+
+                    b.HasIndex("PayerOrganizationId", "VerifiedExternalReferenceKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Clm_ClaimPayment_VerifiedReference")
+                        .HasFilter("[VerifiedExternalReferenceKey] IS NOT NULL");
+
+                    b.ToTable("Clm_ClaimPayment", "dbo");
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPaymentVersion", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AmountDecisionVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("AmountRials")
+                        .HasPrecision(19)
+                        .HasColumnType("decimal(19,0)");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("ReceiptDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReceiptVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RecipientPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RecordedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId", "VersionNumber");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "RequestId", "AmountDecisionVersionNumber");
+
+                    b.ToTable("Clm_ClaimPaymentVersion", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Amount", "[AmountRials] > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Number", "[VersionNumber] > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Receipt", "([ReceiptDocumentId] IS NULL AND [ReceiptVersionId] IS NULL)\nOR ([ReceiptDocumentId] IS NOT NULL AND [ReceiptVersionId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_State", "[State] IN ('Valid','SuspectedDuplicate','Discrepancy','Voided')");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_ValidEvidence", "[State] <> 'Valid' OR ([AmountDecisionVersionNumber] IS NOT NULL\n    AND [RecipientPartyId] IS NOT NULL AND [ReceiptVersionId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_VoidReason", "[State] <> 'Voided' OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0)");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -116,6 +265,38 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Clm_ClaimVersion_ReportReference", "([AssessmentAssignmentId] IS NULL AND [AssessmentReportVersion] IS NULL)\nOR ([AssessmentAssignmentId] IS NOT NULL AND [AssessmentReportVersion] IS NOT NULL\n    AND [AssessmentReportVersion] > 0 AND [ClaimKind] IS NOT NULL AND [ClaimKind] = 'Financial')");
                         });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPaymentVersion", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "AmountDecisionVersionNumber")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimPayment", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", b =>

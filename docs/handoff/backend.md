@@ -123,3 +123,8 @@
 
 - پس از `d688a38`، `POST /api/cases/{caseId}/assessment-rounds/{offerId}/resolve` در `assessments.json` لغو یا خاتمه با دلیل، If-Match و CSRF را برای Broker دارای `Assessment.Resolve` ثبت می‌کند. نسخه ارسالی گزارش و درخواست‌های مدرک حفظ می‌شوند. نوبت تأییدشده رد می‌شود.
 - Migrationهای `AddAssessmentRoundResolution` و `GrantAssessmentRoundResolution`. Release با ۶۱۹ PASS، صفر FAIL و ۲۹۸ SKIP. تست رقابت نسخه و جداسازی Tenant برای این برش به اجرای SQL نیاز دارد. نقش سراسری و قواعد تخصصی Q-063 بازند.
+
+## مدل مالی و مانده
+
+- پس از `b1bd510`، `GET .../claims/{requestId}/financial-summary` در `claims.json` مبلغ مصوب، جمع یک‌بارهٔ نسخهٔ جاری پرداخت معتبر، مانده، کسری و مازاد را با ریال دقیق برمی‌گرداند. مبلغ مصوب نامعین از صفر جداست. خواندن به `ClaimFinance.Read`، نشست MFA و ثبت ممیزی نیاز دارد. این مجوز هنوز به نقش پیش‌فرض اعطا نشده است.
+- `AddClaimFinancialVersions` نسخهٔ تصویب، شناسهٔ پرداخت، نسخهٔ پرداخت و مرجع رسید را اضافه می‌کند. مسیرهای ایجاد اثر مالی، تخصیص تخصصی و تغییر/ابطال همچنان تابع Q-016/017/024/051 هستند. Release با ۶۲۴ PASS، صفر FAIL و ۲۹۹ SKIP. تست جمع نسخه‌های رقابتی و دسترسی MFA به SQL واقعی نیاز دارد.

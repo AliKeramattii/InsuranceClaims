@@ -1,5 +1,10 @@
 using System.Net;
+using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Clm.Persistence;
+using InsuranceClaims.Modules.Doc.Persistence;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
 
@@ -9,6 +14,102 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task FinancialSummaryRequiresTheIndependentPermissionAndCountsOnlyCurrentValidPayments()
+    {
+        string connectionString = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connectionString);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString));
+        var owner = data.A.Broker;
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ManageClaimDrafts);
+        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open' WHERE CaseId = @id", data.A.CaseId);
+        using HttpClient broker = await SignInAsync(host, data.A);
+        using HttpResponseMessage created = await broker.PostWithKeyAsync(
+            $"/api/cases/{data.A.CaseId}/claims", new { }, "synthetic-finance-claim");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        Guid requestId = (await ReadBodyAsync(created)).GetProperty("requestId").GetGuid();
+        string path = created.Headers.Location!.OriginalString + "/financial-summary";
+        using HttpResponseMessage denied = await broker.GetAsync(path, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "permission_denied");
+
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ReadClaimFinancials);
+        using HttpClient passwordOnly = await host.SignedInAsync(owner.AccountId, owner.MembershipId,
+            owner.OrganizationId, AuthLevels.Password);
+        using HttpResponseMessage needsMfa = await passwordOnly.GetAsync(path, Cancel);
+        await AssertProblemAsync(needsMfa, HttpStatusCode.Forbidden, "mfa_required");
+        await data.GrantRoleAsync(data.B.Broker, RoleTypes.Broker, TenantOperations.ReadClaimFinancials);
+        using HttpClient outsider = await SignInAsync(host, data.B);
+        using HttpResponseMessage foreign = await outsider.GetAsync(path, Cancel);
+        await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
+
+        using HttpResponseMessage unknown = await broker.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await ReadBodyAsync(unknown)).GetProperty("balanceRials").ValueKind);
+
+        await SeedFinancialVersionsAsync(connectionString, data.A, requestId);
+        using HttpResponseMessage response = await broker.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var summary = await ReadBodyAsync(response);
+        Assert.Equal("100", summary.GetProperty("approvedAmountRials").GetString());
+        Assert.Equal("125", summary.GetProperty("paidAmountRials").GetString());
+        Assert.Equal("-25", summary.GetProperty("balanceRials").GetString());
+        Assert.Equal("25", summary.GetProperty("overpaymentRials").GetString());
+        Assert.Contains(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimFinance.Read");
+    }
+
+    private static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId)
+    {
+        Guid tenantId = owner.Broker.TenantId;
+        Guid caseId = owner.CaseId;
+        Guid partyId = Guid.NewGuid();
+        TestTenant tenant = TestTenant.For(tenantId);
+        await using CaseDbContext cases = CaseDbContext.Create(connectionString, tenant);
+        cases.Add(new CaseParty { OwnerTenantId = tenantId, CaseId = caseId, PartyId = partyId, Position = 1 });
+        await cases.SaveChangesAsync(Cancel);
+
+        await using DocDbContext documents = DocDbContext.Create(connectionString, tenant);
+        Guid receiptVersion = await documents.DocumentVersions.Where(x => x.DocumentId == owner.DocumentId)
+            .Select(x => x.VersionId).SingleAsync(Cancel);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await using ClmDbContext claims = ClmDbContext.Create(connectionString, tenant);
+        claims.AmountDecisions.Add(new ClaimAmountDecision
+        {
+            OwnerTenantId = tenantId, CaseId = caseId, RequestId = requestId,
+            ClaimVersionNumber = 1, VersionNumber = 1, AmountRials = 100,
+            RecordedAt = now, RecordedByAccountId = owner.Broker.AccountId,
+        });
+
+        void AddPayment(params (decimal Amount, string State)[] versions)
+        {
+            Guid paymentId = Guid.NewGuid();
+            claims.Payments.Add(new ClaimPayment
+            {
+                OwnerTenantId = tenantId, CaseId = caseId, RequestId = requestId, PaymentId = paymentId,
+                PayerOrganizationId = owner.Broker.OrganizationId, RecordingOrganizationId = owner.Broker.OrganizationId,
+            });
+            for (int i = 0; i < versions.Length; i++)
+            {
+                var (amount, state) = versions[i];
+                claims.PaymentVersions.Add(new ClaimPaymentVersion
+                {
+                    OwnerTenantId = tenantId, CaseId = caseId, RequestId = requestId, PaymentId = paymentId,
+                    VersionNumber = i + 1, AmountDecisionVersionNumber = 1, AmountRials = amount, State = state,
+                    Reason = state == "Voided" ? "Synthetic reversal" : null,
+                    PaymentDate = DateOnly.FromDateTime(now.UtcDateTime), RecipientPartyId = partyId,
+                    ReceiptDocumentId = owner.DocumentId, ReceiptVersionId = receiptVersion,
+                    RecordedByAccountId = owner.Broker.AccountId, RecordedAt = now,
+                });
+            }
+        }
+
+        AddPayment((90m, "Valid"), (55m, "Valid"));
+        AddPayment((70m, "Valid"));
+        AddPayment((60m, "Valid"), (60m, "Voided"));
+        AddPayment((1000m, "SuspectedDuplicate"));
+        await claims.SaveChangesAsync(Cancel);
+    }
 
     [Fact]
     public async Task BrokerCanKeepMultipleDrafts_WithTenantIsolationVersionChecksAndAtomicAudit()

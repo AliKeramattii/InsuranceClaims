@@ -44,6 +44,8 @@ internal static partial class ClaimDraftEndpoints
             .WithName("GetClaimReferralDestination").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapPut("{requestId:guid}/referral-destination", SetReferralDestinationAsync)
             .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
+        claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
+            .WithName("GetClaimFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
     }
 
     private static async Task<IResult> ListAsync(Guid caseId, ICaseDirectory cases, ClmDbContext database,
