@@ -181,7 +181,8 @@ public sealed class SqlReviewCommandTests(SqlSchemaFixture schema)
         await using Scenario s = await Scenario.StartAsync(schema);
         using HttpClient client = await s.SignedInAsync(s.Data.A);
         using HttpResponseMessage created =
-            await client.PostWithKeyAsync(Requests(s.Data.A.CaseId), Ask(), NewKey());
+            await client.PostWithKeyAsync(Requests(s.Data.A.CaseId),
+                new { items = new[] { new { description = "Synthetic optional item", isRequired = false } } }, NewKey());
         string cancel = created.Headers.Location + "/cancel";
         string version = created.Headers.ETag!.Tag;
         var reason = new { reason = "Synthetic: asked by mistake" };
@@ -205,6 +206,26 @@ public sealed class SqlReviewCommandTests(SqlSchemaFixture schema)
         using HttpResponseMessage list = await client.GetAsync(Requests(s.Data.A.CaseId), Cancel);
         Assert.Equal(1, (await ReadBodyAsync(list)).GetProperty("items").GetArrayLength());
         Assert.Single(await s.Data.AuditAsync(s.Data.A), x => x.ActionCode == "DocumentRequest.Cancel");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(null)]
+    public async Task Cancel_DoesNotRemoveAnUndisposedRequiredOrUnclassifiedItem(bool? isRequired)
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        using HttpResponseMessage created = await client.PostWithKeyAsync(Requests(s.Data.A.CaseId),
+            new { items = new[] { new { description = "Synthetic protected item", isRequired } } }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        using HttpResponseMessage refused = await client.PostWithHeaderIfMatchAsync(
+            created.Headers.Location + "/cancel", new { reason = "Synthetic cancellation" }, created.Headers.ETag!.Tag);
+        await AssertProblemAsync(refused, HttpStatusCode.Conflict, "required_document_disposition_required");
+
+        using HttpResponseMessage unchanged = await client.GetAsync(created.Headers.Location, Cancel);
+        Assert.Equal(created.Headers.ETag, unchanged.Headers.ETag);
+        Assert.Equal("Open", (await ReadBodyAsync(unchanged)).GetProperty("state").GetString());
     }
 
     [Fact]

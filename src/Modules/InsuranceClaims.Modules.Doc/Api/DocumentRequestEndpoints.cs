@@ -17,9 +17,9 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace InsuranceClaims.Modules.Doc.Api;
 
 /// <summary>
-/// Requests for documents or information on a case. A request only records what is missing: no
-/// message is sent, and nothing here blocks or moves the case. Every change is committed with its
-/// audit record and outbox event. Contract: wwwroot/openapi/cases.json in the host.
+/// Requests for documents or information on a case. Open essential or unclassified items block
+/// closure. Every change is committed with its audit record and outbox event.
+/// Contract: wwwroot/openapi/cases.json in the host.
 /// </summary>
 internal static class DocumentRequestEndpoints
 {
@@ -278,6 +278,7 @@ internal static class DocumentRequestEndpoints
         Guid requestId,
         ReasonRequest body,
         HttpContext http,
+        ICaseDirectory cases,
         DocDbContext database,
         ICurrentTenant tenant,
         IOperationLedger ledger,
@@ -291,6 +292,13 @@ internal static class DocumentRequestEndpoints
                 new Dictionary<string, string[]> { ["reason"] = ["Required, 1 to 500 characters."] });
         }
 
+        await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        DbTransaction shared = transaction.GetDbTransaction();
+        CaseStatus? parent = await cases.LockAsync(caseId, shared, cancellationToken);
+        if (parent is null)
+        {
+            return Unavailable();
+        }
         DocumentRequest? request = await database.DocumentRequests
             .SingleOrDefaultAsync(x => x.CaseId == caseId && x.RequestId == requestId, cancellationToken);
         if (request is null)
@@ -313,6 +321,15 @@ internal static class DocumentRequestEndpoints
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "document_request_not_open");
         }
+        if (!parent.AcceptsDocuments)
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
+        }
+        List<DocumentRequestItem> items = await ItemsOfAsync(database, caseId, requestId, cancellationToken);
+        if (items.Any(item => item.IsRequired != false))
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "required_document_disposition_required");
+        }
 
         TenantContext actor = Required(tenant);
         request.State = Cancelled;
@@ -320,8 +337,6 @@ internal static class DocumentRequestEndpoints
         request.CancelledByAccountId = actor.AccountId;
         request.CancellationReason = body.Reason!.Trim();
 
-        await using IDbContextTransaction transaction =
-            await database.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             await database.SaveChangesAsync(cancellationToken);
@@ -332,12 +347,13 @@ internal static class DocumentRequestEndpoints
         }
 
         await RecordEffectAsync(
-            transaction.GetDbTransaction(), request, CancelAction, "DocumentRequest.Cancelled", actor, audit,
+            shared, request, CancelAction, "DocumentRequest.Cancelled", actor, audit,
             ledger, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         SetETag(http, VersionOf(request));
-        return Results.Ok(ToResponse(request, await ItemsOfAsync(database, caseId, requestId, cancellationToken)));
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(ToResponse(request, items));
     }
 
     internal static Dictionary<string, string[]> Validate(DocumentRequestCreate body)

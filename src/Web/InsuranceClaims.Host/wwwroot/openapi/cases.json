@@ -1565,7 +1565,7 @@
             "$ref": "#/components/responses/ResourceUnavailable"
           },
           "409": {
-            "description": "code document_request_not_open",
+            "description": "code document_request_not_open, case_not_accepting_documents or required_document_disposition_required. Essential and unclassified items require documented disposition before cancellation.",
             "content": {
               "application/problem+json": {
                 "schema": {
