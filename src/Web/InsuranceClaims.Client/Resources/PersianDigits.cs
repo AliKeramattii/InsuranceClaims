@@ -10,6 +10,21 @@ public static class PersianDigits
 {
     public static string Of(int number) => Of(number.ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>Normalizes Persian and Arabic-Indic digits in fields whose API requires ASCII.</summary>
+    public static string ToAscii(string text) => string.Create(text.Length, text, static (target, source) =>
+    {
+        for (int i = 0; i < source.Length; i++)
+        {
+            char digit = source[i];
+            target[i] = digit switch
+            {
+                >= '\u06F0' and <= '\u06F9' => (char)('0' + (digit - '\u06F0')),
+                >= '\u0660' and <= '\u0669' => (char)('0' + (digit - '\u0660')),
+                _ => digit,
+            };
+        }
+    });
+
     public static string Of(string text) =>
         string.Create(text.Length, text, static (target, source) =>
         {

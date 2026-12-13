@@ -1,0 +1,145 @@
+@if (Data.Policies.Count == 0)
+{
+    <p class="field-hint">بیمه‌نامه‌ای برای این پرونده ثبت نشده است.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <caption class="visually-hidden">بیمه‌نامه‌ها</caption>
+            <thead>
+                <tr><th scope="col">سمت</th><th scope="col">پوشش</th><th scope="col">بیمه‌گر</th><th scope="col">شروع</th><th scope="col">پایان</th></tr>
+            </thead>
+            <tbody>
+                @foreach (CasePolicy policy in Data.Policies)
+                {
+                    <tr>
+                        <td>@ReviewText.Side(policy.Side)</td>
+                        <td>@ReviewText.Coverage(policy.Coverage)</td>
+                        <td><bdi>@(policy.InsurerName ?? UiText.ValueUnset)</bdi></td>
+                        <td>@(policy.ValidFrom is { } start ? PersianDate.Of(start) : UiText.ValueUnset)</td>
+                        <td>@(policy.ValidTo is { } end ? PersianDate.Of(end) : UiText.ValueUnset)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (CanEdit && rows is null)
+{
+    <button type="button" class="button button-secondary" disabled="@Busy" @onclick="Start">ویرایش بیمه‌نامه‌ها</button>
+}
+else if (CanEdit && rows is not null)
+{
+    <form id="review-policy-form" class="form form-wide" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        @if (validation is not null)
+        {
+            <p class="field-error" role="alert">@validation</p>
+        }
+        <fieldset disabled="@Busy">
+            <legend>ویرایش فهرست بیمه‌نامه‌ها</legend>
+            @for (int index = 0; index < rows.Count; index++)
+            {
+                PolicyInput row = rows[index];
+                <fieldset @key="row">
+                    <legend>بیمه‌نامه @PersianDigits.Of(index + 1)</legend>
+                    <div class="field">
+                        <label>سمت
+                            <select class="input" @bind="row.Side">
+                                <option value="">انتخاب کنید</option>
+                                <option value="InjuredParty">@ReviewText.Side("InjuredParty")</option>
+                                <option value="AtFaultParty">@ReviewText.Side("AtFaultParty")</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label>پوشش
+                            <select class="input" @bind="row.Coverage">
+                                <option value="">انتخاب کنید</option>
+                                <option value="ThirdParty">@ReviewText.Coverage("ThirdParty")</option>
+                                <option value="Body">@ReviewText.Coverage("Body")</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="field"><label>بیمه‌گر <input class="input" @bind="row.InsurerName" maxlength="200" /></label></div>
+                    <div class="field"><label>شمارهٔ بیمه‌نامه <input class="input" dir="ltr" @bind="row.PolicyNumber" maxlength="100" /></label></div>
+                    <div class="field"><label>شروع <input class="input" type="date" @bind="row.ValidFrom" /></label></div>
+                    <div class="field"><label>پایان <input class="input" type="date" @bind="row.ValidTo" /></label></div>
+                    <button type="button" class="button button-secondary" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
+                </fieldset>
+            }
+            @if (rows.Count < 4)
+            {
+                <button type="button" class="button button-secondary" @onclick="() => rows.Add(new())">افزودن بیمه‌نامه</button>
+            }
+        </fieldset>
+        <div class="toolbar">
+            <button type="submit" class="button" disabled="@Busy">ذخیرهٔ فهرست بیمه‌نامه‌ها</button>
+            <button type="button" class="button button-secondary" disabled="@Busy" @onclick="Close">انصراف</button>
+        </div>
+    </form>
+}
+
+@code {
+    private List<PolicyInput>? rows;
+    private string? validation;
+
+    [Parameter, EditorRequired] public PolicyList Data { get; set; } = default!;
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<PolicyList> Save { get; set; }
+
+    private void Start()
+    {
+        validation = null;
+        rows = [.. Data.Policies.Select(policy => new PolicyInput
+        {
+            Side = policy.Side,
+            Coverage = policy.Coverage,
+            InsurerName = policy.InsurerName,
+            PolicyNumber = policy.PolicyNumber,
+            ValidFrom = policy.ValidFrom,
+            ValidTo = policy.ValidTo,
+        })];
+    }
+
+    private void Close() => rows = null;
+
+    private async Task SaveAsync()
+    {
+        if (Busy || !CanEdit || rows is null)
+        {
+            return;
+        }
+
+        validation = null;
+        HashSet<(string Side, string Coverage)> slots = [];
+        List<CasePolicy> submitted = [];
+        foreach (PolicyInput row in rows)
+        {
+            string? insurer = string.IsNullOrWhiteSpace(row.InsurerName) ? null : row.InsurerName.Trim();
+            string? number = string.IsNullOrWhiteSpace(row.PolicyNumber) ? null : row.PolicyNumber.Trim();
+            if (row.Side is not ("InjuredParty" or "AtFaultParty") || row.Coverage is not ("ThirdParty" or "Body")
+                || !slots.Add((row.Side, row.Coverage)) || insurer?.Length > 200 || number?.Length > 100)
+            {
+                validation = "سمت و نوع پوشش را انتخاب کنید. برای هر سمت و پوشش فقط یک بیمه‌نامه ثبت می‌شود.";
+                return;
+            }
+
+            submitted.Add(new CasePolicy(row.Side, row.Coverage, insurer, number, row.ValidFrom, row.ValidTo));
+        }
+
+        await Save.InvokeAsync(new PolicyList(submitted));
+    }
+
+    private sealed class PolicyInput
+    {
+        public string Side { get; set; } = string.Empty;
+        public string Coverage { get; set; } = string.Empty;
+        public string? InsurerName { get; set; }
+        public string? PolicyNumber { get; set; }
+        public DateOnly? ValidFrom { get; set; }
+        public DateOnly? ValidTo { get; set; }
+    }
+}

@@ -25,7 +25,9 @@ public sealed record CaseItem(
     DateTimeOffset? AccidentOccurredAt,
     string? ManualAddress,
     string? RegistrantMobile = null,
-    IReadOnlyList<VehicleFact>? Vehicles = null);
+    IReadOnlyList<VehicleFact>? Vehicles = null,
+    string? ReviewReadiness = null,
+    Guid? DuplicateOfCaseId = null);
 
 /// <summary>
 /// One answer of the cases API: the value and its version tag, or the refusal, and for a
@@ -52,11 +54,31 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
     public const string FieldRegistrantMobile = "registrantMobile";
     public const string FieldVehicles = "vehicles";
 
-    public async Task<CaseResult<IReadOnlyList<CaseItem>>> ListAsync(CancellationToken cancellationToken = default)
+    public Task<CaseResult<IReadOnlyList<CaseItem>>> ListAsync(CancellationToken cancellationToken = default) =>
+        ListAsync("api/cases", cancellationToken);
+
+    public Task<CaseResult<IReadOnlyList<CaseItem>>> ListForReviewAsync(
+        string? state, string? readiness, CancellationToken cancellationToken = default)
+    {
+        List<string> filters = [];
+        if (!string.IsNullOrEmpty(state))
+        {
+            filters.Add($"state={Uri.EscapeDataString(state)}");
+        }
+
+        if (!string.IsNullOrEmpty(readiness))
+        {
+            filters.Add($"reviewReadiness={Uri.EscapeDataString(readiness)}");
+        }
+
+        return ListAsync(filters.Count == 0 ? "api/cases" : $"api/cases?{string.Join('&', filters)}", cancellationToken);
+    }
+
+    private async Task<CaseResult<IReadOnlyList<CaseItem>>> ListAsync(string path, CancellationToken cancellationToken)
     {
         try
         {
-            using HttpResponseMessage response = await http.GetAsync("api/cases", cancellationToken);
+            using HttpResponseMessage response = await http.GetAsync(path, cancellationToken);
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 return await RefusedAsync<IReadOnlyList<CaseItem>>(response, cancellationToken);
@@ -77,7 +99,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
         try
         {
             using HttpResponseMessage response = await http.GetAsync($"api/cases/{caseId}", cancellationToken);
-            return await ReadCaseAsync(response, HttpStatusCode.OK, cancellationToken);
+            return await ReadAsync<CaseItem>(response, HttpStatusCode.OK, cancellationToken);
         }
         catch (Exception error) when (AuthApi.IsTransportFailure(error, cancellationToken))
         {
@@ -100,7 +122,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
                 JsonContent.Create(facts),
                 request => request.Headers.Add("Idempotency-Key", idempotencyKey),
                 cancellationToken);
-            return await ReadCaseAsync(response, HttpStatusCode.Created, cancellationToken);
+            return await ReadAsync<CaseItem>(response, HttpStatusCode.Created, cancellationToken);
         }
         catch (Exception error) when (AuthApi.IsTransportFailure(error, cancellationToken))
         {
@@ -120,7 +142,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
                 JsonContent.Create(facts),
                 request => request.Headers.TryAddWithoutValidation("If-Match", eTag),
                 cancellationToken);
-            return await ReadCaseAsync(response, HttpStatusCode.OK, cancellationToken);
+            return await ReadAsync<CaseItem>(response, HttpStatusCode.OK, cancellationToken);
         }
         catch (Exception error) when (AuthApi.IsTransportFailure(error, cancellationToken))
         {
@@ -140,7 +162,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
                 null,
                 request => request.Headers.TryAddWithoutValidation("If-Match", eTag),
                 cancellationToken);
-            return await ReadCaseAsync(response, HttpStatusCode.OK, cancellationToken);
+            return await ReadAsync<CaseItem>(response, HttpStatusCode.OK, cancellationToken);
         }
         catch (Exception error) when (AuthApi.IsTransportFailure(error, cancellationToken))
         {
@@ -150,18 +172,18 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    private static async Task<CaseResult<CaseItem>> ReadCaseAsync(
+    internal static async Task<CaseResult<T>> ReadAsync<T>(
         HttpResponseMessage response, HttpStatusCode expected, CancellationToken cancellationToken)
     {
         if (response.StatusCode != expected)
         {
-            return await RefusedAsync<CaseItem>(response, cancellationToken);
+            return await RefusedAsync<T>(response, cancellationToken);
         }
 
-        CaseItem? item = await response.Content.ReadFromJsonAsync<CaseItem>(Web, cancellationToken);
+        T? item = await response.Content.ReadFromJsonAsync<T>(Web, cancellationToken);
         return item is null
-            ? Offline<CaseItem>()
-            : new CaseResult<CaseItem>(item, response.Headers.ETag?.ToString(), Status: response.StatusCode);
+            ? Offline<T>()
+            : new CaseResult<T>(item, response.Headers.ETag?.ToString(), Status: response.StatusCode);
     }
 
     private static async Task<CaseResult<T>> RefusedAsync<T>(
@@ -176,6 +198,6 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
         return new CaseResult<T>(default, null, AuthApi.ErrorOf(problem), fields, response.StatusCode);
     }
 
-    private static CaseResult<T> Offline<T>() =>
+    internal static CaseResult<T> Offline<T>() =>
         new(default, null, new ApiError(ApiError.Network), null, HttpStatusCode.ServiceUnavailable);
 }

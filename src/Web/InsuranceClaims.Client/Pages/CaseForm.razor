@@ -313,7 +313,7 @@ else
             lossKind.Length > 0 ? lossKind : null,
             moment,
             manualAddress.Length > 0 ? manualAddress : null,
-            AsciiDigits(registrantMobile.Trim()) is { Length: > 0 } mobile ? mobile : null,
+            PersianDigits.ToAscii(registrantMobile.Trim()) is { Length: > 0 } mobile ? mobile : null,
             [.. vehicles.Select(x => new VehicleFact(x.Trim()))]);
 
         busy = true;
@@ -434,18 +434,6 @@ else
         error = result.Error;
         invalid = [.. result.InvalidFields ?? []];
     }
-
-    /// <summary>Persian and Arabic-Indic digits are accepted as typed; the API takes ASCII digits.</summary>
-    private static string AsciiDigits(string text) => string.Create(text.Length, text, (span, source) =>
-    {
-        for (int i = 0; i < source.Length; i++)
-        {
-            char c = source[i];
-            span[i] = c is >= '\u06F0' and <= '\u06F9' ? (char)('0' + (c - '\u06F0'))
-                : c is >= '\u0660' and <= '\u0669' ? (char)('0' + (c - '\u0660'))
-                : c;
-        }
-    });
 
     private static bool TryReadLocal(string text, out DateTime local) =>
         DateTime.TryParseExact(text, ReportedFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out local);

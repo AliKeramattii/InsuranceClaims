@@ -54,6 +54,7 @@ internal sealed class ScriptedServer : HttpMessageHandler
     internal bool Unreachable { get; set; }
 
     internal Task? WaitForPostResponse { get; set; }
+    internal Task? WaitForCaseListResponse { get; set; }
 
     /// <summary>The brand object of the session answer, as JSON; none when null.</summary>
     internal string? SessionBrand { get; set; }
@@ -104,6 +105,11 @@ internal sealed class ScriptedServer : HttpMessageHandler
         if (request.Method == HttpMethod.Post && WaitForPostResponse is { } pending)
         {
             await pending.WaitAsync(cancellationToken);
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/api/cases" && WaitForCaseListResponse is { } listResponse)
+        {
+            await listResponse.WaitAsync(cancellationToken);
         }
 
         if (path == "/api/auth/antiforgery")

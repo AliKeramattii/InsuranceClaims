@@ -1,4 +1,5 @@
 @page "/cases"
+@using InsuranceClaims.Client.Review
 @inject CaseApi Api
 @inject TimeZoneService Zone
 
@@ -18,6 +19,13 @@ else
     <p class="lead">@UiText.CasesLead</p>
     <div class="toolbar">
         <a class="button" href="/cases/new">@UiText.CaseNew</a>
+        <AuthorizeView Context="access">
+            @if (access.User.IsInRole(ReviewText.Operator) || access.User.IsInRole(ReviewText.Broker)
+                || !access.User.Identities.Any(identity => identity.HasClaim(claim => claim.Type == identity.RoleClaimType)))
+            {
+                <a class="button button-secondary" href="/cases/review">@ReviewText.Queue</a>
+            }
+        </AuthorizeView>
     </div>
 
     @if (items is { Count: 0 })

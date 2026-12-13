@@ -1,0 +1,181 @@
+@if (Data.Parties.Count == 0)
+{
+    <p class="field-hint">طرفی برای این پرونده ثبت نشده است.</p>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <caption class="visually-hidden">طرفین حادثه</caption>
+            <thead>
+                <tr><th scope="col">نام</th><th scope="col">سمت</th><th scope="col">نقش‌ها</th><th scope="col">خودرو</th></tr>
+            </thead>
+            <tbody>
+                @foreach (CaseParty party in Data.Parties)
+                {
+                    <tr>
+                        <td><bdi>@(party.FullName ?? UiText.ValueUnset)</bdi></td>
+                        <td>@ReviewText.Side(party.Side)</td>
+                        <td>@string.Join("، ", party.Roles.Select(ReviewText.PartyRole))</td>
+                        <td>@(party.VehiclePosition is int position ? PersianDigits.Of(position) : UiText.ValueUnset)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (CanEdit && rows is null)
+{
+    <button type="button" class="button button-secondary" disabled="@Busy" @onclick="Start">ویرایش طرفین</button>
+}
+else if (CanEdit && rows is not null)
+{
+    <form id="review-party-form" class="form form-wide" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+        @if (validation is not null)
+        {
+            <p class="field-error" role="alert">@validation</p>
+        }
+        <fieldset disabled="@Busy">
+            <legend>ویرایش فهرست طرفین</legend>
+            @for (int index = 0; index < rows.Count; index++)
+            {
+                PartyInput row = rows[index];
+                <fieldset @key="row">
+                    <legend>طرف @PersianDigits.Of(index + 1)</legend>
+                    <div class="field"><label>نام <input class="input" @bind="row.FullName" maxlength="200" /></label></div>
+                    <div class="field"><label>موبایل <input class="input" dir="ltr" type="tel" inputmode="numeric" @bind="row.Mobile" maxlength="11" /></label></div>
+                    <div class="field">
+                        <label>سمت
+                            <select class="input" @bind="row.Side">
+                                <option value="">نامشخص</option>
+                                <option value="InjuredParty">@ReviewText.Side("InjuredParty")</option>
+                                <option value="AtFaultParty">@ReviewText.Side("AtFaultParty")</option>
+                            </select>
+                        </label>
+                    </div>
+                    <fieldset>
+                        <legend>نقش‌ها</legend>
+                        @foreach (string role in RoleCodes)
+                        {
+                            <label><input type="checkbox" checked="@row.Roles.Contains(role)" @onchange="e => Toggle(row, role, e)" /> @ReviewText.PartyRole(role)</label>
+                        }
+                    </fieldset>
+                    <div class="field">
+                        <label>خودرو
+                            <select class="input" @bind="row.VehiclePosition">
+                                <option value="">بدون انتخاب</option>
+                                @for (int position = 1; position <= Math.Min(2, VehicleCount); position++)
+                                {
+                                    <option value="@position">@PersianDigits.Of(position)</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <button type="button" class="button button-secondary" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
+                </fieldset>
+            }
+            @if (rows.Count < 20)
+            {
+                <button type="button" class="button button-secondary" @onclick="() => rows.Add(new())">افزودن طرف</button>
+            }
+        </fieldset>
+        <div class="toolbar">
+            <button type="submit" class="button" disabled="@Busy">ذخیرهٔ فهرست طرفین</button>
+            <button type="button" class="button button-secondary" disabled="@Busy" @onclick="Close">انصراف</button>
+        </div>
+    </form>
+}
+
+@code {
+    private static readonly string[] RoleCodes = ["Driver", "Owner", "Injured", "Pedestrian", "PropertyOwner", "Representative"];
+    private List<PartyInput>? rows;
+    private string? validation;
+
+    [Parameter, EditorRequired] public PartyList Data { get; set; } = default!;
+    [Parameter] public int VehicleCount { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<PartyList> Save { get; set; }
+
+    private void Start()
+    {
+        validation = null;
+        rows = [.. Data.Parties.Select(party => new PartyInput
+        {
+            PartyId = party.PartyId,
+            FullName = party.FullName,
+            Mobile = party.Mobile,
+            Side = party.Side,
+            Roles = [.. party.Roles],
+            VehiclePosition = party.VehiclePosition,
+        })];
+    }
+
+    private void Close() => rows = null;
+
+    private static void Toggle(PartyInput row, string role, ChangeEventArgs args)
+    {
+        if (args.Value is true)
+        {
+            row.Roles.Add(role);
+        }
+        else
+        {
+            row.Roles.Remove(role);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Busy || !CanEdit || rows is null)
+        {
+            return;
+        }
+
+        validation = null;
+        List<CaseParty> submitted = [];
+        HashSet<int> assignedDrivers = [];
+        int drivers = 0;
+        foreach (PartyInput row in rows)
+        {
+            string? name = string.IsNullOrWhiteSpace(row.FullName) ? null : row.FullName.Trim();
+            string? mobile = string.IsNullOrWhiteSpace(row.Mobile) ? null : PersianDigits.ToAscii(row.Mobile.Trim());
+            if (row.Roles.Count == 0 || name?.Length > 200 ||
+                (mobile is not null && (mobile.Length != 11 || !mobile.StartsWith("09", StringComparison.Ordinal)
+                    || mobile.Any(c => !char.IsAsciiDigit(c)))))
+            {
+                validation = "برای هر طرف دست‌کم یک نقش انتخاب کنید و شمارهٔ موبایل را با قالب ۰۹ و ۱۱ رقم وارد کنید.";
+                return;
+            }
+
+            if (row.VehiclePosition is int position && (position < 1 || position > Math.Min(2, VehicleCount)))
+            {
+                validation = "شمارهٔ خودرو باید به یک خودروی موجود در پرونده اشاره کند.";
+                return;
+            }
+
+            if (row.Roles.Contains("Driver") && (++drivers > 2
+                || (row.VehiclePosition is int vehicle && !assignedDrivers.Add(vehicle))))
+            {
+                validation = "حداکثر دو راننده مجاز است و هر خودرو فقط یک راننده دارد.";
+                return;
+            }
+
+            submitted.Add(new CaseParty(row.PartyId, name, mobile, string.IsNullOrEmpty(row.Side) ? null : row.Side,
+                [.. RoleCodes.Where(row.Roles.Contains)], row.VehiclePosition));
+        }
+
+        await Save.InvokeAsync(new PartyList(submitted));
+    }
+
+    private sealed class PartyInput
+    {
+        public Guid? PartyId { get; init; }
+        public string? FullName { get; set; }
+        public string? Mobile { get; set; }
+        public string? Side { get; set; }
+        public HashSet<string> Roles { get; init; } = [];
+        public int? VehiclePosition { get; set; }
+    }
+}

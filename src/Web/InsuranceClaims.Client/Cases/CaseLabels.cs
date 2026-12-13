@@ -7,6 +7,16 @@ public static class CaseLabels
 {
     public const string DraftState = "Draft";
 
+    public static string Accident(string? code) => code switch
+    {
+        "TwoVehicle" => UiText.AccidentTwoVehicle,
+        "SingleVehicle" => UiText.AccidentSingleVehicle,
+        "Pedestrian" => UiText.AccidentPedestrian,
+        "FixedObject" => UiText.AccidentFixedObject,
+        "ThirdPartyProperty" => UiText.AccidentThirdPartyProperty,
+        _ => code ?? UiText.ValueUnset,
+    };
+
     public static string Loss(string? code) => code switch
     {
         "Financial" => UiText.LossFinancial,

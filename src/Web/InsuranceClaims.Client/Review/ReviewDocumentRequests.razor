@@ -1,0 +1,308 @@
+@using System.Net
+@implements IDisposable
+@inject CaseReviewApi Api
+@inject TimeZoneService Zone
+
+<ProblemAlert Error="error" Message="@message" />
+@if (notice is not null)
+{
+    <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@notice</p></div>
+}
+
+@if (items.Count == 0)
+{
+    <p class="field-hint">درخواستی برای تکمیل مدارک ثبت نشده است.</p>
+}
+else
+{
+    <ul>
+        @foreach (CaseDocumentRequest request in items)
+        {
+            <li @key="request.RequestId">
+                <button type="button" class="button button-secondary" disabled="@Busy" @onclick="() => OpenAsync(request.RequestId)">
+                    جزئیات درخواست <bdi>@PersianDate.Of(request.CreatedAt, Zone.Offset)</bdi>
+                </button>
+                <span>@State(request.State)</span>
+                <ul>
+                    @foreach (DocumentRequestItem line in request.Items)
+                    {
+                        <li><bdi>@line.Description</bdi></li>
+                    }
+                </ul>
+            </li>
+        }
+    </ul>
+}
+
+@if (selected?.Value is { } current)
+{
+    <section aria-labelledby="selected-request-title">
+        <h3 id="selected-request-title">جزئیات درخواست مدرک</h3>
+        <p>@State(current.State) ، @PersianDate.Of(current.CreatedAt, Zone.Offset)</p>
+        <ul>
+            @foreach (DocumentRequestItem line in current.Items)
+            {
+                <li>
+                    <bdi>@line.Description</bdi>
+                    @if (line.Category is { } category)
+                    {
+                        <span>، کد دسته <bdi dir="ltr">@category</bdi></span>
+                    }
+                    @if (Parties.FirstOrDefault(x => x.PartyId is not null && x.PartyId == line.RecipientPartyId) is { } recipient)
+                    {
+                        <span>، مخاطب <bdi>@(recipient.FullName ?? ReviewText.Side(recipient.Side))</bdi></span>
+                    }
+                </li>
+            }
+        </ul>
+        @if (current.CancelledAt is { } cancelled)
+        {
+            <p>زمان لغو @PersianDate.Of(cancelled, Zone.Offset)</p>
+            <p>دلیل لغو <bdi>@current.CancellationReason</bdi></p>
+        }
+        @if (CanManage && current.State == ReviewText.Open)
+        {
+            @if (refreshSelected)
+            {
+                <button type="button" class="button button-secondary" disabled="@Busy" @onclick="() => OpenAsync(current.RequestId)">
+                    دریافت نسخهٔ تازهٔ درخواست
+                </button>
+            }
+            else if (selected.ETag is not null)
+            {
+                <form id="review-cancel-doc-request" class="form form-wide" @onsubmit="CancelAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label for="review-cancel-reason">دلیل لغو درخواست</label>
+                        <textarea id="review-cancel-reason" class="input" @bind="cancelReason" maxlength="500" required disabled="@Busy"></textarea>
+                    </div>
+                    <button class="button button-secondary" type="submit" disabled="@Busy">لغو درخواست مدرک</button>
+                </form>
+            }
+        }
+    </section>
+}
+
+@if (CanManage && CanCreate)
+{
+    <form id="review-new-doc-request" class="form form-wide" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <fieldset disabled="@Busy">
+            <legend>درخواست تکمیل مدارک</legend>
+            <p class="field-hint">ثبت درخواست، پیامی برای مخاطب ارسال نمی‌کند.</p>
+            @for (int index = 0; index < draft.Count; index++)
+            {
+                DraftItem row = draft[index];
+                <fieldset @key="row">
+                    <legend>مدرک @PersianDigits.Of(index + 1)</legend>
+                    <div class="field"><label>شرح مدرک <textarea class="input" @bind="row.Description" maxlength="500" required></textarea></label></div>
+                    <div class="field"><label>کد دسته (اختیاری) <input class="input" dir="ltr" @bind="row.Category" maxlength="64" pattern="[A-Za-z0-9]{1,64}" /></label></div>
+                    @if (Parties.Any(party => party.PartyId.HasValue))
+                    {
+                        <div class="field">
+                            <label>مخاطب (اختیاری)
+                                <select class="input" @bind="row.Recipient">
+                                    <option value="">بدون انتخاب</option>
+                                    @foreach (CaseParty party in Parties.Where(party => party.PartyId.HasValue))
+                                    {
+                                        <option value="@party.PartyId">@(party.FullName ?? ReviewText.Side(party.Side))</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
+                    }
+                    @if (draft.Count > 1)
+                    {
+                        <button type="button" class="button button-secondary" @onclick="() => draft.Remove(row)">حذف مدرک از درخواست</button>
+                    }
+                </fieldset>
+            }
+            @if (draft.Count < 20)
+            {
+                <button type="button" class="button button-secondary" @onclick="() => draft.Add(new())">افزودن مدرک به درخواست</button>
+            }
+        </fieldset>
+        <button type="submit" class="button" disabled="@Busy" aria-busy="@(busy ? "true" : "false")">ثبت درخواست مدارک</button>
+    </form>
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private List<CaseDocumentRequest> items = [];
+    private List<DraftItem> draft = [new()];
+    private IReadOnlyList<DocumentRequestItemInput>? attemptedItems;
+    private string? requestKey;
+    private CaseResult<CaseDocumentRequest>? selected;
+    private string? cancelReason;
+    private bool refreshSelected;
+    private bool busy;
+    private ApiError? error;
+    private string? message;
+    private string? notice;
+
+    [Parameter, EditorRequired] public Guid CaseId { get; set; }
+    [Parameter, EditorRequired] public DocumentRequestList Data { get; set; } = default!;
+    [Parameter] public IReadOnlyList<CaseParty> Parties { get; set; } = [];
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public bool CanCreate { get; set; }
+    [Parameter] public bool ParentBusy { get; set; }
+    [Parameter] public EventCallback<bool> BusyChanged { get; set; }
+    [Parameter] public EventCallback SessionExpired { get; set; }
+
+    private bool Busy => busy || ParentBusy;
+
+    protected override void OnInitialized() => items = [.. Data.Items];
+
+    private static string State(string value) => value switch
+    {
+        ReviewText.Open => "باز",
+        "Cancelled" => "لغوشده",
+        _ => UiText.ValueUnset,
+    };
+
+    private Task OpenAsync(Guid requestId) => PerformAsync(
+        token => Api.GetDocumentRequestAsync(CaseId, requestId, token),
+        answer =>
+        {
+            cancelReason = null;
+            SetSelected(answer);
+        },
+        _ => selected = null);
+
+    private Task CreateAsync()
+    {
+        if (Busy || !CanManage || !CanCreate)
+        {
+            return Task.CompletedTask;
+        }
+
+        List<DocumentRequestItemInput> lines = [];
+        foreach (DraftItem row in draft)
+        {
+            string description = row.Description?.Trim() ?? string.Empty;
+            string? category = string.IsNullOrWhiteSpace(row.Category) ? null : row.Category.Trim();
+            if (description.Length is < 1 or > 500 || (category is not null
+                && (category.Length > 64 || category.Any(c => !char.IsAsciiLetterOrDigit(c)))))
+            {
+                ShowInvalid("شرح هر مدرک لازم است. کد دسته فقط حروف لاتین و ارقام و حداکثر ۶۴ نویسه دارد.");
+                return Task.CompletedTask;
+            }
+
+            lines.Add(new DocumentRequestItemInput(description, category, row.Recipient));
+        }
+
+        if (attemptedItems is null || !attemptedItems.SequenceEqual(lines))
+        {
+            attemptedItems = lines;
+            requestKey = Guid.NewGuid().ToString("N");
+        }
+
+        return PerformAsync(token => Api.CreateDocumentRequestAsync(CaseId, lines, requestKey!, token), answer =>
+        {
+            requestKey = null;
+            attemptedItems = null;
+            draft = [new()];
+            cancelReason = null;
+            SetSelected(answer);
+            notice = "درخواست تکمیل مدارک ثبت شد.";
+        });
+    }
+
+    private Task CancelAsync()
+    {
+        if (Busy || !CanManage || refreshSelected || selected?.Value is not { State: ReviewText.Open } current
+            || selected.ETag is not { } tag)
+        {
+            return Task.CompletedTask;
+        }
+
+        string reason = cancelReason?.Trim() ?? string.Empty;
+        if (reason.Length is < 1 or > 500)
+        {
+            ShowInvalid("دلیل لغو باید ۱ تا ۵۰۰ نویسه باشد.");
+            return Task.CompletedTask;
+        }
+
+        return PerformAsync(token => Api.CancelDocumentRequestAsync(CaseId, current.RequestId, reason, tag, token), answer =>
+        {
+            SetSelected(answer);
+            cancelReason = null;
+            notice = "درخواست مدرک لغو شد.";
+        }, onFailure: status => refreshSelected = status is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed or HttpStatusCode.Forbidden);
+    }
+
+    private void SetSelected(CaseResult<CaseDocumentRequest> result)
+    {
+        selected = result;
+        refreshSelected = false;
+        CaseDocumentRequest updated = result.Value!;
+        int index = items.FindIndex(item => item.RequestId == updated.RequestId);
+        if (index < 0)
+        {
+            items.Insert(0, updated);
+        }
+        else
+        {
+            items[index] = updated;
+        }
+    }
+
+    private void ShowInvalid(string detail)
+    {
+        notice = null;
+        error = new ApiError("invalid_request");
+        message = detail;
+    }
+
+    private async Task PerformAsync(Func<CancellationToken, Task<CaseResult<CaseDocumentRequest>>> send,
+        Action<CaseResult<CaseDocumentRequest>> onSuccess, Action<HttpStatusCode>? onFailure = null)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        notice = null;
+        CancellationToken token = lifetime.Token;
+        try
+        {
+            await BusyChanged.InvokeAsync(true);
+            CaseResult<CaseDocumentRequest> result = await send(token);
+            if (result.Status == HttpStatusCode.Unauthorized)
+            {
+                await SessionExpired.InvokeAsync();
+            }
+            else if (result.Succeeded)
+            {
+                onSuccess(result);
+            }
+            else
+            {
+                error = result.Error;
+                message = ReviewText.Failure(result);
+                onFailure?.Invoke(result.Status);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            busy = false;
+            await BusyChanged.InvokeAsync(false);
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+
+    private sealed class DraftItem
+    {
+        public string? Description { get; set; }
+        public string? Category { get; set; }
+        public Guid? Recipient { get; set; }
+    }
+}

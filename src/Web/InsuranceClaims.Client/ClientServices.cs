@@ -11,6 +11,7 @@ public static class ClientServices
     {
         services.AddScoped<AuthApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.CaseApi>();
+        services.AddScoped<InsuranceClaims.Client.Review.CaseReviewApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.AttachmentApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.SummaryApi>();
         services.AddScoped<InsuranceClaims.Client.Members.MemberApi>();

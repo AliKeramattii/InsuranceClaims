@@ -1,0 +1,9 @@
+@page "/cases/review/{CaseId:guid}"
+@using InsuranceClaims.Client.Review
+
+<CaseReviewWorkspace @key="CaseId" CaseId="CaseId" />
+
+@code {
+    [Parameter]
+    public Guid CaseId { get; set; }
+}

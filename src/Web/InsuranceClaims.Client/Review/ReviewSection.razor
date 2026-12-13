@@ -1,0 +1,29 @@
+@using System.Net
+@typeparam T
+
+<section class="documents" aria-labelledby="@SectionId">
+    <h2 id="@SectionId">@Heading</h2>
+    @if (Result is null)
+    {
+        <LoadingSkeleton InApplication="true" />
+    }
+    else if (Result.Value is { } value && Result.Succeeded)
+    {
+        @ChildContent(value)
+    }
+    else if (Result.Status is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented or HttpStatusCode.MethodNotAllowed)
+    {
+        <p class="field-hint" role="status">این بخش در نسخهٔ فعلی سرویس یا برای این پرونده در دسترس نیست.</p>
+    }
+    else
+    {
+        <p class="field-error" role="alert">@ReviewText.Failure(Result)</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string SectionId { get; set; } = default!;
+    [Parameter, EditorRequired] public string Heading { get; set; } = default!;
+    [Parameter] public CaseResult<T>? Result { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<T> ChildContent { get; set; } = default!;
+}

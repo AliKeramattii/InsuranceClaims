@@ -1,4 +1,5 @@
 @using Microsoft.AspNetCore.Components.Forms
+@using System.Net
 @* The files of one case: the list, a download link for each, and an upload that says plainly why it cannot
    happen (no storage, no scanner, wrong type, too large). The server decides; this only shows its answer. *@
 @inject AttachmentApi Api
@@ -98,6 +99,9 @@
     [Parameter]
     public bool CanUpload { get; set; }
 
+    [Parameter]
+    public EventCallback SessionExpired { get; set; }
+
     protected override Task OnParametersSetAsync() => LoadAsync();
 
     private async Task LoadAsync()
@@ -112,6 +116,10 @@
         else
         {
             listError = true;
+            if (result.Status == HttpStatusCode.Unauthorized)
+            {
+                await SessionExpired.InvokeAsync();
+            }
         }
 
         loading = false;
