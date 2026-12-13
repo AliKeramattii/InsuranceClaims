@@ -1,0 +1,65 @@
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Modules.Org.Persistence;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace InsuranceClaims.Modules.Org.Api;
+
+internal static class RelationshipEndpoints
+{
+    internal static Task<IResult> ListForBrokerageAsync(int? offset, int? limit, HttpContext http, ICurrentTenant tenant,
+        OrgDbContext database, IDisclosureAudit audit, CancellationToken cancellationToken)
+    {
+        TenantContext actor = tenant.Context!;
+        return ListAsync(actor.AccountId, actor.OrganizationId, actor.TenantId, true,
+            offset, limit, http, database, audit, cancellationToken);
+    }
+
+    internal static Task<IResult> ListForInsurerAsync(int? offset, int? limit, HttpContext http, ICurrentInsurer currentInsurer,
+        OrgDbContext database, IDisclosureAudit audit, CancellationToken cancellationToken)
+    {
+        InsurerContext actor = currentInsurer.Context!;
+        return ListAsync(actor.AccountId, actor.OrganizationId, null, false,
+            offset, limit, http, database, audit, cancellationToken);
+    }
+
+    private static async Task<IResult> ListAsync(Guid accountId, Guid organizationId, Guid? tenantId, bool isBrokerage,
+        int? offset, int? limit, HttpContext http, OrgDbContext database, IDisclosureAudit audit,
+        CancellationToken cancellationToken)
+    {
+        int skip = offset ?? 0;
+        int take = limit ?? 50;
+        if (take is < 1 or > 100 || skip < 0 || skip > int.MaxValue - take)
+        {
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["page"] = ["Invalid offset or limit."] });
+        }
+
+        var records = await (
+            from relation in database.OrganizationRelationships
+            where (isBrokerage ? relation.BrokerageOrganizationId : relation.InsurerOrganizationId) == organizationId
+            join counterparty in database.Organizations
+                on (isBrokerage ? relation.InsurerOrganizationId : relation.BrokerageOrganizationId)
+                equals counterparty.OrganizationId
+            orderby counterparty.DisplayName, relation.OrganizationRelationshipId
+            let approvals = database.RelationshipApprovals.Where(x => x.RelationshipId == relation.OrganizationRelationshipId
+                && x.ProposalVersionId == relation.ProposalVersionId)
+            select new
+            {
+                relationshipId = relation.OrganizationRelationshipId,
+                counterpartyOrganizationId = counterparty.OrganizationId,
+                counterpartyName = counterparty.DisplayName,
+                relation.ProposalVersionId,
+                recordedState = relation.RelationshipState,
+                relation.EffectiveFrom,
+                relation.EffectiveUntil,
+                brokerageDecision = approvals.Where(x => x.ApprovalSide == "Brokerage").Select(x => x.ApprovalOutcome).FirstOrDefault(),
+                insurerDecision = approvals.Where(x => x.ApprovalSide == "Insurer").Select(x => x.ApprovalOutcome).FirstOrDefault(),
+            }).Skip(skip).Take(take + 1).ToListAsync(cancellationToken);
+
+        await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadRelationships.Code, accountId, tenantId,
+            organizationId, "Organization", organizationId) { AuditKind = "SensitiveAccess" }, cancellationToken);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { items = records.Take(take), nextOffset = records.Count > take ? (int?)(skip + take) : null });
+    }
+}

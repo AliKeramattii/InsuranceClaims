@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "insurer-claims", "members", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "insurer-claims", "members", "organizations", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -81,6 +81,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/assi", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/assessment-offers", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/organization", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/brand", StringComparison.Ordinal))
             {
                 Assert.Contains("403", operation.Statuses);
@@ -137,7 +138,7 @@ public sealed class OpenApiContractTests
         using HttpClient client = host.Anonymous();
 
         foreach (Operation operation in (await OperationsAsync(host))
-            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "insurer-claims" or "members"))
+            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "insurer-claims" or "members" or "organizations"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),

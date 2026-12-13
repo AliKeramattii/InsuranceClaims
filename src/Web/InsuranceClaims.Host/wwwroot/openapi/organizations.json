@@ -1,0 +1,248 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Organization Relationships",
+    "version": "0.1.0",
+    "description": "The signed-in organization is one party to every returned record. Recorded state and decisions describe the current proposal."
+  },
+  "paths": {
+    "/api/organization/relationships": {
+      "get": {
+        "operationId": "ListBrokerageRelationships",
+        "summary": "List the current organization's bilateral relationship records",
+        "x-roles": [
+          "BrokerageAdmin"
+        ],
+        "x-permission": "Relationship.Read",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited, scoped page of relationship records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/insurer/organization-relationships": {
+      "get": {
+        "operationId": "ListInsurerRelationships",
+        "summary": "List the current organization's bilateral relationship records",
+        "x-roles": [
+          "InsuranceCompanyAdmin"
+        ],
+        "x-permission": "Relationship.Read",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audited, scoped page of relationship records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Failure": {
+        "description": "Refused request with trace ID",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "RelationshipPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextOffset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Relationship"
+            }
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "Relationship": {
+        "type": "object",
+        "required": [
+          "relationshipId",
+          "counterpartyOrganizationId",
+          "counterpartyName",
+          "proposalVersionId",
+          "recordedState",
+          "effectiveFrom",
+          "effectiveUntil",
+          "brokerageDecision",
+          "insurerDecision"
+        ],
+        "properties": {
+          "relationshipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "counterpartyOrganizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "counterpartyName": {
+            "type": "string"
+          },
+          "proposalVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recordedState": {
+            "enum": [
+              "Pending",
+              "Active",
+              "Suspended",
+              "Ended"
+            ]
+          },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "effectiveUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "brokerageDecision": {
+            "enum": [
+              "Approved",
+              "Rejected",
+              null
+            ]
+          },
+          "insurerDecision": {
+            "enum": [
+              "Approved",
+              "Rejected",
+              null
+            ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -37,11 +37,16 @@ public static class OrgModule
         return services;
     }
 
-    /// <summary>Maps the administration of the members of a brokerage.</summary>
+    /// <summary>Maps member administration and organizational relationship reads.</summary>
     public static IEndpointRouteBuilder MapOrgEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
         MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
+        app.MapGroup("/api/organization").RequireTenantContext()
+            .MapGet("relationships", RelationshipEndpoints.ListForBrokerageAsync)
+            .WithName("ListBrokerageRelationships").RequirePermission(TenantOperations.ReadRelationships);
+        app.MapGet("/api/insurer/organization-relationships", RelationshipEndpoints.ListForInsurerAsync)
+            .WithName("ListInsurerRelationships").RequireInsurerPermission(TenantOperations.ReadRelationships);
         return app;
     }
 

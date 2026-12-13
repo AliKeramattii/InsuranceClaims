@@ -35,6 +35,10 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 RoleTypes.InsuranceClaimsOperator, TenantOperations.ReadInsurerClaimReferrals,
                 TenantOperations.StartInsurerClaimReviews, TenantOperations.RespondToInsurerClaimReferrals,
                 TenantOperations.ApproveInsurerClaimAmounts);
+            await data.GrantRoleAsync(new Broker(data.B.Broker.AccountId, insurerId, Guid.Empty, membershipId),
+                RoleTypes.InsuranceCompanyAdmin, TenantOperations.ReadRelationships);
+            await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships);
+            await data.GrantRoleAsync(data.B.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships);
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
                 TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections,
@@ -52,6 +56,17 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpClient carrier = await host.SignedInAsync(data.B.Broker.AccountId, membershipId, insurerId);
             var owner = data.A.Broker;
             using HttpClient broker = await host.SignedInAsync(owner.AccountId, owner.MembershipId, owner.OrganizationId);
+            var otherBroker = data.B.Broker;
+            using HttpClient unrelated = await host.SignedInAsync(otherBroker.AccountId, otherBroker.MembershipId, otherBroker.OrganizationId);
+            using HttpResponseMessage asBroker = await broker.GetAsync("/api/organization/relationships", Cancel);
+            using HttpResponseMessage asInsurer = await carrier.GetAsync("/api/insurer/organization-relationships", Cancel);
+            using HttpResponseMessage asUnrelated = await unrelated.GetAsync("/api/organization/relationships", Cancel);
+            var brokerRelation = Assert.Single((await ReadBodyAsync(asBroker)).GetProperty("items").EnumerateArray());
+            var insurerRelation = Assert.Single((await ReadBodyAsync(asInsurer)).GetProperty("items").EnumerateArray());
+            Assert.Equal(insurerId, brokerRelation.GetProperty("counterpartyOrganizationId").GetGuid());
+            Assert.Equal(owner.OrganizationId, insurerRelation.GetProperty("counterpartyOrganizationId").GetGuid());
+            Assert.Equal("Approved", insurerRelation.GetProperty("brokerageDecision").GetString());
+            Assert.Empty((await ReadBodyAsync(asUnrelated)).GetProperty("items").EnumerateArray());
             string path = $"/api/insurer/claim-referrals/{referralId}";
             using HttpResponseMessage initial = await carrier.GetAsync(path, Cancel);
             Assert.Equal(HttpStatusCode.OK, initial.StatusCode);

@@ -144,6 +144,10 @@ public static class TenantOperations
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 
+    public static TenantOperation ReadRelationships { get; } =
+        new("Relationship.Read", "OrganizationRelationship", Contracts.RoleTypes.BrokerageAdmin,
+            Contracts.RoleTypes.InsuranceCompanyAdmin);
+
     public static TenantOperation ManageMembers { get; } =
         new("Member.Manage", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 
