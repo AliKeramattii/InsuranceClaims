@@ -48,6 +48,10 @@ internal static partial class ClaimDraftEndpoints
             .WithName("GetClaimSubmissionReadiness").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapPost("{requestId:guid}/submit", SubmitClaimAsync)
             .WithName("SubmitClaimRequest").RequirePermission(TenantOperations.SubmitClaimRequests);
+        claims.MapPost("{requestId:guid}/revise", ReviseClaimAsync)
+            .WithName("ReviseClaimRequest").RequirePermission(TenantOperations.ReviseClaimRequests);
+        claims.MapGet("{requestId:guid}/responses/{version:int}", GetClaimResponseAsync)
+            .WithName("GetClaimResponse").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapGet("{requestId:guid}/responses/{version:int}/objections", ListObjectionsAsync)
             .WithName("ListClaimObjections").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapPost("{requestId:guid}/responses/{version:int}/objections", RegisterObjectionAsync)
@@ -106,8 +110,16 @@ internal static partial class ClaimDraftEndpoints
          join version in database.Versions.AsNoTracking()
              on new { request.OwnerTenantId, request.CaseId, request.RequestId }
              equals new { version.OwnerTenantId, version.CaseId, version.RequestId }
-         where request.CaseId == caseId && request.RequestId == requestId && version.VersionNumber == InitialVersion
-         select new CurrentDraft(request, version)).SingleOrDefaultAsync(cancellationToken);
+         where request.CaseId == caseId && request.RequestId == requestId
+         orderby version.VersionNumber descending
+         select new CurrentDraft(request, version)).FirstOrDefaultAsync(cancellationToken);
+
+    private static Task<ClaimVersion> CurrentVersionAsync(ClmDbContext database, Guid caseId, Guid requestId,
+        CancellationToken cancellationToken) =>
+        database.Versions.Where(x => x.CaseId == caseId && x.RequestId == requestId)
+            .OrderByDescending(x => x.VersionNumber).FirstAsync(cancellationToken);
+
+    private static bool CanEditClaim(string state) => state is Draft or "Revising";
 
     private static async Task<IResult> HistoryAsync(Guid caseId, Guid requestId, int? offset, int? limit,
         ClmDbContext database, IResourceActivity activity, CancellationToken cancellationToken)
@@ -232,7 +244,7 @@ internal static partial class ClaimDraftEndpoints
         {
             return refusal;
         }
-        if (parent.State != "Open" || request.State != Draft)
+        if (parent.State != "Open" || !CanEditClaim(request.State))
         {
             return Conflict("claim_not_editable");
         }
@@ -251,8 +263,11 @@ internal static partial class ClaimDraftEndpoints
             return ApiProblem.InvalidFields(errors);
         }
 
-        ClaimVersion version = await database.Versions.SingleAsync(x => x.CaseId == caseId && x.RequestId == requestId
-            && x.VersionNumber == InitialVersion, cancellationToken);
+        ClaimVersion version = await CurrentVersionAsync(database, caseId, requestId, cancellationToken);
+        if (request.State == "Revising" && body.ClaimKind != version.ClaimKind)
+        {
+            return Conflict("claim_revision_kind_fixed");
+        }
         version.ClaimKind = body.ClaimKind;
         version.RecipientPartyId = body.RecipientPartyId;
         version.AssessmentAssignmentId = body.AssessmentAssignmentId;
@@ -363,7 +378,7 @@ internal static partial class ClaimDraftEndpoints
     private static ClaimDraftDetail Detail(ClaimRequest request, ClaimVersion version) => new(
         request.CaseId, request.RequestId, request.State, request.CreatedAt, request.UpdatedAt, version.VersionNumber,
         version.ClaimKind, version.RecipientPartyId, version.AssessmentAssignmentId, version.AssessmentReportVersion,
-        request.CancellationReason, version.InsurerOrganizationId);
+        request.CancellationReason, version.InsurerOrganizationId, version.RevisionReason);
 
     private static IResult Created(HttpContext http, ClaimDraftDetail body, string version)
     {
@@ -424,6 +439,7 @@ internal sealed record ClaimDraftDetail(Guid CaseId, Guid RequestId, string Stat
     DateTimeOffset UpdatedAt, int VersionNumber, string? ClaimKind, Guid? RecipientPartyId,
     Guid? AssessmentAssignmentId, int? AssessmentReportVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CancellationReason = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InsurerOrganizationId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InsurerOrganizationId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionReason = null);
 internal sealed record ClaimCancellationInput(string? Reason);
 internal sealed record ClaimHistory(IReadOnlyList<ResourceActivity> Items, int? NextOffset);

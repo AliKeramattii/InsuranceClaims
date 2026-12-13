@@ -23,6 +23,7 @@ internal sealed class ClaimVersion
     public Guid? AssessmentAssignmentId { get; set; }
     public int? AssessmentReportVersion { get; set; }
     public Guid? InsurerOrganizationId { get; set; }
+    public string? RevisionReason { get; set; }
 }
 
 internal sealed class ClaimDraftItem

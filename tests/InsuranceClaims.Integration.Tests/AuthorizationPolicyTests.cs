@@ -92,6 +92,8 @@ public sealed class AuthorizationPolicyTests
             "POST /api/insurer/claim-referrals/{referralId:guid}/review -> ClaimReferral.Read+ClaimReferral.StartReview",
             "POST /api/insurer/claim-referrals/{referralId:guid}/response -> ClaimReferral.Read+ClaimReferral.Respond",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/submit -> ClaimReferral.Submit",
+            "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/revise -> ClaimReferral.Revise",
+            "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int} -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections -> ClaimDraft.Read",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections -> ClaimDraft.Read+ClaimObjection.Register",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Read",

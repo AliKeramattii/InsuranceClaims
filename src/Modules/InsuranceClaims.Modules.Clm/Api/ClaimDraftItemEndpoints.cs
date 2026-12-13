@@ -63,13 +63,12 @@ internal static partial class ClaimDraftEndpoints
         {
             return refusal;
         }
-        if (parent.State != "Open" || request.State != Draft)
+        if (parent.State != "Open" || !CanEditClaim(request.State))
         {
             return Conflict("claim_not_editable");
         }
 
-        ClaimVersion version = await database.Versions.SingleAsync(x => x.CaseId == caseId && x.RequestId == requestId
-            && x.VersionNumber == InitialVersion, cancellationToken);
+        ClaimVersion version = await CurrentVersionAsync(database, caseId, requestId, cancellationToken);
         Dictionary<Guid, ClaimDraftItem> stored = await DraftItems(database, version)
             .ToDictionaryAsync(x => x.ItemId, cancellationToken);
         if (existingIds.Any(id => !stored.ContainsKey(id)))

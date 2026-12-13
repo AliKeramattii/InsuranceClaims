@@ -4,6 +4,9 @@ namespace InsuranceClaims.Modules.Asm.Contracts;
 public interface IApprovedAssessmentReports
 {
     Task<bool> IsApprovedAsync(Guid caseId, Guid assignmentId, int versionNumber, CancellationToken cancellationToken);
+
+    Task<bool> IsApprovedReassessmentAsync(Guid caseId, Guid assignmentId, int versionNumber,
+        Guid previousAssignmentId, int previousVersion, CancellationToken cancellationToken);
 }
 
 /// <summary>What the module holding the files may ask about an assignment of the current tenant.</summary>

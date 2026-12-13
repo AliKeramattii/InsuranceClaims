@@ -60,7 +60,7 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
             {
                 t.HasCheckConstraint("CK_Clm_ClaimRequest_State", """
                     [State] IN ('Draft','Cancelled','Submitted','UnderReview','Accepted','RequiresCorrection',
-                        'AwaitingReassessment','CorrectableRejection','FinalRejection')
+                        'AwaitingReassessment','CorrectableRejection','FinalRejection','Revising')
                     """);
                 t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", """
                     ([State] <> 'Cancelled' AND [CancellationReason] IS NULL)
@@ -74,6 +74,7 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
             version.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.VersionNumber });
             version.Property(x => x.VersionNumber).ValueGeneratedNever();
             version.Property(x => x.ClaimKind).IsCode();
+            version.Property(x => x.RevisionReason).HasMaxLength(500);
             version.HasIndex(x => x.InsurerOrganizationId);
             version.HasOne<ClaimRequest>().WithMany()
                 .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
@@ -81,6 +82,10 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
             version.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Clm_ClaimVersion_Number", "[VersionNumber] > 0");
+                t.HasCheckConstraint("CK_Clm_ClaimVersion_RevisionReason", """
+                    ([VersionNumber] = 1 AND [RevisionReason] IS NULL)
+                    OR ([VersionNumber] > 1 AND [RevisionReason] IS NOT NULL AND LEN([RevisionReason]) > 0)
+                    """);
                 t.HasCheckConstraint("CK_Clm_ClaimVersion_Kind", "[ClaimKind] IN ('Financial','Bodily')");
                 t.HasCheckConstraint("CK_Clm_ClaimVersion_ReportReference", """
                     ([AssessmentAssignmentId] IS NULL AND [AssessmentReportVersion] IS NULL)

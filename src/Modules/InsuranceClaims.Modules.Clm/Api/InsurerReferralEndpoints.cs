@@ -68,10 +68,14 @@ internal static partial class InsurerReferralEndpoints
         await RecordReadAsync(audit, actor, referral.OwnerTenantId, "ClaimReferral", referralId, cancellationToken);
         var claim = await database.Requests.IgnoreQueryFilters([TenantIsolation.FilterName])
             .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.CaseId == referral.CaseId && x.RequestId == referral.RequestId)
-            .Select(x => new { x.State, x.RowVersion }).SingleAsync(cancellationToken);
+            .Select(x => x.RowVersion).SingleAsync(cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
-        SetTag(http, claim.RowVersion);
-        return Results.Ok(new InsurerReferralDetail(referral.ReferralId, referral.ClaimVersionNumber, referral.SubmittedAt, claim.State));
+        SetTag(http, claim);
+        string? recorded = await database.ReviewEvents.IgnoreQueryFilters([TenantIsolation.FilterName])
+            .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.ReferralId == referralId)
+            .OrderByDescending(x => x.Sequence).Select(x => x.Outcome).FirstOrDefaultAsync(cancellationToken);
+        return Results.Ok(new InsurerReferralDetail(referral.ReferralId, referral.ClaimVersionNumber, referral.SubmittedAt,
+            recorded ?? "Submitted"));
     }
 
     // The insurer workspace never adopts a brokerage tenant. Only this organization-scoped

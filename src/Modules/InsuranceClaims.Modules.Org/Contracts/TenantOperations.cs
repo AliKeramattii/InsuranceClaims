@@ -102,6 +102,9 @@ public static class TenantOperations
     public static TenantOperation SubmitClaimRequests { get; } =
         new("ClaimReferral.Submit", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation ReviseClaimRequests { get; } =
+        new("ClaimReferral.Revise", "ClaimRequest", Contracts.RoleTypes.Broker);
+
     public static TenantOperation RegisterClaimObjections { get; } =
         new("ClaimObjection.Register", "ClaimRequest", Contracts.RoleTypes.Broker);
 

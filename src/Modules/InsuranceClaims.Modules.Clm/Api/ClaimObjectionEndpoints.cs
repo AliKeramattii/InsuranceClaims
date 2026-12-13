@@ -20,17 +20,17 @@ internal static partial class ClaimDraftEndpoints
             return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["offset"] = ["Invalid offset."] });
         }
 
-        Guid? referralId = await FindResponseAsync(database, caseId, requestId, version, cancellationToken);
-        if (referralId is null)
+        ReferralResponse? response = await ResponseForVersionAsync(database, caseId, requestId, version, cancellationToken);
+        if (response is null)
         {
             return Unavailable();
         }
-        var records = await database.Objections.Where(x => x.ReferralId == referralId)
+        var records = await database.Objections.Where(x => x.ReferralId == response.ReferralId)
             .OrderBy(x => x.RecordedAt).ThenBy(x => x.ObjectionId).Skip(skip).Take(ListLimit + 1)
             .ToListAsync(cancellationToken);
         TenantContext actor = Tenant(tenant);
         await audit.RecordDisclosureAsync(new AuditEffect("ClaimObjection.Read", actor.AccountId, actor.TenantId,
-            actor.OrganizationId, "ClaimReferral", referralId.Value) { AuditKind = "SensitiveAccess" }, cancellationToken);
+            actor.OrganizationId, "ClaimReferral", response.ReferralId) { AuditKind = "SensitiveAccess" }, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new
         {
@@ -60,8 +60,8 @@ internal static partial class ClaimDraftEndpoints
         CaseStatus? parent = await cases.LockAsync(caseId, shared, cancellationToken);
         ClaimRequest? claim = await database.Requests.SingleOrDefaultAsync(
             x => x.CaseId == caseId && x.RequestId == requestId, cancellationToken);
-        Guid? referralId = await FindResponseAsync(database, caseId, requestId, version, cancellationToken);
-        if (parent is null || claim is null || referralId is null)
+        ReferralResponse? response = await ResponseForVersionAsync(database, caseId, requestId, version, cancellationToken);
+        if (parent is null || claim is null || response is null)
         {
             return Unavailable();
         }
@@ -82,7 +82,7 @@ internal static partial class ClaimDraftEndpoints
         TenantContext actor = Tenant(tenant);
         ClaimObjection objection = new()
         {
-            OwnerTenantId = actor.TenantId, ReferralId = referralId.Value, CaseId = caseId, ObjectionId = Guid.NewGuid(),
+            OwnerTenantId = actor.TenantId, ReferralId = response.ReferralId, CaseId = caseId, ObjectionId = Guid.NewGuid(),
             Reason = reason, EvidenceDocumentId = body.EvidenceDocumentId, EvidenceVersionId = body.EvidenceVersionId,
             RecordedAt = clock.GetUtcNow(), RecordedByAccountId = actor.AccountId,
         };
@@ -104,15 +104,6 @@ internal static partial class ClaimDraftEndpoints
         http.Response.Headers.CacheControl = "no-store";
         return Results.Json(ObjectionDetail(objection, version), statusCode: StatusCodes.Status201Created);
     }
-
-    private static Task<Guid?> FindResponseAsync(ClmDbContext database, Guid caseId, Guid requestId, int version,
-        CancellationToken cancellationToken) =>
-        (from referral in database.Referrals
-         join review in database.ReviewEvents on new { referral.OwnerTenantId, referral.ReferralId }
-             equals new { review.OwnerTenantId, review.ReferralId }
-         where referral.CaseId == caseId && referral.RequestId == requestId && referral.ClaimVersionNumber == version
-             && review.Sequence == 2
-         select (Guid?)referral.ReferralId).SingleOrDefaultAsync(cancellationToken);
 
     private static object ObjectionDetail(ClaimObjection objection, int version) => new
     {

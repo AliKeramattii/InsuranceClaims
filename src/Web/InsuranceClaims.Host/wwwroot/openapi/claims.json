@@ -104,7 +104,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/Unavailable" },
           "409": {
-            "description": "code claim_not_editable",
+            "description": "code claim_not_editable or claim_revision_kind_fixed",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "412": {
@@ -616,6 +616,66 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/responses/{version}": {
+      "get": {
+        "operationId": "GetClaimResponse",
+        "x-roles": ["Broker"],
+        "x-permission": "ClaimDraft.Read",
+        "summary": "Read the recorded insurer response for one claim version",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Audited insurer response", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["claimVersionNumber", "outcome", "reason", "occurredAt"],
+            "properties": {
+              "claimVersionNumber": { "type": "integer", "minimum": 1 },
+              "outcome": { "enum": ["Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection"] },
+              "reason": { "type": ["string", "null"], "maxLength": 500 },
+              "occurredAt": { "type": "string", "format": "date-time" }
+            }
+          } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/revise": {
+      "post": {
+        "operationId": "ReviseClaimRequest",
+        "x-roles": ["Broker"],
+        "x-permission": "ClaimReferral.Revise",
+        "summary": "Create a new editable version after correction, correctable rejection or reassessment",
+        "description": "Keeps the insurer and the original response. On a reassessment request, the revised version needs a newly approved report linked to the preceding assessment.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["reason"],
+          "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 500 } }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Draft" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "code claim_not_revisable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/WorkflowConflict" },
+          "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/submit": {
       "post": {
         "operationId": "SubmitClaimRequest",
@@ -623,7 +683,7 @@
         "x-roles": [
           "Broker"
         ],
-        "summary": "Freeze a verified financial claim draft and refer it to its selected insurer",
+        "summary": "Freeze a verified financial claim version and refer it to its selected or previously fixed insurer",
         "description": "The claim transaction checks the approved assessment, active relationship, current draft version and approved coverage and item evidence. The absent evidence provider keeps submission closed.",
         "parameters": [
           {
@@ -1018,7 +1078,7 @@
         "required": ["requestId", "state", "createdAt", "updatedAt"],
         "properties": {
           "requestId": { "type": "string", "format": "uuid" },
-          "state": { "type": "string", "enum": ["Draft", "Cancelled", "Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection"] },
+          "state": { "type": "string", "enum": ["Draft", "Cancelled", "Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection", "Revising"] },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }
         }
@@ -1032,7 +1092,8 @@
             "required": ["caseId", "versionNumber"],
             "properties": {
               "caseId": { "type": "string", "format": "uuid" },
-              "versionNumber": { "type": "integer", "const": 1 },
+              "versionNumber": { "type": "integer", "minimum": 1 },
+              "revisionReason": { "type": "string", "minLength": 1, "maxLength": 500 },
               "cancellationReason": { "type": "string", "minLength": 1, "maxLength": 500 },
               "insurerOrganizationId": { "type": "string", "format": "uuid" }
             }

@@ -29,7 +29,7 @@ internal static partial class ClaimDraftEndpoints
         {
             blockers.Add("case_not_open");
         }
-        if (draft.Request.State != Draft)
+        if (!CanEditClaim(draft.Request.State))
         {
             blockers.Add("claim_not_draft");
         }

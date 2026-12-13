@@ -31,13 +31,12 @@ internal static partial class ClaimDraftEndpoints
         {
             return refusal;
         }
-        if (parent.State != "Open" || claim.State != Draft)
+        if (parent.State != "Open" || !CanEditClaim(claim.State))
         {
             return Conflict("claim_not_submittable");
         }
 
-        ClaimVersion version = await database.Versions.SingleAsync(x => x.CaseId == caseId
-            && x.RequestId == requestId && x.VersionNumber == InitialVersion, cancellationToken);
+        ClaimVersion version = await CurrentVersionAsync(database, caseId, requestId, cancellationToken);
         if (version.ClaimKind != "Financial" || version.AssessmentAssignmentId is not { } assignment
             || version.AssessmentReportVersion is not { } reportVersion || version.RecipientPartyId is not { } recipient
             || version.InsurerOrganizationId is not { } insurer
@@ -46,6 +45,26 @@ internal static partial class ClaimDraftEndpoints
             || !await DraftItems(database, version).AnyAsync(cancellationToken))
         {
             return Conflict("claim_not_ready_for_submission");
+        }
+        if (claim.State == "Revising")
+        {
+            ReferralResponse? previous = await ResponseForVersionAsync(database, caseId, requestId,
+                version.VersionNumber - 1, cancellationToken);
+            if (previous is null || insurer != previous.InsurerOrganizationId)
+            {
+                return Conflict("claim_revision_destination_fixed");
+            }
+            if (previous.Outcome == "AwaitingReassessment")
+            {
+                var prior = await database.Versions.SingleAsync(x => x.CaseId == caseId && x.RequestId == requestId
+                    && x.VersionNumber == version.VersionNumber - 1, cancellationToken);
+                if (prior.AssessmentAssignmentId is not { } priorAssignment || prior.AssessmentReportVersion is not { } priorReport
+                    || !await reports.IsApprovedReassessmentAsync(caseId, assignment, reportVersion,
+                        priorAssignment, priorReport, cancellationToken))
+                {
+                    return Conflict("linked_reassessment_required");
+                }
+            }
         }
 
         TenantContext actor = Tenant(tenant);

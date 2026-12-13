@@ -407,7 +407,7 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled','Submitted','UnderReview','Accepted','RequiresCorrection',\n    'AwaitingReassessment','CorrectableRejection','FinalRejection')");
+                            t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled','Submitted','UnderReview','Accepted','RequiresCorrection',\n    'AwaitingReassessment','CorrectableRejection','FinalRejection','Revising')");
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_UpdatedAt_Utc", "DATEPART(tzoffset, [UpdatedAt]) = 0");
                         });
@@ -481,6 +481,10 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.Property<Guid?>("RecipientPartyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("RevisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.HasKey("OwnerTenantId", "CaseId", "RequestId", "VersionNumber");
 
                     b.HasIndex("InsurerOrganizationId");
@@ -492,6 +496,8 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                             t.HasCheckConstraint("CK_Clm_ClaimVersion_Number", "[VersionNumber] > 0");
 
                             t.HasCheckConstraint("CK_Clm_ClaimVersion_ReportReference", "([AssessmentAssignmentId] IS NULL AND [AssessmentReportVersion] IS NULL)\nOR ([AssessmentAssignmentId] IS NOT NULL AND [AssessmentReportVersion] IS NOT NULL\n    AND [AssessmentReportVersion] > 0 AND [ClaimKind] IS NOT NULL AND [ClaimKind] = 'Financial')");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimVersion_RevisionReason", "([VersionNumber] = 1 AND [RevisionReason] IS NULL)\nOR ([VersionNumber] > 1 AND [RevisionReason] IS NOT NULL AND LEN([RevisionReason]) > 0)");
                         });
                 });
 
