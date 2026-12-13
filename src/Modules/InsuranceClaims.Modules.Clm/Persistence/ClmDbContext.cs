@@ -1,3 +1,4 @@
+using System.Data.Common;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,9 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
 
     internal static ClmDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
         new(ModulePersistence.Options<ClmDbContext>(connectionString, TablePrefix), tenant);
+
+    internal static ClmDbContext Create(DbConnection connection, ICurrentTenant tenant) =>
+        new(ModulePersistence.Options<ClmDbContext>(connection, TablePrefix), tenant);
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

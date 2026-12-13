@@ -242,6 +242,12 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         var itemBlockers = (await ReadBodyAsync(itemsReadiness)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString());
         Assert.DoesNotContain("claim_items_required", itemBlockers);
         Assert.Contains("eligible_claim_items_unavailable", itemBlockers);
+        await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.CancelClaimDrafts);
+        using HttpResponseMessage cancellation = await broker.PostWithHeaderIfMatchAsync(path + "/cancel",
+            new { reason = "Synthetic cancellation attempt" }, newItem.Headers.ETag!.Tag);
+        await AssertProblemAsync(cancellation, HttpStatusCode.Forbidden, "claim_cancellation_evidence_required");
+        using HttpResponseMessage stillDraft = await broker.GetAsync(path, Cancel);
+        Assert.Equal("Draft", (await ReadBodyAsync(stillDraft)).GetProperty("state").GetString());
 
         Assert.Equal(2, (await data.AuditAsync(data.A)).Count(x => x.ActionCode == "ClaimDraft.Create"));
         Assert.Single(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimDraft.Update");

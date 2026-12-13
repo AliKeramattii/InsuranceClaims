@@ -525,7 +525,7 @@
         "x-permission": "ClaimDraft.Cancel",
         "x-roles": ["Broker"],
         "summary": "Cancel a draft in an open case and retain its history",
-        "description": "The permission is currently unassigned pending the approved evidence requirements. The command records the trimmed reason and advances the ETag.",
+        "description": "The command requires the dedicated permission and an approved cancellation authority that verifies evidence and unresolved blockers. When it succeeds, it records the trimmed reason and advances the ETag.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" },
@@ -544,7 +544,7 @@
           "200": { "$ref": "#/components/responses/Draft" },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
+          "403": { "description": "Permission, MFA or code claim_cancellation_evidence_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "404": { "$ref": "#/components/responses/Unavailable" },
           "409": { "description": "code claim_not_cancellable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },

@@ -1,7 +1,10 @@
+using InsuranceClaims.Modules.Clm.Api;
+using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using InsuranceClaims.Modules.Org.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
 
@@ -49,12 +52,21 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
         Assert.Null(await authority.LockActiveAsync(anotherBrokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Empty(await authority.ListActiveInsurersAsync(anotherBrokerage.TenantId, Cancel));
 
+        ClmDbContext claims = await work.EnlistAsync(ClmDbContext.Create(work.Connection, work.Tenant));
+        Guid visible = await AddReferralAsync(work, claims, brokerage, insurer.OrganizationId, expected);
+        // A referral tied to another owner's case must stay hidden even with a matching insurer and approval IDs.
+        await AddReferralAsync(work, claims, anotherBrokerage, insurer.OrganizationId, expected);
+        var current = await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel);
+        Assert.Equal(visible, Assert.Single(await InsurerReferralEndpoints.Visible(claims, insurer.OrganizationId, current)
+            .Select(x => x.ReferralId).ToListAsync(Cancel)));
+
         insurer.AccessState = "Suspended";
         insurer.SuspensionKind = "Commercial";
         await work.Org.SaveChangesAsync(Cancel);
         Assert.Null(await authority.LockActiveAsync(brokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Empty(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel));
         Assert.Empty(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel));
+        Assert.Empty(await InsurerReferralEndpoints.Visible(claims, insurer.OrganizationId, []).ToListAsync(Cancel));
     }
 
     [Fact]
@@ -80,6 +92,36 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
         RelationshipState = "Active",
         EffectiveFrom = Now,
     };
+
+    private static async Task<Guid> AddReferralAsync(SyntheticUnitOfWork work, ClmDbContext claims, Broker brokerage,
+        Guid insurerId, OrganizationRelationshipEvidence relationship)
+    {
+        var record = await work.AddDraftCaseAsync(brokerage);
+        var (document, evidenceVersion) = await work.AddDocumentAsync(record, brokerage);
+        Guid requestId = Guid.NewGuid();
+        Guid referralId = Guid.NewGuid();
+        claims.AddRange(
+            new ClaimRequest
+            {
+                OwnerTenantId = brokerage.TenantId, CaseId = record.CaseId, RequestId = requestId,
+                CreatedAt = Now, UpdatedAt = Now,
+            },
+            new ClaimVersion
+            {
+                OwnerTenantId = brokerage.TenantId, CaseId = record.CaseId, RequestId = requestId,
+                VersionNumber = 1, InsurerOrganizationId = insurerId,
+            },
+            new ClaimReferral
+            {
+                ReferralId = referralId, OwnerTenantId = brokerage.TenantId, CaseId = record.CaseId, RequestId = requestId,
+                ClaimVersionNumber = 1, InsurerOrganizationId = insurerId,
+                RelationshipId = relationship.RelationshipId, RelationshipProposalVersionId = relationship.ProposalVersionId,
+                CoverageEvidenceDocumentId = document.DocumentId, CoverageEvidenceVersionId = evidenceVersion.VersionId,
+                SubmittedAt = Now,
+            });
+        await claims.SaveChangesAsync(Cancel);
+        return referralId;
+    }
 
     private static RelationshipApproval NewApproval(OrganizationRelationship relationship, Guid membershipId, string side) => new()
     {

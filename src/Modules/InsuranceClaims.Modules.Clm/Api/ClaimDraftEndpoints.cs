@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Case.Contracts;
+using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -13,6 +14,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Clm.Api;
 
@@ -278,17 +280,23 @@ internal static partial class ClaimDraftEndpoints
         {
             return refusal;
         }
-        // Only a draft has no submitted version, obligation, objection or payment to resolve.
         if (parent.State != "Open" || request.State != Draft)
         {
             return Conflict("claim_not_cancellable");
+        }
+
+        TenantContext actor = Tenant(tenant);
+        if (http.RequestServices.GetService<IClaimCancellationAuthority>() is not { } authority
+            || !await authority.IsAuthorizedAsync(actor, caseId, requestId, VersionOf(request), shared, cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "claim_cancellation_evidence_required");
         }
 
         ClaimVersion version = await database.Versions.SingleAsync(x => x.CaseId == caseId && x.RequestId == requestId
             && x.VersionNumber == InitialVersion, cancellationToken);
         request.State = Cancelled;
         request.CancellationReason = reason;
-        return await SaveDraftChangeAsync(transaction, database, request, version, http, Tenant(tenant),
+        return await SaveDraftChangeAsync(transaction, database, request, version, http, actor,
             TenantOperations.CancelClaimDrafts.Code, DraftCancelled, audit, ledger, clock, cancellationToken);
     }
 
