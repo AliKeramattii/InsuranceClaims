@@ -23,6 +23,8 @@ internal static partial class InsurerReferralEndpoints
             .RequireInsurerPermission(TenantOperations.StartInsurerClaimReviews);
         referrals.MapPost("{referralId:guid}/response", RespondAsync).WithName("RecordInsurerClaimResponse")
             .RequireInsurerPermission(TenantOperations.RespondToInsurerClaimReferrals);
+        referrals.MapPost("{referralId:guid}/approved-amount", ApproveAmountAsync).WithName("ApproveInitialClaimAmount")
+            .RequireInsurerPermission(TenantOperations.ApproveInsurerClaimAmounts);
     }
 
     private static async Task<IResult> ListAsync(int? offset, int? limit, HttpContext http, ClmDbContext database,

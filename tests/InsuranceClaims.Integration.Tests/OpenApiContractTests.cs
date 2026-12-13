@@ -64,7 +64,7 @@ public sealed class OpenApiContractTests
                 or "CancelClaimDraft" or "PreviewBrandDraft" or "PublishBrandDraft" or "RollbackBrand" or "ResetBrand"
                 or "ResolveAssessmentRound" or "CloseCase" or "ReopenCase" or "SubmitClaimRequest" or "ReviseClaimRequest"
                 or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
-                or "ReportUnverifiedExternalPayment";
+                or "ReportUnverifiedExternalPayment" or "ApproveInitialClaimAmount";
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"

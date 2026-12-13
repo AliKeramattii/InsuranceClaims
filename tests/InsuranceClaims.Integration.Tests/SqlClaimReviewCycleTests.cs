@@ -1,4 +1,6 @@
 using System.Net;
+using System.Data.Common;
+using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -31,14 +33,19 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Guid referralId = await SeedReferralAsync(connectionString, data, insurerId, membershipId, requestId);
             await data.GrantRoleAsync(new Broker(data.B.Broker.AccountId, insurerId, Guid.Empty, membershipId),
                 RoleTypes.InsuranceClaimsOperator, TenantOperations.ReadInsurerClaimReferrals,
-                TenantOperations.StartInsurerClaimReviews, TenantOperations.RespondToInsurerClaimReferrals);
+                TenantOperations.StartInsurerClaimReviews, TenantOperations.RespondToInsurerClaimReferrals,
+                TenantOperations.ApproveInsurerClaimAmounts);
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
                 TenantOperations.ReportUnverifiedExternalPayments);
 
             await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
             {
-                ConfigureServices = services => services.AddSingleton<IFreshMfaEvidence, TestExternalPaymentProof>(),
+                ConfigureServices = services =>
+                {
+                    services.AddSingleton<IFreshMfaEvidence, TestActionProof>();
+                    services.AddSingleton<IApprovedAmountEvidence, TestAmountEvidence>();
+                },
             });
             using HttpClient carrier = await host.SignedInAsync(data.B.Broker.AccountId, membershipId, insurerId);
             var owner = data.A.Broker;
@@ -93,6 +100,29 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 (await ReadBodyAsync(replay)).GetProperty("paymentId").GetGuid());
             using HttpResponseMessage financial = await broker.GetAsync(claim + "/financial-summary", Cancel);
             Assert.Equal("0", (await ReadBodyAsync(financial)).GetProperty("paidAmountRials").GetString());
+
+            Guid acceptedRequest = Guid.NewGuid();
+            Guid acceptedReferral = await SeedClaimAsync(connectionString, data.A, insurerId,
+                await FindRelationshipAsync(connectionString, insurerId), acceptedRequest);
+            string acceptedPath = $"/api/insurer/claim-referrals/{acceptedReferral}";
+            using HttpResponseMessage newReferral = await carrier.GetAsync(acceptedPath, Cancel);
+            using HttpResponseMessage began = await carrier.PostWithHeaderIfMatchAsync(acceptedPath + "/review",
+                new { claimVersionNumber = 1 }, newReferral.Headers.ETag!.Tag);
+            using HttpResponseMessage accepted = await carrier.PostWithHeaderIfMatchAsync(acceptedPath + "/response",
+                new { claimVersionNumber = 1, outcome = "Accepted" }, began.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+
+            var decision = new { claimVersionNumber = 1, amountRials = "0", evidenceDocumentId = data.A.DocumentId,
+                evidenceVersionId = receipt };
+            using HttpResponseMessage approved = await carrier.PostWithHeaderIfMatchAsync(acceptedPath + "/approved-amount",
+                decision, accepted.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+            using HttpResponseMessage secondDecision = await carrier.PostWithHeaderIfMatchAsync(acceptedPath + "/approved-amount",
+                decision, approved.Headers.ETag!.Tag);
+            await AssertProblemAsync(secondDecision, HttpStatusCode.Conflict, "approved_amount_already_recorded");
+            using HttpResponseMessage knownZero = await broker.GetAsync(
+                $"/api/cases/{data.A.CaseId}/claims/{acceptedRequest}/financial-summary", Cancel);
+            Assert.Equal("0", (await ReadBodyAsync(knownZero)).GetProperty("approvedAmountRials").GetString());
         }
         finally
         {
@@ -108,6 +138,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                     ON p.OwnerTenantId = v.OwnerTenantId AND p.CaseId = v.CaseId AND p.RequestId = v.RequestId AND p.PaymentId = v.PaymentId
                     WHERE p.PayerOrganizationId = @insurer;
                 DELETE dbo.Clm_ClaimPayment WHERE PayerOrganizationId = @insurer;
+                DELETE a FROM dbo.Clm_ClaimAmountDecision a JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = a.ReferralId
+                    WHERE r.InsurerOrganizationId = @insurer;
                 DELETE e FROM dbo.Clm_ClaimReviewEvent e JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = e.ReferralId WHERE r.InsurerOrganizationId = @insurer;
                 DELETE dbo.Clm_ClaimReferral WHERE InsurerOrganizationId = @insurer;
                 UPDATE dbo.Clm_ClaimVersion SET InsurerOrganizationId = NULL WHERE InsurerOrganizationId = @insurer;
@@ -140,10 +172,17 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             .Select(x => x.VersionId).SingleAsync(Cancel);
     }
 
-    private sealed class TestExternalPaymentProof : IFreshMfaEvidence
+    private sealed class TestActionProof : IFreshMfaEvidence
     {
         public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
-            Task.FromResult(operationCode == "ClaimFinance.ReportExternalPayment");
+            Task.FromResult(operationCode is "ClaimFinance.ReportExternalPayment" or "ClaimFinance.ApproveInitialAmount");
+    }
+
+    private sealed class TestAmountEvidence : IApprovedAmountEvidence
+    {
+        public Task<bool> IsVerifiedAsync(InsurerContext actor, Guid referralId, int claimVersionNumber, decimal amountRials,
+            Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
+            Task.FromResult(amountRials == 0 && claimVersionNumber == 1);
     }
 
     private static async Task<Guid> SeedReferralAsync(string connectionString, TwoTenants data, Guid insurerId,
@@ -176,11 +215,24 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             await org.SaveChangesAsync(Cancel);
         }
 
-        Guid caseId = data.A.CaseId;
-        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open' WHERE CaseId = @id", caseId);
+        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open' WHERE CaseId = @id", data.A.CaseId);
+        return await SeedClaimAsync(connectionString, data.A, insurerId, relation, requestId);
+    }
+
+    private static async Task<OrganizationRelationship> FindRelationshipAsync(string connectionString, Guid insurerId)
+    {
+        await using OrgDbContext org = OrgDbContext.Create(connectionString);
+        return await org.OrganizationRelationships.SingleAsync(x => x.InsurerOrganizationId == insurerId, Cancel);
+    }
+
+    private static async Task<Guid> SeedClaimAsync(string connectionString, SeededTenant tenantCase, Guid insurerId,
+        OrganizationRelationship relation, Guid requestId)
+    {
+        var owner = tenantCase.Broker;
+        Guid caseId = tenantCase.CaseId;
         TestTenant tenant = TestTenant.For(owner.TenantId);
         await using DocDbContext doc = DocDbContext.Create(connectionString, tenant);
-        Guid docVersion = await doc.DocumentVersions.Where(x => x.DocumentId == data.A.DocumentId)
+        Guid docVersion = await doc.DocumentVersions.Where(x => x.DocumentId == tenantCase.DocumentId)
             .Select(x => x.VersionId).SingleAsync(Cancel);
         await using ClmDbContext clm = ClmDbContext.Create(connectionString, tenant);
         Guid referralId = Guid.NewGuid();
@@ -196,7 +248,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         {
             OwnerTenantId = owner.TenantId, CaseId = caseId, RequestId = requestId, ReferralId = referralId,
             ClaimVersionNumber = 1, InsurerOrganizationId = insurerId, RelationshipId = relation.OrganizationRelationshipId,
-            RelationshipProposalVersionId = relation.ProposalVersionId, CoverageEvidenceDocumentId = data.A.DocumentId,
+            RelationshipProposalVersionId = relation.ProposalVersionId, CoverageEvidenceDocumentId = tenantCase.DocumentId,
             CoverageEvidenceVersionId = docVersion, SubmittedAt = Now,
         });
         await clm.SaveChangesAsync(Cancel);

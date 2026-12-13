@@ -25,11 +25,18 @@ internal sealed partial class ClmDbContext
             decision.Property(x => x.AmountRials).HasPrecision(19, 0);
             decision.HasOne<ClaimVersion>().WithMany()
                 .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ClaimVersionNumber });
+            decision.HasOne<ClaimReviewEvent>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.ReferralId, x.ResponseSequence });
             decision.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
             decision.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Version", "[VersionNumber] > 0");
                 t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Amount", "[AmountRials] >= 0");
+                t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Evidence", """
+                    ([ReferralId] IS NULL AND [ResponseSequence] IS NULL AND [EvidenceDocumentId] IS NULL AND [EvidenceVersionId] IS NULL)
+                    OR ([ReferralId] IS NOT NULL AND [ResponseSequence] IS NOT NULL AND [ResponseSequence] = 2
+                        AND [EvidenceDocumentId] IS NOT NULL AND [EvidenceVersionId] IS NOT NULL)
+                    """);
             });
         });
 
@@ -100,6 +107,10 @@ internal sealed class ClaimAmountDecision
     public int VersionNumber { get; set; }
     public int ClaimVersionNumber { get; set; }
     public decimal AmountRials { get; set; }
+    public Guid? ReferralId { get; set; }
+    public int? ResponseSequence { get; set; }
+    public Guid? EvidenceDocumentId { get; set; }
+    public Guid? EvidenceVersionId { get; set; }
     public Guid RecordedByAccountId { get; set; }
     public DateTimeOffset RecordedAt { get; set; }
 }

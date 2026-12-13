@@ -193,13 +193,19 @@ internal static class AuthEndpoints
     private static async Task<IResult> StartFreshActionAsync(FreshActionInput body, HttpContext http,
         FreshActionMfa fresh, CancellationToken cancellationToken)
     {
-        if (!FreshActionMfa.Supports(body.Operation) || body.CaseId == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version)
+        Guid? resourceId = FreshActionMfa.ResourceParameter(body.Operation) switch
+        {
+            "caseId" when body.ReferralId is null => body.CaseId,
+            "referralId" when body.CaseId is null => body.ReferralId,
+            _ => null,
+        };
+        if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version)
             || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_request");
         }
 
-        SignInStart started = await fresh.StartAsync(http.User, body.Operation!, body.CaseId, body.Version!,
+        SignInStart started = await fresh.StartAsync(http.User, body.Operation!, target, body.Version!,
             body.CaptchaResponse, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
         switch (started.Outcome)
@@ -236,7 +242,8 @@ internal static class AuthEndpoints
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
-internal sealed record FreshActionInput(string? Operation, Guid CaseId, string? Version, string? CaptchaResponse);
+internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, string? Version,
+    string? CaptchaResponse);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 

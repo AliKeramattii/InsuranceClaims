@@ -44,19 +44,35 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.Property<int>("ClaimVersionNumber")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("EvidenceDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset>("RecordedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("RecordedByAccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ReferralId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ResponseSequence")
+                        .HasColumnType("int");
+
                     b.HasKey("OwnerTenantId", "CaseId", "RequestId", "VersionNumber");
+
+                    b.HasIndex("OwnerTenantId", "ReferralId", "ResponseSequence");
 
                     b.HasIndex("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber");
 
                     b.ToTable("Clm_ClaimAmountDecision", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Amount", "[AmountRials] >= 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_Evidence", "([ReferralId] IS NULL AND [ResponseSequence] IS NULL AND [EvidenceDocumentId] IS NULL AND [EvidenceVersionId] IS NULL)\nOR ([ReferralId] IS NOT NULL AND [ResponseSequence] IS NOT NULL AND [ResponseSequence] = 2\n    AND [EvidenceDocumentId] IS NOT NULL AND [EvidenceVersionId] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Clm_ClaimAmountDecision_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
 
@@ -503,6 +519,11 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", b =>
                 {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimReviewEvent", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "ReferralId", "ResponseSequence")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimVersion", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")

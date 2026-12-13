@@ -126,6 +126,9 @@ public static class TenantOperations
     public static TenantOperation RespondToInsurerClaimReferrals { get; } =
         new("ClaimReferral.Respond", "ClaimReferral", Contracts.RoleTypes.InsuranceClaimsOperator);
 
+    public static TenantOperation ApproveInsurerClaimAmounts { get; } =
+        new("ClaimFinance.ApproveInitialAmount", "ClaimRequest", Contracts.RoleTypes.InsuranceClaimsOperator);
+
     public static TenantOperation ReportPaymentDiscrepancies { get; } =
         new("PaymentDiscrepancy.Report", "PaymentDiscrepancy", Contracts.RoleTypes.Broker);
 
