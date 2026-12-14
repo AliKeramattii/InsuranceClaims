@@ -79,6 +79,11 @@ internal sealed partial class ClmDbContext
                     """);
                 t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_VoidReason",
                     "[State] <> 'Voided' OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0)");
+                t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_ChangeEvidence", """
+                    ([ChangeEvidenceDocumentId] IS NULL AND [ChangeEvidenceVersionId] IS NULL)
+                    OR ([VersionNumber] > 1 AND [ChangeEvidenceDocumentId] IS NOT NULL AND [ChangeEvidenceVersionId] IS NOT NULL
+                        AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)
+                    """);
             });
         });
 
@@ -137,6 +142,8 @@ internal sealed class ClaimPaymentVersion
     public Guid? RecipientPartyId { get; set; }
     public Guid? ReceiptDocumentId { get; set; }
     public Guid? ReceiptVersionId { get; set; }
+    public Guid? ChangeEvidenceDocumentId { get; set; }
+    public Guid? ChangeEvidenceVersionId { get; set; }
     public decimal AmountRials { get; set; }
     public DateOnly PaymentDate { get; set; }
     public required string State { get; set; }

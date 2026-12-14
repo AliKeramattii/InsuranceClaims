@@ -83,6 +83,17 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.OK, paymentHistory.StatusCode);
         Assert.Equal(["55", "90"], (await ReadBodyAsync(paymentHistory)).GetProperty("items").EnumerateArray()
             .Select(x => x.GetProperty("amountRials").GetString()));
+        string voidPath = $"{payments}/{paymentId}/void";
+        var voidInput = new { paymentVersionNumber = paymentVersion, reason = "Synthetic void request",
+            evidenceDocumentId = data.A.DocumentId, evidenceVersionId = Guid.NewGuid() };
+        broker.DefaultRequestHeaders.Add("If-Match", created.Headers.ETag!.Tag);
+        using HttpResponseMessage deniedVoid = await broker.PostWithKeyAsync(voidPath, voidInput, "synthetic-void");
+        await AssertProblemAsync(deniedVoid, HttpStatusCode.Forbidden, "permission_denied");
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.VoidExternalPayments);
+        using HttpResponseMessage stillDenied = await broker.PostWithKeyAsync(voidPath, voidInput, "synthetic-void");
+        await AssertProblemAsync(stillDenied, HttpStatusCode.Forbidden, "fresh_mfa_required");
+        broker.DefaultRequestHeaders.Remove("If-Match");
+
         string reportPath = payments + $"/{paymentId}/discrepancies";
         var report = new { paymentVersionNumber = paymentVersion, reason = "Synthetic discrepancy report" };
         const string Key = "synthetic-financial-discrepancy";
@@ -120,6 +131,10 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ResolvePaymentDiscrepancies);
         using HttpResponseMessage needsFresh = await broker.PostWithHeaderIfMatchAsync(resolution, decision, reports.Headers.ETag!.Tag);
         await AssertProblemAsync(needsFresh, HttpStatusCode.Forbidden, "fresh_mfa_required");
+        broker.DefaultRequestHeaders.Add("If-Match", reports.Headers.ETag!.Tag);
+        using HttpResponseMessage blocked = await broker.PostWithKeyAsync(voidPath, voidInput, "synthetic-void");
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "payment_change_blocked");
+        broker.DefaultRequestHeaders.Remove("If-Match");
 
         using HttpResponseMessage unchanged = await broker.GetAsync(path, Cancel);
         Assert.Equal("125", (await ReadBodyAsync(unchanged)).GetProperty("paidAmountRials").GetString());

@@ -19,6 +19,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
         "ClaimDisposition.Record" or "ClaimFinance.RecordVerifiedPayment" => "requestId",
         "Relationship.Approve" => "relationshipId",
         "PaymentDiscrepancy.ResolveWithoutAdjustment" => "discrepancyId",
+        "ClaimFinance.CorrectExternalPayment" or "ClaimFinance.VoidExternalPayment" => "paymentId",
         _ => null,
     };
 

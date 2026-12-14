@@ -150,6 +150,12 @@ public static class TenantOperations
     public static TenantOperation RecordVerifiedExternalPayment { get; } =
         new("ClaimFinance.RecordVerifiedPayment", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation CorrectExternalPayments { get; } =
+        new("ClaimFinance.CorrectExternalPayment", "ClaimRequest", Contracts.RoleTypes.Broker);
+
+    public static TenantOperation VoidExternalPayments { get; } =
+        new("ClaimFinance.VoidExternalPayment", "ClaimRequest", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 

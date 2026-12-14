@@ -427,6 +427,12 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         .HasPrecision(19)
                         .HasColumnType("decimal(19,0)");
 
+                    b.Property<Guid?>("ChangeEvidenceDocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ChangeEvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("PaymentDate")
                         .HasColumnType("date");
 
@@ -462,6 +468,8 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.ToTable("Clm_ClaimPaymentVersion", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Amount", "[AmountRials] > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_ChangeEvidence", "([ChangeEvidenceDocumentId] IS NULL AND [ChangeEvidenceVersionId] IS NULL)\nOR ([VersionNumber] > 1 AND [ChangeEvidenceDocumentId] IS NOT NULL AND [ChangeEvidenceVersionId] IS NOT NULL\n    AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)");
 
                             t.HasCheckConstraint("CK_Clm_ClaimPaymentVersion_Number", "[VersionNumber] > 0");
 

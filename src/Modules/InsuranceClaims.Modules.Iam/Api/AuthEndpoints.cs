@@ -218,9 +218,10 @@ internal static class AuthEndpoints
             "requestId" => body.RequestId,
             "relationshipId" => body.RelationshipId,
             "discrepancyId" => body.DiscrepancyId,
+            "paymentId" => body.PaymentId,
             _ => null,
         };
-        Guid?[] specifiedTargets = [body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId];
+        Guid?[] specifiedTargets = [body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId];
         if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version)
             || specifiedTargets.Count(id => id.HasValue) != 1 || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
         {
@@ -265,7 +266,7 @@ internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName)
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
 internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
-    Guid? DiscrepancyId, string? Version, string? CaptchaResponse);
+    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 
