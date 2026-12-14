@@ -68,6 +68,23 @@ internal sealed class CasePartyRole
     public required string Role { get; set; }
 }
 
+/// <summary>One reviewed direct relationship, retained after revocation.</summary>
+internal sealed class PersonalCaseGrant
+{
+    public Guid OwnerTenantId { get; init; }
+    public Guid CaseId { get; init; }
+    public Guid GrantId { get; init; }
+    public Guid PartyId { get; init; }
+    public Guid AccountId { get; init; }
+    public Guid ApprovedByAccountId { get; init; }
+    public Guid EvidenceId { get; init; }
+    public Guid DecisionReference { get; init; }
+    public DateTimeOffset EffectiveFrom { get; init; }
+    public DateTimeOffset? ExpiresAt { get; init; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public Guid? RevocationReference { get; set; }
+}
+
 /// <summary>A recorded policy. The side and coverage are its slot, so a case has at most four.</summary>
 internal sealed class CaseInsurancePolicy
 {

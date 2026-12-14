@@ -1,18 +1,24 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Case.Contracts;
+using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Api;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
+using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
 
 namespace InsuranceClaims.Integration.Tests;
 
@@ -333,6 +339,233 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Equal(3, body.EnumerateObject().Count());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PersonalAccess_RequiresExactReviewedEvidenceAndEndsWhenTheGrantOrPartyChanges(bool verifierAvailable)
+    {
+        const string mobile = "09000000001";
+        const string listPath = "/api/personal/cases";
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        var verifier = new TestPersonalEvidence(data.B.Broker.AccountId);
+        await using ApiTestHost host = await HostAsync(connection, data, configure: services =>
+        {
+            services.AddSingleton<IFreshMfaEvidence, TestGrantMfa>();
+            if (verifierAvailable)
+            {
+                services.AddSingleton<IPersonalCaseEvidence>(verifier);
+            }
+        });
+
+        Guid partyId = Guid.NewGuid();
+        Guid representativeId = Guid.NewGuid();
+        await SeedPartiesAsync(data.A);
+        await SeedPartiesAsync(data.B);
+        await using (IamDbContext iam = IamDbContext.Create(connection))
+        {
+            Guid phoneId = Guid.NewGuid();
+            var phones = host.Services.GetRequiredService<PhoneProtector>();
+            string normalized = PersonalSignIn.NormalizeMobile(mobile)!;
+            DateTimeOffset now = host.Clock.GetUtcNow();
+            iam.PhoneCredentials.Add(new PhoneCredential
+            {
+                PhoneCredentialId = phoneId, AccountId = data.B.Broker.AccountId, ProtectedPhone = phones.Protect(phoneId, normalized),
+                NormalizedPhoneKey = phones.LookupKey(normalized), BindingState = "Current", VerifiedAt = now, ValidFrom = now,
+            });
+            await iam.SaveChangesAsync(Cancel);
+        }
+
+        using HttpClient personalA = await SignInAsync(ScopeA);
+        using HttpClient personalB = await SignInAsync(ScopeB);
+        string detailA = $"{ScopeA}{listPath}/{data.A.CaseId}";
+        string staffCase = $"/api/cases/{data.A.CaseId}";
+        string command = $"{staffCase}/parties/{partyId}/personal-grants";
+        string version = await data.ETagAsync(data.A);
+        Guid evidenceId = Guid.NewGuid();
+
+        await AssertNoCasesAsync(personalA, ScopeA);
+        await AssertNoCasesAsync(personalB, ScopeB);
+        using (HttpResponseMessage otpOnly = await personalA.GetAsync(detailA, Cancel))
+        {
+            await AssertProblemAsync(otpOnly, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+
+        using HttpClient reviewer = await host.SignedInAsync(data.A.Broker.AccountId,
+            data.A.Broker.MembershipId, data.A.Broker.OrganizationId);
+        using (HttpResponseMessage unprivileged = await PostAsync(reviewer, command, new { evidenceId }, version))
+        {
+            await AssertProblemAsync(unprivileged, HttpStatusCode.Forbidden, "permission_denied");
+        }
+        await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ManagePersonalCaseGrants);
+        await data.GrantRoleAsync(data.B.Broker, RoleTypes.Broker, TenantOperations.ManagePersonalCaseGrants);
+        using HttpClient otherReviewer = await host.SignedInAsync(data.B.Broker.AccountId,
+            data.B.Broker.MembershipId, data.B.Broker.OrganizationId);
+        using (HttpResponseMessage otherTenant = await PostAsync(otherReviewer, command, new { evidenceId }, version))
+        {
+            await AssertProblemAsync(otherTenant, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+        using (HttpResponseMessage representative = await PostAsync(reviewer,
+            $"{staffCase}/parties/{representativeId}/personal-grants", new { evidenceId }, version))
+        {
+            await AssertProblemAsync(representative, HttpStatusCode.Conflict, "direct_case_party_required");
+        }
+        using (HttpResponseMessage missingCsrf = await PostAsync(reviewer, command, new { evidenceId }, version, csrf: false))
+        {
+            await AssertProblemAsync(missingCsrf, HttpStatusCode.BadRequest, "antiforgery_rejected");
+        }
+        if (verifierAvailable)
+        {
+            using HttpResponseMessage freshRequired = await PostAsync(reviewer, command, new { evidenceId }, version, fresh: false);
+            await AssertProblemAsync(freshRequired, HttpStatusCode.Forbidden, "fresh_mfa_required");
+        }
+        using (HttpResponseMessage missingEvidence = await PostAsync(reviewer, command, new { evidenceId }, version))
+        {
+            await AssertProblemAsync(missingEvidence, HttpStatusCode.Conflict, "personal_case_evidence_unavailable");
+        }
+        Assert.Equal(version, await data.ETagAsync(data.A));
+        if (!verifierAvailable)
+        {
+            await AssertNoCasesAsync(personalA, ScopeA);
+            return;
+        }
+
+        verifier.Review = ReviewFor(evidenceId, version);
+        HttpResponseMessage[] attempts = await Task.WhenAll(
+            PostAsync(reviewer, command, new { evidenceId }, version), PostAsync(reviewer, command, new { evidenceId }, version));
+        using HttpResponseMessage approved = Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
+        using HttpResponseMessage stale = Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.PreconditionFailed);
+        string currentVersion = approved.Headers.ETag!.Tag;
+        Guid grantId = (await ReadBodyAsync(approved)).GetProperty("grantId").GetGuid();
+
+        using (HttpResponseMessage listed = await personalA.GetAsync(ScopeA + listPath, Cancel))
+        using (HttpResponseMessage direct = await personalA.GetAsync(detailA, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, direct.StatusCode);
+            Assert.True(direct.Headers.CacheControl?.NoStore);
+            JsonElement item = Assert.Single((await ReadBodyAsync(listed)).GetProperty("items").EnumerateArray());
+            JsonElement detail = await ReadBodyAsync(direct);
+            Assert.Equal(item.GetRawText(), detail.GetRawText());
+            Assert.Equal(data.A.CaseId, detail.GetProperty("caseId").GetGuid());
+            Assert.Equal("InProgress", detail.GetProperty("status").GetString());
+            Assert.Equal(3, detail.EnumerateObject().Count());
+            JsonElement party = Assert.Single(detail.GetProperty("parties").EnumerateArray());
+            Assert.Equal(3, party.EnumerateObject().Count());
+            Assert.Equal(partyId, party.GetProperty("partyId").GetGuid());
+            Assert.Equal("InjuredParty", party.GetProperty("side").GetString());
+            Assert.Equal("Injured", Assert.Single(party.GetProperty("roles").EnumerateArray()).GetString());
+        }
+        await AssertNoCasesAsync(personalB, ScopeB);
+        using (HttpResponseMessage anotherCase = await personalA.GetAsync($"{ScopeA}{listPath}/{data.B.CaseId}", Cancel))
+        using (HttpResponseMessage anotherDestination = await personalB.GetAsync($"{ScopeB}{listPath}/{data.A.CaseId}", Cancel))
+        using (HttpResponseMessage staffDetail = await personalA.GetAsync(staffCase, Cancel))
+        {
+            await AssertProblemAsync(anotherCase, HttpStatusCode.NotFound, "resource_unavailable");
+            await AssertProblemAsync(anotherDestination, HttpStatusCode.NotFound, "resource_unavailable");
+            await AssertProblemAsync(staffDetail, HttpStatusCode.Unauthorized, "authentication_required");
+        }
+
+        using HttpResponseMessage revoked = await PostAsync(reviewer, command + "/revoke",
+            new { decisionReference = Guid.NewGuid() }, currentVersion);
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        currentVersion = revoked.Headers.ETag!.Tag;
+        await AssertNoCasesAsync(personalA, ScopeA);
+        using (HttpResponseMessage knownAndRevoked = await personalA.GetAsync(detailA, Cancel))
+        {
+            await AssertProblemAsync(knownAndRevoked, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+        using (HttpResponseMessage replay = await PostAsync(reviewer, command, new { evidenceId }, currentVersion))
+        {
+            await AssertProblemAsync(replay, HttpStatusCode.Conflict, "personal_case_grant_conflict");
+        }
+
+        Guid newEvidence = Guid.NewGuid();
+        verifier.Review = ReviewFor(newEvidence, currentVersion);
+        using HttpResponseMessage renewed = await PostAsync(reviewer, command, new { evidenceId = newEvidence }, currentVersion);
+        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+        using HttpResponseMessage edited = await reviewer.PutIfMatchAsync(staffCase + "/parties",
+            new { parties = new[] { new { partyId, fullName = "Corrected synthetic name", roles = new[] { "Injured" } } } },
+            renewed.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        await AssertNoCasesAsync(personalA, ScopeA);
+        var audit = await data.AuditAsync(data.A);
+        Assert.Single(audit, x => x.ResourceId == grantId && x.ActionCode == "Case.PersonalGrant.Approve");
+        Assert.Single(audit, x => x.ResourceId == grantId && x.ActionCode == "Case.PersonalGrant.Revoke");
+        Assert.Single(audit, x => x.ActionCode == "Case.PersonalGrant.Revoke" && x.OutcomeCode == "PartyChanged");
+
+        PersonalCaseReview ReviewFor(Guid id, string revision) =>
+            new(data.A.Broker.TenantId, data.A.CaseId, partyId, revision, data.A.Broker.AccountId, data.A.Broker.MembershipId, id);
+
+        async Task<HttpClient> SignInAsync(string scope)
+        {
+            HttpClient browser = await BrowserAsync(host, new CookieContainer(), scope);
+            using HttpResponseMessage started = await StartAsync(browser, mobile, scope);
+            await AssertAcceptedAsync(started);
+            using HttpResponseMessage completed = await CompleteAsync(browser, mobile, host.Codes.Latest, scope);
+            Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+            return browser;
+        }
+
+        async Task SeedPartiesAsync(SeededTenant tenant)
+        {
+            Guid owner = tenant.Broker.TenantId;
+            Guid caseId = tenant.CaseId;
+            await using CaseDbContext cases = CaseDbContext.Create(connection, TestTenant.For(owner));
+            CaseRecord record = await cases.CaseRecords.SingleAsync(x => x.CaseId == caseId, Cancel);
+            record.State = "Open";
+            record.RegisteredAt = host.Clock.GetUtcNow();
+            cases.CaseParties.AddRange(
+                new CaseParty { OwnerTenantId = owner, CaseId = caseId, PartyId = partyId, Position = 1,
+                    FullName = "Synthetic participant", Side = "InjuredParty", Mobile = mobile },
+                new CaseParty { OwnerTenantId = owner, CaseId = caseId, PartyId = representativeId, Position = 2,
+                    FullName = "Synthetic third party", Mobile = mobile });
+            cases.CasePartyRoles.AddRange(
+                new CasePartyRole { OwnerTenantId = owner, CaseId = caseId, PartyId = partyId, Role = "Injured" },
+                new CasePartyRole { OwnerTenantId = owner, CaseId = caseId, PartyId = partyId, Role = "Representative" },
+                new CasePartyRole { OwnerTenantId = owner, CaseId = caseId, PartyId = representativeId, Role = "Representative" });
+            await cases.SaveChangesAsync(Cancel);
+        }
+
+        static async Task AssertNoCasesAsync(HttpClient browser, string scope)
+        {
+            using HttpResponseMessage response = await browser.GetAsync(scope + listPath, Cancel);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Empty((await ReadBodyAsync(response)).GetProperty("items").EnumerateArray());
+        }
+
+        static async Task<HttpResponseMessage> PostAsync(HttpClient client, string url, object body, string version,
+            bool fresh = true, bool csrf = true)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+            request.Headers.TryAddWithoutValidation("If-Match", version);
+            if (fresh)
+            {
+                request.Headers.Add("X-Fresh-MFA-Code", "123456");
+            }
+            if (!csrf)
+            {
+                request.Headers.Add("X-CSRF-TOKEN", "invalid");
+            }
+            return await client.SendAsync(request, Cancel);
+        }
+    }
+
+    private sealed class TestPersonalEvidence(Guid accountId) : IPersonalCaseEvidence
+    {
+        internal PersonalCaseReview? Review { get; set; }
+
+        public Task<VerifiedPersonalCaseEvidence?> ResolveAsync(PersonalCaseReview review, DbTransaction transaction,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<VerifiedPersonalCaseEvidence?>(review == Review ? new(accountId, Guid.NewGuid(), null) : null);
+    }
+
+    private sealed class TestGrantMfa : IFreshMfaEvidence
+    {
+        public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
+            Task.FromResult(request.Request.Headers["X-Fresh-MFA-Code"] == "123456");
+    }
+
     private static string IssuedCookie(HttpResponseMessage response, string name) =>
         Assert.Single(response.Headers.GetValues("Set-Cookie"), x => x.StartsWith(name + "=", StringComparison.Ordinal))
             .Split(';', 2)[0][(name.Length + 1)..];
@@ -358,7 +591,8 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
 
     private static string ChallengeName(SeededTenant tenant) => AuthEndpoints.PersonalChallengeName(Destination(tenant));
 
-    private static Task<ApiTestHost> HostAsync(string connection, TwoTenants data, bool proxy = false)
+    private static Task<ApiTestHost> HostAsync(string connection, TwoTenants data, bool proxy = false,
+        Action<IServiceCollection>? configure = null)
     {
         Dictionary<string, string> configuration = new()
         {
@@ -378,6 +612,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         {
             WithProviders = true,
             Configuration = configuration,
+            ConfigureServices = configure,
         });
     }
 

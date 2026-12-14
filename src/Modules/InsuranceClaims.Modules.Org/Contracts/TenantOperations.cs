@@ -34,6 +34,10 @@ public static class TenantOperations
     public static TenantOperation ReadCase { get; } =
         new("Case.Read", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 
+    /// <summary>Explicit authority for a brokerage reviewer to approve or revoke personal case access.</summary>
+    public static TenantOperation ManagePersonalCaseGrants { get; } =
+        new("Case.PersonalGrant.Manage", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
+
     public static TenantOperation CreateDraftCase { get; } =
         new("Case.CreateDraft", "Case", Contracts.RoleTypes.Broker, Contracts.RoleTypes.Operator);
 

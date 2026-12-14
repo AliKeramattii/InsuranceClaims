@@ -66,7 +66,7 @@ public sealed class OpenApiContractTests
                 or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
                 or "ReportUnverifiedExternalPayment" or "ApproveInitialClaimAmount" or "ReviewClaimObjection" or "RecordClaimDisposition"
                 or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship" or "ReviewDocumentRequestItem"
-                or "DeactivateTenantDomain"
+                or "DeactivateTenantDomain" or "ApprovePersonalCaseGrant" or "RevokePersonalCaseGrant"
                 or "ResolveClaimPaymentDiscrepancy" or "RecordVerifiedExternalPayment"
                 or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement";
             Assert.Equal(versioned, headers.Contains("If-Match"));
@@ -155,6 +155,7 @@ public sealed class OpenApiContractTests
                     .Replace("{v}", "1", StringComparison.Ordinal)
                     .Replace("{version}", "1", StringComparison.Ordinal)
                     .Replace("{caseId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{partyId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{requestId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{itemId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{referralId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)

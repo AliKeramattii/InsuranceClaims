@@ -359,6 +359,69 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.PersonalCaseGrant", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GrantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApprovedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DecisionReference")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("EffectiveFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EvidenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RevocationReference")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "GrantId");
+
+                    b.HasIndex("OwnerTenantId", "EvidenceId")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerTenantId", "AccountId", "CaseId");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "PartyId")
+                        .IsUnique()
+                        .HasFilter("[RevokedAt] IS NULL");
+
+                    b.ToTable("Case_PersonalCaseGrant", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_PersonalCaseGrant_EffectiveFrom_Utc", "DATEPART(tzoffset, [EffectiveFrom]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_PersonalCaseGrant_ExpiresAt_Utc", "DATEPART(tzoffset, [ExpiresAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_PersonalCaseGrant_Expiry", "[ExpiresAt] > [EffectiveFrom]");
+
+                            t.HasCheckConstraint("CK_Case_PersonalCaseGrant_Revocation", "([RevokedAt] IS NULL OR [RevokedAt] >= [EffectiveFrom]) AND ([RevocationReference] IS NULL OR [RevokedAt] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Case_PersonalCaseGrant_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseDuplicate", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
@@ -420,6 +483,15 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseVehicle", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.PersonalCaseGrant", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
                         .WithMany()

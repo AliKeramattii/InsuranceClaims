@@ -81,6 +81,7 @@ internal static partial class CaseEndpoints
         MapDetails(cases);
         MapReview(cases);
         MapAddressLookup(cases);
+          MapPersonalGrants(cases);
     }
 
     private static async Task<IResult> ListAsync(

@@ -2,10 +2,115 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
+    "/api/personal/cases": {
+      "get": {
+        "operationId": "ListPersonalCases",
+        "summary": "List cases with a current direct grant for the personal OTP session",
+        "description": "On a shared host add /b/{key} before /api/personal/cases. Use the verified destination of the personal session. Pages contain up to 50 registered cases and only the caller's directly authorized party roles.",
+        "parameters": [{ "$ref": "#/components/parameters/PageOffset" }],
+        "responses": {
+          "200": {
+            "description": "Authorized cases, newest registration first. An account without a grant receives an empty list.",
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["items", "nextOffset"],
+              "properties": {
+                "items": { "type": "array", "maxItems": 50, "items": { "$ref": "#/components/schemas/PersonalCase" } },
+                "nextOffset": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidPage" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "404": { "$ref": "#/components/responses/PersonalCaseUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/personal/cases/{caseId}": {
+      "get": {
+        "operationId": "GetPersonalCase",
+        "summary": "Get a limited tracking summary for one authorized case",
+        "description": "Use the registered brokerage domain or add /b/{key} on the shared host. The case must have a current direct grant for the account in that destination.",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": { "description": "The personal tracking summary", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonalCase" } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "404": { "$ref": "#/components/responses/PersonalCaseUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/parties/{partyId}/personal-grants": {
+      "post": {
+        "operationId": "ApprovePersonalCaseGrant",
+        "summary": "Approve a documented direct relationship for a registered case party",
+        "description": "Requires Case.PersonalGrant.Manage as a Broker or Operator in the owner brokerage and fresh MFA for Case.PersonalGrant.Approve. An approved verifier must resolve the evidence for this exact case version, party and reviewer. The grant permits limited personal tracking. A successful change advances the case ETag. An evidence reference can be used only once in that brokerage.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/PartyId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/FreshMfaCode" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["evidenceId"], "properties": { "evidenceId": { "type": "string", "format": "uuid" } }
+        } } } },
+        "responses": {
+          "200": {
+            "description": "Direct tracking access approved",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["grantId", "partyId", "effectiveFrom", "expiresAt"],
+              "properties": {
+                "grantId": { "type": "string", "format": "uuid" },
+                "partyId": { "type": "string", "format": "uuid" },
+                "effectiveFrom": { "type": "string", "format": "date-time" },
+                "expiresAt": { "type": ["string", "null"], "format": "date-time" }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/PersonalGrantInvalid" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/PersonalGrantForbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "409": { "description": "case_not_registered, direct_case_party_required, personal_case_grant_conflict or personal_case_evidence_unavailable (including an unconfigured verifier)", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/PersonalGrantStale" },
+          "428": { "$ref": "#/components/responses/PersonalGrantPrecondition" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/parties/{partyId}/personal-grants/revoke": {
+      "post": {
+        "operationId": "RevokePersonalCaseGrant",
+        "summary": "Revoke the current personal grant for a case party",
+        "description": "Requires Case.PersonalGrant.Manage as a Broker or Operator in the owner brokerage and fresh MFA for Case.PersonalGrant.Revoke. Submit an opaque reference to the documented decision.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/PartyId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "$ref": "#/components/parameters/FreshMfaCode" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["decisionReference"], "properties": { "decisionReference": { "type": "string", "format": "uuid" } }
+        } } } },
+        "responses": {
+          "204": { "description": "Access revoked", "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/PersonalGrantInvalid" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/PersonalGrantForbidden" },
+          "404": { "$ref": "#/components/responses/ResourceUnavailable" },
+          "412": { "$ref": "#/components/responses/PersonalGrantStale" },
+          "428": { "$ref": "#/components/responses/PersonalGrantPrecondition" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases": {
       "get": {
         "operationId": "ListCases",
@@ -1927,6 +2032,7 @@
       "CreatedFrom": { "name": "createdFrom", "in": "query", "description": "Inclusive case creation date at midnight UTC.", "schema": { "type": "string", "format": "date" } },
       "CreatedBefore": { "name": "createdBefore", "in": "query", "description": "Exclusive case creation date at midnight UTC.", "schema": { "type": "string", "format": "date" } },
       "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "PartyId": { "name": "partyId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
       "PageOffset": {
         "name": "offset",
         "in": "query",
@@ -1972,6 +2078,26 @@
       "ETag": { "description": "Strong version tag of the case", "schema": { "type": "string" } }
     },
     "responses": {
+      "PersonalCaseUnavailable": {
+        "description": "resource_unavailable for an absent case or an ineffective grant, or tenant_host_unavailable for an unknown destination",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "PersonalGrantInvalid": {
+        "description": "invalid_request or antiforgery_rejected",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "PersonalGrantForbidden": {
+        "description": "The current membership lacks authority or the request has no valid fresh MFA proof",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "PersonalGrantStale": {
+        "description": "stale_version",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "PersonalGrantPrecondition": {
+        "description": "precondition_required",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
       "InvalidPage": {
         "description": "code invalid_request: an invalid paging value",
         "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
@@ -1998,6 +2124,22 @@
       }
     },
     "schemas": {
+      "PersonalCase": {
+        "type": "object",
+        "required": ["caseId", "status", "parties"],
+        "properties": {
+          "caseId": { "type": "string", "format": "uuid" },
+          "status": { "enum": ["InProgress", "Closed", "Inactive"] },
+          "parties": { "type": "array", "minItems": 1, "items": {
+            "type": "object", "required": ["partyId", "side", "roles"],
+            "properties": {
+              "partyId": { "type": "string", "format": "uuid" },
+              "side": { "enum": ["InjuredParty", "AtFaultParty", null] },
+              "roles": { "type": "array", "minItems": 1, "items": { "enum": ["Driver", "Owner", "Injured", "Pedestrian", "PropertyOwner"] } }
+            }
+          } }
+        }
+      },
       "NextOffset": {
         "type": "integer",
         "format": "int32",

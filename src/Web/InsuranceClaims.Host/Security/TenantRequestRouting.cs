@@ -110,7 +110,7 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
         }
         else if (http.Request.Path.StartsWithSegments("/b", out PathString tail)
             && tail.Value is { Length: > 2 } path && path.IndexOf('/', 1) is > 1 and var end
-            && PathScopedAuthRoutes.Contains(path[end..].TrimEnd('/')))
+            && IsPathScopedApi(path[end..].TrimEnd('/')))
         {
             string key = path[1..end];
             Guid? owner = http.RequestServices.GetRequiredService<BrandCatalog>().FindPathOrganization(key);
@@ -132,6 +132,9 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
 
         await next(http);
     }
+
+    private static bool IsPathScopedApi(string path) =>
+        PathScopedAuthRoutes.Contains(path) || new PathString(path).StartsWithSegments("/api/personal/cases");
 
     public bool IsReserved(string canonicalHostname) =>
         sharedHosts.Contains(canonicalHostname) || canonicalHostname == proxyHost;

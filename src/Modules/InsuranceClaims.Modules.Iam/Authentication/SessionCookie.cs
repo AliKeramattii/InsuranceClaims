@@ -28,7 +28,7 @@ internal static class SessionCookie
     internal static string SelectScheme(HttpContext http)
     {
         PathString path = http.Request.Path;
-        if (path.StartsWithSegments("/api/auth/personal"))
+        if (path.StartsWithSegments("/api/auth/personal") || path.StartsWithSegments("/api/personal/cases"))
         {
             return PersonalScheme;
         }

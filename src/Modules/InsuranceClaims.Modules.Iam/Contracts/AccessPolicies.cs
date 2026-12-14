@@ -8,6 +8,9 @@ public static class AccessPolicies
 {
     /// <summary>Any valid session, whatever its roles. Only for acting on one's own session.</summary>
     public const string SignedIn = "signed-in";
+
+    /// <summary>A personal OTP session bound to the verified brokerage destination.</summary>
+    public const string Personal = "personal-session";
 }
 
 /// <summary>How the person of a session proved who they are.</summary>

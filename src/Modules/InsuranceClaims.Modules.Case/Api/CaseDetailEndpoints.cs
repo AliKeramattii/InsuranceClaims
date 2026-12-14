@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -138,10 +139,13 @@ internal static partial class CaseEndpoints
             })));
         }
 
+        TenantContext actor = Required(tenant);
         return await CommitDetailsAsync(
             record, "PartiesReplaced", "Case.ReplaceParties", "Case.PartiesReplaced",
             JsonSerializer.Serialize(before), JsonSerializer.Serialize(after), Add, new PartyListResponse(after),
-            http, database, Required(tenant), ledger, audit, clock, cancellationToken);
+            http, database, actor, ledger, audit, clock, cancellationToken,
+            transaction => RevokeChangedPartyGrantsAsync(database, record, before, after, actor, transaction,
+                audit, clock, cancellationToken));
     }
 
     private static async Task<IResult> ReplacePoliciesAsync(
@@ -237,7 +241,8 @@ internal static partial class CaseEndpoints
         IOperationLedger ledger,
         IAuditTrail audit,
         TimeProvider clock,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<DbTransaction, Task>? afterRemoval = null)
     {
         // Every accepted change makes a new version, also one that repeats the same values.
         database.Entry(record).Property(x => x.State).IsModified = true;
@@ -267,6 +272,10 @@ internal static partial class CaseEndpoints
             return Stale();
         }
 
+        if (afterRemoval is not null)
+        {
+            await afterRemoval(transaction.GetDbTransaction());
+        }
         add();
         await database.SaveChangesAsync(cancellationToken);
         await RecordEffectAsync(

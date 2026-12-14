@@ -19,6 +19,7 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
 
     public DbSet<CaseParty> CaseParties => Set<CaseParty>();
     public DbSet<CasePartyRole> CasePartyRoles => Set<CasePartyRole>();
+    public DbSet<PersonalCaseGrant> PersonalCaseGrants => Set<PersonalCaseGrant>();
     public DbSet<CaseInsurancePolicy> CaseInsurancePolicies => Set<CaseInsurancePolicy>();
 
     public DbSet<CaseReview> CaseReviews => Set<CaseReview>();
@@ -119,6 +120,25 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
                 "[Role] IN ('Driver','Owner','Injured','Pedestrian','PropertyOwner','Representative')"));
         });
 
+        modelBuilder.Entity<PersonalCaseGrant>(grant =>
+        {
+            grant.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.GrantId });
+            // Party rows are replaced on edit. The historical grant retains its original party reference.
+            grant.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            grant.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.PartyId })
+                .IsUnique().HasFilter("[RevokedAt] IS NULL");
+            grant.HasIndex(x => new { x.OwnerTenantId, x.EvidenceId }).IsUnique();
+            grant.HasIndex(x => new { x.OwnerTenantId, x.AccountId, x.CaseId });
+            grant.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Case_PersonalCaseGrant_Expiry", "[ExpiresAt] > [EffectiveFrom]");
+                t.HasCheckConstraint("CK_Case_PersonalCaseGrant_Revocation",
+                    "([RevokedAt] IS NULL OR [RevokedAt] >= [EffectiveFrom]) " +
+                    "AND ([RevocationReference] IS NULL OR [RevokedAt] IS NOT NULL)");
+            });
+        });
+
         modelBuilder.Entity<CaseInsurancePolicy>(policy =>
         {
             policy.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.Side, x.Coverage });
@@ -186,6 +206,8 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
         modelBuilder.Entity<CaseParty>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<CasePartyRole>().HasQueryFilter(
+            TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        modelBuilder.Entity<PersonalCaseGrant>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
         modelBuilder.Entity<CaseInsurancePolicy>().HasQueryFilter(
             TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);

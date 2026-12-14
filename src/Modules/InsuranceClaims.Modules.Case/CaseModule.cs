@@ -29,6 +29,7 @@ public static class CaseModule
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         CaseEndpoints.Map(endpoints.MapGroup("/api/cases").RequireTenantContext());
+        PersonalCaseEndpoints.Map(endpoints);
         return endpoints;
     }
 
