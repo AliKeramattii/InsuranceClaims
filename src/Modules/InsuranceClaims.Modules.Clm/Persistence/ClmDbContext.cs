@@ -52,6 +52,9 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
             request.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId });
             request.Property(x => x.State).IsCode();
             request.Property(x => x.CancellationReason).HasMaxLength(500);
+            request.Property(x => x.ReplacementReason).HasMaxLength(500);
+            request.HasOne<ClaimRequest>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, RequestId = x.ReplacesRequestId });
             request.Property(x => x.RowVersion).IsRowVersion();
             request.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.CreatedAt, x.RequestId })
                 .IsDescending(false, false, true, false);
@@ -65,6 +68,11 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
                 t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", """
                     ([State] <> 'Cancelled' AND [CancellationReason] IS NULL)
                     OR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)
+                    """);
+                t.HasCheckConstraint("CK_Clm_ClaimRequest_Replacement", """
+                    ([ReplacesRequestId] IS NULL AND [ReplacementReason] IS NULL)
+                    OR ([ReplacesRequestId] IS NOT NULL AND [ReplacesRequestId] <> [RequestId]
+                        AND [ReplacementReason] IS NOT NULL AND LEN([ReplacementReason]) > 0)
                     """);
             });
         });

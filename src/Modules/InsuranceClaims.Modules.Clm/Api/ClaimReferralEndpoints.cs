@@ -33,6 +33,10 @@ internal static partial class ClaimDraftEndpoints
         {
             blockers.Add("claim_not_draft");
         }
+        if (await ReplacementBlockerAsync(database, draft.Request, draft.Version.InsurerOrganizationId, cancellationToken) is { } replacementBlocker)
+        {
+            blockers.Add(replacementBlocker);
+        }
 
         if (draft.Version.InsurerOrganizationId is not { } insurer)
         {

@@ -37,6 +37,10 @@ internal static partial class ClaimDraftEndpoints
         }
 
         ClaimVersion version = await CurrentVersionAsync(database, caseId, requestId, cancellationToken);
+        if (await ReplacementBlockerAsync(database, claim, version.InsurerOrganizationId, cancellationToken) is { } replacementBlocker)
+        {
+            return Conflict(replacementBlocker);
+        }
         if (parent.LossKind == "Bodily" || version.ClaimKind != "Financial" || version.AssessmentAssignmentId is not { } assignment
             || version.AssessmentReportVersion is not { } reportVersion || version.RecipientPartyId is not { } recipient
             || version.InsurerOrganizationId is not { } insurer

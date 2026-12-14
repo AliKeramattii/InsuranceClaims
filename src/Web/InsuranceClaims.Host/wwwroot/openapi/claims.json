@@ -1332,6 +1332,46 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/replacement": {
+      "post": {
+        "operationId": "CreateClaimReplacement",
+        "x-permission": "ClaimDraft.Read+ClaimReplacement.Create",
+        "x-roles": ["Broker"],
+        "summary": "Create a standalone draft linked to a previously referred claim",
+        "description": "Use the original claim's ETag and include a reason. The draft preserves a predecessor reference. The original referral, response and financial records retain their existing values.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["reason"],
+          "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 500 } }
+        } } } },
+        "responses": {
+          "201": {
+            "description": "Replacement draft created or replayed",
+            "headers": {
+              "Location": { "schema": { "type": "string" } },
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Idempotency-Replayed": { "schema": { "type": "string", "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Detail" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "case_not_open, replacement_requires_referral, idempotency_conflict or operation_in_progress",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/WorkflowConflict" },
+          "428": { "$ref": "#/components/responses/WorkflowConflict" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/submit": {
       "post": {
         "operationId": "SubmitClaimRequest",
@@ -1418,7 +1458,9 @@
                   "insurer_relationship_unavailable", "recipient_required", "recipient_not_in_case",
                   "approved_report_required", "bodily_report_evidence_unavailable", "claim_items_required",
                   "claim_item_party_not_in_case",
-                  "coverage_evidence_unavailable", "eligible_claim_items_unavailable"
+                  "coverage_evidence_unavailable", "eligible_claim_items_unavailable",
+                  "replacement_destination_unchanged", "replacement_paid_original_review_required",
+                  "replacement_original_disposition_pending"
                 ] } }
               }
             } } }
@@ -1893,6 +1935,8 @@
               "caseId": { "type": "string", "format": "uuid" },
               "versionNumber": { "type": "integer", "minimum": 1 },
               "revisionReason": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "replacesRequestId": { "type": "string", "format": "uuid" },
+              "replacementReason": { "type": "string", "minLength": 1, "maxLength": 500 },
               "cancellationReason": { "type": "string", "minLength": 1, "maxLength": 500 },
               "insurerOrganizationId": { "type": "string", "format": "uuid" }
             }

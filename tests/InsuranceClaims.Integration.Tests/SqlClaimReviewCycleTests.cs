@@ -46,7 +46,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
                 TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections,
-                TenantOperations.RecordClaimDisposition);
+                TenantOperations.RecordClaimDisposition, TenantOperations.CreateClaimReplacements, TenantOperations.SubmitClaimRequests);
 
             await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
             {
@@ -88,6 +88,24 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
             string claim = $"/api/cases/{data.A.CaseId}/claims/{requestId}";
+            var replacementInput = new { reason = "Synthetic wrong destination" };
+            const string ReplacementKey = "synthetic-claim-replacement";
+            broker.DefaultRequestHeaders.Add("If-Match", response.Headers.ETag!.Tag);
+            using HttpResponseMessage replacement = await broker.PostWithKeyAsync(claim + "/replacement", replacementInput, ReplacementKey);
+            Assert.Equal(HttpStatusCode.Created, replacement.StatusCode);
+            var createdReplacement = await ReadBodyAsync(replacement);
+            Assert.Equal(requestId, createdReplacement.GetProperty("replacesRequestId").GetGuid());
+            Assert.NotEqual(requestId, createdReplacement.GetProperty("requestId").GetGuid());
+            using HttpResponseMessage replayReplacement = await broker.PostWithKeyAsync(claim + "/replacement", replacementInput, ReplacementKey);
+            Assert.Equal(replacement.Headers.Location, replayReplacement.Headers.Location);
+            Assert.Equal("true", Assert.Single(replayReplacement.Headers.GetValues("Idempotency-Replayed")));
+            using HttpResponseMessage invalidReplay = await broker.PostWithKeyAsync(claim + "/replacement",
+                new { reason = "Synthetic different reason" }, ReplacementKey);
+            await AssertProblemAsync(invalidReplay, HttpStatusCode.Conflict, "idempotency_conflict");
+            broker.DefaultRequestHeaders.Remove("If-Match");
+
+            using HttpResponseMessage cannotRefer = await broker.PostIfMatchAsync(replacement.Headers.Location + "/submit", replacement.Headers.ETag!.Tag);
+            await AssertProblemAsync(cannotRefer, HttpStatusCode.Conflict, "replacement_original_disposition_pending");
             using HttpResponseMessage objection = await broker.PostWithHeaderIfMatchAsync(claim + "/responses/1/objections",
                 new { reason = "Synthetic internal objection" }, response.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.Created, objection.StatusCode);

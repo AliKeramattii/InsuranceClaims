@@ -111,6 +111,7 @@ public sealed class AuthorizationPolicyTests
             "POST /api/insurer/claim-referrals/{referralId:guid}/approved-amount -> ClaimReferral.Read+ClaimFinance.ApproveInitialAmount",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/submit -> ClaimReferral.Submit",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/revise -> ClaimReferral.Revise",
+            "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/replacement -> ClaimDraft.Read+ClaimReplacement.Create",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int} -> ClaimDraft.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections -> ClaimDraft.Read",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/responses/{version:int}/objections -> ClaimDraft.Read+ClaimObjection.Register",

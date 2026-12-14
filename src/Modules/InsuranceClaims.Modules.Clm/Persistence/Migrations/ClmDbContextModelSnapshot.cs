@@ -552,6 +552,13 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ReplacementReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("ReplacesRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -569,6 +576,8 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
                     b.HasKey("OwnerTenantId", "CaseId", "RequestId");
 
+                    b.HasIndex("OwnerTenantId", "CaseId", "ReplacesRequestId");
+
                     b.HasIndex("OwnerTenantId", "CaseId", "CreatedAt", "RequestId")
                         .IsDescending(false, false, true, false);
 
@@ -577,6 +586,8 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_Cancellation", "([State] <> 'Cancelled' AND [CancellationReason] IS NULL)\nOR ([State] = 'Cancelled' AND [CancellationReason] IS NOT NULL AND LEN([CancellationReason]) > 0)");
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_CreatedAt_Utc", "DATEPART(tzoffset, [CreatedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimRequest_Replacement", "([ReplacesRequestId] IS NULL AND [ReplacementReason] IS NULL)\nOR ([ReplacesRequestId] IS NOT NULL AND [ReplacesRequestId] <> [RequestId]\n    AND [ReplacementReason] IS NOT NULL AND LEN([ReplacementReason]) > 0)");
 
                             t.HasCheckConstraint("CK_Clm_ClaimRequest_State", "[State] IN ('Draft','Cancelled','Submitted','UnderReview','Accepted','RequiresCorrection',\n    'AwaitingReassessment','CorrectableRejection','FinalRejection','Revising')");
 
@@ -770,6 +781,14 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ClaimVersionNumber")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "ReplacesRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimReviewEvent", b =>

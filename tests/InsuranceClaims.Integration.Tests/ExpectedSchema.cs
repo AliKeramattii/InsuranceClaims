@@ -79,7 +79,7 @@ internal static class ExpectedSchema
                 "AddClaimFinancialVersions", "AddClaimPaymentDiscrepancies", "AddInsurerClaimReferrals", "AddClaimDraftItems",
                 "AddClaimReviewWorkflow", "AddClaimObjections", "AddClaimRevisions", "BindApprovedAmountEvidence",
                 "AddClaimObjectionReviews", "AddClaimDispositions", "AddPaymentDiscrepancyResolutions",
-                "BindPaymentVersionChangesToEvidence"],
+                "BindPaymentVersionChangesToEvidence", "LinkClaimReplacements"],
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests", "AddDocumentRequirementFlag", "AddDocumentRequestItemReviews",
                 "BindDocumentsToAssessmentAssignment"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],

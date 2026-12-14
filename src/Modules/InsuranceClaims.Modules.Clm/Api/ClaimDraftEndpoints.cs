@@ -50,6 +50,9 @@ internal static partial class ClaimDraftEndpoints
             .WithName("SubmitClaimRequest").RequirePermission(TenantOperations.SubmitClaimRequests);
         claims.MapPost("{requestId:guid}/revise", ReviseClaimAsync)
             .WithName("ReviseClaimRequest").RequirePermission(TenantOperations.ReviseClaimRequests);
+        claims.MapPost("{requestId:guid}/replacement", CreateReplacementAsync)
+            .WithName("CreateClaimReplacement").RequirePermission(TenantOperations.ReadClaimDrafts)
+            .RequirePermission(TenantOperations.CreateClaimReplacements);
         claims.MapGet("{requestId:guid}/responses/{version:int}", GetClaimResponseAsync)
             .WithName("GetClaimResponse").RequirePermission(TenantOperations.ReadClaimDrafts);
         claims.MapGet("{requestId:guid}/disposition", GetDispositionAsync)
@@ -405,7 +408,7 @@ internal static partial class ClaimDraftEndpoints
     private static ClaimDraftDetail Detail(ClaimRequest request, ClaimVersion version) => new(
         request.CaseId, request.RequestId, request.State, request.CreatedAt, request.UpdatedAt, version.VersionNumber,
         version.ClaimKind, version.RecipientPartyId, version.AssessmentAssignmentId, version.AssessmentReportVersion,
-        request.CancellationReason, version.InsurerOrganizationId, version.RevisionReason);
+        request.CancellationReason, version.InsurerOrganizationId, version.RevisionReason, request.ReplacesRequestId, request.ReplacementReason);
 
     private static IResult Created(HttpContext http, ClaimDraftDetail body, string version)
     {
@@ -467,6 +470,8 @@ internal sealed record ClaimDraftDetail(Guid CaseId, Guid RequestId, string Stat
     Guid? AssessmentAssignmentId, int? AssessmentReportVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CancellationReason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InsurerOrganizationId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionReason = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReplacesRequestId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReplacementReason = null);
 internal sealed record ClaimCancellationInput(string? Reason);
 internal sealed record ClaimHistory(IReadOnlyList<ResourceActivity> Items, int? NextOffset);

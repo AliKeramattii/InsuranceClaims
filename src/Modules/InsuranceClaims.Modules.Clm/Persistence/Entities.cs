@@ -9,6 +9,8 @@ internal sealed class ClaimRequest
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public string? CancellationReason { get; set; }
+    public Guid? ReplacesRequestId { get; set; }
+    public string? ReplacementReason { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }
 
