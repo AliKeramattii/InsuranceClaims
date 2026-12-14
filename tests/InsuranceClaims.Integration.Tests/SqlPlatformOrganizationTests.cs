@@ -161,7 +161,7 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.NotFound, noBrand.StatusCode);
     }
 
-    private static async Task<(Guid AccountId, Guid GrantId, HttpClient Client)> PlatformSignInAsync(ApiTestHost host, string connection)
+    internal static async Task<(Guid AccountId, Guid GrantId, HttpClient Client)> PlatformSignInAsync(ApiTestHost host, string connection)
     {
         var staff = await EnrollAsync(host, connection);
         Guid grantId = Guid.NewGuid();
@@ -189,7 +189,7 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         return (staff.AccountId, grantId, browser);
     }
 
-    private static async Task<(Guid AccountId, string Login, string Password)> EnrollAsync(ApiTestHost host, string connection)
+    internal static async Task<(Guid AccountId, string Login, string Password)> EnrollAsync(ApiTestHost host, string connection)
     {
         await using var scope = host.Services.CreateAsyncScope();
         IStaffEnrollment service = scope.ServiceProvider.GetRequiredService<IStaffEnrollment>();

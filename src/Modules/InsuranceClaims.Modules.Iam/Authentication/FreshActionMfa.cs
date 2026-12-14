@@ -19,6 +19,8 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
         "ClaimFinance.ApproveInitialAmount" => "referralId",
         "ClaimDisposition.Record" or "ClaimFinance.RecordVerifiedPayment" => "requestId",
         "Relationship.Approve" => "relationshipId",
+        DelegationActions.Grant or DelegationActions.Revoke or DelegationActions.PlatformGrant
+            or DelegationActions.PlatformRevoke => "delegationId",
         "PaymentDiscrepancy.ResolveWithoutAdjustment" => "discrepancyId",
         "ClaimFinance.CorrectExternalPayment" or "ClaimFinance.VoidExternalPayment" => "paymentId",
         PlatformOrganizationAccess.Create or PlatformOrganizationAccess.Update or PlatformOrganizationAccess.AssignInitialAdmin
@@ -29,11 +31,11 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
     };
 
     internal Task<SignInStart> StartAsync(ClaimsPrincipal caller, string operation, Guid resourceId, string version,
-        string captchaResponse, CancellationToken cancellationToken)
+        string captchaResponse, CancellationToken cancellationToken, Guid? organizationScope = null)
     {
         return IdentityOf(caller, operation) is { } actor
             ? signIn.StartFreshCodeAsync(actor.AccountId, actor.MembershipId, captchaResponse,
-                pending => Binding(pending, actor, operation, resourceId, version), cancellationToken, actor.Platform)
+                pending => Binding(pending, actor, operation, resourceId, version, organizationScope), cancellationToken, actor.Platform)
             : Task.FromResult(new SignInStart(SignInOutcome.InvalidCredentials));
     }
 
@@ -49,24 +51,36 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
             return false;
         }
 
+        Guid? organizationScope = null;
+        if (DelegationActions.IsPlatform(operationCode))
+        {
+            if (!Guid.TryParse(request.Request.RouteValues["organizationId"]?.ToString(), out Guid organization) || organization == Guid.Empty)
+            {
+                return false;
+            }
+            organizationScope = organization;
+        }
+
         return await signIn.VerifyFreshCodeAsync(actor.AccountId, pending.ChallengeId,
-            Binding(pending, actor, operationCode, resourceId, version), code, cancellationToken);
+            Binding(pending, actor, operationCode, resourceId, version, organizationScope), code, cancellationToken);
     }
 
     internal static bool IsVersionTag(string? value, string? operation = null) =>
         (value is { Length: 13 } && value[0] == '"' && value[^1] == '"'
             && System.Buffers.Text.Base64Url.IsValid(value.AsSpan(1, value.Length - 2)))
-        || (value == "\"0\"" && (operation == PlatformOrganizationAccess.Create
+        || (value == "\"0\"" && (operation is PlatformOrganizationAccess.Create or DelegationActions.Grant or DelegationActions.PlatformGrant
             || operation == PlatformOrganizationAccess.BrandPrefix + "SaveDraft"
             || operation == PlatformOrganizationAccess.BrandPrefix + "Reset"));
 
-    internal static byte[] Binding(PendingChallenge pending, FreshActor actor, string operation, Guid resourceId, string version) =>
+    internal static byte[] Binding(PendingChallenge pending, FreshActor actor, string operation, Guid resourceId, string version,
+        Guid? organizationScope = null) =>
         SHA256.HashData([.. pending.Binding(), .. actor.AccountId.ToByteArray(), .. actor.MembershipId.ToByteArray(),
-            .. actor.SessionId.ToByteArray(), .. resourceId.ToByteArray(), .. Encoding.UTF8.GetBytes(operation + ":" + version)]);
+            .. actor.SessionId.ToByteArray(), .. resourceId.ToByteArray(), .. (organizationScope?.ToByteArray() ?? []),
+            .. Encoding.UTF8.GetBytes(operation + ":" + version)]);
 
     private static FreshActor? IdentityOf(ClaimsPrincipal user, string operation)
     {
-        bool platform = ResourceParameter(operation) == "organizationId";
+        bool platform = ResourceParameter(operation) == "organizationId" || DelegationActions.IsPlatform(operation);
         string authority = platform ? SessionClaimTypes.PlatformGrantId : SessionClaimTypes.MembershipId;
         return user.Identity?.IsAuthenticated == true && user.FindFirstValue(SessionClaimTypes.AuthLevel) == AuthLevels.Mfa
             && Guid.TryParse(user.FindFirstValue(SessionClaimTypes.AccountId), out Guid account)

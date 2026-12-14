@@ -301,10 +301,18 @@ internal static class AuthEndpoints
             "discrepancyId" => body.DiscrepancyId,
             "paymentId" => body.PaymentId,
             "organizationId" => body.OrganizationId,
+            "delegationId" => body.DelegationId,
             _ => null,
         };
-        Guid?[] specifiedTargets = [body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId, body.OrganizationId];
+        bool platformDelegation = DelegationActions.IsPlatform(body.Operation);
+        Guid? organizationScope = platformDelegation ? body.OrganizationId : null;
+        Guid?[] specifiedTargets =
+        [
+            body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId,
+            platformDelegation ? null : body.OrganizationId, body.DelegationId,
+        ];
         if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version, body.Operation)
+            || (platformDelegation && (organizationScope is null || organizationScope == Guid.Empty))
             || specifiedTargets.Count(id => id.HasValue) != 1 || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_request");
@@ -316,7 +324,7 @@ internal static class AuthEndpoints
         }
 
         SignInStart started = await fresh.StartAsync(http.User, body.Operation!, target, body.Version!,
-            body.CaptchaResponse, cancellationToken);
+            body.CaptchaResponse, cancellationToken, organizationScope);
         http.Response.Headers.CacheControl = "no-store";
         switch (started.Outcome)
         {
@@ -353,7 +361,7 @@ internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName)
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
 internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
-    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null);
+    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null, Guid? DelegationId = null);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 

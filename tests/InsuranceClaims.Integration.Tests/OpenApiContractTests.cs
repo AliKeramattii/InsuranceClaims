@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "insurer-claims", "members", "organizations", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "insurer-claims", "members", "organizations", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -70,7 +70,9 @@ public sealed class OpenApiContractTests
                 or "ResolveClaimPaymentDiscrepancy" or "RecordVerifiedExternalPayment"
                 or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement"
                 or "CreatePlatformOrganization" or "AssignInitialOrganizationAdmin" or "PreviewPlatformOrganizationBrand"
-                or "PublishPlatformOrganizationBrand" or "RollbackPlatformOrganizationBrand" or "ResetPlatformOrganizationBrand";
+                or "PublishPlatformOrganizationBrand" or "RollbackPlatformOrganizationBrand" or "ResetPlatformOrganizationBrand"
+                || endpoint.Name is "GrantBrokerageDelegation" or "RevokeBrokerageDelegation" or "GrantInsurerDelegation"
+                    or "RevokeInsurerDelegation" or "GrantPlatformDelegation" or "RevokePlatformDelegation";
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
@@ -148,7 +150,7 @@ public sealed class OpenApiContractTests
         using HttpClient client = host.Anonymous();
 
         foreach (Operation operation in (await OperationsAsync(host))
-            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "insurer-claims" or "members" or "organizations"))
+            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "delegations" or "insurer-claims" or "members" or "organizations"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),
@@ -169,7 +171,8 @@ public sealed class OpenApiContractTests
                     .Replace("{domainId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-                    .Replace("{organizationId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
+                    .Replace("{organizationId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{delegationId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 
             using HttpResponseMessage response = await client.SendAsync(request, Cancel);
 

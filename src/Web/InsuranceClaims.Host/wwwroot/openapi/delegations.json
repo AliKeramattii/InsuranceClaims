@@ -1,0 +1,334 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title":"Organization Authority Delegation","version":"0.1.0","description":"Delegations apply to one operation, a current membership role, and one organization. An organizational grant must use an explicit platform-issued ceiling for the same operation. Only an execution permission can be granted from a ceiling. Existing resource checks and business rules still apply."},
+  "paths": {
+    "/api/organization/delegations": {
+      "get": {
+        "operationId": "ListBrokerageDelegations",
+        "x-policy": "brokerage-delegation",
+        "summary": "List recorded delegations",
+        "parameters": [{"name":"page","in":"query","schema":{"type":"integer","minimum":1,"default":1}}],
+        "responses": {"200":{"description":"Up to 50 records. A member sees only their incoming and issued delegations.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Page"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/organization/delegations/{delegationId}": {
+      "get": {
+        "operationId": "GetBrokerageDelegation",
+        "x-policy": "brokerage-delegation",
+        "summary": "Get a delegation by ID",
+        "parameters": [{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {"200":{"description":"Delegation and its strong ETag.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      },
+      "post": {
+        "operationId": "GrantBrokerageDelegation",
+        "x-policy": "brokerage-delegation",
+        "summary": "Grant one organization permission",
+        "description": "Use fresh MFA for OrganizationDelegation.Grant with delegationId. Use a new UUID and the quoted version `\"0\"`. The server verifies the recipient's current role and bounds the expiry by its membership and role validity.",
+        "parameters": [{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"$ref":"#/components/parameters/FreshMfaCode"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/OrganizationGrant"}}}},
+        "responses": {"201":{"description":"Delegation created. A repeated ID is rejected.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}},"Location":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/organization/delegations/{delegationId}/revoke": {
+      "post": {
+        "operationId": "RevokeBrokerageDelegation",
+        "x-policy": "brokerage-delegation",
+        "summary": "Revoke a delegation and its dependent authority",
+        "description": "Use fresh MFA for OrganizationDelegation.Revoke with delegationId and the current ETag. A member can revoke their own issued delegation only while its source is effective.",
+        "parameters": [{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"$ref":"#/components/parameters/FreshMfaCode"}],
+        "responses": {"200":{"description":"Delegation and its strong ETag.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/insurer/organization-delegations": {
+      "get": {
+        "operationId": "ListInsurerDelegations",
+        "x-policy": "insurer-delegation",
+        "summary": "List recorded delegations",
+        "parameters": [{"name":"page","in":"query","schema":{"type":"integer","minimum":1,"default":1}}],
+        "responses": {"200":{"description":"Up to 50 records. A member sees only their incoming and issued delegations.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Page"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/insurer/organization-delegations/{delegationId}": {
+      "get": {
+        "operationId": "GetInsurerDelegation",
+        "x-policy": "insurer-delegation",
+        "summary": "Get a delegation by ID",
+        "parameters": [{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {"200":{"description":"Delegation and its strong ETag.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      },
+      "post": {
+        "operationId": "GrantInsurerDelegation",
+        "x-policy": "insurer-delegation",
+        "summary": "Grant one organization permission",
+        "description": "Use fresh MFA for OrganizationDelegation.Grant with delegationId. Use a new UUID and the quoted version `\"0\"`. The server verifies the recipient's current role and bounds the expiry by its membership and role validity.",
+        "parameters": [{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"$ref":"#/components/parameters/FreshMfaCode"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/OrganizationGrant"}}}},
+        "responses": {"201":{"description":"Delegation created. A repeated ID is rejected.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}},"Location":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/insurer/organization-delegations/{delegationId}/revoke": {
+      "post": {
+        "operationId": "RevokeInsurerDelegation",
+        "x-policy": "insurer-delegation",
+        "summary": "Revoke a delegation and its dependent authority",
+        "description": "Use fresh MFA for OrganizationDelegation.Revoke with delegationId and the current ETag. A member can revoke their own issued delegation only while its source is effective.",
+        "parameters": [{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"$ref":"#/components/parameters/FreshMfaCode"}],
+        "responses": {"200":{"description":"Delegation and its strong ETag.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/delegations": {
+      "get": {
+        "operationId": "ListPlatformDelegations",
+        "x-policy": "platform-organization-administration",
+        "summary": "List recorded delegations",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"page","in":"query","schema":{"type":"integer","minimum":1,"default":1}}],
+        "responses": {"200":{"description":"Up to 50 records. A member sees only their incoming and issued delegations.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Page"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/delegations/{delegationId}": {
+      "get": {
+        "operationId": "GetPlatformDelegation",
+        "x-policy": "platform-organization-administration",
+        "summary": "Get a delegation by ID",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {"200":{"description":"Delegation and its strong ETag.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      },
+      "post": {
+        "operationId": "GrantPlatformDelegation",
+        "x-policy": "platform-organization-administration",
+        "summary": "Grant one organization permission",
+        "description": "Use fresh MFA for PlatformDelegation.Grant with delegationId and organizationId. Use a new UUID and the quoted version `\"0\"`. The server verifies the recipient's current role and bounds the expiry by its membership and role validity.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"$ref":"#/components/parameters/FreshMfaCode"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformGrant"}}}},
+        "responses": {"201":{"description":"Delegation created. A repeated ID is rejected.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}},"Location":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/delegations/{delegationId}/revoke": {
+      "post": {
+        "operationId": "RevokePlatformDelegation",
+        "x-policy": "platform-organization-administration",
+        "summary": "Revoke a delegation and its dependent authority",
+        "description": "Use fresh MFA for PlatformDelegation.Revoke with delegationId and organizationId and the current ETag. A member can revoke their own issued delegation only while its source is effective.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"delegationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"$ref":"#/components/parameters/FreshMfaCode"}],
+        "responses": {"200":{"description":"Delegation and its strong ETag.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Delegation"}}},"headers":{"ETag":{"schema":{"type":"string"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "CsrfToken": {
+        "name": "X-CSRF-TOKEN",
+        "in": "header",
+        "required": true,
+        "description": "Current session antiforgery token.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "Use `\"0\"` for grant and the current strong ETag for revoke.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "FreshMfaCode": {
+        "name": "X-Fresh-MFA-Code",
+        "in": "header",
+        "required": true,
+        "description": "One-time code issued by POST /api/auth/fresh-action.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+        }
+      }
+    },
+    "responses": {
+      "Failure": {
+        "description": "Problem Details. Scope denial uses delegation_scope_denied. A missing target uses resource_unavailable.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "OrganizationGrant": {
+        "type": "object",
+        "properties": {
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "enum": [
+              "Brand.Read",
+              "Brand.Manage",
+              "Brand.Publish",
+              "ClaimReferral.Read",
+              "ClaimReferral.StartReview",
+              "ClaimReferral.Respond"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceDelegationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "membershipId",
+          "operation",
+          "expiresAt",
+          "sourceDelegationId"
+        ],
+        "additionalProperties": false
+      },
+      "PlatformGrant": {
+        "type": "object",
+        "properties": {
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operation": {
+            "enum": [
+              "Brand.Read",
+              "Brand.Manage",
+              "Brand.Publish",
+              "ClaimReferral.Read",
+              "ClaimReferral.StartReview",
+              "ClaimReferral.Respond"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mayDelegate": {
+            "type": "boolean",
+            "default": false,
+            "description": "Creates a delegation ceiling for the recipient's current administrator role. The ceiling confers no execution permission."
+          }
+        },
+        "required": [
+          "membershipId",
+          "operation",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "Delegation": {
+        "type": "object",
+        "properties": {
+          "delegationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleType": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "Brand.Read",
+              "Brand.Manage",
+              "Brand.Publish",
+              "ClaimReferral.Read",
+              "ClaimReferral.StartReview",
+              "ClaimReferral.Respond"
+            ]
+          },
+          "sourceDelegationId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "mayDelegate": {
+            "type": "boolean"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "isEffective": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextPage"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Delegation"
+            }
+          },
+          "nextPage": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

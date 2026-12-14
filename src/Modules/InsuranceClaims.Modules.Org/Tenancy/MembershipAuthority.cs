@@ -96,6 +96,7 @@ internal sealed class MembershipAuthorityReader(OrgDbContext database, TimeProvi
             select new HeldPermission(role.RoleTypeCode, permission.OperationCode, permission.PermittedResourceKind))
             .ToListAsync(cancellationToken);
 
+        permissions.AddRange(await DelegationAuthority.ExecutionAsync(database, membershipId, now, cancellationToken));
         return new MembershipAuthority(roleTypes, permissions);
     }
 }

@@ -9,6 +9,7 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
 {
     internal const string TablePrefix = "Org_";
 
+    public DbSet<AuthorityDelegation> AuthorityDelegations => Set<AuthorityDelegation>();
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<BrokerageTenant> BrokerageTenants => Set<BrokerageTenant>();
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
@@ -28,6 +29,8 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.ApplyConfiguration(new AuthorityDelegationMapping());
+
         modelBuilder.Entity<Organization>(organization =>
         {
             organization.HasKey(x => x.OrganizationId);

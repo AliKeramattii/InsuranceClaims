@@ -208,7 +208,7 @@ internal static class MemberEndpoints
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
-        await LockAsync(database, actor.OrganizationId, cancellationToken);
+        await MembershipWriteLock.AcquireAsync(database, actor.OrganizationId, cancellationToken);
 
         // Under the lock, so that the second of two identical requests finds what the first one stored.
         if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } stored)
@@ -332,7 +332,7 @@ internal static class MemberEndpoints
         TenantContext actor = Required(tenant);
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
-        await LockAsync(database, actor.OrganizationId, cancellationToken);
+        await MembershipWriteLock.AcquireAsync(database, actor.OrganizationId, cancellationToken);
 
         (Membership? membership, IResult? refusal) = await ChangeableAsync(
             database, audit, actor, membershipId, http, ChangeRolesOperation, cancellationToken);
@@ -407,7 +407,7 @@ internal static class MemberEndpoints
         TenantContext actor = Required(tenant);
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
-        await LockAsync(database, actor.OrganizationId, cancellationToken);
+        await MembershipWriteLock.AcquireAsync(database, actor.OrganizationId, cancellationToken);
 
         (Membership? membership, IResult? refusal) = await ChangeableAsync(
             database, audit, actor, membershipId, http, DeactivateOperation, cancellationToken);
@@ -564,21 +564,6 @@ internal static class MemberEndpoints
         {
             return false;
         }
-    }
-
-    /// <summary>One change of a brokerage's members at a time, until the transaction ends.</summary>
-    private static async Task LockAsync(
-        OrgDbContext database, Guid organizationId, CancellationToken cancellationToken)
-    {
-        string resource = $"InsuranceClaims.Members:{organizationId:N}";
-        await database.Database.ExecuteSqlAsync(
-            $"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock
-                @Resource = {resource}, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 15000;
-            IF @result < 0 THROW 51000, N'The member lock is held by another request.', 1;
-            """,
-            cancellationToken);
     }
 
     private static async Task<ILookup<Guid, string>> RolesOfAsync(

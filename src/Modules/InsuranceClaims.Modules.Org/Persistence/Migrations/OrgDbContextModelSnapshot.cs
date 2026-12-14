@@ -23,6 +23,67 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.AuthorityDelegation", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DelegationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("EffectiveFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("EffectiveUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("GranteeRoleGrantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GranteeRoleVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("IssuingPlatformGrantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("MayDelegate")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("PermissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SourceDelegationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OrganizationId", "DelegationId");
+
+                    b.HasIndex("OrganizationId", "PermissionId", "SourceDelegationId");
+
+                    b.HasIndex("OrganizationId", "GranteeRoleGrantId", "PermissionId", "MayDelegate");
+
+                    b.ToTable("Org_AuthorityDelegation", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Org_AuthorityDelegation_EffectiveFrom_Utc", "DATEPART(tzoffset, [EffectiveFrom]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_AuthorityDelegation_EffectiveUntil_Utc", "DATEPART(tzoffset, [EffectiveUntil]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_AuthorityDelegation_Interval", "[EffectiveUntil] > [EffectiveFrom]");
+
+                            t.HasCheckConstraint("CK_Org_AuthorityDelegation_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_AuthorityDelegation_Source", "([SourceDelegationId] IS NULL AND [IssuingPlatformGrantId] IS NOT NULL)\nOR ([SourceDelegationId] IS NOT NULL AND [SourceDelegationId] <> [DelegationId]\n    AND [IssuingPlatformGrantId] IS NULL AND [MayDelegate] = 0)");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.BrokerageTenant", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -467,6 +528,29 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Org_TenantDomain_Hostname", "DATALENGTH([Hostname]) = LEN([Hostname]) AND [Hostname] LIKE '%.%' AND [Hostname] NOT LIKE '%[^a-z0-9.-]%' AND [Hostname] NOT LIKE '[.-]%' AND [Hostname] NOT LIKE '%[.-]' AND [Hostname] NOT LIKE '%..%' AND [Hostname] NOT LIKE '%.-%' AND [Hostname] NOT LIKE '%-.%' AND [Hostname] NOT LIKE '%' + REPLICATE('[a-z0-9-]', 64) + '%'");
                         });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.AuthorityDelegation", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.MembershipRoleGrant", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "GranteeRoleGrantId")
+                        .HasPrincipalKey("OrganizationId", "RoleGrantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.Permission", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PermissionId")
+                        .HasPrincipalKey("OrganizationId", "PermissionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.AuthorityDelegation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PermissionId", "SourceDelegationId")
+                        .HasPrincipalKey("OrganizationId", "PermissionId", "DelegationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.BrokerageTenant", b =>

@@ -37,6 +37,14 @@ public static class OrgModule
         services.AddScoped<IOrganizationRelationshipAuthority, OrganizationRelationshipAuthority>();
         services.AddScoped<IAuthorizationHandler, TenantPermissionHandler>();
         services.AddScoped<IAuthorizationHandler, InsurerPermissionHandler>();
+        services.AddScoped<IAuthorizationHandler, DelegationAuthorization>();
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(DelegationAuthorization.BrokeragePolicy, policy => policy.RequireAuthenticatedUser()
+                .AddRequirements(new DelegationOrganizationRequirement(Insurer: false)));
+            options.AddPolicy(DelegationAuthorization.InsurerPolicy, policy => policy.RequireAuthenticatedUser()
+                .AddRequirements(new DelegationOrganizationRequirement(Insurer: true)));
+        });
         return services;
     }
 
@@ -48,6 +56,7 @@ public static class OrgModule
     {
         ArgumentNullException.ThrowIfNull(app);
         PlatformOrganizationEndpoints.Map(app);
+        DelegationEndpoints.Map(app);
         MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
         var brokerage = app.MapGroup("/api/organization").RequireTenantContext();
         TenantDomainEndpoints.Map(brokerage.MapGroup("domains"));
