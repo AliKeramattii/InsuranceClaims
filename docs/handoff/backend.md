@@ -288,3 +288,9 @@
 
 - مبنا `1ce441b`. در `LockActiveAsync` هر دو تأییدِ همان نسخهٔ پیشنهاد با `EXISTS` بررسی می‌شوند. اعتبار زمانی، فعال‌بودن طرفین، محدودهٔ مستأجر، `HOLDLOCK` و تراکنش فراخوان حفظ شده‌اند. Migration تازه‌ای ندارد.
 - Locked Restore و Release Build موفق بودند. آزمون هدفمند ۱ PASS، ۰ FAIL و ۲ SKIP داشت. اجرای `RelationshipAuthorityRequiresBothApprovalsAndBothOrganizationsActive` روی `InsuranceClaims_Test` با `IC_Developer` در وضعیت Pending Verification است.
+
+## ورود شخصی با موبایل و OTP
+
+- مبنا `9ed3444`. قرارداد `POST /api/auth/personal/sign-in` با `mobile` و `POST /api/auth/personal/otp` با `mobile` و `code` در OpenAPI است. نشست `Otp` بدون عضویت صادر می‌شود. حساب تازه فقط پس از اثبات کنترل شمارهٔ بدون سابقه برقرار می‌شود و رابطه یا اختیار به آن تخصیص نمی‌یابد.
+- Migration `PersonalOtpChallenges`. Locked Restore و Release Build موفق، آزمون هدفمند ۱۲۶ PASS، ۰ FAIL و ۴۶ SKIP. SQL با ارائه‌دهندهٔ ساختگی SMS در انتظار اجرای مالک با `IC_Developer` است. ارسال عملیاتی به ارائه‌دهندهٔ پیکربندی‌شده نیاز دارد.
+- فرمان مالک در ریشهٔ مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLEXPRESS' -DotnetRoot 'C:\Program Files\dotnet'` است.

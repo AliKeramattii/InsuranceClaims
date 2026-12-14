@@ -82,7 +82,7 @@ internal static class ExpectedSchema
                 "BindPaymentVersionChangesToEvidence", "LinkClaimReplacements"],
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests", "AddDocumentRequirementFlag", "AddDocumentRequestItemReviews",
                 "BindDocumentsToAssessmentAssignment"],
-            ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection"],
+            ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection", "PersonalOtpChallenges"],
             ["Ops_"] = ["InitialOperationsSchema"],
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",

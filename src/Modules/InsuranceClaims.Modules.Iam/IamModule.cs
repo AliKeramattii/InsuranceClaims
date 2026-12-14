@@ -38,6 +38,8 @@ public static class IamModule
         });
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResults>();
         services.AddScoped<SessionService>();
+        services.AddScoped<OtpChallenges>();
+        services.AddScoped<PersonalSignIn>();
         services.AddScoped<StaffSignIn>();
         services.AddScoped<FreshActionMfa>();
         services.AddScoped<IFreshMfaEvidence>(services => services.GetRequiredService<FreshActionMfa>());

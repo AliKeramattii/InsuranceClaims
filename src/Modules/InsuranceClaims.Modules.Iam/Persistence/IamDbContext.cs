@@ -75,6 +75,7 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
             challenge.HasKey(x => x.ChallengeId);
             challenge.Property(x => x.PurposeCode).IsCode();
             challenge.Property(x => x.ContextBinding).IsDigest();
+            challenge.Property(x => x.PersonalPhoneKey).IsDigest();
             challenge.Property(x => x.FactorEvidenceRef).HasMaxLength(256).IsUnicode(false);
             challenge.Property(x => x.CaptchaResultRef).HasMaxLength(256).IsUnicode(false);
             challenge.Property(x => x.OtpVerifier).IsDigest();
@@ -89,6 +90,9 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
             challenge.HasIndex(x => new { x.AccountId, x.PurposeCode }, "UX_Iam_AuthenticationChallenge_OneActive")
                 .IsUnique()
                 .HasFilter("[ChallengeState] = 'Active' AND [AccountId] IS NOT NULL");
+            challenge.HasIndex(x => new { x.PersonalPhoneKey, x.ChallengeGeneration })
+                .IsUnique()
+                .HasFilter("[PersonalPhoneKey] IS NOT NULL");
             challenge.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_State",

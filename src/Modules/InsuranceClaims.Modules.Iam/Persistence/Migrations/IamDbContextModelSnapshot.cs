@@ -103,6 +103,11 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                         .HasColumnType("binary(32)")
                         .IsFixedLength();
 
+                    b.Property<byte[]>("PersonalPhoneKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
                     b.Property<Guid?>("PhoneCredentialId")
                         .HasColumnType("uniqueidentifier");
 
@@ -126,6 +131,10 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("PhoneCredentialId");
+
+                    b.HasIndex("PersonalPhoneKey", "ChallengeGeneration")
+                        .IsUnique()
+                        .HasFilter("[PersonalPhoneKey] IS NOT NULL");
 
                     b.HasIndex("ContextBinding", "PurposeCode", "ChallengeState");
 

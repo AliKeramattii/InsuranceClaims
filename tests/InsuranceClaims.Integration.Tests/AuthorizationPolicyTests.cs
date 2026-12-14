@@ -69,6 +69,8 @@ public sealed class AuthorizationPolicyTests
             $"POST /api/auth/sign-out -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/sign-out-all -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/fresh-action -> {AccessPolicies.SignedIn}",
+            $"POST /api/auth/personal/otp -> {Anonymous}",
+            $"POST /api/auth/personal/sign-in -> {Anonymous}",
             $"POST /api/auth/staff/otp -> {Anonymous}",
             $"POST /api/auth/staff/sign-in -> {Anonymous}",
             "POST /api/cases/{caseId:guid}/register -> Case.UpdateDraft",

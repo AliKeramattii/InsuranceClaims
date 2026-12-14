@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Data.Common;
 using System.Security.Cryptography;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
@@ -33,6 +34,18 @@ internal sealed class SessionService(
         string authLevel,
         CancellationToken cancellationToken)
     {
+        await using IDbContextTransaction transaction =
+            await database.Database.BeginTransactionAsync(cancellationToken);
+        string reference = await IssueInTransactionAsync(
+            transaction.GetDbTransaction(), accountId, membershipId, organizationId, authLevel, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return reference;
+    }
+
+    internal async Task<string> IssueInTransactionAsync(
+        DbTransaction transaction, Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel,
+        CancellationToken cancellationToken)
+    {
         int generation = await database.Accounts
             .Where(x => x.AccountId == accountId && x.AccountStatus == Active)
             .Select(x => x.SecurityGeneration)
@@ -45,8 +58,6 @@ internal sealed class SessionService(
         Guid sessionId = Guid.NewGuid();
         Guid? tenantId = await TenantOfAsync(organizationId, cancellationToken);
 
-        await using IDbContextTransaction transaction =
-            await database.Database.BeginTransactionAsync(cancellationToken);
         database.ReferenceSessions.Add(new ReferenceSession
         {
             SessionId = sessionId,
@@ -68,15 +79,13 @@ internal sealed class SessionService(
         });
         await database.SaveChangesAsync(cancellationToken);
         await audit.AppendAsync(
-            transaction.GetDbTransaction(),
+            transaction,
             new AuditEffect("Session.SignIn", accountId, tenantId, organizationId, "Session", sessionId)
             {
                 AuditKind = "SecurityEvent",
                 OutcomeCode = authLevel,
             },
             cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
         return Base64Url.EncodeToString(reference);
     }
 
@@ -147,6 +156,15 @@ internal sealed class SessionService(
     /// <summary>Ends an active session. <paramref name="state"/> is Revoked, Rotated or Expired.</summary>
     internal async Task CloseAsync(Guid sessionId, string state, string reason, CancellationToken cancellationToken)
     {
+        await using IDbContextTransaction transaction =
+            await database.Database.BeginTransactionAsync(cancellationToken);
+        await CloseInTransactionAsync(transaction.GetDbTransaction(), sessionId, state, reason, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    internal async Task CloseInTransactionAsync(
+        DbTransaction transaction, Guid sessionId, string state, string reason, CancellationToken cancellationToken)
+    {
         var session = await database.ReferenceSessions.AsNoTracking()
             .Where(x => x.SessionId == sessionId && x.SessionState == Active)
             .Select(x => new { x.AccountId, x.ActingOrganizationId })
@@ -159,8 +177,6 @@ internal sealed class SessionService(
         Guid? tenantId = await TenantOfAsync(session.ActingOrganizationId, cancellationToken);
         DateTimeOffset now = clock.GetUtcNow();
 
-        await using IDbContextTransaction transaction =
-            await database.Database.BeginTransactionAsync(cancellationToken);
         int closed = await database.ReferenceSessions
             .Where(x => x.SessionId == sessionId && x.SessionState == Active)
             .ExecuteUpdateAsync(
@@ -174,7 +190,7 @@ internal sealed class SessionService(
         if (closed == 1)
         {
             await audit.AppendAsync(
-                transaction.GetDbTransaction(),
+                transaction,
                 new AuditEffect(
                     reason == "SignOut" ? "Session.SignOut" : "Session.Closed",
                     session.AccountId, tenantId, session.ActingOrganizationId, "Session", sessionId)
@@ -184,8 +200,6 @@ internal sealed class SessionService(
                 },
                 cancellationToken);
         }
-
-        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task<Guid?> TenantOfAsync(Guid? organizationId, CancellationToken cancellationToken) =>

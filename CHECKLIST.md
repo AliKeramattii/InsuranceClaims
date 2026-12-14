@@ -13,7 +13,7 @@
 | P0-06 | مالی/خاتمه | NOT EVALUATED | NOT EVALUATED | گیت‌های Q-016/017/024/051؛ اثر وابسته بسته |
 | P0-07 | تحویل مشترک | IN PROGRESS | NOT EVALUATED | `work/v1-backend-completion`، Locked Restore، Release Build و Publish موفق. ۶۰۸ PASS، صفر FAIL، ۲۸۸ SKIP. SQL/E2E احرازشده باز |
 | P1-01 | پنل مرکزی/سازمان/اشتراک | NOT EVALUATED | NOT EVALUATED | حدود تفویض و روابط |
-| P1-02 | ورود شخصی/نمایندگی/تحویل بیمه‌گر | NOT EVALUATED | NOT EVALUATED | حریم خصوصی و رابطه جاری |
+| P1-02 | ورود شخصی/نمایندگی/تحویل بیمه‌گر | IN PROGRESS | NOT EVALUATED | ورود شخصی `API_READY` و SQL در انتظار مالک. پیوند پرونده، نمایندگی و تحویل بیمه‌گر بازند. |
 | P1-03 | گردش‌های تکمیلی | NOT EVALUATED | NOT EVALUATED | نسخه‌ها و استثناها |
 | P1-04 | اعلان/برند/داشبورد/گزارش | IN PROGRESS | NOT EVALUATED | پردازش دوره‌ای Outbox با انتخاب Host و ناشر پیکربندی‌شده. Excel/PDF و providerهای عملیاتی باز |
 | P1-05 | آمادگی عملیاتی | NOT EVALUATED | NOT EVALUATED | M7، SQL2019، Restore، خدمات و گیت بیرونی |

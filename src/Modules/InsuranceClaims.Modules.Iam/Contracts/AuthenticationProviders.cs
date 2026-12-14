@@ -1,7 +1,7 @@
 namespace InsuranceClaims.Modules.Iam.Contracts;
 
 /// <summary>
-/// Delivers a one-time code to a registered phone. The implementation must never log the code or
+/// Delivers a one-time code to a phone. The implementation must never log the code or
 /// keep it after delivery. Without a configured provider, sign-in is refused.
 /// </summary>
 public interface IOtpDelivery
@@ -15,9 +15,10 @@ public interface IOtpDelivery
 public sealed class OtpDeliveryRequest(
     Guid phoneCredentialId, ReadOnlyMemory<byte> protectedPhone, string code, DateTimeOffset expiresAt)
 {
+    /// <summary>The reference used to protect the phone, ephemeral for personal OTP delivery.</summary>
     public Guid PhoneCredentialId => phoneCredentialId;
 
-    /// <summary>The encrypted number as stored. Only a real provider can turn it into a destination.</summary>
+    /// <summary>The encrypted destination. Only a real provider can turn it into a destination.</summary>
     public ReadOnlyMemory<byte> ProtectedPhone => protectedPhone;
 
     public string Code => code;

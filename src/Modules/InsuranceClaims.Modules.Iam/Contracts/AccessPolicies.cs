@@ -13,6 +13,9 @@ public static class AccessPolicies
 /// <summary>How the person of a session proved who they are.</summary>
 public static class AuthLevels
 {
+    /// <summary>SMS code in a personal session.</summary>
+    public const string Otp = "Otp";
+
     /// <summary>CAPTCHA and password only; for members outside the MFA scope of ADR-087.</summary>
     public const string Password = "Password";
 

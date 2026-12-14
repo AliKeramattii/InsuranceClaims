@@ -58,6 +58,7 @@ internal sealed class AuthenticationChallenge
     public Guid? PhoneCredentialId { get; set; }
     public required string PurposeCode { get; set; }
     public required byte[] ContextBinding { get; set; }
+    public byte[]? PersonalPhoneKey { get; set; }
     public string? FactorEvidenceRef { get; set; }
     public string? CaptchaResultRef { get; set; }
     public int ChallengeGeneration { get; set; }

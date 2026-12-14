@@ -14,6 +14,7 @@ namespace InsuranceClaims.Modules.Iam.Api;
 internal static class AuthEndpoints
 {
     internal const string ChallengeCookie = "__Host-ic_signin";
+    internal const string PersonalChallengeCookie = "__Host-ic_personal_signin";
 
     internal static void Map(IEndpointRouteBuilder app)
     {
@@ -27,6 +28,14 @@ internal static class AuthEndpoints
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapPost("staff/otp", CompleteStaffSignInAsync)
             .WithName("CompleteStaffSignIn")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapPost("personal/sign-in", StartPersonalSignInAsync)
+            .WithName("StartPersonalSignIn")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapPost("personal/otp", CompletePersonalSignInAsync)
+            .WithName("CompletePersonalSignIn")
             .AllowAnonymous()
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapGet("session", GetSessionAsync)
@@ -154,6 +163,60 @@ internal static class AuthEndpoints
         }
 
         await BeginSessionAsync(http, sessions, staff, AuthLevels.Mfa, cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> StartPersonalSignInAsync(
+        PersonalSignInRequest request, HttpContext http, PersonalSignIn signIn, CancellationToken cancellationToken)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (PersonalSignIn.NormalizeMobile(request.Mobile) is not string mobile)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid_request");
+        }
+        if (!signIn.IsConfigured)
+        {
+            return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
+        }
+
+        SignInStart start = await signIn.StartAsync(mobile, cancellationToken);
+        switch (start.Outcome)
+        {
+            case SignInOutcome.CodeSent:
+                PendingChallenge pending = start.Challenge!;
+                http.Response.Cookies.Append(PersonalChallengeCookie, pending.Serialize(), ChallengeCookieOptions());
+                return Results.Json(new CodeSentResponse(pending.ExpiresAt), statusCode: StatusCodes.Status202Accepted);
+            case SignInOutcome.CodeRequestedTooSoon:
+                return Problem(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon");
+            case SignInOutcome.TemporarilyLocked:
+                return Problem(StatusCodes.Status429TooManyRequests, "otp_temporarily_locked");
+            default:
+                return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
+        }
+    }
+
+    private static async Task<IResult> CompletePersonalSignInAsync(
+        PersonalOtpRequest request, HttpContext http, PersonalSignIn signIn, CancellationToken cancellationToken)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        PendingChallenge? pending = PendingChallenge.Parse(http.Request.Cookies[PersonalChallengeCookie]);
+        if (pending is null || pending.MembershipId != Guid.Empty || request.Code is not string code
+            || !OtpCodes.IsWellFormed(code) || PersonalSignIn.NormalizeMobile(request.Mobile) is not string mobile)
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+        }
+        if (!signIn.IsConfigured)
+        {
+            return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
+        }
+        string? reference = await signIn.CompleteAsync(pending, mobile, code, CurrentSessionId(http), cancellationToken);
+        if (reference is null)
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+        }
+
+        await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
+        http.Response.Cookies.Delete(PersonalChallengeCookie, ChallengeCookieOptions());
         return Results.NoContent();
     }
 
@@ -285,5 +348,16 @@ internal sealed class StaffSignInRequest
 
 internal sealed class OtpRequest
 {
+    public string? Code { get; init; }
+}
+
+internal sealed class PersonalSignInRequest
+{
+    public string? Mobile { get; init; }
+}
+
+internal sealed class PersonalOtpRequest
+{
+    public string? Mobile { get; init; }
     public string? Code { get; init; }
 }

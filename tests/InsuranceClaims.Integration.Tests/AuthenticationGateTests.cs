@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using InsuranceClaims.Modules.Iam.Api;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -21,12 +22,17 @@ public sealed class AuthenticationGateTests
 
     private const string SignIn = "/api/auth/staff/sign-in";
     private const string Otp = "/api/auth/staff/otp";
+    private const string PersonalSignInPath = "/api/auth/personal/sign-in";
+    private const string PersonalOtpPath = "/api/auth/personal/otp";
+    private const string SyntheticMobile = "+12025550134";
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Theory]
     [InlineData(SignIn)]
     [InlineData(Otp)]
+    [InlineData(PersonalSignInPath)]
+    [InlineData(PersonalOtpPath)]
     public async Task AnonymousChange_WithoutACsrfToken_Is400(string path)
     {
         await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
@@ -95,6 +101,49 @@ public sealed class AuthenticationGateTests
         Assert.DoesNotContain(SyntheticSignIn().Password, host.Logs.All, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(OtpCodes.KeySetting)]
+    [InlineData(PhoneProtector.KeySetting)]
+    public async Task PersonalOtp_WithoutRequiredProviderOrKey_FailsClosed(string? missingKey)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
+        {
+            WithProviders = missingKey is not null,
+            Configuration = missingKey is null ? [] : new() { [missingKey] = "" },
+        });
+        CookieContainer cookies = new();
+        using HttpClient client = host.Anonymous(cookies);
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        using HttpResponseMessage start = await client.PostAsJsonAsync(PersonalSignInPath,
+            new { mobile = SyntheticMobile }, Cancel);
+        await AssertProblemAsync(start, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
+        Assert.False(start.Headers.Contains("Set-Cookie"));
+
+        cookies.Add(host.Address, new Cookie(AuthEndpoints.PersonalChallengeCookie,
+            PendingChallenge.Create(Guid.Empty, DateTimeOffset.UtcNow).Serialize(), "/") { Secure = true });
+        using HttpResponseMessage complete = await client.PostAsJsonAsync(PersonalOtpPath,
+            new { mobile = SyntheticMobile, code = "123456" }, Cancel);
+        await AssertProblemAsync(complete, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
+        Assert.False(complete.Headers.Contains("Set-Cookie"));
+        Assert.Equal(0, host.Codes.Count);
+    }
+
+    [Fact]
+    public async Task PersonalOtp_StaffChallengeCookieIsNotAccepted()
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        CookieContainer cookies = new();
+        using HttpClient client = host.Anonymous(cookies);
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        cookies.Add(host.Address, new Cookie(AuthEndpoints.ChallengeCookie,
+            PendingChallenge.Create(Guid.NewGuid(), DateTimeOffset.UtcNow).Serialize(), "/") { Secure = true });
+        using HttpResponseMessage response = await client.PostAsJsonAsync(PersonalOtpPath,
+            new { mobile = SyntheticMobile, code = "123456" }, Cancel);
+        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "otp_rejected");
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
     [Fact]
     public async Task RejectedCaptcha_StopsBeforeTheCredentialIsRead()
     {
@@ -111,6 +160,8 @@ public sealed class AuthenticationGateTests
     [Theory]
     [InlineData(SignIn)]
     [InlineData(Otp)]
+    [InlineData(PersonalSignInPath)]
+    [InlineData(PersonalOtpPath)]
     public async Task TooManyRequestsFromOneAddress_Are429(string path)
     {
         await using ApiTestHost host = await OfflineHostAsync(withProviders: false);
@@ -199,6 +250,8 @@ public sealed class AuthenticationGateTests
     [InlineData("GET", "/api/auth/antiforgery")]
     [InlineData("POST", SignIn)]
     [InlineData("POST", Otp)]
+    [InlineData("POST", PersonalSignInPath)]
+    [InlineData("POST", PersonalOtpPath)]
     [InlineData("POST", "/api/auth/sign-out")]
     [InlineData("POST", "/api/auth/sign-out-all")]
     public async Task OverPlainHttp_TheSignInEndpointsAreRefused(string method, string path)
