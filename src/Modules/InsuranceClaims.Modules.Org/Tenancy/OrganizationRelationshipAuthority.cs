@@ -29,10 +29,14 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
             ?? throw new InvalidOperationException("The operation needs an active transaction.");
         await using OrgDbContext database = OrgDbContext.Create(connection);
         await database.Database.UseTransactionAsync(transaction, cancellationToken);
-        return await ActiveRelationships(database, brokerageTenantId, insurerOrganizationId, lockForOperation: true)
-            .Select(x => new OrganizationRelationshipEvidence(x.RelationshipId, x.ProposalVersionId))
+        return await LockedEvidenceQuery(database, brokerageTenantId, insurerOrganizationId)
             .SingleOrDefaultAsync(cancellationToken);
     }
+
+    internal IQueryable<OrganizationRelationshipEvidence> LockedEvidenceQuery(
+        OrgDbContext database, Guid brokerageTenantId, Guid insurerOrganizationId) =>
+        ActiveRelationships(database, brokerageTenantId, insurerOrganizationId, lockForOperation: true)
+            .Select(x => new OrganizationRelationshipEvidence(x.RelationshipId, x.ProposalVersionId));
 
     private IQueryable<ActiveRelationship> ActiveRelationships(
         OrgDbContext database, Guid? brokerageTenantId, Guid? insurerOrganizationId, bool lockForOperation)
@@ -44,6 +48,7 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
         var approvals = lockForOperation
             ? database.RelationshipApprovals.FromSqlRaw("SELECT * FROM dbo.Org_RelationshipApproval WITH (HOLDLOCK)")
             : database.RelationshipApprovals.AsNoTracking();
+        var approved = approvals.Where(approval => approval.ApprovalOutcome == "Approved");
         var tenants = lockForOperation
             ? database.BrokerageTenants.FromSqlRaw("SELECT * FROM dbo.Org_BrokerageTenant WITH (HOLDLOCK)")
             : database.BrokerageTenants.AsNoTracking();
@@ -62,13 +67,16 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
                 && relationship.RelationshipState == "Active"
                 && relationship.EffectiveFrom <= now
                 && (relationship.EffectiveUntil == null || now < relationship.EffectiveUntil)
-            let confirmed = approvals.Where(approval =>
+            where approved.Any(approval =>
                 approval.RelationshipId == relationship.OrganizationRelationshipId
                 && approval.ProposalVersionId == relationship.ProposalVersionId
-                && approval.ApprovalOutcome == "Approved"
+                && approval.ApprovalSide == "Brokerage"
                 && approval.DecidedAt <= relationship.EffectiveFrom)
-            where confirmed.Any(approval => approval.ApprovalSide == "Brokerage")
-                && confirmed.Any(approval => approval.ApprovalSide == "Insurer")
+            where approved.Any(approval =>
+                approval.RelationshipId == relationship.OrganizationRelationshipId
+                && approval.ProposalVersionId == relationship.ProposalVersionId
+                && approval.ApprovalSide == "Insurer"
+                && approval.DecidedAt <= relationship.EffectiveFrom)
             select new ActiveRelationship
             {
                 BrokerageTenantId = tenant.TenantId,
