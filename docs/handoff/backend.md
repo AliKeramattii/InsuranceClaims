@@ -351,3 +351,10 @@
 - مبنا `9e5c1ac`. هر دو GET قرارداد موجود سیاست صریح `personal-session` دارند. فهرست مستقل علاوه بر دو GET، مجوز کارمندی `Case.PersonalGrant.Manage` را برای دو POST اعطا و لغو بررسی می‌کند.
 - تطبیق دقیق Verifier آزمایشی با ETag کوتیشن‌دار به‌جای نسخهٔ خام، مسیر هر دو `409 personal_case_evidence_unavailable` را مشخص کرد. آزمون کد Problem Details هر دو رد را می‌خواند و سپس با نسخهٔ خام انتظار `200` و `412 stale_version` دارد.
 - Release Build موفق بود. در اجرای دقیق سه تست، دو Policy پاس و سناریوی SQL به‌علت نبود نشست `IC_Developer` Skip شد. اجرای واقعی روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با علی است.
+
+## تسک ۰۹ — پاسخ مستقیم شخص به درخواست مدرک
+
+- Checkpoint `9e5c1ac` و والد تحویل `198e581`. در `cases.json` نسخهٔ `0.6.0`، مسیر شخصی `GET /api/personal/cases/{caseId}/document-requests` و جزئیات `/{requestId}` فقط اقلام خطاب‌شده به طرف دارای مجوز مستقیم جاری را می‌دهند. روی میزبان مشترک، پیشوند `/b/{key}` به همین مسیر افزوده می‌شود.
+- ارسال به `POST /api/personal/cases/{caseId}/document-requests/{requestId}/items/{itemId}/responses` با CSRF، نسخهٔ درخواست در `If-Match` و بدنهٔ خام PDF/JPEG/PNG تا ۱۰ MiB انجام می‌شود. شناسهٔ قلم، مجوز، نسخهٔ خصوصی و Audit در تراکنش ثبت می‌شوند. فایل پاک پس از اسکن در انتظار تصمیم بازبین می‌ماند و ارسال، درخواست را باز نگه می‌دارد.
+- مانع انتشار Q-055 همچنان «شاهد هویت و حقوق مکتوب لازم است» است. مالک باید با متخصص هویت و حقوق نوع شاهد و مدرک مستقل، مرجع مجاز احراز و اعتراض بیرونی، و شرایط فرد کم‌سن یا فاقد امکان پیگیری را تصویب کند و راستی‌آزما و اختیار صریح `Case.PersonalGrant.Manage` را برای بررسی‌کنندهٔ مجاز کارگزاری مالک فراهم کند. پاسخ شخصی به مجوز جاری وابسته است و بازبینی مدرک گیت شاهد مستقل خود را دارد.
+- Migration `20261214194024_AddDocumentRequestSubmissions` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۱۲۹ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۶ آزمون SQL از جمله سناریوی جدید `DirectDocumentResponse_IsBoundToTheAddressedPartyAndRequiresScanAndHumanReview` Skip شدند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.

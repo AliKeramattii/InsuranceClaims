@@ -21,6 +21,7 @@ public static class CaseModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<CaseDbContext>(CaseDbContext.TablePrefix);
         services.AddScoped<ICaseDirectory, CaseDirectory>();
+        services.AddScoped<IPersonalCaseAccess, PersonalCaseAccess>();
         return services;
     }
 

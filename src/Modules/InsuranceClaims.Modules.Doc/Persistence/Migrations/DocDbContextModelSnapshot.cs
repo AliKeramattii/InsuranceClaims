@@ -213,6 +213,51 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentRequestSubmission", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GrantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RecipientPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "ItemId", "Sequence");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "DocumentId", "VersionId")
+                        .IsUnique();
+
+                    b.ToTable("Doc_DocumentRequestSubmission", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Doc_DocumentRequestSubmission_Sequence", "[Sequence] > 0");
+
+                            t.HasCheckConstraint("CK_Doc_DocumentRequestSubmission_SubmittedAt_Utc", "DATEPART(tzoffset, [SubmittedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentVersion", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -342,6 +387,21 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
                 });
 
             modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentRequestItemReview", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Doc.Persistence.DocumentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "DocumentId", "VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("InsuranceClaims.Modules.Doc.Persistence.DocumentRequestItem", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Doc.Persistence.DocumentRequestSubmission", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Doc.Persistence.DocumentVersion", null)
                         .WithMany()

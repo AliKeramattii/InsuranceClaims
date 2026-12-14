@@ -65,7 +65,8 @@ internal static partial class AttachmentEndpoints
         Guid? uploadedBy = assignment?.AccountId;
         var rows = await (
             from document in database.Documents.AsNoTracking()
-            where document.CaseId == caseId && (sourceAssignment == null || document.SourceAssignmentId == sourceAssignment)
+            where document.CaseId == caseId && document.DocumentCategory != DocumentRequestSubmission.DocumentCategory
+                && (sourceAssignment == null || document.SourceAssignmentId == sourceAssignment)
             join version in database.DocumentVersions
                 on new { document.OwnerTenantId, document.CaseId, document.DocumentId, VersionId = document.CurrentVersionId }
                 equals new { version.OwnerTenantId, version.CaseId, version.DocumentId, VersionId = (Guid?)version.VersionId }
@@ -137,101 +138,12 @@ internal static partial class AttachmentEndpoints
             return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
         }
 
-        if (!store.IsConfigured)
-        {
-            LogNoStore(log);
-            return StorageUnavailable();
-        }
-
-        if (!scanner.IsConfigured)
-        {
-            LogNoScanner(log);
-            return new ApiProblem(StatusCodes.Status503ServiceUnavailable, "file_scanner_unavailable");
-        }
-
-        if (!MediaTypeHeaderValue.TryParse(http.Request.ContentType, out MediaTypeHeaderValue? declared)
-            || AttachmentRules.Find(declared.MediaType.Value) is not { } kind)
-        {
-            return Unsupported();
-        }
-
-        if (NameFrom(http.Request) is not string name)
-        {
-            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
-            {
-                ["Content-Disposition"] =
-                    [$"Must name the file, in at most {AttachmentRules.MaximumNameLength} characters."],
-            });
-        }
-
-        if (!kind.Names(name))
-        {
-            return Unsupported();
-        }
-
-        if (http.Request.ContentLength > AttachmentRules.MaximumBytes
-            || await ReadLimitedAsync(http.Request.Body, cancellationToken) is not byte[] content)
-        {
-            return TooLarge();
-        }
-
-        if (content.Length == 0)
-        {
-            return ApiProblem.InvalidFields(
-                new Dictionary<string, string[]> { ["body"] = ["The file is empty."] });
-        }
-
-        // The declared type is only the caller's word; the content must agree.
-        if (!kind.Matches(content))
-        {
-            return Unsupported();
-        }
-
         TenantContext actor = Required(tenant);
-        DateTimeOffset now = clock.GetUtcNow();
-        Guid fileId = Guid.NewGuid();
-        FileObject file = new()
+        var (upload, refusal) = await StageUploadAsync(http, store, scanner, actor.TenantId, caseId, actor.AccountId,
+            Category, assignment?.AssignmentId, clock, log, cancellationToken);
+        if (upload is null)
         {
-            OwnerTenantId = actor.TenantId,
-            CaseId = caseId,
-            FileId = fileId,
-            StorageRef = $"{actor.TenantId:N}/{fileId:N}",
-            ByteLength = content.Length,
-            ValidatedMediaType = kind.MediaType,
-            ContentSha256 = SHA256.HashData(content),
-            AvailabilityState = Quarantined,
-            CreatedAt = now,
-        };
-        Document document = new()
-        {
-            OwnerTenantId = actor.TenantId,
-            CaseId = caseId,
-            DocumentId = Guid.NewGuid(),
-            DocumentCategory = Category,
-            SourceAssignmentId = assignment?.AssignmentId,
-            CreatedAt = now,
-        };
-        DocumentVersion version = new()
-        {
-            OwnerTenantId = actor.TenantId,
-            CaseId = caseId,
-            DocumentId = document.DocumentId,
-            VersionId = Guid.NewGuid(),
-            FileId = fileId,
-            VersionDisposition = Current,
-            DisplayName = name,
-            CreatedByAccountId = actor.AccountId,
-            CreatedAt = now,
-        };
-
-        try
-        {
-            await store.SaveAsync(file.StorageRef, content, cancellationToken);
-        }
-        catch (Exception failure) when (failure is not OperationCanceledException)
-        {
-            LogStoreFailure(log, failure.GetType().Name);
-            return StorageUnavailable();
+            return refusal!;
         }
 
         bool committed = false;
@@ -249,42 +161,151 @@ internal static partial class AttachmentEndpoints
             {
                 return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
             }
-            database.AddRange(file, document, version);
+            await PersistUploadAsync(database, upload, cancellationToken);
             await database.SaveChangesAsync(cancellationToken);
-            // Only now can the document point at its version.
-            document.CurrentVersionId = version.VersionId;
-            await database.SaveChangesAsync(cancellationToken);
-            await audit.AppendAsync(
-                shared,
-                new AuditEffect(
-                    UploadAction, actor.AccountId, actor.TenantId, actor.OrganizationId, ResourceKind,
-                    document.DocumentId)
-                {
-                    ResourceVersion = version.VersionId.ToString("N"),
-                },
-                cancellationToken);
+            await audit.AppendAsync(shared, new AuditEffect(UploadAction, actor.AccountId, actor.TenantId,
+                actor.OrganizationId, ResourceKind, upload.Document.DocumentId)
+            {
+                ResourceVersion = upload.Version.VersionId.ToString("N"),
+            }, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             committed = true;
         }
         finally
         {
-            // Bytes without a record are not kept.
             if (!committed)
             {
-                await store.DeleteAsync(file.StorageRef, CancellationToken.None);
+                await store.DeleteAsync(upload.File.StorageRef, CancellationToken.None);
             }
         }
 
-        if (await ScanAsync(scanner, content, kind.MediaType, log, cancellationToken) is { } result)
+        await ScanStoredAsync(database, audit, actor.OrganizationId, scanner, upload, log, cancellationToken);
+
+        return Results.Created($"{collection}/{upload.Document.DocumentId}/content",
+            new AttachmentResponse(upload.Document.DocumentId, upload.Version.DisplayName, upload.File.ValidatedMediaType,
+                upload.Content.Length, StateOf(upload.File.AvailabilityState), upload.File.CreatedAt));
+    }
+
+    internal static async Task<(StagedUpload? Upload, IResult? Refusal)> StageUploadAsync(
+        HttpContext http, IPrivateFileStore store, IFileScanner scanner, Guid tenantId, Guid caseId, Guid accountId,
+        string category, Guid? assignmentId, TimeProvider clock, ILogger log, CancellationToken cancellationToken)
+    {
+        if (!store.IsConfigured)
         {
-            await RecordScanResultAsync(database, audit, actor, version, file, result, cancellationToken);
+            LogNoStore(log);
+            return (null, StorageUnavailable());
         }
 
-        return Results.Created(
-            $"{collection}/{document.DocumentId}/content",
-            new AttachmentResponse(
-                document.DocumentId, name, kind.MediaType, content.Length, StateOf(file.AvailabilityState), now));
+        if (!scanner.IsConfigured)
+        {
+            LogNoScanner(log);
+            return (null, new ApiProblem(StatusCodes.Status503ServiceUnavailable, "file_scanner_unavailable"));
+        }
+
+        if (!MediaTypeHeaderValue.TryParse(http.Request.ContentType, out MediaTypeHeaderValue? declared)
+            || AttachmentRules.Find(declared.MediaType.Value) is not { } kind)
+        {
+            return (null, Unsupported());
+        }
+
+        if (NameFrom(http.Request) is not string name)
+        {
+            return (null, ApiProblem.InvalidFields(new Dictionary<string, string[]>
+            {
+                ["Content-Disposition"] =
+                    [$"Must name the file, in at most {AttachmentRules.MaximumNameLength} characters."],
+            }));
+        }
+
+        if (!kind.Names(name))
+        {
+            return (null, Unsupported());
+        }
+
+        if (http.Request.ContentLength > AttachmentRules.MaximumBytes
+            || await ReadLimitedAsync(http.Request.Body, cancellationToken) is not byte[] content)
+        {
+            return (null, TooLarge());
+        }
+
+        if (content.Length == 0)
+        {
+            return (null, ApiProblem.InvalidFields(
+                new Dictionary<string, string[]> { ["body"] = ["The file is empty."] }));
+        }
+
+        // The declared type is only the caller's word; the content must agree.
+        if (!kind.Matches(content))
+        {
+            return (null, Unsupported());
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Guid fileId = Guid.NewGuid();
+        FileObject file = new()
+        {
+            OwnerTenantId = tenantId,
+            CaseId = caseId,
+            FileId = fileId,
+            StorageRef = $"{tenantId:N}/{fileId:N}",
+            ByteLength = content.Length,
+            ValidatedMediaType = kind.MediaType,
+            ContentSha256 = SHA256.HashData(content),
+            AvailabilityState = Quarantined,
+            CreatedAt = now,
+        };
+        Document document = new()
+        {
+            OwnerTenantId = tenantId,
+            CaseId = caseId,
+            DocumentId = Guid.NewGuid(),
+            DocumentCategory = category,
+            SourceAssignmentId = assignmentId,
+            CreatedAt = now,
+        };
+        DocumentVersion version = new()
+        {
+            OwnerTenantId = tenantId,
+            CaseId = caseId,
+            DocumentId = document.DocumentId,
+            VersionId = Guid.NewGuid(),
+            FileId = fileId,
+            VersionDisposition = Current,
+            DisplayName = name,
+            CreatedByAccountId = accountId,
+            CreatedAt = now,
+        };
+
+        try
+        {
+            await store.SaveAsync(file.StorageRef, content, cancellationToken);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            LogStoreFailure(log, failure.GetType().Name);
+            return (null, StorageUnavailable());
+        }
+
+        return (new(file, document, version, content), null);
     }
+
+    internal static async Task PersistUploadAsync(DocDbContext database, StagedUpload upload, CancellationToken token)
+    {
+        database.AddRange(upload.File, upload.Document, upload.Version);
+        await database.SaveChangesAsync(token);
+        upload.Document.CurrentVersionId = upload.Version.VersionId;
+    }
+
+    internal static async Task ScanStoredAsync(DocDbContext database, IAuditTrail audit, Guid? actingOrganizationId,
+        IFileScanner scanner, StagedUpload upload, ILogger log, CancellationToken token)
+    {
+        if (await ScanAsync(scanner, upload.Content, upload.File.ValidatedMediaType!, log, token) is { } result)
+        {
+            await RecordScanResultAsync(database, audit, actingOrganizationId, upload.Version, upload.File, result, token);
+        }
+    }
+
+    internal sealed record StagedUpload(FileObject File, Document Document, DocumentVersion Version, byte[] Content);
 
     /// <summary>
     /// Null when there is no usable result: the scanner failed, did not decide, or named no evidence.
@@ -315,7 +336,7 @@ internal static partial class AttachmentEndpoints
     private static async Task RecordScanResultAsync(
         DocDbContext database,
         IAuditTrail audit,
-        TenantContext actor,
+        Guid? actingOrganizationId,
         DocumentVersion version,
         FileObject file,
         FileScanResult result,
@@ -334,7 +355,7 @@ internal static partial class AttachmentEndpoints
         await audit.AppendAsync(
             transaction.GetDbTransaction(),
             new AuditEffect(
-                ScanAction, null, actor.TenantId, actor.OrganizationId, ResourceKind, version.DocumentId)
+                ScanAction, null, file.OwnerTenantId, actingOrganizationId, ResourceKind, version.DocumentId)
             {
                 ServiceActor = ScannerActor,
                 OutcomeCode = result.Verdict.ToString(),
@@ -372,6 +393,7 @@ internal static partial class AttachmentEndpoints
         var found = await (
             from document in database.Documents.AsNoTracking()
             where document.CaseId == caseId && document.DocumentId == attachmentId
+                && document.DocumentCategory != DocumentRequestSubmission.DocumentCategory
                 && (sourceAssignment == null || document.SourceAssignmentId == sourceAssignment)
             join version in database.DocumentVersions.AsNoTracking()
                 on new { document.OwnerTenantId, document.CaseId, document.DocumentId, VersionId = document.CurrentVersionId }

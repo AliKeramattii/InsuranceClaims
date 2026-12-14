@@ -29,12 +29,22 @@ internal static partial class DocumentRequestEndpoints
         var records = await database.DocumentRequestItemReviews
             .Where(x => x.CaseId == caseId && x.RequestId == requestId && x.ItemId == itemId)
             .OrderBy(x => x.Sequence).Skip(skip).Take(ListLimit + 1).ToListAsync(token);
+        var submission = await SubmissionViews(database, caseId, requestId)
+            .SingleOrDefaultAsync(row => row.Submission.ItemId == itemId, token);
         TenantContext actor = Required(tenant);
         await audit.RecordDisclosureAsync(new AuditEffect("DocumentRequest.ReadItemReview", actor.AccountId, actor.TenantId,
             actor.OrganizationId, "DocumentRequestItem", itemId) { AuditKind = "SensitiveAccess" }, token);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { items = records.Take(ListLimit).Select(ItemReviewDetail),
-            nextOffset = records.Count > ListLimit ? (int?)(skip + ListLimit) : null });
+        return Results.Ok(new
+        {
+            items = records.Take(ListLimit).Select(ItemReviewDetail),
+            nextOffset = records.Count > ListLimit ? (int?)(skip + ListLimit) : null,
+            latestPersonalResponse = submission is null ? null : new
+            {
+                submission.Submission.DocumentId, submission.Submission.VersionId,
+                submission.Submission.SubmittedAt, responseState = submission.State,
+            },
+        });
     }
 
     private static async Task<IResult> ReviewItemAsync(Guid caseId, Guid requestId, Guid itemId, DocumentItemReviewInput body,
@@ -72,7 +82,8 @@ internal static partial class DocumentRequestEndpoints
         TenantContext actor = Required(tenant);
         if (item.RecipientPartyId is not { } recipient
             || http.RequestServices.GetService<IDocumentRequestReviewEvidence>() is not { } evidence
-            || !await documents.IsAvailableAsync(caseId, body.DocumentId, body.VersionId, token)
+            || !await IsReviewDocumentAvailableAsync(database, documents, caseId, requestId, itemId, recipient,
+                body.DocumentId, body.VersionId, token)
             || !await evidence.IsVerifiedAsync(actor, caseId, requestId, itemId, recipient, body.DocumentId, body.VersionId,
                 body.Outcome, shared, token))
         {
@@ -110,6 +121,19 @@ internal static partial class DocumentRequestEndpoints
         SetETag(http, VersionOf(request));
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(ItemReviewDetail(result));
+    }
+
+    private static async Task<bool> IsReviewDocumentAvailableAsync(DocDbContext database, ICaseDocumentVersions documents,
+        Guid caseId, Guid requestId, Guid itemId, Guid recipient, Guid documentId, Guid versionId, CancellationToken token)
+    {
+        bool personal = await database.Documents.AnyAsync(x => x.CaseId == caseId && x.DocumentId == documentId
+            && x.DocumentCategory == DocumentRequestSubmission.DocumentCategory, token);
+        return personal
+            ? await SubmissionViews(database, caseId, requestId).AnyAsync(row => row.Submission.ItemId == itemId
+                && row.Submission.RecipientPartyId == recipient && row.Submission.DocumentId == documentId
+                && row.Submission.VersionId == versionId && row.VersionDisposition == "Current"
+                && row.FileState == "Available" && row.InspectionEvidence != null, token)
+            : await documents.IsAvailableAsync(caseId, documentId, versionId, token);
     }
 
     private static object ItemReviewDetail(DocumentRequestItemReview review) => new

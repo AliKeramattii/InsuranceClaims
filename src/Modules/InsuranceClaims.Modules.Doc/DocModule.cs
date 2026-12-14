@@ -63,6 +63,7 @@ public static class DocModule
             endpoints.MapGroup("/api/assignments/{assignmentId:guid}/attachments").RequireTenantContext());
         DocumentRequestEndpoints.Map(
             endpoints.MapGroup("/api/cases/{caseId:guid}/document-requests").RequireTenantContext());
+        DocumentRequestEndpoints.MapPersonal(endpoints.MapGroup("/api/personal/cases/{caseId:guid}/document-requests"));
         return endpoints;
     }
 

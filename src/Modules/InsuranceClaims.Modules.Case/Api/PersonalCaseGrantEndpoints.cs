@@ -1,4 +1,5 @@
 using System.Data.Common;
+using InsuranceClaims.Modules.Case.Cases;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -54,7 +55,7 @@ internal static partial class CaseEndpoints
             return Unavailable();
         }
         if (!await database.CasePartyRoles.AnyAsync(role => role.CaseId == caseId && role.PartyId == partyId
-            && role.Role != PersonalCaseEndpoints.RepresentativeRole, token))
+            && role.Role != PersonalCaseAccess.RepresentativeRole, token))
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "direct_case_party_required");
         }

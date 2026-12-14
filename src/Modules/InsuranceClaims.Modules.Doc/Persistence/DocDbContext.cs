@@ -1,4 +1,5 @@
 using System.Data.Common;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,10 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
     : DbContext(options)
 {
     internal const string TablePrefix = "Doc_";
+    private readonly Guid? personalTenantId;
+
+    internal DocDbContext(DbContextOptions<DocDbContext> options, PersonalSessionScope personal)
+        : this(options, (ICurrentTenant?)null) => personalTenantId = personal.TenantId;
 
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
@@ -18,9 +23,10 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
     public DbSet<DocumentRequest> DocumentRequests => Set<DocumentRequest>();
     public DbSet<DocumentRequestItem> DocumentRequestItems => Set<DocumentRequestItem>();
     public DbSet<DocumentRequestItemReview> DocumentRequestItemReviews => Set<DocumentRequestItemReview>();
+    public DbSet<DocumentRequestSubmission> DocumentRequestSubmissions => Set<DocumentRequestSubmission>();
 
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
-    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId ?? personalTenantId;
 
     /// <summary>A context without a tenant, for migrations and checks that need none.</summary>
     internal static DocDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
@@ -48,6 +54,10 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
         if (ChangeTracker.Entries<DocumentRequestItemReview>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Document item reviews are append-only.");
+        }
+        if (ChangeTracker.Entries<DocumentRequestSubmission>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Document request submissions are append-only.");
         }
     }
 
@@ -148,6 +158,21 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
                 t.HasCheckConstraint("CK_Doc_DocumentRequestItemReview_Sequence", "[Sequence] > 0");
                 t.HasCheckConstraint("CK_Doc_DocumentRequestItemReview_Reason", "LEN([Reason]) > 0");
             });
+        });
+
+        modelBuilder.Entity<DocumentRequestSubmission>(submission =>
+        {
+            submission.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ItemId, x.Sequence });
+            submission.Property(x => x.Sequence).ValueGeneratedNever();
+            submission.HasOne<DocumentRequestItem>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.ItemId })
+                .OnDelete(DeleteBehavior.Restrict);
+            submission.HasOne<DocumentVersion>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.DocumentId, x.VersionId })
+                .OnDelete(DeleteBehavior.Restrict);
+            submission.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.DocumentId, x.VersionId }).IsUnique();
+            submission.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            submission.ToTable(t => t.HasCheckConstraint("CK_Doc_DocumentRequestSubmission_Sequence", "[Sequence] > 0"));
         });
 
         // Every read of tenant data is limited to the current tenant (AC-T032-03).

@@ -2,10 +2,99 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
+    "/api/personal/cases/{caseId}/document-requests": {
+      "get": {
+        "operationId": "ListPersonalDocumentRequests",
+        "summary": "List requests containing an item addressed to a current, directly authorized party",
+        "description": "Use the verified brokerage domain or add /b/{key} on the shared host. Only requests addressed to the account's current direct case parties are included. Pages contain up to 100 requests.",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }, { "$ref": "#/components/parameters/PageOffset" }],
+        "responses": {
+          "200": { "description": "The account's addressed requests", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["items", "nextOffset"], "properties": {
+              "items": { "type": "array", "items": { "$ref": "#/components/schemas/PersonalDocumentRequestSummary" } },
+              "nextOffset": { "type": ["integer", "null"] }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/InvalidPage" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "404": { "$ref": "#/components/responses/PersonalCaseUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/personal/cases/{caseId}/document-requests/{requestId}": {
+      "get": {
+        "operationId": "GetPersonalDocumentRequest",
+        "summary": "Read only the items addressed to the personal account",
+        "description": "Use the same destination as the personal session. Includes the account's response status. Save the ETag for a submission.",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }, { "$ref": "#/components/parameters/RequestId" }],
+        "responses": {
+          "200": { "description": "The addressed items and their current response status",
+            "headers": { "ETag": { "$ref": "#/components/headers/DocumentRequestETag" } },
+            "content": { "application/json": { "schema": { "allOf": [
+              { "$ref": "#/components/schemas/PersonalDocumentRequestSummary" },
+              { "type": "object", "required": ["items"], "properties": {
+                "items": { "type": "array", "minItems": 1, "items": { "allOf": [
+                  { "$ref": "#/components/schemas/PersonalDocumentResponse" },
+                  { "type": "object", "required": ["description", "category", "isRequired"], "properties": {
+                    "description": { "type": "string" }, "category": { "type": ["string", "null"] },
+                    "isRequired": { "type": ["boolean", "null"] }
+                  } }
+                ] } }
+              } }
+            ] } } }
+          },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "404": { "$ref": "#/components/responses/PersonalCaseUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/personal/cases/{caseId}/document-requests/{requestId}/items/{itemId}/responses": {
+      "post": {
+        "operationId": "SubmitPersonalDocumentResponse",
+        "summary": "Submit a private file in response to one addressed document request item",
+        "description": "Use the same destination as the personal session. Send the file itself with its Content-Type and a filename in Content-Disposition. The file begins in quarantine and only a clean scan can release it for review. The request remains open on submission.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "itemId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "$ref": "#/components/parameters/IfMatch" },
+          { "name": "Content-Disposition", "in": "header", "required": true, "schema": { "type": "string" },
+            "example": "attachment; filename=synthetic-response.pdf" }
+        ],
+        "requestBody": { "required": true, "description": "One PDF, JPEG or PNG of up to 10 MiB.", "content": {
+          "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+          "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+          "image/png": { "schema": { "type": "string", "format": "binary" } }
+        } },
+        "responses": {
+          "201": { "description": "Response recorded with its exact private document version",
+            "headers": { "ETag": { "$ref": "#/components/headers/DocumentRequestETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonalDocumentResponse" } } }
+          },
+          "400": { "$ref": "#/components/responses/PersonalGrantInvalid" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "404": { "$ref": "#/components/responses/PersonalCaseUnavailable" },
+          "409": { "description": "document_request_not_open or document_response_not_open",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/PersonalGrantStale" },
+          "413": { "description": "File exceeds 10 MiB",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "description": "The file type, extension or signature is unsupported",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "$ref": "#/components/responses/PersonalGrantPrecondition" },
+          "503": { "description": "Private storage or scanning is unavailable",
+            "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/personal/cases": {
       "get": {
         "operationId": "ListPersonalCases",
@@ -1849,6 +1938,12 @@
           "200": { "description": "Review history in sequence order", "content": { "application/json": { "schema": {
             "type": "object", "required": ["items", "nextOffset"], "properties": {
               "items": { "type": "array", "items": { "$ref": "#/components/schemas/DocumentItemReview" } },
+              "latestPersonalResponse": { "type": ["object", "null"], "properties": {
+                "documentId": { "type": "string", "format": "uuid" },
+                "versionId": { "type": "string", "format": "uuid" },
+                "submittedAt": { "type": "string", "format": "date-time" },
+                "responseState": { "type": "string" }
+              } },
               "nextOffset": { "type": ["integer", "null"], "minimum": 1 }
             }
           } } } },
@@ -2075,6 +2170,7 @@
       }
     },
     "headers": {
+      "DocumentRequestETag": { "description": "Strong version tag of the document request", "schema": { "type": "string" } },
       "ETag": { "description": "Strong version tag of the case", "schema": { "type": "string" } }
     },
     "responses": {
@@ -2124,6 +2220,22 @@
       }
     },
     "schemas": {
+      "PersonalDocumentRequestSummary": {
+        "type": "object", "required": ["requestId", "state", "createdAt"],
+        "properties": {
+          "requestId": { "type": "string", "format": "uuid" },
+          "state": { "enum": ["Open", "Cancelled"] },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PersonalDocumentResponse": {
+        "type": "object", "required": ["itemId", "responseState", "submittedAt"],
+        "properties": {
+          "itemId": { "type": "string", "format": "uuid" },
+          "responseState": { "enum": ["AwaitingResponse", "Quarantined", "Submitted", "Accepted", "CorrectionRequired", "Rejected"] },
+          "submittedAt": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
       "PersonalCase": {
         "type": "object",
         "required": ["caseId", "status", "parties"],

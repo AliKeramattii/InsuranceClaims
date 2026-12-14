@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using InsuranceClaims.Modules.Case.Cases;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Shared.Persistence;
@@ -12,7 +12,6 @@ namespace InsuranceClaims.Modules.Case.Api;
 internal static class PersonalCaseEndpoints
 {
     private const int PageSize = 50;
-    internal const string RepresentativeRole = "Representative";
 
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -28,7 +27,7 @@ internal static class PersonalCaseEndpoints
     private static async Task<IResult> ListAsync(int? offset, HttpContext http, CaseDbContext database,
         TimeProvider clock, CancellationToken token)
     {
-        if (ScopeOf(http) is not { } scope)
+        if (PersonalSessionScope.From(http) is not { } scope)
         {
             return new ApiProblem(StatusCodes.Status401Unauthorized);
         }
@@ -52,7 +51,7 @@ internal static class PersonalCaseEndpoints
     private static async Task<IResult> GetAsync(Guid caseId, HttpContext http, CaseDbContext database,
         TimeProvider clock, CancellationToken token)
     {
-        if (ScopeOf(http) is not { } scope)
+        if (PersonalSessionScope.From(http) is not { } scope)
         {
             return new ApiProblem(StatusCodes.Status401Unauthorized);
         }
@@ -63,32 +62,22 @@ internal static class PersonalCaseEndpoints
         return item is null ? new ApiProblem(StatusCodes.Status404NotFound) : Results.Ok(item);
     }
 
-    private static PersonalScope? ScopeOf(HttpContext http) =>
-        http.Request.IsHttps && http.Features.Get<TenantRequestContext>() is { } destination
-        && Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.AccountId), out Guid accountId)
-        && accountId != Guid.Empty
-            ? new(destination.TenantId, accountId) : null;
-
     internal static IQueryable<PersonalCaseResponse> VisibleCases(CaseDbContext database, Guid tenantId, Guid accountId,
         DateTimeOffset now, Guid? caseId = null)
     {
         // Staff queries use a membership filter. This read-only path scopes every table to the
         // verified destination and joins only current grants for the authenticated personal account.
         var roles = database.CasePartyRoles.IgnoreQueryFilters([TenantIsolation.FilterName])
-            .Where(role => role.OwnerTenantId == tenantId && role.Role != RepresentativeRole);
+            .Where(role => role.OwnerTenantId == tenantId && role.Role != PersonalCaseAccess.RepresentativeRole);
+        var grants = PersonalCaseAccess.CurrentGrants(database, tenantId, accountId, now);
         var parties =
-            from grant in database.PersonalCaseGrants.IgnoreQueryFilters([TenantIsolation.FilterName])
-            join party in database.CaseParties.IgnoreQueryFilters([TenantIsolation.FilterName])
-                on new { grant.OwnerTenantId, grant.CaseId, grant.PartyId }
-                equals new { party.OwnerTenantId, party.CaseId, party.PartyId }
-            where grant.OwnerTenantId == tenantId && grant.AccountId == accountId && grant.RevokedAt == null
-                && grant.EffectiveFrom <= now && (grant.ExpiresAt == null || now < grant.ExpiresAt)
-                && roles.Any(role => role.CaseId == party.CaseId && role.PartyId == party.PartyId)
+            from party in database.CaseParties.IgnoreQueryFilters([TenantIsolation.FilterName])
+            where party.OwnerTenantId == tenantId && grants
+                .Any(grant => grant.CaseId == party.CaseId && grant.PartyId == party.PartyId)
             select party;
 
-        return database.CaseRecords.IgnoreQueryFilters([TenantIsolation.FilterName]).AsNoTracking().AsSingleQuery()
-            .Where(record => record.OwnerTenantId == tenantId && record.RegisteredAt != null && record.State != "Draft"
-                && (caseId == null || record.CaseId == caseId)
+        return PersonalCaseAccess.RegisteredCases(database, tenantId).AsSingleQuery()
+            .Where(record => (caseId == null || record.CaseId == caseId)
                 && parties.Any(party => party.CaseId == record.CaseId))
             .OrderByDescending(record => record.RegisteredAt).ThenBy(record => record.CaseId)
             .Select(record => new PersonalCaseResponse(record.CaseId,
@@ -99,8 +88,6 @@ internal static class PersonalCaseEndpoints
                         roles.Where(role => role.CaseId == party.CaseId && role.PartyId == party.PartyId)
                             .OrderBy(role => role.Role).Select(role => role.Role).ToArray())).ToArray()));
     }
-
-    private sealed record PersonalScope(Guid TenantId, Guid AccountId);
 }
 
 internal sealed record PersonalCaseResponse(Guid CaseId, string Status, IReadOnlyList<PersonalCaseParty> Parties);

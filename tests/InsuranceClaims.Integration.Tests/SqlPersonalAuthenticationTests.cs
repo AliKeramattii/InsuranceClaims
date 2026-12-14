@@ -8,6 +8,9 @@ using System.Text.Json;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Doc.Contracts;
+using InsuranceClaims.Modules.Doc.Files;
+using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Api;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -347,6 +350,204 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     [Fact]
     public Task PersonalAccess_CannotBeApprovedWithoutAnEvidenceVerifier() =>
         CheckPersonalAccessAsync(verifierAvailable: false);
+
+    [Fact]
+    public async Task DirectDocumentResponse_IsBoundToTheAddressedPartyAndRequiresScanAndHumanReview()
+    {
+        const string mobile = "09000000002";
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        using TemporaryFolder folder = new();
+        var scanner = new ScriptedScanner();
+        var evidence = new TestPersonalEvidence(data.B.Broker.AccountId);
+        var reviewEvidence = new PersonalResponseReviewEvidence();
+        await using ApiTestHost host = await HostAsync(connection, data, configure: services =>
+        {
+            services.AddSingleton<IPersonalCaseEvidence>(evidence);
+            services.AddSingleton<IFreshMfaEvidence, TestGrantMfa>();
+            services.AddSingleton<IPrivateFileStore>(new DevLocalFileStore(folder.Path, AppContext.BaseDirectory));
+            services.AddSingleton<IFileScanner>(scanner);
+            services.AddSingleton<IDocumentRequestReviewEvidence>(reviewEvidence);
+        });
+        Guid owner = data.A.Broker.TenantId;
+        Guid caseId = data.A.CaseId;
+        Guid partyId = Guid.NewGuid();
+        Guid otherParty = Guid.NewGuid();
+        await using (CaseDbContext cases = CaseDbContext.Create(connection, TestTenant.For(owner)))
+        {
+            CaseRecord record = await cases.CaseRecords.SingleAsync(x => x.CaseId == caseId, Cancel);
+            record.State = "Open";
+            record.RegisteredAt = host.Clock.GetUtcNow();
+            cases.CaseParties.AddRange(
+                new CaseParty { OwnerTenantId = owner, CaseId = caseId, PartyId = partyId, Position = 1, Mobile = mobile },
+                new CaseParty { OwnerTenantId = owner, CaseId = caseId, PartyId = otherParty, Position = 2, Mobile = mobile });
+            cases.CasePartyRoles.AddRange(
+                new CasePartyRole { OwnerTenantId = owner, CaseId = caseId, PartyId = partyId, Role = "Injured" },
+                new CasePartyRole { OwnerTenantId = owner, CaseId = caseId, PartyId = otherParty, Role = "Driver" });
+            await cases.SaveChangesAsync(Cancel);
+        }
+        await using (IamDbContext iam = IamDbContext.Create(connection))
+        {
+            Guid phoneId = Guid.NewGuid();
+            var phones = host.Services.GetRequiredService<PhoneProtector>();
+            string normalized = PersonalSignIn.NormalizeMobile(mobile)!;
+            DateTimeOffset now = host.Clock.GetUtcNow();
+            iam.PhoneCredentials.Add(new PhoneCredential
+            {
+                PhoneCredentialId = phoneId, AccountId = data.B.Broker.AccountId,
+                ProtectedPhone = phones.Protect(phoneId, normalized), NormalizedPhoneKey = phones.LookupKey(normalized),
+                BindingState = "Current", VerifiedAt = now, ValidFrom = now,
+            });
+            await iam.SaveChangesAsync(Cancel);
+        }
+        using HttpClient personal = await PersonalAsync(ScopeA);
+        using HttpClient otherTenant = await PersonalAsync(ScopeB);
+        await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ManagePersonalCaseGrants,
+            TenantOperations.ReadDocumentRequests, TenantOperations.ManageDocumentRequests, TenantOperations.ReviewDocumentRequestItems);
+        using HttpClient reviewer = await host.SignedInAsync(data.A.Broker.AccountId, data.A.Broker.MembershipId, data.A.Broker.OrganizationId);
+        reviewer.DefaultRequestHeaders.Add("X-Fresh-MFA-Code", "123456");
+        string root = $"/api/cases/{caseId}";
+        string staffRequests = root + "/document-requests";
+        string personalRequests = $"{ScopeA}/api/personal/cases/{caseId}/document-requests";
+        using HttpResponseMessage requested = await reviewer.PostWithKeyAsync(staffRequests,
+            new { items = new[] {
+                new { description = "Evidence for the addressed person", recipientPartyId = partyId },
+                new { description = "Evidence for another party", recipientPartyId = otherParty },
+            } }, Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.Created, requested.StatusCode);
+        JsonElement created = await ReadBodyAsync(requested);
+        Guid requestId = created.GetProperty("requestId").GetGuid();
+        Guid itemId = created.GetProperty("items")[0].GetProperty("itemId").GetGuid();
+        Guid otherItem = created.GetProperty("items")[1].GetProperty("itemId").GetGuid();
+        string detail = $"{personalRequests}/{requestId}";
+        string staffItem = $"{staffRequests}/{requestId}/items/{itemId}";
+        string approval = $"{root}/parties/{partyId}/personal-grants";
+
+        using (HttpResponseMessage denied = await personal.GetAsync(detail, Cancel))
+        {
+            await AssertProblemAsync(denied, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+        string caseTag = await data.ETagAsync(data.A);
+        Guid evidenceId = Guid.NewGuid();
+        evidence.Review = new(owner, caseId, partyId, EntityTagHeaderValue.Parse(caseTag).Tag[1..^1],
+            data.A.Broker.AccountId, data.A.Broker.MembershipId, evidenceId);
+        using HttpResponseMessage approved = await PostVersionedJsonAsync(approval, new { evidenceId }, caseTag);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        using (HttpResponseMessage listed = await personal.GetAsync(personalRequests, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+            Assert.Equal(requestId, Assert.Single((await ReadBodyAsync(listed)).GetProperty("items").EnumerateArray())
+                .GetProperty("requestId").GetGuid());
+        }
+        using HttpResponseMessage own = await personal.GetAsync(detail, Cancel);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        Assert.Equal(itemId, Assert.Single((await ReadBodyAsync(own)).GetProperty("items").EnumerateArray())
+            .GetProperty("itemId").GetGuid());
+        string tag = own.Headers.ETag!.Tag;
+        using (HttpResponseMessage foreign = await otherTenant.GetAsync($"{ScopeB}{detail[ScopeA.Length..]}", Cancel))
+        using (HttpResponseMessage other = await SubmitAsync(otherItem, tag))
+        {
+            await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
+            await AssertProblemAsync(other, HttpStatusCode.NotFound, "resource_unavailable");
+            Assert.Empty(folder.Files);
+        }
+        using (HttpResponseMessage badType = await SubmitAsync(itemId, tag, mediaType: "application/octet-stream"))
+        {
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, badType.StatusCode);
+            Assert.Empty(folder.Files);
+        }
+
+        scanner.Answer = () => Task.FromResult(new FileScanResult(FileScanVerdict.Rejected, ScriptedScanner.Evidence));
+        using HttpResponseMessage quarantined = await SubmitAsync(itemId, tag);
+        Assert.Equal(HttpStatusCode.Created, quarantined.StatusCode);
+        Assert.Equal("Quarantined", (await ReadBodyAsync(quarantined)).GetProperty("responseState").GetString());
+        using (HttpResponseMessage stale = await SubmitAsync(itemId, tag))
+        {
+            await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
+        }
+        scanner.Answer = () => Task.FromResult(new FileScanResult(FileScanVerdict.Clean, ScriptedScanner.Evidence));
+        using HttpResponseMessage submitted = await SubmitAsync(itemId, quarantined.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.Created, submitted.StatusCode);
+        Assert.Equal("Submitted", (await ReadBodyAsync(submitted)).GetProperty("responseState").GetString());
+
+        using HttpResponseMessage reviews = await reviewer.GetAsync(staffItem + "/reviews", Cancel);
+        Assert.Equal(HttpStatusCode.OK, reviews.StatusCode);
+        JsonElement review = await ReadBodyAsync(reviews);
+        Assert.Empty(review.GetProperty("items").EnumerateArray());
+        JsonElement response = review.GetProperty("latestPersonalResponse");
+        Guid documentId = response.GetProperty("documentId").GetGuid();
+        Guid versionId = response.GetProperty("versionId").GetGuid();
+        using (HttpResponseMessage genericDownload = await reviewer.GetAsync($"{root}/attachments/{documentId}/content", Cancel))
+        using (HttpResponseMessage closedResponse = await SubmitAsync(itemId, submitted.Headers.ETag!.Tag))
+        {
+            await AssertProblemAsync(genericDownload, HttpStatusCode.NotFound, "resource_unavailable");
+            await AssertProblemAsync(closedResponse, HttpStatusCode.Conflict, "document_response_not_open");
+        }
+        var reviewed = new { documentId, versionId, outcome = "Accepted", reason = "Synthetic human review" };
+        using (HttpResponseMessage unverified = await PostVersionedJsonAsync(staffItem + "/reviews", reviewed, submitted.Headers.ETag!.Tag))
+        {
+            await AssertProblemAsync(unverified, HttpStatusCode.Conflict, "document_response_evidence_unavailable");
+        }
+        reviewEvidence.Version = versionId;
+        using HttpResponseMessage accepted = await PostVersionedJsonAsync(staffItem + "/reviews", reviewed, submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        using (HttpResponseMessage acceptedView = await personal.GetAsync(detail, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, acceptedView.StatusCode);
+            JsonElement state = await ReadBodyAsync(acceptedView);
+            Assert.Equal("Open", state.GetProperty("state").GetString());
+            Assert.Equal("Accepted", state.GetProperty("items")[0].GetProperty("responseState").GetString());
+        }
+        using HttpResponseMessage revoked = await PostVersionedJsonAsync(approval + "/revoke",
+            new { decisionReference = Guid.NewGuid() }, approved.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        using HttpResponseMessage revokedPost = await SubmitAsync(itemId, accepted.Headers.ETag!.Tag);
+        await AssertProblemAsync(revokedPost, HttpStatusCode.NotFound, "resource_unavailable");
+        Assert.Equal(2, folder.Files.Length);
+        await using AudDbContext audit = AudDbContext.Create(connection);
+        Assert.Equal(2, await audit.AuditEnvelopes.IgnoreQueryFilters().CountAsync(x => x.OwnerTenantId == owner
+            && x.ResourceId == requestId && x.ActorAccountId == data.B.Broker.AccountId
+            && x.ActionCode == "DocumentRequest.SubmitPersonalResponse", Cancel));
+
+        async Task<HttpClient> PersonalAsync(string scope)
+        {
+            HttpClient browser = await BrowserAsync(host, new CookieContainer(), scope);
+            using HttpResponseMessage started = await StartAsync(browser, mobile, scope);
+            await AssertAcceptedAsync(started);
+            using HttpResponseMessage completed = await CompleteAsync(browser, mobile, host.Codes.Latest, scope);
+            Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+            await ApiTestHost.AddCsrfTokenAsync(browser, scope + "/api/auth/antiforgery");
+            return browser;
+        }
+
+        async Task<HttpResponseMessage> SubmitAsync(Guid item, string version, string mediaType = "application/pdf")
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, $"{detail}/items/{item}/responses")
+            {
+                Content = new ByteArrayContent("%PDF-synthetic"u8.ToArray()),
+            };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+            request.Content.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileName = "synthetic.pdf" };
+            request.Headers.TryAddWithoutValidation("If-Match", version);
+            return await personal.SendAsync(request, Cancel);
+        }
+
+        async Task<HttpResponseMessage> PostVersionedJsonAsync(string url, object body, string version)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+            request.Headers.TryAddWithoutValidation("If-Match", version);
+            return await reviewer.SendAsync(request, Cancel);
+        }
+    }
+
+    private sealed class PersonalResponseReviewEvidence : IDocumentRequestReviewEvidence
+    {
+        internal Guid? Version { get; set; }
+
+        public Task<bool> IsVerifiedAsync(TenantContext reviewer, Guid caseId, Guid requestId, Guid itemId,
+            Guid recipientPartyId, Guid documentId, Guid versionId, string outcome, DbTransaction transaction,
+            CancellationToken cancellationToken) => Task.FromResult(Version == versionId && outcome == "Accepted");
+    }
 
     private async Task CheckPersonalAccessAsync(bool verifierAvailable)
     {

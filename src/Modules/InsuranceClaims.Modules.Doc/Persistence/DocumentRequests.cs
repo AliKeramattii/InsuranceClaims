@@ -46,3 +46,20 @@ internal sealed class DocumentRequestItemReview
     public Guid ReviewedByAccountId { get; set; }
     public DateTimeOffset ReviewedAt { get; set; }
 }
+
+/// <summary>A personal response to one addressed item, bound to its exact uploaded version and grant.</summary>
+internal sealed class DocumentRequestSubmission
+{
+    public const string DocumentCategory = "DocumentRequestResponse";
+
+    public Guid OwnerTenantId { get; init; }
+    public Guid CaseId { get; init; }
+    public Guid RequestId { get; init; }
+    public Guid ItemId { get; init; }
+    public int Sequence { get; init; }
+    public Guid RecipientPartyId { get; init; }
+    public Guid GrantId { get; init; }
+    public Guid DocumentId { get; init; }
+    public Guid VersionId { get; init; }
+    public DateTimeOffset SubmittedAt { get; init; }
+}
