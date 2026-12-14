@@ -202,6 +202,21 @@ public sealed class AuthorizationPolicyTests
     }
 
     [Theory]
+    [InlineData("/api/organization/domains")]
+    [InlineData("/api/organization/domains/11111111-1111-1111-1111-111111111111/activate")]
+    public async Task DomainDeploymentPostsAreDeniedEvenWithAValidCsrfToken(string path)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient signedIn = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        using HttpResponseMessage validCsrf = await signedIn.PostAsync(path, null, Cancel);
+        await AssertProblemAsync(validCsrf, HttpStatusCode.Forbidden, "access_denied");
+
+        signedIn.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
+        using HttpResponseMessage noCsrf = await signedIn.PostAsync(path, null, Cancel);
+        await AssertProblemAsync(noCsrf, HttpStatusCode.BadRequest, "antiforgery_rejected");
+    }
+
+    [Theory]
     [InlineData(RoleTypes.Broker, true)]
     [InlineData(RoleTypes.Operator, true)]
     [InlineData(RoleTypes.Assessor, false)]

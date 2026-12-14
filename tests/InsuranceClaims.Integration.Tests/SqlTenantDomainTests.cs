@@ -58,7 +58,12 @@ public sealed class SqlTenantDomainTests(SqlSchemaFixture fixture)
         }
 
         using HttpResponseMessage webRegistration = await a.PostAsJsonAsync(Domains, new { hostname = canonical }, Cancel);
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, webRegistration.StatusCode);
+        await AssertProblemAsync(webRegistration, HttpStatusCode.Forbidden, "access_denied");
+        await using (OrgDbContext org = OrgDbContext.Create(connection))
+        {
+            Assert.False(await org.TenantDomains.AnyAsync(x => x.Hostname == canonical, Cancel));
+        }
+
         var inactive = Assert.IsType<TenantDomainRegistration>(
             await deployment.RegisterAsync(tenantA, $"BÜCHER.{suffix}.example.test.", DeploymentOperator, Cancel));
         Assert.Equal(canonical, inactive.Hostname);
@@ -74,7 +79,8 @@ public sealed class SqlTenantDomainTests(SqlSchemaFixture fixture)
         using HttpResponseMessage foreignChange = await PostWithTagAsync(b, path + "/deactivate", tag);
         await AssertProblemAsync(foreignChange, HttpStatusCode.NotFound, "resource_unavailable");
         using HttpResponseMessage webActivation = await PostWithTagAsync(a, path + "/activate", tag);
-        Assert.Equal(HttpStatusCode.NotFound, webActivation.StatusCode);
+        await AssertProblemAsync(webActivation, HttpStatusCode.Forbidden, "access_denied");
+        Assert.Equal(inactive, await deployment.InspectAsync(tenantA, canonical, Cancel));
 
         await using (AsyncServiceScope otherOperator = host.Services.CreateAsyncScope())
         {
