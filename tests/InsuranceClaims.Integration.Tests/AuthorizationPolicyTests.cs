@@ -96,6 +96,8 @@ public sealed class AuthorizationPolicyTests
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/unverified -> ClaimFinance.Read+ClaimFinance.ReportExternalPayment",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/{paymentId:guid}/history -> ClaimFinance.Read",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/{paymentId:guid}/discrepancies -> ClaimFinance.Read+PaymentDiscrepancy.Report",
+            "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/{paymentId:guid}/discrepancies -> ClaimFinance.Read",
+            "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/payments/{paymentId:guid}/discrepancies/{discrepancyId:guid}/resolution -> ClaimFinance.Read+PaymentDiscrepancy.ResolveWithoutAdjustment",
             "POST /api/cases/{caseId:guid}/claims/{requestId:guid}/cancel -> ClaimDraft.Cancel",
             "GET /api/insurer/claim-referrals/ -> ClaimReferral.Read",
             "GET /api/insurer/claim-referrals/{referralId:guid} -> ClaimReferral.Read",

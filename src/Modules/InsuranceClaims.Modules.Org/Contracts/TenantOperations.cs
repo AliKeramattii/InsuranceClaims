@@ -141,6 +141,9 @@ public static class TenantOperations
     public static TenantOperation ReportPaymentDiscrepancies { get; } =
         new("PaymentDiscrepancy.Report", "PaymentDiscrepancy", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation ResolvePaymentDiscrepancies { get; } =
+        new("PaymentDiscrepancy.ResolveWithoutAdjustment", "PaymentDiscrepancy", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReportUnverifiedExternalPayments { get; } =
         new("ClaimFinance.ReportExternalPayment", "ClaimRequest", Contracts.RoleTypes.Broker);
 

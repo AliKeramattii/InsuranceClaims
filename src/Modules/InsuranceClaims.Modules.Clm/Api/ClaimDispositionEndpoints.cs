@@ -63,8 +63,7 @@ internal static partial class ClaimDraftEndpoints
         if (await database.OpenObjections(caseId).AnyAsync(objection => database.Referrals.Any(referral =>
                 referral.CaseId == caseId && referral.ReferralId == objection.ReferralId && referral.RequestId == requestId),
                 cancellationToken)
-            || await database.PaymentDiscrepancies.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
-                && x.State == "Open", cancellationToken))
+            || await database.OpenDiscrepancies(caseId).AnyAsync(x => x.RequestId == requestId, cancellationToken))
         {
             return Conflict("claim_disposition_blocked");
         }

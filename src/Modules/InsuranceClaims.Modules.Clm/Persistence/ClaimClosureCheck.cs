@@ -24,7 +24,7 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         {
             blockers.Add("claim_disposition_pending");
         }
-        if (await database.PaymentDiscrepancies.AnyAsync(x => x.CaseId == caseId && x.State == "Open", cancellationToken))
+        if (await database.OpenDiscrepancies(caseId).AnyAsync(cancellationToken))
         {
             blockers.Add("financial_discrepancy_open");
         }

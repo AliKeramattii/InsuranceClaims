@@ -111,7 +111,8 @@ internal static partial class ClaimDraftEndpoints
             new ReportPaymentDiscrepancyInput(body.PaymentVersionNumber, reason)));
         await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var shared = transaction.GetDbTransaction();
-        if (await cases.LockAsync(caseId, shared, cancellationToken) is null)
+        CaseStatus? parent = await cases.LockAsync(caseId, shared, cancellationToken);
+        if (parent is null)
         {
             return Unavailable();
         }
@@ -132,6 +133,11 @@ internal static partial class ClaimDraftEndpoints
             }
             http.Response.Headers["Idempotency-Replayed"] = "true";
             return Reported(http, existing);
+        }
+
+        if (parent.State != "Open")
+        {
+            return Conflict("case_not_open");
         }
 
         int? current = await CurrentPaymentVersions(database, caseId, requestId).Where(x => x.PaymentId == paymentId)

@@ -85,6 +85,11 @@ internal static partial class ClaimDraftEndpoints
         claims.MapPost("{requestId:guid}/payments/{paymentId:guid}/discrepancies", ReportPaymentDiscrepancyAsync)
             .WithName("ReportClaimPaymentDiscrepancy").RequirePermission(TenantOperations.ReadClaimFinancials)
             .RequirePermission(TenantOperations.ReportPaymentDiscrepancies);
+        claims.MapGet("{requestId:guid}/payments/{paymentId:guid}/discrepancies", ListPaymentDiscrepanciesAsync)
+            .WithName("ListClaimPaymentDiscrepancies").RequirePermission(TenantOperations.ReadClaimFinancials);
+        claims.MapPost("{requestId:guid}/payments/{paymentId:guid}/discrepancies/{discrepancyId:guid}/resolution", ResolvePaymentDiscrepancyAsync)
+            .WithName("ResolveClaimPaymentDiscrepancy").RequirePermission(TenantOperations.ReadClaimFinancials)
+            .RequirePermission(TenantOperations.ResolvePaymentDiscrepancies);
     }
 
     private static async Task<IResult> ListAsync(Guid caseId, ICaseDirectory cases, ClmDbContext database,

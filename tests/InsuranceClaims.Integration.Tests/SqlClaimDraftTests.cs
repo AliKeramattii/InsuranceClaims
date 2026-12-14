@@ -90,10 +90,28 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         using HttpResponseMessage replayed = await broker.PostWithKeyAsync(reportPath, report, Key);
         Assert.Equal(HttpStatusCode.Created, replayed.StatusCode);
         Assert.Equal("true", Assert.Single(replayed.Headers.GetValues("Idempotency-Replayed")));
-        Assert.Equal((await ReadBodyAsync(recorded)).GetProperty("discrepancyId").GetGuid(),
-            (await ReadBodyAsync(replayed)).GetProperty("discrepancyId").GetGuid());
+        Guid discrepancyId = (await ReadBodyAsync(recorded)).GetProperty("discrepancyId").GetGuid();
+        Assert.Equal(discrepancyId, (await ReadBodyAsync(replayed)).GetProperty("discrepancyId").GetGuid());
         Assert.Single(await data.AuditAsync(data.A), x => x.ActionCode == "PaymentDiscrepancy.Report");
         Assert.Single(await data.OutboxAsync(data.A), x => x.EventType == "PaymentDiscrepancyReported");
+
+        using HttpResponseMessage reports = await broker.GetAsync(reportPath, Cancel);
+        Assert.Equal(HttpStatusCode.OK, reports.StatusCode);
+        var tracked = Assert.Single((await ReadBodyAsync(reports)).GetProperty("items").EnumerateArray());
+        Assert.Equal(discrepancyId, tracked.GetProperty("discrepancyId").GetGuid());
+        Assert.Equal(paymentVersion, tracked.GetProperty("paymentVersionNumber").GetInt32());
+        Assert.Equal("Open", tracked.GetProperty("state").GetString());
+        using HttpResponseMessage unavailable = await outsider.GetAsync(reportPath, Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+
+        var decision = new { reason = "Synthetic request to resolve", evidenceDocumentId = data.A.DocumentId,
+            evidenceVersionId = Guid.NewGuid() };
+        string resolution = $"{reportPath}/{discrepancyId}/resolution";
+        using HttpResponseMessage deniedResolution = await broker.PostWithHeaderIfMatchAsync(resolution, decision, reports.Headers.ETag!.Tag);
+        await AssertProblemAsync(deniedResolution, HttpStatusCode.Forbidden, "permission_denied");
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ResolvePaymentDiscrepancies);
+        using HttpResponseMessage needsFresh = await broker.PostWithHeaderIfMatchAsync(resolution, decision, reports.Headers.ETag!.Tag);
+        await AssertProblemAsync(needsFresh, HttpStatusCode.Forbidden, "fresh_mfa_required");
 
         using HttpResponseMessage unchanged = await broker.GetAsync(path, Cancel);
         Assert.Equal("125", (await ReadBodyAsync(unchanged)).GetProperty("paidAmountRials").GetString());

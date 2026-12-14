@@ -271,6 +271,35 @@
       }
     },
     "/api/cases/{caseId}/claims/{requestId}/payments/{paymentId}/discrepancies": {
+      "get": {
+        "operationId": "ListClaimPaymentDiscrepancies",
+        "x-permission": "ClaimFinance.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read audited discrepancy reports and their disposition",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "paymentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reports newest first, with the current claim ETag",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["items"], "properties": {
+                "items": { "type": "array", "items": { "$ref": "#/components/schemas/PaymentDiscrepancyDetail" } },
+                "nextOffset": { "type": ["integer", "null"], "minimum": 1 }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
       "post": {
         "operationId": "ReportClaimPaymentDiscrepancy",
         "x-permission": "ClaimFinance.Read+PaymentDiscrepancy.Report",
@@ -312,8 +341,52 @@
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/Unavailable" },
-          "409": { "description": "code payment_version_changed, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "409": { "description": "code case_not_open, payment_version_changed, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/payments/{paymentId}/discrepancies/{discrepancyId}/resolution": {
+      "post": {
+        "operationId": "ResolveClaimPaymentDiscrepancy",
+        "x-permission": "ClaimFinance.Read+PaymentDiscrepancy.ResolveWithoutAdjustment",
+        "x-roles": ["Broker"],
+        "summary": "Resolve an evidenced discrepancy that requires no financial adjustment",
+        "description": "The recording organization supplies the claim ETag, a fresh code bound to the discrepancy and the available supporting document version. The payment and balance retain their existing values.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "paymentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "discrepancyId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["reason", "evidenceDocumentId", "evidenceVersionId"],
+          "properties": {
+            "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+            "evidenceDocumentId": { "type": "string", "format": "uuid" },
+            "evidenceVersionId": { "type": "string", "format": "uuid" }
+          }
+        } } } },
+        "responses": {
+          "200": { "description": "Resolution appended", "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["discrepancyId", "state", "resolvedAt"], "properties": {
+                "discrepancyId": { "type": "string", "format": "uuid" },
+                "state": { "const": "ResolvedWithoutAdjustment" },
+                "resolvedAt": { "type": "string", "format": "date-time" }
+              }
+            } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "permission_denied, payment_recording_organization_required or fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "case_not_open, discrepancy_already_resolved, payment_version_changed or discrepancy_resolution_evidence_unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -1209,6 +1282,19 @@
       }
     },
     "schemas": {
+      "PaymentDiscrepancyDetail": {
+        "type": "object",
+        "required": ["discrepancyId", "paymentVersionNumber", "reportedAt", "reason", "state"],
+        "properties": {
+          "discrepancyId": { "type": "string", "format": "uuid" },
+          "paymentVersionNumber": { "type": "integer", "minimum": 1 },
+          "reportedAt": { "type": "string", "format": "date-time" },
+          "reason": { "type": "string", "maxLength": 500 },
+          "state": { "enum": ["Open", "ResolvedWithoutAdjustment"] },
+          "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
+          "resolutionReason": { "type": ["string", "null"], "maxLength": 500 }
+        }
+      },
       "PaymentDiscrepancyReceipt": {
         "type": "object",
         "required": ["discrepancyId", "paymentId", "paymentVersionNumber", "state", "reportedAt"],
