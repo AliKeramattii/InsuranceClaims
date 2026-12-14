@@ -1,7 +1,9 @@
+using System.Threading.RateLimiting;
 using InsuranceClaims.Client;
 using InsuranceClaims.Host.Branding;
 using InsuranceClaims.Host.Bootstrap;
 using InsuranceClaims.Host.Components;
+using InsuranceClaims.Host.Locations;
 using InsuranceClaims.Host.Messaging;
 using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Host.Security;
@@ -9,6 +11,7 @@ using InsuranceClaims.Host.Setup;
 using InsuranceClaims.Modules.Asm;
 using InsuranceClaims.Modules.Aud;
 using InsuranceClaims.Modules.Case;
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Cfg;
 using InsuranceClaims.Modules.Clm;
 using InsuranceClaims.Modules.Doc;
@@ -50,6 +53,27 @@ internal static class ApplicationComposition
         services.AddApiAntiforgery();
         services.AddScoped<BrandCatalog>();
         services.AddScoped<IOrganizationBrandSource>(x => x.GetRequiredService<BrandCatalog>());
+        services.AddSingleton<NeshanRequestBudget>();
+        services.AddHttpClient<ICaseAddressLookup, NeshanAddressLookup>(client =>
+        {
+            client.BaseAddress = new Uri("https://api.neshan.org");
+            client.Timeout = TimeSpan.FromSeconds(5);
+            client.MaxResponseContentBufferSize = 256 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+        }).RemoveAllLoggers();
+        services.AddRateLimiter(options => options.AddPolicy("case-address-lookup", http =>
+            RateLimitPartition.GetFixedWindowLimiter(http.User.FindFirst(SessionClaimTypes.AccountId)?.Value
+                ?? http.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 20,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                })));
         return services;
     }
 

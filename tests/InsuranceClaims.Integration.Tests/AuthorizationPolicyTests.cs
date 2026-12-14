@@ -80,6 +80,8 @@ public sealed class AuthorizationPolicyTests
             "GET /api/insurer/organization-relationships -> Relationship.Read",
             "POST /api/insurer/organization-relationships/{relationshipId:guid}/approve -> Relationship.Approve",
             "PUT /api/cases/{caseId:guid}/accident-facts -> Case.UpdateDraft",
+            "POST /api/cases/{caseId:guid}/location/search -> Case.UpdateDraft",
+            "POST /api/cases/{caseId:guid}/location/reverse -> Case.UpdateDraft",
             "PUT /api/cases/{caseId:guid}/registration-facts -> Case.CorrectRegistration",
             "POST /api/cases/{caseId:guid}/assessment-offers -> AssessmentOffer.Manage",
             "POST /api/cases/{caseId:guid}/financial-reassessment-offers -> AssessmentOffer.Reassess",

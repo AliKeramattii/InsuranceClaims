@@ -80,6 +80,7 @@ internal static partial class CaseEndpoints
             .RequirePermission(TenantOperations.ReadClaimFinancials);
         MapDetails(cases);
         MapReview(cases);
+        MapAddressLookup(cases);
     }
 
     private static async Task<IResult> ListAsync(
