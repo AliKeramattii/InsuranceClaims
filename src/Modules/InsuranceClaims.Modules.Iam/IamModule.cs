@@ -28,8 +28,11 @@ public static class IamModule
         services.AddModuleDbContext<IamDbContext>(IamDbContext.TablePrefix);
         services.TryAddSingleton(TimeProvider.System);
 
-        services.AddAuthentication(SessionCookie.Scheme)
-            .AddCookie(SessionCookie.Scheme, SessionCookie.Configure);
+        services.AddAuthentication(SessionCookie.Selector)
+            .AddPolicyScheme(SessionCookie.Selector, null,
+                options => options.ForwardDefaultSelector = SessionCookie.SelectScheme)
+            .AddCookie(SessionCookie.Scheme, SessionCookie.Configure)
+            .AddCookie(SessionCookie.PersonalScheme, SessionCookie.ConfigurePersonal);
         // Deny by default: an endpoint without a policy of its own gets the fallback, which nobody passes.
         services.AddAuthorization(options =>
         {

@@ -26,4 +26,20 @@ internal sealed class TenantDomainDirectory(IConfiguration configuration, IServi
             select new TenantDomainDestination(tenant.TenantId, organization.OrganizationId, organization.DisplayName))
             .SingleOrDefaultAsync(cancellationToken);
     }
+
+    public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(configuration.GetConnectionString(ModulePersistence.ConnectionStringName)))
+        {
+            return Task.FromResult<TenantDomainDestination?>(null);
+        }
+
+        OrgDbContext database = services.GetRequiredService<OrgDbContext>();
+        return (
+            from tenant in database.BrokerageTenants
+            join organization in database.Organizations on tenant.OrganizationId equals organization.OrganizationId
+            where organization.OrganizationId == organizationId && organization.AccessState == "Active"
+            select new TenantDomainDestination(tenant.TenantId, organization.OrganizationId, organization.DisplayName))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 }

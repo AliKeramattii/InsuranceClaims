@@ -14,6 +14,11 @@ internal sealed class TenantRequestRouting
     private const string ForwardedHost = "X-Forwarded-Host";
     private const string ForwardedProto = "X-Forwarded-Proto";
     private const string DefaultSharedHosts = "localhost;127.0.0.1;[::1]";
+    private static readonly HashSet<string> PathScopedAuthRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "/api/auth/antiforgery", "/api/auth/personal/sign-in", "/api/auth/personal/otp",
+        "/api/auth/session", "/api/auth/sign-out", "/api/auth/sign-out-all",
+    };
 
     private readonly HashSet<string> sharedHosts;
     private readonly HashSet<IPAddress> trustedProxies;
@@ -101,6 +106,28 @@ internal sealed class TenantRequestRouting
             }
 
             http.Features.Set(destination);
+            http.Features.Set(new PersonalTenantContext(destination.TenantId, destination.OrganizationId, destination.DisplayName));
+        }
+        else if (http.Request.Path.StartsWithSegments("/b", out PathString tail)
+            && tail.Value is { Length: > 2 } path && path.IndexOf('/', 1) is > 1 and var end
+            && PathScopedAuthRoutes.Contains(path[end..].TrimEnd('/')))
+        {
+            string key = path[1..end];
+            Guid? owner = http.RequestServices.GetRequiredService<BrandCatalog>().FindPathOrganization(key);
+            TenantDomainDestination? destination = owner is Guid organizationId
+                ? await http.RequestServices.GetRequiredService<ITenantDomainDirectory>()
+                    .ResolveOrganizationAsync(organizationId, http.RequestAborted)
+                : null;
+            if (destination is null)
+            {
+                await RejectAsync(http, StatusCodes.Status404NotFound);
+                return;
+            }
+
+            http.Features.Set(new PersonalTenantContext(
+                destination.TenantId, destination.OrganizationId, destination.DisplayName, PathScoped: true));
+            http.Request.PathBase = http.Request.PathBase.Add(new PathString("/b" + path[..end]));
+            http.Request.Path = new PathString(path[end..].TrimEnd('/'));
         }
 
         await next(http);

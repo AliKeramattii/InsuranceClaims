@@ -21,12 +21,12 @@ internal sealed class PersonalSignIn(
     internal static string? NormalizeMobile(string? mobile) =>
         mobile is { Length: > 0 and <= MaxMobileLength } ? PhoneNumbers.Normalize(mobile) : null;
 
-    internal async Task<SignInStart> StartAsync(string mobile, CancellationToken cancellationToken)
+    internal async Task<SignInStart> StartAsync(PersonalTenantContext tenant, string mobile, CancellationToken cancellationToken)
     {
         // The request and SMS flow are identical for every number; account resolution follows proof.
         Guid deliveryId = Guid.NewGuid();
         SignInStart result = await challenges.IssueAsync(
-            new OtpTarget(null, deliveryId, phones.Protect(deliveryId, mobile), phones.LookupKey(mobile)),
+            new OtpTarget(null, deliveryId, phones.Protect(deliveryId, mobile), phones.LookupKey(mobile), tenant.TenantId),
             Purpose, Guid.Empty, cancellationToken);
         if (result.Outcome is SignInOutcome.CodeRequestedTooSoon or SignInOutcome.TemporarilyLocked)
         {
@@ -36,12 +36,13 @@ internal sealed class PersonalSignIn(
     }
 
     internal async Task<string?> CompleteAsync(
-        PendingChallenge pending, string mobile, string code, Guid? previousSessionId, CancellationToken cancellationToken)
+        PersonalTenantContext tenant, PendingChallenge pending, string mobile, string code, Guid? previousSessionId,
+        CancellationToken cancellationToken)
     {
         byte[] key = phones.LookupKey(mobile);
         AuthenticationChallenge? challenge = await database.AuthenticationChallenges.AsNoTracking()
             .SingleOrDefaultAsync(x => x.ChallengeId == pending.ChallengeId && x.PurposeCode == Purpose
-                && x.PersonalPhoneKey == key, cancellationToken);
+                && x.PersonalTenantId == tenant.TenantId && x.PersonalPhoneKey == key, cancellationToken);
         if (challenge?.OtpVerifier is not byte[] expected
             || !CryptographicOperations.FixedTimeEquals(challenge.ContextBinding, pending.Binding()))
         {
@@ -64,14 +65,14 @@ internal sealed class PersonalSignIn(
         {
             bool locked = await database.AuthenticationChallenges.AsNoTracking()
                 .AnyAsync(x => x.ChallengeId == challenge.ChallengeId && x.CooldownUntil != null, cancellationToken);
-            await AuditChallengeAsync(shared, challenge.ChallengeId, null, locked ? "Locked" : "CodeRejected",
+            await AuditChallengeAsync(shared, tenant.TenantId, challenge.ChallengeId, null, locked ? "Locked" : "CodeRejected",
                 cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return null;
         }
 
         Guid? accountId = await ResolveAccountAsync(key, mobile, challenge.IssuedAt, shared, cancellationToken);
-        await AuditChallengeAsync(shared, challenge.ChallengeId, accountId,
+        await AuditChallengeAsync(shared, tenant.TenantId, challenge.ChallengeId, accountId,
             accountId is null ? "NoEligibleAccount" : "Consumed", cancellationToken);
         string? reference = null;
         if (accountId is Guid account)
@@ -80,7 +81,8 @@ internal sealed class PersonalSignIn(
             {
                 await sessions.CloseInTransactionAsync(shared, previous, "Rotated", "SignedInAgain", cancellationToken);
             }
-            reference = await sessions.IssueInTransactionAsync(shared, account, null, null, AuthLevels.Otp, cancellationToken);
+            reference = await sessions.IssueInTransactionAsync(
+                shared, account, null, null, AuthLevels.Otp, cancellationToken, tenant.TenantId);
         }
         await transaction.CommitAsync(cancellationToken);
         return reference;
@@ -91,8 +93,10 @@ internal sealed class PersonalSignIn(
     {
         // The serializable transaction holds the matching key range until the session is committed.
         // Historical-only and ambiguous numbers require the approved recovery process.
-        var bindings = await database.PhoneCredentials.AsNoTracking()
-            .Where(x => x.NormalizedPhoneKey == key)
+        var bindings = await database.PhoneCredentials.FromSql($"""
+            SELECT * FROM dbo.Iam_PhoneCredential WITH (UPDLOCK, HOLDLOCK)
+            WHERE NormalizedPhoneKey = {key}
+            """).AsNoTracking()
             .Select(x => new { x.AccountId, x.BindingState, x.RevokedAt, x.VerifiedAt, x.ValidFrom })
             .ToListAsync(cancellationToken);
         if (bindings.Count > 0)
@@ -130,9 +134,9 @@ internal sealed class PersonalSignIn(
         return accountId;
     }
 
-    private Task AuditChallengeAsync(DbTransaction transaction, Guid challengeId, Guid? accountId, string outcome,
+    private Task AuditChallengeAsync(DbTransaction transaction, Guid tenantId, Guid challengeId, Guid? accountId, string outcome,
         CancellationToken cancellationToken) => audit.AppendAsync(transaction,
-        new AuditEffect("PersonalOtp.Verify", accountId, null, null, "AuthenticationChallenge", challengeId)
+        new AuditEffect("PersonalOtp.Verify", accountId, tenantId, null, "AuthenticationChallenge", challengeId)
         {
             AuditKind = "SecurityEvent",
             ServiceActor = accountId is null ? "AnonymousCaller" : null,

@@ -90,9 +90,9 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
             challenge.HasIndex(x => new { x.AccountId, x.PurposeCode }, "UX_Iam_AuthenticationChallenge_OneActive")
                 .IsUnique()
                 .HasFilter("[ChallengeState] = 'Active' AND [AccountId] IS NOT NULL");
-            challenge.HasIndex(x => new { x.PersonalPhoneKey, x.ChallengeGeneration })
+            challenge.HasIndex(x => new { x.PersonalTenantId, x.PersonalPhoneKey, x.ChallengeGeneration })
                 .IsUnique()
-                .HasFilter("[PersonalPhoneKey] IS NOT NULL");
+                .HasFilter("[PersonalTenantId] IS NOT NULL AND [PersonalPhoneKey] IS NOT NULL");
             challenge.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_State",
@@ -101,6 +101,10 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Lifetime",
                     "[ExpiresAt] > [IssuedAt] AND [ExpiresAt] <= DATEADD(minute, 5, [IssuedAt])");
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Attempts", "[FailedAttemptCount] >= 0");
+                t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_PersonalTenant",
+                    "([PurposeCode] = 'PersonalSignIn' AND [PersonalPhoneKey] IS NOT NULL "
+                    + "AND ([PersonalTenantId] IS NOT NULL OR [ChallengeState] <> 'Active')) "
+                    + "OR ([PurposeCode] <> 'PersonalSignIn' AND [PersonalTenantId] IS NULL)");
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Consumed",
                     "([ChallengeState] = 'Consumed' AND [ConsumedAt] IS NOT NULL) OR ([ChallengeState] <> 'Consumed' AND [ConsumedAt] IS NULL)");
             });
@@ -126,6 +130,9 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
                 // The platform context is added with the feature that needs it.
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_Context",
                     "([ContextKind] = 'Personal' AND [MembershipId] IS NULL AND [ActingOrganizationId] IS NULL) OR ([ContextKind] = 'Organization' AND [MembershipId] IS NOT NULL AND [ActingOrganizationId] IS NOT NULL)");
+                t.HasCheckConstraint("CK_Iam_ReferenceSession_PersonalTenant",
+                    "([ContextKind] = 'Personal' AND ([PersonalTenantId] IS NOT NULL OR [SessionState] <> 'Active')) "
+                    + "OR ([ContextKind] = 'Organization' AND [PersonalTenantId] IS NULL)");
                 // Absolute ceiling: personal 2 hours, organization 8 hours (ADR-082).
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_Lifetime",
                     "[AbsoluteExpiresAt] > [EstablishedAt] AND [AbsoluteExpiresAt] <= DATEADD(hour, CASE [ContextKind] WHEN 'Personal' THEN 2 ELSE 8 END, [EstablishedAt]) AND [IdleExpiresAt] <= [AbsoluteExpiresAt]");

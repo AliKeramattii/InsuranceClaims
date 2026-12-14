@@ -20,12 +20,10 @@ internal sealed class BrandCatalog(IConfiguration configuration, IServiceProvide
 
     internal Task<OrganizationBrand> ForRequestAsync(HttpContext http)
     {
-        if (http.Features.Get<TenantDomainDestination>() is { } destination)
+        if (http.Features.Get<PersonalTenantContext>() is { } destination)
         {
             http.Response.Headers.CacheControl = "no-store";
-            OrganizationBrand brand = FindBrokerage(destination.OrganizationId)
-                ?? new(null, destination.DisplayName, null, null, null);
-            return ApplyPublicationAsync(brand, destination.OrganizationId, http.RequestAborted, destination.TenantId);
+            return ForTenantAsync(destination, http.RequestAborted);
         }
 
         PathString path = http.Request.Path;
@@ -43,6 +41,17 @@ internal sealed class BrandCatalog(IConfiguration configuration, IServiceProvide
         ApplyPublicationAsync(
             (organizationId is Guid owner ? FindBrokerage(owner) : null) ?? Read(configuration.GetSection(Platform), null),
             organizationId, cancellationToken);
+
+    public Task<OrganizationBrand> ForTenantAsync(PersonalTenantContext tenant, CancellationToken cancellationToken)
+    {
+        OrganizationBrand brand = FindBrokerage(tenant.OrganizationId)
+            ?? new(null, tenant.DisplayName, null, null, null);
+        return ApplyPublicationAsync(brand, tenant.OrganizationId, cancellationToken, tenant.TenantId);
+    }
+
+    internal Guid? FindPathOrganization(string key) =>
+        BrandSettings.IsKey(key) && Guid.TryParse(configuration[$"{Brokerages}:{key}:OrganizationId"], out Guid owner)
+            && owner != Guid.Empty ? owner : null;
 
     internal bool CanServeAsset(TenantDomainDestination destination, PathString path)
     {

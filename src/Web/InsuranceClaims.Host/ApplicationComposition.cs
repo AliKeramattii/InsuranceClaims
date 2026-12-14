@@ -107,9 +107,9 @@ internal static class ApplicationComposition
                 : StatusCodes.Status500InternalServerError;
             return new ApiProblem(status).ExecuteAsync(context);
         }));
-        app.UseApiStatusCodes();
         var tenantRouting = new TenantRequestRouting(app.Configuration);
         app.Use(tenantRouting.InvokeAsync);
+        app.UseApiStatusCodes();
         app.UseRouting();
         app.UseAuthentication();
         app.UseRateLimiter();

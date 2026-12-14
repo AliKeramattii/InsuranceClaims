@@ -78,6 +78,7 @@ internal static class AuthEndpoints
         }
 
         StaffMembership? membership = null;
+        PersonalTenantContext? destination = http.Features.Get<PersonalTenantContext>();
         if (Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.MembershipId), out Guid membershipId))
         {
             // Resolved only now: a parameter would create data services for an anonymous caller too.
@@ -85,15 +86,17 @@ internal static class AuthEndpoints
                 .GetRequiredService<IStaffMembershipDirectory>()
                 .FindActiveAsync(accountId, cancellationToken);
             membership = memberships.SingleOrDefault(x => x.MembershipId == membershipId);
-            if (membership is null)
+            if (membership is null || (destination is not null && destination.OrganizationId != membership.OrganizationId))
             {
                 return Problem(StatusCodes.Status403Forbidden, "access_denied");
             }
         }
 
         http.Response.Headers.CacheControl = "no-store";
-        OrganizationBrand brand = await http.RequestServices.GetRequiredService<IOrganizationBrandSource>()
-            .ForAsync(membership?.OrganizationId, cancellationToken);
+        IOrganizationBrandSource brands = http.RequestServices.GetRequiredService<IOrganizationBrandSource>();
+        OrganizationBrand brand = membership is null && destination is not null
+            ? await brands.ForTenantAsync(destination, cancellationToken)
+            : await brands.ForAsync(membership?.OrganizationId, cancellationToken);
         return Results.Ok(new SessionResponse(
             http.User.FindFirstValue(SessionClaimTypes.AuthLevel)!,
             membership?.OrganizationName,
@@ -167,24 +170,29 @@ internal static class AuthEndpoints
     }
 
     private static async Task<IResult> StartPersonalSignInAsync(
-        PersonalSignInRequest request, HttpContext http, PersonalSignIn signIn, CancellationToken cancellationToken)
+        PersonalSignInRequest request, HttpContext http, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
+        if (http.Features.Get<PersonalTenantContext>() is not { } tenant)
+        {
+            return Problem(StatusCodes.Status404NotFound, "tenant_host_unavailable");
+        }
         if (PersonalSignIn.NormalizeMobile(request.Mobile) is not string mobile)
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_request");
         }
+        PersonalSignIn signIn = http.RequestServices.GetRequiredService<PersonalSignIn>();
         if (!signIn.IsConfigured)
         {
             return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
         }
 
-        SignInStart start = await signIn.StartAsync(mobile, cancellationToken);
+        SignInStart start = await signIn.StartAsync(tenant, mobile, cancellationToken);
         switch (start.Outcome)
         {
             case SignInOutcome.CodeSent:
                 PendingChallenge pending = start.Challenge!;
-                http.Response.Cookies.Append(PersonalChallengeCookie, pending.Serialize(), ChallengeCookieOptions());
+                http.Response.Cookies.Append(PersonalChallengeName(tenant), pending.Serialize(), ChallengeCookieOptions());
                 return Results.Json(new CodeSentResponse(pending.ExpiresAt), statusCode: StatusCodes.Status202Accepted);
             case SignInOutcome.CodeRequestedTooSoon:
                 return Problem(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon");
@@ -196,29 +204,39 @@ internal static class AuthEndpoints
     }
 
     private static async Task<IResult> CompletePersonalSignInAsync(
-        PersonalOtpRequest request, HttpContext http, PersonalSignIn signIn, CancellationToken cancellationToken)
+        PersonalOtpRequest request, HttpContext http, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
-        PendingChallenge? pending = PendingChallenge.Parse(http.Request.Cookies[PersonalChallengeCookie]);
+        if (http.Features.Get<PersonalTenantContext>() is not { } tenant)
+        {
+            return Problem(StatusCodes.Status404NotFound, "tenant_host_unavailable");
+        }
+
+        string challengeCookie = PersonalChallengeName(tenant);
+        PendingChallenge? pending = PendingChallenge.Parse(http.Request.Cookies[challengeCookie]);
         if (pending is null || pending.MembershipId != Guid.Empty || request.Code is not string code
             || !OtpCodes.IsWellFormed(code) || PersonalSignIn.NormalizeMobile(request.Mobile) is not string mobile)
         {
             return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
         }
+        PersonalSignIn signIn = http.RequestServices.GetRequiredService<PersonalSignIn>();
         if (!signIn.IsConfigured)
         {
             return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
         }
-        string? reference = await signIn.CompleteAsync(pending, mobile, code, CurrentSessionId(http), cancellationToken);
+        string? reference = await signIn.CompleteAsync(tenant, pending, mobile, code, CurrentSessionId(http), cancellationToken);
         if (reference is null)
         {
             return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
         }
 
-        await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
-        http.Response.Cookies.Delete(PersonalChallengeCookie, ChallengeCookieOptions());
+        await http.SignInAsync(SessionCookie.PersonalScheme, SessionCookie.TicketFor(reference));
+        http.Response.Cookies.Delete(challengeCookie, ChallengeCookieOptions());
         return Results.NoContent();
     }
+
+    internal static string PersonalChallengeName(PersonalTenantContext tenant) =>
+        $"{PersonalChallengeCookie}_{tenant.CookieSuffix}";
 
     /// <summary>Signing in always makes a new session; one this browser already held is closed.</summary>
     private static async Task BeginSessionAsync(
@@ -250,7 +268,7 @@ internal static class AuthEndpoints
         // Resolved only now: a parameter would create data services for an anonymous caller too.
         await http.RequestServices.GetRequiredService<SessionService>()
             .CloseAsync(sessionId, "Revoked", "SignOut", cancellationToken);
-        await http.SignOutAsync(SessionCookie.Scheme);
+        await http.SignOutAsync(SessionCookie.SelectScheme(http));
         return Results.NoContent();
     }
 
@@ -265,9 +283,11 @@ internal static class AuthEndpoints
             return Problem(StatusCodes.Status401Unauthorized, "authentication_required");
         }
 
+        Guid? personalTenantId = http.User.Identity?.AuthenticationType == SessionCookie.PersonalScheme
+            ? http.Features.Get<PersonalTenantContext>()!.TenantId : null;
         await http.RequestServices.GetRequiredService<SessionService>()
-            .CloseAllAsync(accountId, sessionId, cancellationToken);
-        await http.SignOutAsync(SessionCookie.Scheme);
+            .CloseAllAsync(accountId, sessionId, personalTenantId, cancellationToken);
+        await http.SignOutAsync(SessionCookie.SelectScheme(http));
         return Results.NoContent();
     }
 

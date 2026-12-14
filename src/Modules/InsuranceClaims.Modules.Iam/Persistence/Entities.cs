@@ -59,6 +59,7 @@ internal sealed class AuthenticationChallenge
     public required string PurposeCode { get; set; }
     public required byte[] ContextBinding { get; set; }
     public byte[]? PersonalPhoneKey { get; set; }
+    public Guid? PersonalTenantId { get; init; }
     public string? FactorEvidenceRef { get; set; }
     public string? CaptchaResultRef { get; set; }
     public int ChallengeGeneration { get; set; }
@@ -89,6 +90,7 @@ internal sealed class ReferenceSession
     // IAM may not depend on ORG, so these two have no foreign key; ORG verifies them per request.
     public Guid? MembershipId { get; set; }
     public Guid? ActingOrganizationId { get; set; }
+    public Guid? PersonalTenantId { get; init; }
 
     public int SessionGeneration { get; set; }
     public int AccountGenerationAtIssue { get; set; }

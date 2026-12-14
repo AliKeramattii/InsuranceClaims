@@ -58,7 +58,8 @@ internal sealed class PendingChallenge
     }
 }
 
-internal sealed record OtpTarget(Guid? AccountId, Guid DeliveryId, byte[] ProtectedPhone, byte[]? PersonalPhoneKey)
+internal sealed record OtpTarget(Guid? AccountId, Guid DeliveryId, byte[] ProtectedPhone, byte[]? PersonalPhoneKey,
+    Guid? PersonalTenantId = null)
 {
     internal static OtpTarget Registered(PhoneCredential phone) =>
         new(phone.AccountId, phone.PhoneCredentialId, phone.ProtectedPhone, null);
@@ -83,7 +84,7 @@ internal sealed partial class OtpChallenges(
         bool personal = target.PersonalPhoneKey is not null;
         IQueryable<AuthenticationChallenge> scope = database.AuthenticationChallenges.Where(x => x.PurposeCode == purpose);
         scope = personal
-            ? scope.Where(x => x.PersonalPhoneKey == target.PersonalPhoneKey)
+            ? scope.Where(x => x.PersonalTenantId == target.PersonalTenantId && x.PersonalPhoneKey == target.PersonalPhoneKey)
             : scope.Where(x => x.AccountId == target.AccountId);
 
         try
@@ -121,6 +122,7 @@ internal sealed partial class OtpChallenges(
                 PhoneCredentialId = personal ? null : target.DeliveryId,
                 PurposeCode = purpose,
                 PersonalPhoneKey = target.PersonalPhoneKey,
+                PersonalTenantId = target.PersonalTenantId,
                 ContextBinding = bind?.Invoke(pending) ?? pending.Binding(),
                 ChallengeGeneration = (previous?.ChallengeGeneration ?? 0) + 1,
                 OtpVerifier = codes.Verifier(pending.ChallengeId, code),
@@ -134,7 +136,7 @@ internal sealed partial class OtpChallenges(
             if (personal)
             {
                 await audit.AppendAsync(transaction.GetDbTransaction(),
-                    new AuditEffect("PersonalOtp.Issue", null, null, null, "AuthenticationChallenge", pending.ChallengeId)
+                    new AuditEffect("PersonalOtp.Issue", null, target.PersonalTenantId, null, "AuthenticationChallenge", pending.ChallengeId)
                     {
                         AuditKind = "SecurityEvent",
                         ServiceActor = "AnonymousCaller",

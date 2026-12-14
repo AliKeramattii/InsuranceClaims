@@ -183,9 +183,9 @@ internal sealed class ApiTestHost : IAsyncDisposable
     };
 
     /// <summary>Fetches the antiforgery token for whoever the client currently is and sends it from now on.</summary>
-    internal static async Task AddCsrfTokenAsync(HttpClient client)
+    internal static async Task AddCsrfTokenAsync(HttpClient client, string path = "/api/auth/antiforgery")
     {
-        JsonElement body = await client.GetFromJsonAsync<JsonElement>("/api/auth/antiforgery", Cancel);
+        JsonElement body = await client.GetFromJsonAsync<JsonElement>(path, Cancel);
         string header = body.GetProperty("headerName").GetString()!;
         client.DefaultRequestHeaders.Remove(header);
         client.DefaultRequestHeaders.Add(header, body.GetProperty("token").GetString());

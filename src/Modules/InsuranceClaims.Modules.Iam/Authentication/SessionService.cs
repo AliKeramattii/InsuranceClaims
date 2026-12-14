@@ -44,7 +44,7 @@ internal sealed class SessionService(
 
     internal async Task<string> IssueInTransactionAsync(
         DbTransaction transaction, Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? personalTenantId = null)
     {
         int generation = await database.Accounts
             .Where(x => x.AccountId == accountId && x.AccountStatus == Active)
@@ -56,7 +56,7 @@ internal sealed class SessionService(
         byte[] reference = RandomNumberGenerator.GetBytes(ReferenceBytes);
 
         Guid sessionId = Guid.NewGuid();
-        Guid? tenantId = await TenantOfAsync(organizationId, cancellationToken);
+        Guid? tenantId = personalTenantId ?? await TenantOfAsync(organizationId, cancellationToken);
 
         database.ReferenceSessions.Add(new ReferenceSession
         {
@@ -66,6 +66,7 @@ internal sealed class SessionService(
             ContextKind = organization ? "Organization" : "Personal",
             MembershipId = membershipId,
             ActingOrganizationId = organizationId,
+            PersonalTenantId = personalTenantId,
             SessionGeneration = 1,
             AccountGenerationAtIssue = generation,
             AuthLevel = authLevel,
@@ -93,17 +94,19 @@ internal sealed class SessionService(
     /// Returns the identity only if the session and its account are valid now, and counts the request
     /// as activity. A session that fails is closed so that it can never become valid again.
     /// </summary>
-    internal async Task<SessionIdentity?> ValidateAsync(string reference, CancellationToken cancellationToken)
+    internal async Task<SessionIdentity?> ValidateAsync(string reference, Guid? personalTenantId, CancellationToken cancellationToken)
     {
         if (!TryDigest(reference, out byte[] verifier))
         {
             return null;
         }
 
+        string contextKind = personalTenantId.HasValue ? "Personal" : "Organization";
         var found = await (
             from session in database.ReferenceSessions.AsNoTracking()
             join account in database.Accounts on session.AccountId equals account.AccountId
-            where session.ReferenceVerifier == verifier
+            where session.ReferenceVerifier == verifier && session.ContextKind == contextKind
+                && session.PersonalTenantId == personalTenantId
             select new
             {
                 session.SessionId,
@@ -167,14 +170,14 @@ internal sealed class SessionService(
     {
         var session = await database.ReferenceSessions.AsNoTracking()
             .Where(x => x.SessionId == sessionId && x.SessionState == Active)
-            .Select(x => new { x.AccountId, x.ActingOrganizationId })
+            .Select(x => new { x.AccountId, x.ActingOrganizationId, x.PersonalTenantId })
             .SingleOrDefaultAsync(cancellationToken);
         if (session is null)
         {
             return;
         }
 
-        Guid? tenantId = await TenantOfAsync(session.ActingOrganizationId, cancellationToken);
+        Guid? tenantId = session.PersonalTenantId ?? await TenantOfAsync(session.ActingOrganizationId, cancellationToken);
         DateTimeOffset now = clock.GetUtcNow();
 
         int closed = await database.ReferenceSessions
@@ -205,14 +208,16 @@ internal sealed class SessionService(
     private async Task<Guid?> TenantOfAsync(Guid? organizationId, CancellationToken cancellationToken) =>
         organizationId is Guid id ? await directory.FindTenantAsync(id, cancellationToken) : null;
 
-    internal async Task CloseAllAsync(Guid accountId, Guid initiatingSessionId, CancellationToken cancellationToken)
+    internal async Task CloseAllAsync(Guid accountId, Guid initiatingSessionId, Guid? personalTenantId,
+        CancellationToken cancellationToken)
     {
         const string Reason = "SignOutAll";
         DateTimeOffset now = clock.GetUtcNow();
         await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, cancellationToken);
         int closed = await database.ReferenceSessions
-            .Where(x => x.AccountId == accountId && x.SessionState == Active)
+            .Where(x => x.AccountId == accountId && x.SessionState == Active
+                && (personalTenantId == null || x.PersonalTenantId == personalTenantId))
             .ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.SessionState, "Revoked")
                 .SetProperty(x => x.RevokedAt, now)
@@ -220,7 +225,7 @@ internal sealed class SessionService(
         if (closed > 0)
         {
             await audit.AppendAsync(transaction.GetDbTransaction(),
-                new AuditEffect("Session.SignOutAll", accountId, null, null, "Session", initiatingSessionId)
+                new AuditEffect("Session.SignOutAll", accountId, personalTenantId, null, "Session", initiatingSessionId)
                 {
                     AuditKind = "SecurityEvent",
                     OutcomeCode = Reason,

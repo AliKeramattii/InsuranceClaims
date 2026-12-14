@@ -108,6 +108,9 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                         .HasColumnType("binary(32)")
                         .IsFixedLength();
 
+                    b.Property<Guid?>("PersonalTenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("PhoneCredentialId")
                         .HasColumnType("uniqueidentifier");
 
@@ -132,11 +135,11 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
 
                     b.HasIndex("PhoneCredentialId");
 
-                    b.HasIndex("PersonalPhoneKey", "ChallengeGeneration")
-                        .IsUnique()
-                        .HasFilter("[PersonalPhoneKey] IS NOT NULL");
-
                     b.HasIndex("ContextBinding", "PurposeCode", "ChallengeState");
+
+                    b.HasIndex("PersonalTenantId", "PersonalPhoneKey", "ChallengeGeneration")
+                        .IsUnique()
+                        .HasFilter("[PersonalTenantId] IS NOT NULL AND [PersonalPhoneKey] IS NOT NULL");
 
                     b.HasIndex(new[] { "AccountId", "PurposeCode" }, "UX_Iam_AuthenticationChallenge_OneActive")
                         .IsUnique()
@@ -157,6 +160,8 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_IssuedAt_Utc", "DATEPART(tzoffset, [IssuedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Lifetime", "[ExpiresAt] > [IssuedAt] AND [ExpiresAt] <= DATEADD(minute, 5, [IssuedAt])");
+
+                            t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_PersonalTenant", "([PurposeCode] = 'PersonalSignIn' AND [PersonalPhoneKey] IS NOT NULL AND ([PersonalTenantId] IS NOT NULL OR [ChallengeState] <> 'Active')) OR ([PurposeCode] <> 'PersonalSignIn' AND [PersonalTenantId] IS NULL)");
 
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_ResendEligibleAt_Utc", "DATEPART(tzoffset, [ResendEligibleAt]) = 0");
 
@@ -262,6 +267,9 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                     b.Property<Guid?>("MembershipId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("PersonalTenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("ReferenceVerifier")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -311,6 +319,8 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                             t.HasCheckConstraint("CK_Iam_ReferenceSession_LastQualifyingActivityAt_Utc", "DATEPART(tzoffset, [LastQualifyingActivityAt]) = 0");
 
                             t.HasCheckConstraint("CK_Iam_ReferenceSession_Lifetime", "[AbsoluteExpiresAt] > [EstablishedAt] AND [AbsoluteExpiresAt] <= DATEADD(hour, CASE [ContextKind] WHEN 'Personal' THEN 2 ELSE 8 END, [EstablishedAt]) AND [IdleExpiresAt] <= [AbsoluteExpiresAt]");
+
+                            t.HasCheckConstraint("CK_Iam_ReferenceSession_PersonalTenant", "([ContextKind] = 'Personal' AND ([PersonalTenantId] IS NOT NULL OR [SessionState] <> 'Active')) OR ([ContextKind] = 'Organization' AND [PersonalTenantId] IS NULL)");
 
                             t.HasCheckConstraint("CK_Iam_ReferenceSession_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
 

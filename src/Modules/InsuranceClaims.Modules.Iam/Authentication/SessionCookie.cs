@@ -15,12 +15,33 @@ namespace InsuranceClaims.Modules.Iam.Authentication;
 internal static class SessionCookie
 {
     internal const string Scheme = "InsuranceClaims.Session";
+    internal const string PersonalScheme = "InsuranceClaims.PersonalSession";
+    internal const string Selector = "InsuranceClaims.SessionSelector";
     internal const string Name = "__Host-ic_session";
+    internal const string PersonalName = "__Host-ic_personal_session";
 
     private const string ReferenceClaim = "ic:session_reference";
 
     internal static ClaimsPrincipal TicketFor(string reference) =>
         new(new ClaimsIdentity([new Claim(ReferenceClaim, reference)], Scheme));
+
+    internal static string SelectScheme(HttpContext http)
+    {
+        PathString path = http.Request.Path;
+        if (path.StartsWithSegments("/api/auth/personal"))
+        {
+            return PersonalScheme;
+        }
+
+        PersonalTenantContext? tenant = http.Features.Get<PersonalTenantContext>();
+        return tenant is not null && (tenant.PathScoped
+            || (http.Request.Cookies.ContainsKey(PersonalCookieName(tenant))
+                && !path.StartsWithSegments("/api/auth/staff")
+                && !path.StartsWithSegments("/api/auth/fresh-action")))
+            ? PersonalScheme : Scheme;
+    }
+
+    internal static string PersonalCookieName(PersonalTenantContext tenant) => $"{PersonalName}_{tenant.CookieSuffix}";
 
     internal static void Configure(CookieAuthenticationOptions options)
     {
@@ -47,18 +68,28 @@ internal static class SessionCookie
         };
     }
 
+    internal static void ConfigurePersonal(CookieAuthenticationOptions options)
+    {
+        Configure(options);
+        options.Cookie.Name = PersonalName;
+        options.ExpireTimeSpan = AuthenticationPolicy.PersonalSessionLifetime;
+        options.CookieManager = new PersonalCookieManager();
+    }
+
     private static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
+        bool personal = context.Scheme.Name == PersonalScheme;
+        PersonalTenantContext? tenant = context.HttpContext.Features.Get<PersonalTenantContext>();
         string? reference = context.Principal?.FindFirstValue(ReferenceClaim);
-        SessionIdentity? session = reference is null
+        SessionIdentity? session = reference is null || (personal && tenant is null)
             ? null
             : await context.HttpContext.RequestServices.GetRequiredService<SessionService>()
-                .ValidateAsync(reference, context.HttpContext.RequestAborted);
+                .ValidateAsync(reference, personal ? tenant!.TenantId : null, context.HttpContext.RequestAborted);
 
         if (session is null)
         {
             context.RejectPrincipal();
-            await context.HttpContext.SignOutAsync(Scheme);
+            await context.HttpContext.SignOutAsync(context.Scheme.Name);
             return;
         }
 
@@ -75,6 +106,30 @@ internal static class SessionCookie
             claims.Add(new(SessionClaimTypes.MembershipId, membershipId.ToString()));
         }
 
-        context.ReplacePrincipal(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme)));
+        context.ReplacePrincipal(new ClaimsPrincipal(new ClaimsIdentity(claims, context.Scheme.Name)));
+    }
+
+    private sealed class PersonalCookieManager : ICookieManager
+    {
+        private readonly ChunkingCookieManager cookies = new();
+
+        public string? GetRequestCookie(HttpContext context, string key) =>
+            context.Features.Get<PersonalTenantContext>() is { } tenant
+                ? cookies.GetRequestCookie(context, PersonalCookieName(tenant)) : null;
+
+        public void AppendResponseCookie(HttpContext context, string key, string? value, CookieOptions options)
+        {
+            PersonalTenantContext tenant = context.Features.Get<PersonalTenantContext>()
+                ?? throw new InvalidOperationException("A personal session requires a verified tenant.");
+            cookies.AppendResponseCookie(context, PersonalCookieName(tenant), value, options);
+        }
+
+        public void DeleteCookie(HttpContext context, string key, CookieOptions options)
+        {
+            if (context.Features.Get<PersonalTenantContext>() is { } tenant)
+            {
+                cookies.DeleteCookie(context, PersonalCookieName(tenant), options);
+            }
+        }
     }
 }

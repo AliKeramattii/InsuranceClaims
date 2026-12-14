@@ -6,4 +6,5 @@ public sealed record TenantDomainDestination(Guid TenantId, Guid OrganizationId,
 public interface ITenantDomainDirectory
 {
     Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken);
+    Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken);
 }

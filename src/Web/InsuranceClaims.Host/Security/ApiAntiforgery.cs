@@ -16,7 +16,7 @@ internal static class ApiAntiforgery
     internal const string HeaderName = "X-CSRF-TOKEN";
 
     internal static IServiceCollection AddApiAntiforgery(this IServiceCollection services) =>
-        services.AddAntiforgery(options =>
+        services.AddSingleton<IAntiforgeryAdditionalDataProvider, TenantAntiforgeryData>().AddAntiforgery(options =>
         {
             options.HeaderName = HeaderName;
             options.Cookie = new AlwaysSecureCookie
@@ -71,6 +71,15 @@ internal static class ApiAntiforgery
     private static bool IsOwnOrigin(HttpRequest request) =>
         request.Headers.Origin.Count == 0
         || string.Equals(request.Headers.Origin, $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase);
+
+    private sealed class TenantAntiforgeryData : IAntiforgeryAdditionalDataProvider
+    {
+        public string GetAdditionalData(HttpContext context) =>
+            context.Features.Get<PersonalTenantContext>()?.CookieSuffix ?? string.Empty;
+
+        public bool ValidateAdditionalData(HttpContext context, string additionalData) =>
+            string.Equals(GetAdditionalData(context), additionalData, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Always marked Secure. <see cref="CookieSecurePolicy.Always"/> would give the same cookie, but

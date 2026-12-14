@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using InsuranceClaims.Modules.Iam.Api;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +26,8 @@ public sealed class AuthenticationGateTests
     private const string PersonalSignInPath = "/api/auth/personal/sign-in";
     private const string PersonalOtpPath = "/api/auth/personal/otp";
     private const string SyntheticMobile = "+12025550134";
+    private const string PersonalScope = "/b/synthetic";
+    private static readonly PersonalTenantContext PersonalTenant = new(Guid.NewGuid(), Guid.NewGuid(), "Synthetic tenant");
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -107,22 +110,19 @@ public sealed class AuthenticationGateTests
     [InlineData(PhoneProtector.KeySetting)]
     public async Task PersonalOtp_WithoutRequiredProviderOrKey_FailsClosed(string? missingKey)
     {
-        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
-        {
-            WithProviders = missingKey is not null,
-            Configuration = missingKey is null ? [] : new() { [missingKey] = "" },
-        });
+        await using ApiTestHost host = await ScopedOfflineHostAsync(missingKey is not null,
+            missingKey is null ? [] : new() { [missingKey] = "" });
         CookieContainer cookies = new();
         using HttpClient client = host.Anonymous(cookies);
-        await ApiTestHost.AddCsrfTokenAsync(client);
-        using HttpResponseMessage start = await client.PostAsJsonAsync(PersonalSignInPath,
+        await ApiTestHost.AddCsrfTokenAsync(client, PersonalScope + "/api/auth/antiforgery");
+        using HttpResponseMessage start = await client.PostAsJsonAsync(PersonalScope + PersonalSignInPath,
             new { mobile = SyntheticMobile }, Cancel);
         await AssertProblemAsync(start, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
         Assert.False(start.Headers.Contains("Set-Cookie"));
 
-        cookies.Add(host.Address, new Cookie(AuthEndpoints.PersonalChallengeCookie,
+        cookies.Add(host.Address, new Cookie(AuthEndpoints.PersonalChallengeName(PersonalTenant),
             PendingChallenge.Create(Guid.Empty, DateTimeOffset.UtcNow).Serialize(), "/") { Secure = true });
-        using HttpResponseMessage complete = await client.PostAsJsonAsync(PersonalOtpPath,
+        using HttpResponseMessage complete = await client.PostAsJsonAsync(PersonalScope + PersonalOtpPath,
             new { mobile = SyntheticMobile, code = "123456" }, Cancel);
         await AssertProblemAsync(complete, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
         Assert.False(complete.Headers.Contains("Set-Cookie"));
@@ -132,16 +132,32 @@ public sealed class AuthenticationGateTests
     [Fact]
     public async Task PersonalOtp_StaffChallengeCookieIsNotAccepted()
     {
-        await using ApiTestHost host = await OfflineHostAsync(withProviders: true);
+        await using ApiTestHost host = await ScopedOfflineHostAsync(withProviders: true, []);
         CookieContainer cookies = new();
         using HttpClient client = host.Anonymous(cookies);
-        await ApiTestHost.AddCsrfTokenAsync(client);
+        await ApiTestHost.AddCsrfTokenAsync(client, PersonalScope + "/api/auth/antiforgery");
         cookies.Add(host.Address, new Cookie(AuthEndpoints.ChallengeCookie,
             PendingChallenge.Create(Guid.NewGuid(), DateTimeOffset.UtcNow).Serialize(), "/") { Secure = true });
-        using HttpResponseMessage response = await client.PostAsJsonAsync(PersonalOtpPath,
+        using HttpResponseMessage response = await client.PostAsJsonAsync(PersonalScope + PersonalOtpPath,
             new { mobile = SyntheticMobile, code = "123456" }, Cancel);
         await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "otp_rejected");
         Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task PersonalOtp_RequiresAResolvedTenantAndATokenFromThatTenant()
+    {
+        await using ApiTestHost host = await ScopedOfflineHostAsync(withProviders: false, []);
+        using HttpClient client = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        client.DefaultRequestHeaders.Add("X-Tenant-Id", PersonalTenant.TenantId.ToString());
+        using HttpResponseMessage unscoped = await client.PostAsJsonAsync(PersonalSignInPath,
+            new { mobile = SyntheticMobile, tenantId = PersonalTenant.TenantId }, Cancel);
+        await AssertProblemAsync(unscoped, HttpStatusCode.NotFound, "tenant_host_unavailable");
+        using HttpResponseMessage wrongToken = await client.PostAsJsonAsync(PersonalScope + PersonalSignInPath,
+            new { mobile = SyntheticMobile }, Cancel);
+        await AssertProblemAsync(wrongToken, HttpStatusCode.BadRequest, "antiforgery_rejected");
+        Assert.Equal(0, host.Codes.Count);
     }
 
     [Fact]
@@ -353,6 +369,27 @@ public sealed class AuthenticationGateTests
 
     private static Task<ApiTestHost> OfflineHostAsync(bool withProviders) =>
         ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline) { WithProviders = withProviders });
+
+    private static Task<ApiTestHost> ScopedOfflineHostAsync(bool withProviders, Dictionary<string, string> configuration)
+    {
+        configuration["Branding:Brokerages:synthetic:OrganizationId"] = PersonalTenant.OrganizationId.ToString();
+        return ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline)
+        {
+            WithProviders = withProviders,
+            Configuration = configuration,
+            ConfigureServices = services => services.AddSingleton<ITenantDomainDirectory, SyntheticDomainDirectory>(),
+        });
+    }
+
+    private sealed class SyntheticDomainDirectory : ITenantDomainDirectory
+    {
+        public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken) =>
+            Task.FromResult<TenantDomainDestination?>(null);
+
+        public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken) =>
+            Task.FromResult<TenantDomainDestination?>(organizationId == PersonalTenant.OrganizationId
+                ? new(PersonalTenant.TenantId, organizationId, PersonalTenant.DisplayName) : null);
+    }
 
     private static SyntheticRequest SyntheticSignIn() =>
         new("synthetic.staff@example.invalid", "Synthetic-password-1", ApiTestHost.SyntheticCaptcha);

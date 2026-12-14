@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace InsuranceClaims.Modules.Org.Persistence.Migrations
 {
     /// <inheritdoc />
-    public partial class AddTenantDomains : Migration
+    internal partial class AddTenantDomains : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

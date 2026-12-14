@@ -166,6 +166,9 @@ public sealed class TenantDomainTests
 
     private sealed class TestDomains : ITenantDomainDirectory
     {
+        public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken) =>
+            Task.FromResult(new[] { TenantA, TenantB }.SingleOrDefault(tenant => tenant.OrganizationId == organizationId));
+
         public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken) =>
             Task.FromResult(hostname switch
             {

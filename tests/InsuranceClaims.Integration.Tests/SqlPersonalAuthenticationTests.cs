@@ -8,6 +8,7 @@ using InsuranceClaims.Modules.Iam.Api;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -21,13 +22,16 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     private const string SignInPath = "/api/auth/personal/sign-in";
     private const string OtpPath = "/api/auth/personal/otp";
     private const string SessionPath = "/api/auth/session";
+    private const string ScopeA = "/b/test-a";
+    private const string ScopeB = "/b/test-b";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task FirstSignIn_CreatesOneAccountAndSession_WithoutOrganizationalAccess()
     {
         string connection = schema.RequireConnectionString();
-        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await HostAsync(connection, data);
         await using IamDbContext iam = IamDbContext.Create(connection);
         string mobile = NewMobile();
         byte[] key = host.Services.GetRequiredService<PhoneProtector>().LookupKey(mobile);
@@ -46,8 +50,8 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         using HttpResponseMessage otherBrowser = await CompleteAsync(second, mobile, code);
         await AssertProblemAsync(otherBrowser, HttpStatusCode.Unauthorized, "otp_rejected");
 
-        string challenge = firstCookies.GetCookies(host.Address)[AuthEndpoints.PersonalChallengeCookie]!.Value;
-        SetChallenge(secondCookies, host, challenge);
+        string challenge = firstCookies.GetCookies(host.Address)[ChallengeName(data.A)]!.Value;
+        SetCookie(secondCookies, host, ChallengeName(data.A), challenge);
         HttpResponseMessage[] results = await Task.WhenAll(
             CompleteAsync(first, mobile, code), CompleteAsync(second, "00" + mobile[1..], code));
         using HttpResponseMessage firstResult = results[0];
@@ -64,6 +68,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Equal(AuthLevels.Otp, session.AuthLevel);
         Assert.Null(session.MembershipId);
         Assert.Null(session.ActingOrganizationId);
+        Assert.Equal(data.A.Broker.TenantId, session.PersonalTenantId);
         Assert.Equal(TimeSpan.FromHours(2), session.AbsoluteExpiresAt - session.EstablishedAt);
         Assert.Equal(TimeSpan.FromMinutes(15), session.IdleExpiresAt - session.EstablishedAt);
         Assert.False(await iam.StaffCredentials.AnyAsync(x => x.AccountId == phone.AccountId, Cancel));
@@ -74,15 +79,15 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Contains("PersonalOtp.Verify", actions);
         Assert.Contains("Session.SignIn", actions);
 
-        using HttpResponseMessage current = await signedIn.GetAsync(SessionPath, Cancel);
+        using HttpResponseMessage current = await signedIn.GetAsync(ScopeA + SessionPath, Cancel);
         Assert.Equal(HttpStatusCode.OK, current.StatusCode);
         JsonElement body = await current.Content.ReadFromJsonAsync<JsonElement>(Cancel);
         Assert.Equal(AuthLevels.Otp, body.GetProperty("authLevel").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("organizationName").ValueKind);
         using HttpResponseMessage cases = await signedIn.GetAsync("/api/cases", Cancel);
-        Assert.Equal(HttpStatusCode.Forbidden, cases.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, cases.StatusCode);
         host.Clock.Advance(TimeSpan.FromMinutes(16));
-        using HttpResponseMessage expired = await signedIn.GetAsync(SessionPath, Cancel);
+        using HttpResponseMessage expired = await signedIn.GetAsync(ScopeA + SessionPath, Cancel);
         Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
     }
 
@@ -96,7 +101,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     {
         string connection = schema.RequireConnectionString();
         await using TwoTenants data = await TwoTenants.SeedAsync(connection);
-        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        await using ApiTestHost host = await HostAsync(connection, data);
         await using IamDbContext iam = IamDbContext.Create(connection);
         string mobile = NewMobile();
         Guid accountId = data.A.Broker.AccountId;
@@ -125,7 +130,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
             ReferenceSession session = await iam.ReferenceSessions.SingleAsync(x => x.AccountId == accountId, Cancel);
             Assert.Null(session.MembershipId);
             using HttpResponseMessage caseDetails = await browser.GetAsync($"/api/cases/{data.A.CaseId}", Cancel);
-            Assert.Equal(HttpStatusCode.Forbidden, caseDetails.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, caseDetails.StatusCode);
         }
         else
         {
@@ -151,14 +156,16 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     [Fact]
     public async Task Resend_RevokesThePreviousGenerationAndCarriesFailuresIntoLockout()
     {
-        await using ApiTestHost host = await ApiTestHost.StartAsync(schema.RequireConnectionString());
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await HostAsync(connection, data);
         string mobile = NewMobile();
         CookieContainer cookies = new();
         using HttpClient browser = await BrowserAsync(host, cookies);
         using HttpResponseMessage first = await StartAsync(browser, mobile);
         await AssertAcceptedAsync(first);
         string oldCode = host.Codes.Latest;
-        string oldChallenge = cookies.GetCookies(host.Address)[AuthEndpoints.PersonalChallengeCookie]!.Value;
+        string oldChallenge = cookies.GetCookies(host.Address)[ChallengeName(data.A)]!.Value;
         await RejectWrongCodesAsync(oldCode, 2);
 
         host.Clock.Advance(TimeSpan.FromSeconds(61));
@@ -167,7 +174,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         string code = host.Codes.Latest;
         CookieContainer replayCookies = new();
         using HttpClient replayBrowser = await BrowserAsync(host, replayCookies);
-        SetChallenge(replayCookies, host, oldChallenge);
+        SetCookie(replayCookies, host, ChallengeName(data.A), oldChallenge);
         using HttpResponseMessage replaced = await CompleteAsync(replayBrowser, mobile, oldCode);
         await AssertProblemAsync(replaced, HttpStatusCode.Unauthorized, "otp_rejected");
         await RejectWrongCodesAsync(code, 3);
@@ -193,7 +200,8 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     public async Task ExpiredCodeAndFailedDelivery_CannotEstablishAnAccount()
     {
         string connection = schema.RequireConnectionString();
-        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await HostAsync(connection, data);
         await using IamDbContext iam = IamDbContext.Create(connection);
         string mobile = NewMobile();
         byte[] key = host.Services.GetRequiredService<PhoneProtector>().LookupKey(mobile);
@@ -213,28 +221,172 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
             x => x.PersonalPhoneKey == key && x.ChallengeState == "Active", Cancel));
     }
 
-    private static async Task<HttpClient> BrowserAsync(ApiTestHost host, CookieContainer cookies)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoTenantsKeepOtpCookiesSessionsAndBrandIndependent(bool dedicatedDomains)
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        string hostA = $"a-{Guid.NewGuid():N}.example.test";
+        string hostB = $"b-{Guid.NewGuid():N}.example.test";
+        if (dedicatedDomains)
+        {
+            await using OrgDbContext org = OrgDbContext.Create(connection);
+            org.AddRange(new TenantDomain(hostA, data.A.Broker.TenantId, true),
+                new TenantDomain(hostB, data.B.Broker.TenantId, true));
+            await org.SaveChangesAsync(Cancel);
+        }
+
+        await using ApiTestHost host = await HostAsync(connection, data, proxy: dedicatedDomains);
+        await using IamDbContext iam = IamDbContext.Create(connection);
+        string mobile = NewMobile();
+        Guid phoneId = Guid.NewGuid();
+        PhoneProtector phones = host.Services.GetRequiredService<PhoneProtector>();
+        DateTimeOffset now = host.Clock.GetUtcNow();
+        iam.PhoneCredentials.Add(new PhoneCredential
+        {
+            PhoneCredentialId = phoneId, AccountId = data.A.Broker.AccountId, NormalizedPhoneKey = phones.LookupKey(mobile),
+            ProtectedPhone = phones.Protect(phoneId, mobile), BindingState = "Current", VerifiedAt = now, ValidFrom = now,
+        });
+        await iam.SaveChangesAsync(Cancel);
+
+        string scopeA = dedicatedDomains ? string.Empty : ScopeA;
+        string scopeB = dedicatedDomains ? string.Empty : ScopeB;
+        CookieContainer cookiesA = new();
+        CookieContainer cookiesB = dedicatedDomains ? new() : cookiesA;
+        using HttpClient a = await TenantBrowserAsync(cookiesA, scopeA, hostA);
+        using HttpClient b = await TenantBrowserAsync(cookiesB, scopeB, hostB);
+        using HttpResponseMessage startA = await StartAsync(a, mobile, scopeA);
+        await AssertAcceptedAsync(startA);
+        string codeA = host.Codes.Latest;
+        string challengeA = IssuedCookie(startA, ChallengeName(data.A));
+
+        // Even if a browser presents A's challenge under B's name, B cannot consume it.
+        SetCookie(cookiesB, host, ChallengeName(data.B), challengeA);
+        using HttpResponseMessage wrongOtp = await CompleteAsync(b, mobile, codeA, scopeB);
+        await AssertProblemAsync(wrongOtp, HttpStatusCode.Unauthorized, "otp_rejected");
+        using HttpResponseMessage startB = await b.PostAsJsonAsync(scopeB + SignInPath,
+            new { mobile, tenantId = data.A.Broker.TenantId }, Cancel);
+        await AssertAcceptedAsync(startB);
+        string codeB = host.Codes.Latest;
+        Assert.NotEqual(ChallengeName(data.A), ChallengeName(data.B));
+
+        using HttpResponseMessage completedA = await CompleteAsync(a, mobile, codeA, scopeA);
+        Assert.Equal(HttpStatusCode.NoContent, completedA.StatusCode);
+        string sessionA = IssuedCookie(completedA, SessionCookie.PersonalCookieName(Destination(data.A)));
+        SetCookie(cookiesB, host, SessionCookie.PersonalCookieName(Destination(data.B)), sessionA);
+        using HttpResponseMessage stolen = await b.GetAsync(scopeB + SessionPath, Cancel);
+        await AssertProblemAsync(stolen, HttpStatusCode.Unauthorized, "authentication_required");
+        await ApiTestHost.AddCsrfTokenAsync(b, scopeB + "/api/auth/antiforgery");
+        using HttpResponseMessage completedB = await b.PostAsJsonAsync(scopeB + OtpPath,
+            new { mobile, code = codeB, tenantId = data.A.Broker.TenantId }, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, completedB.StatusCode);
+
+        await AssertBrandAsync(a, scopeA, "Synthetic brand A");
+        await AssertBrandAsync(b, scopeB, "Synthetic brand B");
+        if (dedicatedDomains)
+        {
+            using HttpResponseMessage privateResource = await a.GetAsync("/api/cases", Cancel);
+            Assert.Equal(HttpStatusCode.Forbidden, privateResource.StatusCode);
+        }
+
+        await ApiTestHost.AddCsrfTokenAsync(a, scopeA + "/api/auth/antiforgery");
+        using HttpResponseMessage signOut = await a.PostAsync(scopeA + "/api/auth/sign-out-all", null, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, signOut.StatusCode);
+        using HttpResponseMessage signedOut = await a.GetAsync(scopeA + SessionPath, Cancel);
+        Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
+        await AssertBrandAsync(b, scopeB, "Synthetic brand B");
+        ReferenceSession[] sessions = await iam.ReferenceSessions
+            .Where(x => x.AccountId == data.A.Broker.AccountId).ToArrayAsync(Cancel);
+        Assert.Equal(2, sessions.Length);
+        Assert.All(sessions, session => Assert.Null(session.MembershipId));
+        Assert.Equal(data.B.Broker.TenantId, Assert.Single(sessions, x => x.SessionState == "Active").PersonalTenantId);
+
+        async Task<HttpClient> TenantBrowserAsync(CookieContainer cookies, string scope, string domain)
+        {
+            HttpClient client = host.Anonymous(cookies);
+            if (dedicatedDomains)
+            {
+                client.DefaultRequestHeaders.Host = "ingress.internal.test";
+                client.DefaultRequestHeaders.Add("X-Forwarded-Host", domain);
+                client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+            }
+            else if (scope == ScopeB)
+            {
+                client.DefaultRequestHeaders.Add("X-Forwarded-Host", hostA);
+                client.DefaultRequestHeaders.Add("X-Tenant-Id", data.A.Broker.TenantId.ToString());
+            }
+            await ApiTestHost.AddCsrfTokenAsync(client, scope + "/api/auth/antiforgery");
+            return client;
+        }
+    }
+
+    private static async Task AssertBrandAsync(HttpClient browser, string scope, string brand)
+    {
+        using HttpResponseMessage response = await browser.GetAsync(scope + SessionPath, Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        JsonElement body = await ReadBodyAsync(response);
+        Assert.Equal(AuthLevels.Otp, body.GetProperty("authLevel").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("organizationName").ValueKind);
+        Assert.Equal(brand, body.GetProperty("brand").GetProperty("productName").GetString());
+        Assert.Equal(3, body.EnumerateObject().Count());
+    }
+
+    private static string IssuedCookie(HttpResponseMessage response, string name) =>
+        Assert.Single(response.Headers.GetValues("Set-Cookie"), x => x.StartsWith(name + "=", StringComparison.Ordinal))
+            .Split(';', 2)[0][(name.Length + 1)..];
+
+    private static async Task<HttpClient> BrowserAsync(ApiTestHost host, CookieContainer cookies, string scope = ScopeA)
     {
         HttpClient browser = host.Anonymous(cookies);
-        await ApiTestHost.AddCsrfTokenAsync(browser);
+        await ApiTestHost.AddCsrfTokenAsync(browser, scope + "/api/auth/antiforgery");
         return browser;
     }
 
-    private static Task<HttpResponseMessage> StartAsync(HttpClient browser, string mobile) =>
-        browser.PostAsJsonAsync(SignInPath, new { mobile }, Cancel);
+    private static Task<HttpResponseMessage> StartAsync(HttpClient browser, string mobile, string scope = ScopeA) =>
+        browser.PostAsJsonAsync(scope + SignInPath, new { mobile }, Cancel);
 
-    private static Task<HttpResponseMessage> CompleteAsync(HttpClient browser, string mobile, string code) =>
-        browser.PostAsJsonAsync(OtpPath, new { mobile, code }, Cancel);
+    private static Task<HttpResponseMessage> CompleteAsync(HttpClient browser, string mobile, string code, string scope = ScopeA) =>
+        browser.PostAsJsonAsync(scope + OtpPath, new { mobile, code }, Cancel);
 
-    private static void SetChallenge(CookieContainer cookies, ApiTestHost host, string value) =>
-        cookies.Add(host.Address, new Cookie(AuthEndpoints.PersonalChallengeCookie, value, "/") { Secure = true });
+    private static void SetCookie(CookieContainer cookies, ApiTestHost host, string name, string value) =>
+        cookies.Add(host.Address, new Cookie(name, value, "/") { Secure = true });
+
+    private static PersonalTenantContext Destination(SeededTenant tenant) =>
+        new(tenant.Broker.TenantId, tenant.Broker.OrganizationId, "Synthetic tenant");
+
+    private static string ChallengeName(SeededTenant tenant) => AuthEndpoints.PersonalChallengeName(Destination(tenant));
+
+    private static Task<ApiTestHost> HostAsync(string connection, TwoTenants data, bool proxy = false)
+    {
+        Dictionary<string, string> configuration = new()
+        {
+            ["Branding:Brokerages:test-a:OrganizationId"] = data.A.Broker.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-a:ProductName"] = "Synthetic brand A",
+            ["Branding:Brokerages:test-b:OrganizationId"] = data.B.Broker.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-b:ProductName"] = "Synthetic brand B",
+        };
+        if (proxy)
+        {
+            configuration["TenantRouting:ProxyHost"] = "ingress.internal.test";
+            configuration["TenantRouting:TrustedProxies:0"] = "127.0.0.1";
+            configuration["AllowedHosts"] = "*";
+        }
+
+        return ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
+        {
+            WithProviders = true,
+            Configuration = configuration,
+        });
+    }
 
     private static async Task AssertAcceptedAsync(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         string cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"),
-            x => x.StartsWith(AuthEndpoints.PersonalChallengeCookie + "=", StringComparison.Ordinal));
+            x => x.StartsWith(AuthEndpoints.PersonalChallengeCookie + "_", StringComparison.Ordinal));
         Assert.Contains("; secure", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("; httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("; samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
