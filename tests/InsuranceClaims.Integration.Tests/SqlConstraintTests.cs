@@ -351,6 +351,7 @@ public sealed class SqlConstraintTests(SqlSchemaFixture schema)
         ReferenceVerifier = RandomNumberGenerator.GetBytes(32),
         AccountId = accountId,
         ContextKind = contextKind,
+        PersonalTenantId = contextKind == "Personal" ? Guid.NewGuid() : null,
         MembershipId = membershipId,
         ActingOrganizationId = organizationId,
         SessionGeneration = 1,

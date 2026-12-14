@@ -311,8 +311,13 @@
 
 - شاخهٔ `dev/atefeh-backend-continuation`، مبنای تسک `b4d5661` و والد Commit تحویل `0c2a27c`. مقصد معتبر دامنه، عضویت‌های قابل انتخاب، چالش MFA، نشست، برند و خروج از همهٔ نشست‌های کارکنان را محدود می‌کند. مسیرهای کارکنان روی میزبان مشترک برقرارند. رفتار دامنه در `auth.json` نسخهٔ `0.6.0` ثبت شد.
 - Migration `20261214081219_BindStaffSessionsToTenant` نشست‌ها و چالش‌های فعال قدیمی کارکنان را که مقصدشان ثبت نشده لغو می‌کند.
-- Locked Restore و Release Build موفق بودند. ۴۳ تست معماری و ۲۳۶ تست هدفمند موفق، صفر شکست و ۶۵ Skip. سناریوهای جدید دو کارگزاری روی SQL آزمایشی با علی اجرا می‌شوند. فرمان در ریشهٔ مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLEXPRESS' -DotnetRoot 'C:\Program Files\dotnet'` است.
+- Locked Restore و Release Build موفق بودند. ۴۳ تست معماری و ۲۳۶ تست هدفمند موفق، صفر شکست و ۶۵ Skip. سناریوهای جدید دو کارگزاری روی SQL آزمایشی با علی اجرا می‌شوند. فرمان در ریشهٔ مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
 
 ## تسک ۰۵-R01 — آزمون خاتمه پرونده
 
 - مبنا `b4d5661`. علت ۴۰۳ در بازبینی مدرک، نبود مجوز `DocumentRequest.Read` در Fixture آزمون خاتمه بود. همان مجوز به Fixture اضافه شد. Build نسخهٔ Release و ۱۴۰ آزمون هدفمند موفق بودند. آزمون SQL در وضعیت Pending Verification با مالک است.
+
+## تسک ۰۶-R01 — اصلاح سه شکست آزمون SQL
+
+- مبنا `70b51cb`. مقدار `PersonalTenantId` در Fixture نشست شخصی تنظیم شد تا قید Tenant در دو آزمون `Context` و `Lifetime` برقرار باشد. `BindStaffSessionsToTenant` به فهرست مستقل Migrationهای IAM افزوده شد.
+- Release Build و ۲۸ آزمون مدل موفق بودند. فیلتر دقیق سه مورد تأیید شد و هر سه بدون اتصال SQL در وضعیت Skip ماندند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
