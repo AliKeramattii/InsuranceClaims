@@ -391,6 +391,50 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/payments/verified": {
+      "post": {
+        "operationId": "RecordVerifiedExternalPayment",
+        "x-permission": "ClaimFinance.Read+ClaimFinance.RecordVerifiedPayment",
+        "x-roles": ["Broker"],
+        "summary": "Record a verified external payment allocated to one authorized claim recipient",
+        "description": "Requires the current accepted claim, approved amount, active relationship, exact scanned receipt and independently verified payer-specific receipt identity and recipient entitlement. A payment awaiting discrepancy review is excluded from paid totals.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["amountRials", "paymentDate", "receiptDocumentId", "receiptVersionId"],
+          "properties": {
+            "amountRials": { "type": "string", "pattern": "^[0-9]{1,19}$" },
+            "paymentDate": { "type": "string", "format": "date" },
+            "receiptDocumentId": { "type": "string", "format": "uuid" },
+            "receiptVersionId": { "type": "string", "format": "uuid" }
+          }
+        } } } },
+        "responses": {
+          "201": {
+            "description": "Payment record created or replayed. A Discrepancy state has no effect on the balance.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Idempotency-Replayed": { "schema": { "type": "string", "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PaymentSummary" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "permission_denied or fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "accepted_claim_required, approved_payment_basis_required, insurer_relationship_unavailable, verified_payment_evidence_unavailable, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/payments/unverified": {
       "post": {
         "operationId": "ReportUnverifiedExternalPayment",

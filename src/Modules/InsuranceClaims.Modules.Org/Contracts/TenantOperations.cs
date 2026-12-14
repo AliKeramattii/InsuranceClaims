@@ -147,6 +147,9 @@ public static class TenantOperations
     public static TenantOperation ReportUnverifiedExternalPayments { get; } =
         new("ClaimFinance.ReportExternalPayment", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation RecordVerifiedExternalPayment { get; } =
+        new("ClaimFinance.RecordVerifiedPayment", "ClaimRequest", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadMembers { get; } =
         new("Member.Read", "Membership", Contracts.RoleTypes.BrokerageAdmin);
 

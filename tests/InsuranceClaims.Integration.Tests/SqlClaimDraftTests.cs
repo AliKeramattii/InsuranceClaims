@@ -48,6 +48,14 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, (await ReadBodyAsync(unknown)).GetProperty("balanceRials").ValueKind);
 
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.RecordVerifiedExternalPayment);
+        broker.DefaultRequestHeaders.Add("If-Match", created.Headers.ETag!.Tag);
+        using HttpResponseMessage prematurity = await broker.PostWithKeyAsync(created.Headers.Location!.OriginalString + "/payments/verified",
+            new { amountRials = "100", paymentDate = "2026-01-01", receiptDocumentId = data.A.DocumentId,
+                receiptVersionId = Guid.NewGuid() }, "synthetic-verified-payment");
+        await AssertProblemAsync(prematurity, HttpStatusCode.Conflict, "accepted_claim_required");
+        broker.DefaultRequestHeaders.Remove("If-Match");
+
         await SeedFinancialVersionsAsync(connectionString, data.A, requestId);
         using HttpResponseMessage response = await broker.GetAsync(path, Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
