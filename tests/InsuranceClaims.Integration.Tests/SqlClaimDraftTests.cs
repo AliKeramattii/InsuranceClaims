@@ -123,6 +123,16 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         using HttpResponseMessage unavailable = await outsider.GetAsync(reportPath, Cancel);
         Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
 
+        const string Queue = "/api/claims/payment-discrepancies?limit=1";
+        using HttpResponseMessage queue = await broker.GetAsync(Queue, Cancel);
+        Assert.Equal(HttpStatusCode.OK, queue.StatusCode);
+        var queued = Assert.Single((await ReadBodyAsync(queue)).GetProperty("items").EnumerateArray());
+        Assert.Equal(discrepancyId, queued.GetProperty("discrepancyId").GetGuid());
+        Assert.Equal(data.A.CaseId, queued.GetProperty("caseId").GetGuid());
+        using HttpResponseMessage unrelatedQueue = await outsider.GetAsync(Queue, Cancel);
+        Assert.Equal(HttpStatusCode.OK, unrelatedQueue.StatusCode);
+        Assert.Empty((await ReadBodyAsync(unrelatedQueue)).GetProperty("items").EnumerateArray());
+
         var decision = new { reason = "Synthetic request to resolve", evidenceDocumentId = data.A.DocumentId,
             evidenceVersionId = Guid.NewGuid() };
         string resolution = $"{reportPath}/{discrepancyId}/resolution";

@@ -7,9 +7,9 @@ internal sealed partial class ClmDbContext
 {
     public DbSet<ClaimPaymentDiscrepancyResolution> DiscrepancyResolutions => Set<ClaimPaymentDiscrepancyResolution>();
 
-    internal IQueryable<ClaimPaymentDiscrepancy> OpenDiscrepancies(Guid caseId) =>
-        PaymentDiscrepancies.Where(report => report.CaseId == caseId && report.State == "Open"
-            && !DiscrepancyResolutions.Any(decision => decision.CaseId == caseId && decision.RequestId == report.RequestId
+    internal IQueryable<ClaimPaymentDiscrepancy> OpenDiscrepancies(Guid? caseId = null) =>
+        PaymentDiscrepancies.Where(report => (caseId == null || report.CaseId == caseId) && report.State == "Open"
+            && !DiscrepancyResolutions.Any(decision => decision.CaseId == report.CaseId && decision.RequestId == report.RequestId
                 && decision.PaymentId == report.PaymentId && decision.DiscrepancyId == report.DiscrepancyId));
 
     private void ConfigureDiscrepancyResolution(ModelBuilder modelBuilder)

@@ -82,6 +82,7 @@ public sealed class OpenApiContractTests
             }
 
             if (endpoint.Path.StartsWith("/api/cases", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/claims", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/members", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/assi", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/assessment-offers", StringComparison.Ordinal)

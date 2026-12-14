@@ -75,6 +75,7 @@ public sealed class AuthorizationPolicyTests
             "POST /api/cases/{caseId:guid}/reopen -> Case.Reopen",
             "POST /api/cases/{caseId:guid}/close -> Case.Close",
             "GET /api/cases/{caseId:guid}/closure-readiness -> Case.Read+ClaimFinance.Read",
+            "GET /api/claims/payment-discrepancies -> Case.Read+ClaimFinance.Read",
             "GET /api/organization/relationships -> Relationship.Read",
             "POST /api/organization/relationships/{relationshipId:guid}/approve -> Relationship.Approve",
             "GET /api/insurer/organization-relationships -> Relationship.Read",
