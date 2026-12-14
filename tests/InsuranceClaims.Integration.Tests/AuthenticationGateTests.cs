@@ -27,7 +27,7 @@ public sealed class AuthenticationGateTests
     private const string PersonalOtpPath = "/api/auth/personal/otp";
     private const string SyntheticMobile = "+12025550134";
     private const string PersonalScope = "/b/synthetic";
-    private static readonly PersonalTenantContext PersonalTenant = new(Guid.NewGuid(), Guid.NewGuid(), "Synthetic tenant");
+    private static readonly TenantRequestContext PersonalTenant = new(Guid.NewGuid(), Guid.NewGuid(), "Synthetic tenant");
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

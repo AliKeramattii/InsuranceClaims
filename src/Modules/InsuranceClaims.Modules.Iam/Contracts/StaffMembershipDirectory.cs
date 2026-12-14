@@ -7,7 +7,8 @@ namespace InsuranceClaims.Modules.Iam.Contracts;
 public interface IStaffMembershipDirectory
 {
     /// <summary>Memberships that are active and in effect now, in an active organization.</summary>
-    Task<IReadOnlyList<StaffMembership>> FindActiveAsync(Guid accountId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StaffMembership>> FindActiveAsync(
+        Guid accountId, CancellationToken cancellationToken, Guid? organizationId = null);
 
     /// <summary>
     /// Whether the membership's current roles and permissions require the SMS code (ADR-087).

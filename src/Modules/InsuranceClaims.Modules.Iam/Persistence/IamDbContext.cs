@@ -105,6 +105,8 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
                     "([PurposeCode] = 'PersonalSignIn' AND [PersonalPhoneKey] IS NOT NULL "
                     + "AND ([PersonalTenantId] IS NOT NULL OR [ChallengeState] <> 'Active')) "
                     + "OR ([PurposeCode] <> 'PersonalSignIn' AND [PersonalTenantId] IS NULL)");
+                t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_StaffTenant",
+                    "[StaffTenantId] IS NULL OR [PurposeCode] = 'StaffSignIn'");
                 t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_Consumed",
                     "([ChallengeState] = 'Consumed' AND [ConsumedAt] IS NOT NULL) OR ([ChallengeState] <> 'Consumed' AND [ConsumedAt] IS NULL)");
             });
@@ -133,6 +135,8 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_PersonalTenant",
                     "([ContextKind] = 'Personal' AND ([PersonalTenantId] IS NOT NULL OR [SessionState] <> 'Active')) "
                     + "OR ([ContextKind] = 'Organization' AND [PersonalTenantId] IS NULL)");
+                t.HasCheckConstraint("CK_Iam_ReferenceSession_StaffTenant",
+                    "[StaffTenantId] IS NULL OR [ContextKind] = 'Organization'");
                 // Absolute ceiling: personal 2 hours, organization 8 hours (ADR-082).
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_Lifetime",
                     "[AbsoluteExpiresAt] > [EstablishedAt] AND [AbsoluteExpiresAt] <= DATEADD(hour, CASE [ContextKind] WHEN 'Personal' THEN 2 ELSE 8 END, [EstablishedAt]) AND [IdleExpiresAt] <= [AbsoluteExpiresAt]");

@@ -75,7 +75,7 @@ internal static class ApiAntiforgery
     private sealed class TenantAntiforgeryData : IAntiforgeryAdditionalDataProvider
     {
         public string GetAdditionalData(HttpContext context) =>
-            context.Features.Get<PersonalTenantContext>()?.CookieSuffix ?? string.Empty;
+            context.Features.Get<TenantRequestContext>()?.CookieSuffix ?? string.Empty;
 
         public bool ValidateAdditionalData(HttpContext context, string additionalData) =>
             string.Equals(GetAdditionalData(context), additionalData, StringComparison.Ordinal);

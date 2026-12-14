@@ -21,7 +21,7 @@ internal sealed class PersonalSignIn(
     internal static string? NormalizeMobile(string? mobile) =>
         mobile is { Length: > 0 and <= MaxMobileLength } ? PhoneNumbers.Normalize(mobile) : null;
 
-    internal async Task<SignInStart> StartAsync(PersonalTenantContext tenant, string mobile, CancellationToken cancellationToken)
+    internal async Task<SignInStart> StartAsync(TenantRequestContext tenant, string mobile, CancellationToken cancellationToken)
     {
         // The request and SMS flow are identical for every number; account resolution follows proof.
         Guid deliveryId = Guid.NewGuid();
@@ -36,7 +36,7 @@ internal sealed class PersonalSignIn(
     }
 
     internal async Task<string?> CompleteAsync(
-        PersonalTenantContext tenant, PendingChallenge pending, string mobile, string code, Guid? previousSessionId,
+        TenantRequestContext tenant, PendingChallenge pending, string mobile, string code, Guid? previousSessionId,
         CancellationToken cancellationToken)
     {
         byte[] key = phones.LookupKey(mobile);

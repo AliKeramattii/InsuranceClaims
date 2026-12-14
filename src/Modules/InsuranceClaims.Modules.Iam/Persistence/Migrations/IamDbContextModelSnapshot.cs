@@ -129,6 +129,9 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("StaffTenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("ChallengeId");
 
                     b.HasIndex("AccountId");
@@ -164,6 +167,8 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_PersonalTenant", "([PurposeCode] = 'PersonalSignIn' AND [PersonalPhoneKey] IS NOT NULL AND ([PersonalTenantId] IS NOT NULL OR [ChallengeState] <> 'Active')) OR ([PurposeCode] <> 'PersonalSignIn' AND [PersonalTenantId] IS NULL)");
 
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_ResendEligibleAt_Utc", "DATEPART(tzoffset, [ResendEligibleAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_StaffTenant", "[StaffTenantId] IS NULL OR [PurposeCode] = 'StaffSignIn'");
 
                             t.HasCheckConstraint("CK_Iam_AuthenticationChallenge_State", "[ChallengeState] IN ('Active','Consumed','Revoked','Expired')");
                         });
@@ -299,6 +304,9 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(32)");
 
+                    b.Property<Guid?>("StaffTenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("SessionId");
 
                     b.HasIndex("ReferenceVerifier")
@@ -323,6 +331,8 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                             t.HasCheckConstraint("CK_Iam_ReferenceSession_PersonalTenant", "([ContextKind] = 'Personal' AND ([PersonalTenantId] IS NOT NULL OR [SessionState] <> 'Active')) OR ([ContextKind] = 'Organization' AND [PersonalTenantId] IS NULL)");
 
                             t.HasCheckConstraint("CK_Iam_ReferenceSession_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Iam_ReferenceSession_StaffTenant", "[StaffTenantId] IS NULL OR [ContextKind] = 'Organization'");
 
                             t.HasCheckConstraint("CK_Iam_ReferenceSession_State", "[SessionState] IN ('Active','Rotated','Expired','Revoked')");
                         });

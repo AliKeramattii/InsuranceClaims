@@ -353,7 +353,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     private static void SetCookie(CookieContainer cookies, ApiTestHost host, string name, string value) =>
         cookies.Add(host.Address, new Cookie(name, value, "/") { Secure = true });
 
-    private static PersonalTenantContext Destination(SeededTenant tenant) =>
+    private static TenantRequestContext Destination(SeededTenant tenant) =>
         new(tenant.Broker.TenantId, tenant.Broker.OrganizationId, "Synthetic tenant");
 
     private static string ChallengeName(SeededTenant tenant) => AuthEndpoints.PersonalChallengeName(Destination(tenant));

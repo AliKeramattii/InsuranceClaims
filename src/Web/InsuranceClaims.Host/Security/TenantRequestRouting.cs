@@ -106,7 +106,7 @@ internal sealed class TenantRequestRouting
             }
 
             http.Features.Set(destination);
-            http.Features.Set(new PersonalTenantContext(destination.TenantId, destination.OrganizationId, destination.DisplayName));
+            http.Features.Set(new TenantRequestContext(destination.TenantId, destination.OrganizationId, destination.DisplayName));
         }
         else if (http.Request.Path.StartsWithSegments("/b", out PathString tail)
             && tail.Value is { Length: > 2 } path && path.IndexOf('/', 1) is > 1 and var end
@@ -124,7 +124,7 @@ internal sealed class TenantRequestRouting
                 return;
             }
 
-            http.Features.Set(new PersonalTenantContext(
+            http.Features.Set(new TenantRequestContext(
                 destination.TenantId, destination.OrganizationId, destination.DisplayName, PathScoped: true));
             http.Request.PathBase = http.Request.PathBase.Add(new PathString("/b" + path[..end]));
             http.Request.Path = new PathString(path[end..].TrimEnd('/'));

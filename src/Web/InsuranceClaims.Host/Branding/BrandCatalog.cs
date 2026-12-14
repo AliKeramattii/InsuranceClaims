@@ -20,7 +20,7 @@ internal sealed class BrandCatalog(IConfiguration configuration, IServiceProvide
 
     internal Task<OrganizationBrand> ForRequestAsync(HttpContext http)
     {
-        if (http.Features.Get<PersonalTenantContext>() is { } destination)
+        if (http.Features.Get<TenantRequestContext>() is { } destination)
         {
             http.Response.Headers.CacheControl = "no-store";
             return ForTenantAsync(destination, http.RequestAborted);
@@ -42,7 +42,7 @@ internal sealed class BrandCatalog(IConfiguration configuration, IServiceProvide
             (organizationId is Guid owner ? FindBrokerage(owner) : null) ?? Read(configuration.GetSection(Platform), null),
             organizationId, cancellationToken);
 
-    public Task<OrganizationBrand> ForTenantAsync(PersonalTenantContext tenant, CancellationToken cancellationToken)
+    public Task<OrganizationBrand> ForTenantAsync(TenantRequestContext tenant, CancellationToken cancellationToken)
     {
         OrganizationBrand brand = FindBrokerage(tenant.OrganizationId)
             ?? new(null, tenant.DisplayName, null, null, null);

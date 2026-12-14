@@ -33,7 +33,7 @@ internal static class SessionCookie
             return PersonalScheme;
         }
 
-        PersonalTenantContext? tenant = http.Features.Get<PersonalTenantContext>();
+        TenantRequestContext? tenant = http.Features.Get<TenantRequestContext>();
         return tenant is not null && (tenant.PathScoped
             || (http.Request.Cookies.ContainsKey(PersonalCookieName(tenant))
                 && !path.StartsWithSegments("/api/auth/staff")
@@ -41,7 +41,7 @@ internal static class SessionCookie
             ? PersonalScheme : Scheme;
     }
 
-    internal static string PersonalCookieName(PersonalTenantContext tenant) => $"{PersonalName}_{tenant.CookieSuffix}";
+    internal static string PersonalCookieName(TenantRequestContext tenant) => $"{PersonalName}_{tenant.CookieSuffix}";
 
     internal static void Configure(CookieAuthenticationOptions options)
     {
@@ -79,12 +79,12 @@ internal static class SessionCookie
     private static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
         bool personal = context.Scheme.Name == PersonalScheme;
-        PersonalTenantContext? tenant = context.HttpContext.Features.Get<PersonalTenantContext>();
+        TenantRequestContext? tenant = context.HttpContext.Features.Get<TenantRequestContext>();
         string? reference = context.Principal?.FindFirstValue(ReferenceClaim);
         SessionIdentity? session = reference is null || (personal && tenant is null)
             ? null
             : await context.HttpContext.RequestServices.GetRequiredService<SessionService>()
-                .ValidateAsync(reference, personal ? tenant!.TenantId : null, context.HttpContext.RequestAborted);
+                .ValidateAsync(reference, personal, tenant, context.HttpContext.RequestAborted);
 
         if (session is null)
         {
@@ -114,19 +114,19 @@ internal static class SessionCookie
         private readonly ChunkingCookieManager cookies = new();
 
         public string? GetRequestCookie(HttpContext context, string key) =>
-            context.Features.Get<PersonalTenantContext>() is { } tenant
+            context.Features.Get<TenantRequestContext>() is { } tenant
                 ? cookies.GetRequestCookie(context, PersonalCookieName(tenant)) : null;
 
         public void AppendResponseCookie(HttpContext context, string key, string? value, CookieOptions options)
         {
-            PersonalTenantContext tenant = context.Features.Get<PersonalTenantContext>()
+            TenantRequestContext tenant = context.Features.Get<TenantRequestContext>()
                 ?? throw new InvalidOperationException("A personal session requires a verified tenant.");
             cookies.AppendResponseCookie(context, PersonalCookieName(tenant), value, options);
         }
 
         public void DeleteCookie(HttpContext context, string key, CookieOptions options)
         {
-            if (context.Features.Get<PersonalTenantContext>() is { } tenant)
+            if (context.Features.Get<TenantRequestContext>() is { } tenant)
             {
                 cookies.DeleteCookie(context, PersonalCookieName(tenant), options);
             }

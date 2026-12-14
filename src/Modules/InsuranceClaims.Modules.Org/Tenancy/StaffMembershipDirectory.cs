@@ -21,7 +21,7 @@ internal sealed class StaffMembershipDirectory(
             .SingleOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<StaffMembership>> FindActiveAsync(
-        Guid accountId, CancellationToken cancellationToken)
+        Guid accountId, CancellationToken cancellationToken, Guid? organizationId = null)
     {
         DateTimeOffset now = clock.GetUtcNow();
 
@@ -30,6 +30,7 @@ internal sealed class StaffMembershipDirectory(
             join organization in database.Organizations
                 on membership.OrganizationId equals organization.OrganizationId
             where membership.AccountId == accountId
+                && (organizationId == null || membership.OrganizationId == organizationId)
                 && membership.MembershipState == "Active"
                 && membership.EffectiveFrom != null && membership.EffectiveFrom <= now
                 && (membership.EffectiveUntil == null || now < membership.EffectiveUntil)

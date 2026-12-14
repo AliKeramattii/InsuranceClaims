@@ -56,6 +56,7 @@ internal sealed partial class StaffSignIn(
         string password,
         string captchaResponse,
         Guid? membershipId,
+        TenantRequestContext? destination,
         CancellationToken cancellationToken)
     {
         if (!captcha.IsConfigured || !delivery.IsConfigured || !codes.IsConfigured)
@@ -110,7 +111,7 @@ internal sealed partial class StaffSignIn(
         }
 
         IReadOnlyList<StaffMembership> memberships =
-            await directory.FindActiveAsync(credential.AccountId, cancellationToken);
+            await directory.FindActiveAsync(credential.AccountId, cancellationToken, destination?.OrganizationId);
         if (membershipId is null && memberships.Count > 1)
         {
             return new(SignInOutcome.MembershipSelectionRequired, Memberships: memberships);
@@ -133,7 +134,8 @@ internal sealed partial class StaffSignIn(
         PhoneCredential? phone = await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
         return phone is null
             ? await RefuseAsync("NoVerifiedPhone", credential.AccountId, cancellationToken)
-            : await challenges.IssueAsync(OtpTarget.Registered(phone), Purpose, chosen.MembershipId, cancellationToken);
+            : await challenges.IssueAsync(OtpTarget.Registered(phone), Purpose, chosen.MembershipId, cancellationToken,
+                staffTenantId: destination?.TenantId);
     }
 
     private async Task<SignInStart> RefuseAsync(string reason, Guid? accountId, CancellationToken cancellationToken)
@@ -147,16 +149,18 @@ internal sealed partial class StaffSignIn(
     /// locked, another browser, or an account or membership that is no longer valid.
     /// </summary>
     internal async Task<VerifiedStaff?> CompleteAsync(
-        PendingChallenge pending, string code, CancellationToken cancellationToken)
+        PendingChallenge pending, string code, TenantRequestContext? destination, CancellationToken cancellationToken)
     {
         if (!codes.IsConfigured)
         {
             return null;
         }
 
+        Guid? tenantId = destination?.TenantId;
         AuthenticationChallenge? challenge = await database.AuthenticationChallenges.AsNoTracking()
             .SingleOrDefaultAsync(
-                x => x.ChallengeId == pending.ChallengeId && x.PurposeCode == Purpose, cancellationToken);
+                x => x.ChallengeId == pending.ChallengeId && x.PurposeCode == Purpose && x.StaffTenantId == tenantId,
+                cancellationToken);
         if (challenge?.OtpVerifier is not byte[] expected
             || challenge.AccountId is not Guid accountId
             || !CryptographicOperations.FixedTimeEquals(challenge.ContextBinding, pending.Binding())
@@ -172,7 +176,7 @@ internal sealed partial class StaffSignIn(
         bool credentialActive = await database.StaffCredentials.AnyAsync(
             x => x.AccountId == accountId && x.RevokedAt == null && x.CredentialState == Active,
             cancellationToken);
-        StaffMembership? membership = (await directory.FindActiveAsync(accountId, cancellationToken))
+        StaffMembership? membership = (await directory.FindActiveAsync(accountId, cancellationToken, destination?.OrganizationId))
             .SingleOrDefault(x => x.MembershipId == pending.MembershipId);
 
         if (credentialActive && membership is not null

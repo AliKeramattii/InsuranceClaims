@@ -60,6 +60,7 @@ internal sealed class AuthenticationChallenge
     public required byte[] ContextBinding { get; set; }
     public byte[]? PersonalPhoneKey { get; set; }
     public Guid? PersonalTenantId { get; init; }
+    public Guid? StaffTenantId { get; init; }
     public string? FactorEvidenceRef { get; set; }
     public string? CaptchaResultRef { get; set; }
     public int ChallengeGeneration { get; set; }
@@ -91,6 +92,7 @@ internal sealed class ReferenceSession
     public Guid? MembershipId { get; set; }
     public Guid? ActingOrganizationId { get; set; }
     public Guid? PersonalTenantId { get; init; }
+    public Guid? StaffTenantId { get; init; }
 
     public int SessionGeneration { get; set; }
     public int AccountGenerationAtIssue { get; set; }

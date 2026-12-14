@@ -78,15 +78,15 @@ internal static class AuthEndpoints
         }
 
         StaffMembership? membership = null;
-        PersonalTenantContext? destination = http.Features.Get<PersonalTenantContext>();
+        TenantRequestContext? destination = http.Features.Get<TenantRequestContext>();
         if (Guid.TryParse(http.User.FindFirstValue(SessionClaimTypes.MembershipId), out Guid membershipId))
         {
             // Resolved only now: a parameter would create data services for an anonymous caller too.
             IReadOnlyList<StaffMembership> memberships = await http.RequestServices
                 .GetRequiredService<IStaffMembershipDirectory>()
-                .FindActiveAsync(accountId, cancellationToken);
+                .FindActiveAsync(accountId, cancellationToken, destination?.OrganizationId);
             membership = memberships.SingleOrDefault(x => x.MembershipId == membershipId);
-            if (membership is null || (destination is not null && destination.OrganizationId != membership.OrganizationId))
+            if (membership is null)
             {
                 return Problem(StatusCodes.Status403Forbidden, "access_denied");
             }
@@ -94,7 +94,7 @@ internal static class AuthEndpoints
 
         http.Response.Headers.CacheControl = "no-store";
         IOrganizationBrandSource brands = http.RequestServices.GetRequiredService<IOrganizationBrandSource>();
-        OrganizationBrand brand = membership is null && destination is not null
+        OrganizationBrand brand = destination is not null
             ? await brands.ForTenantAsync(destination, cancellationToken)
             : await brands.ForAsync(membership?.OrganizationId, cancellationToken);
         return Results.Ok(new SessionResponse(
@@ -110,6 +110,7 @@ internal static class AuthEndpoints
         SessionService sessions,
         CancellationToken cancellationToken)
     {
+        http.Response.Headers.CacheControl = "no-store";
         if (request.LoginIdentifier is not { Length: > 0 and <= AuthenticationPolicy.MaxLoginIdentifierLength }
             || request.Password is not { Length: > 0 and <= AuthenticationPolicy.MaxPasswordLength }
             || request.CaptchaResponse is not { Length: > 0 and <= 4096 })
@@ -119,7 +120,7 @@ internal static class AuthEndpoints
 
         SignInStart start = await signIn.StartAsync(
             request.LoginIdentifier, request.Password, request.CaptchaResponse, request.MembershipId,
-            cancellationToken);
+            http.Features.Get<TenantRequestContext>(), cancellationToken);
 
         switch (start.Outcome)
         {
@@ -153,13 +154,15 @@ internal static class AuthEndpoints
         SessionService sessions,
         CancellationToken cancellationToken)
     {
+        http.Response.Headers.CacheControl = "no-store";
         PendingChallenge? pending = PendingChallenge.Parse(http.Request.Cookies[ChallengeCookie]);
         if (pending is null || request.Code is not string code || !OtpCodes.IsWellFormed(code))
         {
             return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
         }
 
-        VerifiedStaff? staff = await signIn.CompleteAsync(pending, code, cancellationToken);
+        VerifiedStaff? staff = await signIn.CompleteAsync(
+            pending, code, http.Features.Get<TenantRequestContext>(), cancellationToken);
         if (staff is null)
         {
             return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
@@ -173,7 +176,7 @@ internal static class AuthEndpoints
         PersonalSignInRequest request, HttpContext http, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
-        if (http.Features.Get<PersonalTenantContext>() is not { } tenant)
+        if (http.Features.Get<TenantRequestContext>() is not { } tenant)
         {
             return Problem(StatusCodes.Status404NotFound, "tenant_host_unavailable");
         }
@@ -207,7 +210,7 @@ internal static class AuthEndpoints
         PersonalOtpRequest request, HttpContext http, CancellationToken cancellationToken)
     {
         http.Response.Headers.CacheControl = "no-store";
-        if (http.Features.Get<PersonalTenantContext>() is not { } tenant)
+        if (http.Features.Get<TenantRequestContext>() is not { } tenant)
         {
             return Problem(StatusCodes.Status404NotFound, "tenant_host_unavailable");
         }
@@ -235,7 +238,7 @@ internal static class AuthEndpoints
         return Results.NoContent();
     }
 
-    internal static string PersonalChallengeName(PersonalTenantContext tenant) =>
+    internal static string PersonalChallengeName(TenantRequestContext tenant) =>
         $"{PersonalChallengeCookie}_{tenant.CookieSuffix}";
 
     /// <summary>Signing in always makes a new session; one this browser already held is closed.</summary>
@@ -246,14 +249,9 @@ internal static class AuthEndpoints
         string authLevel,
         CancellationToken cancellationToken)
     {
-        if (CurrentSessionId(http) is Guid previous)
-        {
-            await sessions.CloseAsync(previous, "Rotated", "SignedInAgain", cancellationToken);
-        }
-
         string reference = await sessions.IssueAsync(
             staff.AccountId, staff.Membership.MembershipId, staff.Membership.OrganizationId, authLevel,
-            cancellationToken);
+            cancellationToken, http.Features.Get<TenantRequestContext>(), CurrentSessionId(http));
         await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
         http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions());
     }
@@ -283,10 +281,9 @@ internal static class AuthEndpoints
             return Problem(StatusCodes.Status401Unauthorized, "authentication_required");
         }
 
-        Guid? personalTenantId = http.User.Identity?.AuthenticationType == SessionCookie.PersonalScheme
-            ? http.Features.Get<PersonalTenantContext>()!.TenantId : null;
+        bool personal = http.User.Identity?.AuthenticationType == SessionCookie.PersonalScheme;
         await http.RequestServices.GetRequiredService<SessionService>()
-            .CloseAllAsync(accountId, sessionId, personalTenantId, cancellationToken);
+            .CloseAllAsync(accountId, sessionId, personal, http.Features.Get<TenantRequestContext>(), cancellationToken);
         await http.SignOutAsync(SessionCookie.SelectScheme(http));
         return Results.NoContent();
     }

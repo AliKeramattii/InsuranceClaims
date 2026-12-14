@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -124,6 +125,33 @@ public sealed class TenantDomainTests
         await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.Unauthorized, "authentication_required");
     }
 
+    [Fact]
+    public async Task StaffSignInRequiresTheCsrfTokenOfTheResolvedDomain()
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true);
+        using HttpClient client = host.Anonymous();
+        client.DefaultRequestHeaders.Host = ProxyHost;
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        client.DefaultRequestHeaders.Add("X-Forwarded-Host", DomainA);
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        using HttpResponseMessage ownToken = await SignInAsync();
+        await TenantApiGateTests.AssertProblemAsync(ownToken, HttpStatusCode.BadRequest, "captcha_rejected");
+
+        client.DefaultRequestHeaders.Remove("X-Forwarded-Host");
+        client.DefaultRequestHeaders.Add("X-Forwarded-Host", DomainB);
+        client.DefaultRequestHeaders.Add("X-Tenant-Id", TenantA.TenantId.ToString());
+        using HttpResponseMessage otherToken = await SignInAsync();
+        await TenantApiGateTests.AssertProblemAsync(otherToken, HttpStatusCode.BadRequest, "antiforgery_rejected");
+
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        using HttpResponseMessage correctToken = await SignInAsync();
+        await TenantApiGateTests.AssertProblemAsync(correctToken, HttpStatusCode.BadRequest, "captcha_rejected");
+        Assert.Equal(0, host.Codes.Count);
+
+        Task<HttpResponseMessage> SignInAsync() => client.PostAsJsonAsync("/api/auth/staff/sign-in",
+            new { loginIdentifier = "synthetic", password = "synthetic", captchaResponse = "reject" }, Cancel);
+    }
+
     private static async Task<HttpResponseMessage> ForwardAsync(
         HttpClient client, string? forwardedHost, string path, string scheme = "https")
     {
@@ -138,7 +166,8 @@ public sealed class TenantDomainTests
         return await client.SendAsync(request, Cancel);
     }
 
-    private static Task<ApiTestHost> HostAsync(string? trustedProxy = null, bool plainHttp = false)
+    private static Task<ApiTestHost> HostAsync(
+        string? trustedProxy = null, bool plainHttp = false, bool withProviders = false)
     {
         Dictionary<string, string> configuration = new()
         {
@@ -154,10 +183,13 @@ public sealed class TenantDomainTests
             configuration["TenantRouting:TrustedProxies:0"] = trustedProxy;
         }
 
-        return ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        // A rejected CAPTCHA never opens this connection.
+        string? connection = withProviders ? "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True" : null;
+        return ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
         {
             ServeUi = true,
             PlainHttp = plainHttp,
+            WithProviders = withProviders,
             UseSni = !plainHttp,
             Configuration = configuration,
             ConfigureServices = services => services.AddSingleton<ITenantDomainDirectory, TestDomains>(),

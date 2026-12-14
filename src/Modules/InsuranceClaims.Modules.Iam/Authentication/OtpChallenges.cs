@@ -76,7 +76,7 @@ internal sealed partial class OtpChallenges(
 
     internal async Task<SignInStart> IssueAsync(
         OtpTarget target, string purpose, Guid membershipId, CancellationToken cancellationToken,
-        Func<PendingChallenge, byte[]>? bind = null)
+        Func<PendingChallenge, byte[]>? bind = null, Guid? staffTenantId = null)
     {
         DateTimeOffset now = clock.GetUtcNow();
         PendingChallenge pending = PendingChallenge.Create(membershipId, now + AuthenticationPolicy.OtpLifetime);
@@ -123,6 +123,7 @@ internal sealed partial class OtpChallenges(
                 PurposeCode = purpose,
                 PersonalPhoneKey = target.PersonalPhoneKey,
                 PersonalTenantId = target.PersonalTenantId,
+                StaffTenantId = staffTenantId,
                 ContextBinding = bind?.Invoke(pending) ?? pending.Binding(),
                 ChallengeGeneration = (previous?.ChallengeGeneration ?? 0) + 1,
                 OtpVerifier = codes.Verifier(pending.ChallengeId, code),
