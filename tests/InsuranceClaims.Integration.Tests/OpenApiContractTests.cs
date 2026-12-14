@@ -68,7 +68,9 @@ public sealed class OpenApiContractTests
                 or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship" or "ReviewDocumentRequestItem"
                 or "DeactivateTenantDomain" or "ApprovePersonalCaseGrant" or "RevokePersonalCaseGrant" or "SubmitPersonalDocumentResponse"
                 or "ResolveClaimPaymentDiscrepancy" or "RecordVerifiedExternalPayment"
-                or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement";
+                or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement"
+                or "CreatePlatformOrganization" or "AssignInitialOrganizationAdmin" or "PreviewPlatformOrganizationBrand"
+                or "PublishPlatformOrganizationBrand" or "RollbackPlatformOrganizationBrand" or "ResetPlatformOrganizationBrand";
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
@@ -89,6 +91,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/assessment-offers", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/organization", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/platform/organizations", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/brand", StringComparison.Ordinal))
             {
                 Assert.Contains("403", operation.Statuses);
@@ -165,7 +168,8 @@ public sealed class OpenApiContractTests
                     .Replace("{relationshipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{domainId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-                    .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
+                    .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{organizationId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 
             using HttpResponseMessage response = await client.SendAsync(request, Cancel);
 

@@ -25,7 +25,7 @@ internal sealed record SignInStart(
     IReadOnlyList<StaffMembership>? Memberships = null,
     VerifiedStaff? Staff = null);
 
-internal sealed record VerifiedStaff(Guid AccountId, StaffMembership Membership);
+internal sealed record VerifiedStaff(Guid AccountId, StaffMembership? Membership, Guid? PlatformGrantId = null);
 
 /// <summary>
 /// Staff sign-in: CAPTCHA and password, then, for a membership in the MFA scope of ADR-087, a code
@@ -44,9 +44,11 @@ internal sealed partial class StaffSignIn(
     IOtpDelivery delivery,
     IStaffMembershipDirectory directory,
     IAuditTrail audit,
-    ILogger<StaffSignIn> logger)
+    ILogger<StaffSignIn> logger,
+    PlatformGrants platformGrants)
 {
     private const string Purpose = "StaffSignIn";
+    private const string PlatformPurpose = "PlatformSignIn";
     private const string Active = "Active";
 
     internal static string NormalizeLogin(string loginIdentifier) => loginIdentifier.Trim().ToLowerInvariant();
@@ -57,7 +59,7 @@ internal sealed partial class StaffSignIn(
         string captchaResponse,
         Guid? membershipId,
         TenantRequestContext? destination,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool platform = false)
     {
         if (!captcha.IsConfigured || !delivery.IsConfigured || !codes.IsConfigured)
         {
@@ -110,6 +112,17 @@ internal sealed partial class StaffSignIn(
             return await RefuseAsync("AccountNotActive", credential.AccountId, cancellationToken);
         }
 
+        if (platform)
+        {
+            Guid? grantId = await platformGrants.FindCurrentAsync(credential.AccountId, cancellationToken);
+            PhoneCredential? platformPhone = grantId is null ? null
+                : await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
+            return platformPhone is null
+                ? await RefuseAsync("NoUsablePlatformAuthority", credential.AccountId, cancellationToken)
+                : await challenges.IssueAsync(OtpTarget.Registered(platformPhone), PlatformPurpose,
+                    grantId!.Value, cancellationToken);
+        }
+
         IReadOnlyList<StaffMembership> memberships =
             await directory.FindActiveAsync(credential.AccountId, cancellationToken, destination?.OrganizationId);
         if (membershipId is null && memberships.Count > 1)
@@ -157,9 +170,11 @@ internal sealed partial class StaffSignIn(
         }
 
         Guid? tenantId = destination?.TenantId;
+        bool allowPlatform = destination is null;
         AuthenticationChallenge? challenge = await database.AuthenticationChallenges.AsNoTracking()
             .SingleOrDefaultAsync(
-                x => x.ChallengeId == pending.ChallengeId && x.PurposeCode == Purpose && x.StaffTenantId == tenantId,
+                x => x.ChallengeId == pending.ChallengeId && x.StaffTenantId == tenantId
+                    && (x.PurposeCode == Purpose || (allowPlatform && x.PurposeCode == PlatformPurpose)),
                 cancellationToken);
         if (challenge?.OtpVerifier is not byte[] expected
             || challenge.AccountId is not Guid accountId
@@ -176,6 +191,20 @@ internal sealed partial class StaffSignIn(
         bool credentialActive = await database.StaffCredentials.AnyAsync(
             x => x.AccountId == accountId && x.RevokedAt == null && x.CredentialState == Active,
             cancellationToken);
+        if (challenge.PurposeCode == PlatformPurpose)
+        {
+            if (credentialActive && await IsAccountActiveAsync(accountId, cancellationToken)
+                && await platformGrants.FindCurrentAsync(accountId, cancellationToken) == pending.MembershipId
+                && (await VerifiedPhoneAsync(accountId, cancellationToken))?.PhoneCredentialId == challenge.PhoneCredentialId)
+            {
+                return new VerifiedStaff(accountId, null, pending.MembershipId);
+            }
+
+            await audit.RecordRefusalAsync(
+                new AuditRefusal("Session.SignInCode", "NoLongerEligible", accountId), cancellationToken);
+            return null;
+        }
+
         StaffMembership? membership = (await directory.FindActiveAsync(accountId, cancellationToken, destination?.OrganizationId))
             .SingleOrDefault(x => x.MembershipId == pending.MembershipId);
 
@@ -229,7 +258,7 @@ internal sealed partial class StaffSignIn(
     /// account, which settles two requests arriving together.
     /// </summary>
     internal async Task<SignInStart> StartFreshCodeAsync(Guid accountId, Guid membershipId, string captchaResponse,
-        Func<PendingChallenge, byte[]> bind, CancellationToken cancellationToken)
+        Func<PendingChallenge, byte[]> bind, CancellationToken cancellationToken, bool platform = false)
     {
         if (!captcha.IsConfigured || !delivery.IsConfigured || !codes.IsConfigured)
         {
@@ -239,7 +268,10 @@ internal sealed partial class StaffSignIn(
         {
             return new(SignInOutcome.CaptchaRejected);
         }
-        if (!(await directory.FindActiveAsync(accountId, cancellationToken)).Any(x => x.MembershipId == membershipId))
+        bool eligible = platform
+            ? await platformGrants.FindCurrentAsync(accountId, cancellationToken) == membershipId
+            : (await directory.FindActiveAsync(accountId, cancellationToken)).Any(x => x.MembershipId == membershipId);
+        if (!eligible)
         {
             return new(SignInOutcome.InvalidCredentials);
         }

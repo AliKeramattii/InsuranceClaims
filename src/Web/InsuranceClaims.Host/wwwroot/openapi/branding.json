@@ -2,10 +2,79 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Brokerage Branding",
-    "version": "0.1.0",
-    "description": "Theme colors for the current brokerage. A brokerage administrator needs the listed permission and an MFA-backed session. Publishing, restoring, and resetting create new immutable publication versions."
+    "version": "0.2.0",
+    "description": "Theme colors for the current brokerage. A brokerage administrator needs the listed permission and an MFA-backed session. Publishing, restoring, and resetting create new immutable publication versions. Platform routes require a separate shared-host Platform Super Admin session and fresh MFA for mutations."
   },
   "paths": {
+    "/api/platform/organizations/{organizationId}/brand": {
+      "get": {
+        "operationId": "GetPlatformOrganizationBrand",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "Read the current draft and published colors",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {"200":{"$ref":"#/components/responses/Settings"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/brand/history": {
+      "get": {
+        "operationId": "GetPlatformOrganizationBrandHistory",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "List up to 50 publications, newest first",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"beforeVersion","in":"query","description":"Exclusive version cursor. Use nextBeforeVersion from the previous page.","schema":{"type":"integer","minimum":1}}],
+        "responses": {"200":{"description":"Publication history","content":{"application/json":{"schema":{"type":"object","required":["items","nextBeforeVersion"],"properties":{"items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/Publication"}},"nextBeforeVersion":{"type":["integer","null"],"minimum":1}}}}}},"400":{"$ref":"#/components/responses/BadRequest"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/brand/draft": {
+      "put": {
+        "operationId": "SavePlatformOrganizationBrandDraft",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "Save draft colors and clear their previous preview",
+        "description": "Requires fresh MFA for PlatformOrganization.Brand.SaveDraft with organizationId and the brand ETag.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Colors"}}}},
+        "responses": {"200":{"$ref":"#/components/responses/Settings"},"400":{"$ref":"#/components/responses/BadRequest"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"412":{"$ref":"#/components/responses/StaleVersion"},"415":{"$ref":"#/components/responses/UnsupportedMedia"},"428":{"$ref":"#/components/responses/PreconditionRequired"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/brand/preview": {
+      "post": {
+        "operationId": "PreviewPlatformOrganizationBrand",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "Mark the existing draft as previewed and return its colors",
+        "description": "Requires fresh MFA for PlatformOrganization.Brand.Preview with organizationId and the brand ETag.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "responses": {"200":{"$ref":"#/components/responses/Settings"},"400":{"$ref":"#/components/responses/BadRequest"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"409":{"description":"code brand_draft_required","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},"412":{"$ref":"#/components/responses/StaleVersion"},"428":{"$ref":"#/components/responses/PreconditionRequired"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/brand/publish": {
+      "post": {
+        "operationId": "PublishPlatformOrganizationBrand",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "Publish a previewed draft that meets the contrast requirement",
+        "description": "Requires fresh MFA for PlatformOrganization.Brand.Publish with organizationId and the brand ETag.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "responses": {"200":{"$ref":"#/components/responses/Settings"},"400":{"$ref":"#/components/responses/BadRequest"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"409":{"description":"code brand_draft_required, brand_preview_required or brand_contrast_insufficient","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},"412":{"$ref":"#/components/responses/StaleVersion"},"428":{"$ref":"#/components/responses/PreconditionRequired"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/brand/rollback/{version}": {
+      "post": {
+        "operationId": "RollbackPlatformOrganizationBrand",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "Publish the colors of an earlier publication as a new version",
+        "description": "Requires fresh MFA for PlatformOrganization.Brand.Rollback with organizationId and the brand ETag.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"version","in":"path","required":true,"schema":{"type":"integer","minimum":1}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "responses": {"200":{"$ref":"#/components/responses/Settings"},"400":{"$ref":"#/components/responses/BadRequest"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"409":{"description":"code brand_version_not_previous or brand_contrast_insufficient","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},"412":{"$ref":"#/components/responses/StaleVersion"},"428":{"$ref":"#/components/responses/PreconditionRequired"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/brand/reset": {
+      "post": {
+        "operationId": "ResetPlatformOrganizationBrand",
+        "x-roles": ["PlatformSuperAdmin"],
+        "summary": "Publish the default colors as a new version",
+        "description": "Requires fresh MFA for PlatformOrganization.Brand.Reset with organizationId and the brand ETag.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"$ref":"#/components/parameters/CsrfToken"},{"$ref":"#/components/parameters/IfMatch"},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "responses": {"200":{"$ref":"#/components/responses/Settings"},"400":{"$ref":"#/components/responses/BadRequest"},"401":{"$ref":"#/components/responses/AuthenticationRequired"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/OrganizationUnavailable"},"412":{"$ref":"#/components/responses/StaleVersion"},"428":{"$ref":"#/components/responses/PreconditionRequired"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
     "/api/brand": {
       "get": {
         "operationId": "GetBrandSettings",
@@ -170,6 +239,10 @@
       "IfMatch": { "name": "If-Match", "in": "header", "required": true, "description": "Copy one strong ETag exactly as returned by the brand settings response.", "schema": { "type": "string" } }
     },
     "responses": {
+      "OrganizationUnavailable": {
+        "description": "No brokerage tenant exists for this organization.",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
       "Settings": {
         "description": "Current draft, preview state and publication",
         "headers": {

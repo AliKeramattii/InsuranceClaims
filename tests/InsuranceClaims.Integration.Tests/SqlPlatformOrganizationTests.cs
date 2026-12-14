@@ -1,0 +1,255 @@
+using System.Data.Common;
+using System.Net;
+using System.Net.Http.Json;
+using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Iam.Authentication;
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Modules.Org.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
+
+namespace InsuranceClaims.Integration.Tests;
+
+[Collection(SqlSchemaCollection.Name)]
+public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
+{
+    private const string EmptyVersion = "\"0\"";
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task CreateRenameAndAppointRequireBoundFreshMfaAndAreAudited()
+    {
+        string connection = schema.RequireConnectionString();
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        (Guid account, Guid grant, HttpClient client) = await PlatformSignInAsync(host, connection);
+        using var browser = client;
+        Guid id = Guid.NewGuid();
+        string path = PathOf(id);
+        string name = $"Brokerage {id:N}";
+        object request = new { organizationType = "Brokerage", displayName = name };
+        await ExpectAsync(HttpStatusCode.PreconditionRequired, browser, HttpMethod.Post, path, request);
+        await ExpectAsync(HttpStatusCode.Forbidden, browser, HttpMethod.Post, path, request, EmptyVersion, problem: "fresh_mfa_required");
+
+        string createCode = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Create, id, EmptyVersion);
+        await ExpectAsync(HttpStatusCode.Forbidden, browser, HttpMethod.Post, PathOf(Guid.NewGuid()), request, EmptyVersion,
+            createCode, "fresh_mfa_required");
+        using HttpResponseMessage created = await SendAsync(browser, HttpMethod.Post, path, request, EmptyVersion, createCode);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        string version = created.Headers.ETag!.ToString();
+        var data = await ReadBodyAsync(created);
+        Guid tenantId = data.GetProperty("tenantId").GetGuid();
+        await ExpectAsync(HttpStatusCode.Conflict, browser, HttpMethod.Post, PathOf(Guid.NewGuid()),
+            new { organizationType = "Brokerage", displayName = " " + name.ToUpperInvariant() + " " }, EmptyVersion,
+            problem: "organization_exists");
+        await ExpectAsync(HttpStatusCode.Conflict, browser, HttpMethod.Post, path, request, EmptyVersion, createCode, "organization_exists");
+
+        string renamed = $"Renamed {id:N}";
+        string renameCode = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Update, id, version);
+        using HttpResponseMessage updated = await SendAsync(browser, HttpMethod.Put, path, new { displayName = renamed }, version, renameCode);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        string updatedVersion = updated.Headers.ETag!.ToString();
+        Assert.NotEqual(version, updatedVersion);
+        await ExpectAsync(HttpStatusCode.PreconditionFailed, browser, HttpMethod.Put, path, new { displayName = name }, version,
+            renameCode, "stale_version");
+
+        await ExpectAsync(HttpStatusCode.BadRequest, browser, HttpMethod.Post, path + "/initial-admin",
+            new { accountId = account }, updatedVersion, problem: "invalid_request");
+        var candidate = await EnrollAsync(host, connection);
+        await ExpectAsync(HttpStatusCode.Conflict, browser, HttpMethod.Post, path + "/initial-admin",
+            new { accountId = Guid.NewGuid() }, updatedVersion, problem: "staff_account_unavailable");
+        string appointmentCode = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.AssignInitialAdmin, id, updatedVersion);
+        using HttpResponseMessage appointed = await SendAsync(browser, HttpMethod.Post, path + "/initial-admin",
+            new { accountId = candidate.AccountId }, updatedVersion, appointmentCode);
+        Assert.Equal(HttpStatusCode.OK, appointed.StatusCode);
+        Guid appointment = (await ReadBodyAsync(appointed)).GetProperty("initialAdministratorGrantId").GetGuid();
+        await ExpectAsync(HttpStatusCode.Conflict, browser, HttpMethod.Post, path + "/initial-admin",
+            new { accountId = candidate.AccountId }, appointed.Headers.ETag!.ToString(), problem: "initial_admin_already_assigned");
+
+        using HttpResponseMessage viewed = await browser.GetAsync(path, Cancel);
+        Assert.Equal(renamed, (await ReadBodyAsync(viewed)).GetProperty("displayName").GetString());
+        using HttpResponseMessage list = await browser.GetAsync(PlatformOrganizationAccess.Route, Cancel);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        using HttpResponseMessage tenantApi = await browser.GetAsync("/api/members", Cancel);
+        Assert.Equal(HttpStatusCode.Forbidden, tenantApi.StatusCode);
+
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        var saved = await (from roleGrant in org.MembershipRoleGrants
+                           join role in org.OrganizationRoles on roleGrant.RoleId equals role.RoleId
+                           join member in org.Memberships on roleGrant.MembershipId equals member.MembershipId
+                           where roleGrant.RoleGrantId == appointment
+                           select new { role.RoleTypeCode, member.AccountId, member.OrganizationId }).SingleAsync(Cancel);
+        Assert.Equal(RoleTypes.BrokerageAdmin, saved.RoleTypeCode);
+        Assert.Equal(candidate.AccountId, saved.AccountId);
+        Assert.Equal(id, saved.OrganizationId);
+        await using AudDbContext aud = AudDbContext.Create(connection);
+        string[] actions = await aud.AuditEnvelopes.IgnoreQueryFilters().Where(x =>
+            x.ResourceId == id && x.OwnerTenantId == tenantId && x.ActorAccountId == account)
+            .Select(x => x.ActionCode).ToArrayAsync(Cancel);
+        Assert.Contains(PlatformOrganizationAccess.Create, actions);
+        Assert.Contains(PlatformOrganizationAccess.Update, actions);
+        Assert.Contains(PlatformOrganizationAccess.AssignInitialAdmin, actions);
+        Assert.Contains("PlatformOrganization.Read", actions);
+
+        await using IamDbContext iam = IamDbContext.Create(connection);
+        ReferenceSession session = await iam.ReferenceSessions.SingleAsync(x => x.PlatformGrantId == grant, Cancel);
+        Assert.Equal("Platform", session.ContextKind);
+        Assert.Null(session.MembershipId);
+        Assert.Equal(TimeSpan.FromHours(4), session.AbsoluteExpiresAt - session.EstablishedAt);
+        await iam.PlatformRoleGrants.Where(x => x.PlatformGrantId == grant)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.GrantState, "Revoked"), Cancel);
+        using HttpResponseMessage revoked = await browser.GetAsync(path, Cancel);
+        await AssertProblemAsync(revoked, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
+    [Fact]
+    public async Task InsurerAppointmentRequiresVerifiedNominationAndBrandWritesStayInTheBrokerage()
+    {
+        string connection = schema.RequireConnectionString();
+        NominationVerifier verifier = new();
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
+        {
+            WithProviders = true,
+            ConfigureServices = services => services.AddSingleton<IInitialInsurerAdministratorEvidence>(verifier),
+        });
+        (Guid actor, _, HttpClient client) = await PlatformSignInAsync(host, connection);
+        using var browser = client;
+        var tenants = await TwoTenants.SeedAsync(connection);
+        Guid insurerId = Guid.NewGuid();
+        using HttpResponseMessage insurer = await SendAsync(browser, HttpMethod.Post, PathOf(insurerId),
+            new { organizationType = "InsuranceCompany", displayName = $"Insurer {insurerId:N}" },
+            EmptyVersion, await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Create, insurerId, EmptyVersion));
+        Assert.Equal(HttpStatusCode.Created, insurer.StatusCode);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await ReadBodyAsync(insurer)).GetProperty("tenantId").ValueKind);
+        string version = insurer.Headers.ETag!.ToString();
+        var candidate = await EnrollAsync(host, connection);
+        string grantPath = PathOf(insurerId) + "/initial-admin";
+        Guid evidenceId = Guid.NewGuid();
+        await ExpectAsync(HttpStatusCode.Conflict, browser, HttpMethod.Post, grantPath,
+            new { accountId = candidate.AccountId, nominationEvidenceId = evidenceId }, version, problem: "insurer_nomination_evidence_unavailable");
+        verifier.Verified = (evidenceId, insurerId, version, candidate.AccountId, actor);
+        string otp = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.AssignInitialAdmin, insurerId, version);
+        using HttpResponseMessage appointed = await SendAsync(browser, HttpMethod.Post, grantPath,
+            new { accountId = candidate.AccountId, nominationEvidenceId = evidenceId }, version, otp);
+        Assert.Equal(HttpStatusCode.OK, appointed.StatusCode);
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        Guid grantId = (await ReadBodyAsync(appointed)).GetProperty("initialAdministratorGrantId").GetGuid();
+        string role = await (from grant in org.MembershipRoleGrants
+                             join definition in org.OrganizationRoles on grant.RoleId equals definition.RoleId
+                             where grant.RoleGrantId == grantId
+                             select definition.RoleTypeCode).SingleAsync(Cancel);
+        Assert.Equal(RoleTypes.InsuranceCompanyAdmin, role);
+
+        Guid first = tenants.A.Broker.OrganizationId;
+        Guid second = tenants.B.Broker.OrganizationId;
+        string draft = PathOf(first) + "/brand/draft";
+        object colors = new { primaryColor = "#263348", accentColor = "#A41E28" };
+        await ExpectAsync(HttpStatusCode.Forbidden, browser, HttpMethod.Put, draft, colors, EmptyVersion, problem: "fresh_mfa_required");
+        string code = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.BrandPrefix + "SaveDraft", first, EmptyVersion);
+        await ExpectAsync(HttpStatusCode.Forbidden, browser, HttpMethod.Put, PathOf(second) + "/brand/draft", colors, EmptyVersion,
+            code, "fresh_mfa_required");
+        using HttpResponseMessage write = await SendAsync(browser, HttpMethod.Put, draft, colors, EmptyVersion, code);
+        Assert.Equal(HttpStatusCode.OK, write.StatusCode);
+        Assert.NotEqual(EmptyVersion, write.Headers.ETag!.ToString());
+        using HttpResponseMessage untouched = await browser.GetAsync(PathOf(second) + "/brand", Cancel);
+        Assert.Equal(EmptyVersion, untouched.Headers.ETag!.ToString());
+        using HttpResponseMessage noBrand = await browser.GetAsync(PathOf(insurerId) + "/brand", Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, noBrand.StatusCode);
+    }
+
+    private static async Task<(Guid AccountId, Guid GrantId, HttpClient Client)> PlatformSignInAsync(ApiTestHost host, string connection)
+    {
+        var staff = await EnrollAsync(host, connection);
+        Guid grantId = Guid.NewGuid();
+        await using (IamDbContext database = IamDbContext.Create(connection))
+        {
+            database.PlatformRoleGrants.Add(new PlatformRoleGrant
+            {
+                PlatformGrantId = grantId, AccountId = staff.AccountId, AuthorityDecisionId = Guid.NewGuid(),
+                OwnerApprovalEvidenceId = Guid.NewGuid(), IdentityEvidenceId = Guid.NewGuid(), RoleCode = "PlatformSuperAdmin",
+                GrantState = "Active", EffectiveFrom = host.Clock.GetUtcNow(),
+            });
+            await database.SaveChangesAsync(Cancel);
+        }
+
+        HttpClient browser = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(browser);
+        using HttpResponseMessage challenge = await browser.PostAsJsonAsync("/api/auth/staff/sign-in", new
+        {
+            loginIdentifier = staff.Login, password = staff.Password, captchaResponse = ApiTestHost.SyntheticCaptcha, platform = true,
+        }, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, challenge.StatusCode);
+        using HttpResponseMessage otp = await browser.PostAsJsonAsync("/api/auth/staff/otp", new { code = host.Codes.Latest }, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, otp.StatusCode);
+        await ApiTestHost.AddCsrfTokenAsync(browser);
+        return (staff.AccountId, grantId, browser);
+    }
+
+    private static async Task<(Guid AccountId, string Login, string Password)> EnrollAsync(ApiTestHost host, string connection)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        IStaffEnrollment service = scope.ServiceProvider.GetRequiredService<IStaffEnrollment>();
+        string login = $"platform-test-{Guid.NewGuid():N}@example.invalid";
+        string password = $"Synthetic-{Guid.NewGuid():N}";
+        string phone = $"+98900{Random.Shared.Next(1000000, 9999999)}";
+        var enrollment = await service.SendPhoneCodeAsync(login, password, phone, Cancel);
+        Assert.True(enrollment.ConfirmPhone(host.Codes.Latest));
+        await using IamDbContext database = IamDbContext.Create(connection);
+        await using var transaction = await database.Database.BeginTransactionAsync(Cancel);
+        await service.CreateAccountAsync(transaction.GetDbTransaction(), enrollment, Cancel);
+        await transaction.CommitAsync(Cancel);
+        return (enrollment.AccountId, login, password);
+    }
+
+    private static async Task<string> FreshCodeAsync(ApiTestHost host, HttpClient browser, string operation, Guid id, string version)
+    {
+        using HttpResponseMessage response = await browser.PostAsJsonAsync("/api/auth/fresh-action",
+            new { operation, organizationId = id, version, captchaResponse = ApiTestHost.SyntheticCaptcha }, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return host.Codes.Latest;
+    }
+
+    private static async Task ExpectAsync(HttpStatusCode status, HttpClient browser, HttpMethod method, string path, object body,
+        string? version = null, string? code = null, string? problem = null)
+    {
+        using HttpResponseMessage response = await SendAsync(browser, method, path, body, version, code);
+        if (problem is null)
+        {
+            Assert.Equal(status, response.StatusCode);
+        }
+        else
+        {
+            await AssertProblemAsync(response, status, problem);
+        }
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient browser, HttpMethod method, string path, object body,
+        string? version, string? code = null)
+    {
+        using HttpRequestMessage request = new(method, path) { Content = JsonContent.Create(body) };
+        if (version is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", version);
+        }
+        if (code is not null)
+        {
+            request.Headers.TryAddWithoutValidation(FreshActionMfa.CodeHeader, code);
+        }
+        return await browser.SendAsync(request, Cancel);
+    }
+
+    private static string PathOf(Guid id) => $"{PlatformOrganizationAccess.Route}/{id}";
+
+    private sealed class NominationVerifier : IInitialInsurerAdministratorEvidence
+    {
+        internal (Guid EvidenceId, Guid OrganizationId, string Version, Guid Candidate, Guid Actor)? Verified { get; set; }
+
+        public Task<bool> IsVerifiedAsync(Guid evidenceId, Guid organizationId, string organizationVersion, Guid candidateAccountId,
+            Guid appointingAccountId, DbTransaction transaction, CancellationToken cancellationToken) =>
+            Task.FromResult(Verified == (evidenceId, organizationId, organizationVersion, candidateAccountId, appointingAccountId));
+    }
+}

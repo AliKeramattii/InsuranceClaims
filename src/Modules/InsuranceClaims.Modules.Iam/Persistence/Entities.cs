@@ -80,6 +80,7 @@ internal sealed class AuthenticationChallenge
 
 internal sealed class ReferenceSession
 {
+    public Guid? PlatformGrantId { get; set; }
     public Guid SessionId { get; set; }
 
     /// <summary>Digest of the opaque cookie reference. The reference itself is never stored.</summary>

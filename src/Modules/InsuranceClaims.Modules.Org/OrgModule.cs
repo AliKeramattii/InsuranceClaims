@@ -28,7 +28,9 @@ public static class OrgModule
         services.AddScoped<ITenantDomainDirectory, TenantDomainDirectory>();
         services.AddScoped<InsurerContextAccessor>();
         services.AddScoped<ICurrentInsurer>(provider => provider.GetRequiredService<InsurerContextAccessor>());
-        services.AddScoped<IStaffMembershipDirectory, StaffMembershipDirectory>();
+        services.AddScoped<StaffMembershipDirectory>();
+        services.AddScoped<IStaffMembershipDirectory>(provider => provider.GetRequiredService<StaffMembershipDirectory>());
+        services.AddScoped<IBrokerageTenantDirectory>(provider => provider.GetRequiredService<StaffMembershipDirectory>());
         services.AddScoped<IFirstBrokerage, FirstBrokerage>();
         services.AddScoped<MembershipAuthorityReader>();
         services.AddScoped<IAssessorEligibility, AssessorEligibility>();
@@ -45,6 +47,7 @@ public static class OrgModule
     public static IEndpointRouteBuilder MapOrgEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        PlatformOrganizationEndpoints.Map(app);
         MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
         var brokerage = app.MapGroup("/api/organization").RequireTenantContext();
         TenantDomainEndpoints.Map(brokerage.MapGroup("domains"));

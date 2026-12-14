@@ -1,5 +1,6 @@
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Org.Tenancy;
@@ -9,7 +10,7 @@ namespace InsuranceClaims.Modules.Org.Tenancy;
 /// <see cref="TenantContextAccessor"/>, which checks them again on every tenant request.
 /// </summary>
 internal sealed class StaffMembershipDirectory(
-    OrgDbContext database, TimeProvider clock, MembershipAuthorityReader authority) : IStaffMembershipDirectory
+    OrgDbContext database, TimeProvider clock, MembershipAuthorityReader authority) : IStaffMembershipDirectory, IBrokerageTenantDirectory
 {
     public async Task<bool> RequiresMfaAsync(Guid membershipId, CancellationToken cancellationToken) =>
         (await authority.ReadAsync(membershipId, cancellationToken)).RequiresMfa;

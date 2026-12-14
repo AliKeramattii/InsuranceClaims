@@ -11,6 +11,8 @@ internal static class AuthenticationPolicy
 
     internal static readonly TimeSpan OrganizationSessionLifetime = TimeSpan.FromHours(8);
     internal static readonly TimeSpan OrganizationSessionIdle = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan PlatformSessionLifetime = TimeSpan.FromHours(4);
+    internal static readonly TimeSpan PlatformSessionIdle = TimeSpan.FromMinutes(15);
     internal static readonly TimeSpan PersonalSessionLifetime = TimeSpan.FromHours(2);
     internal static readonly TimeSpan PersonalSessionIdle = TimeSpan.FromMinutes(15);
 

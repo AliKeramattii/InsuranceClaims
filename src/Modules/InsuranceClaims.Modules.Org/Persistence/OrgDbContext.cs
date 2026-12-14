@@ -36,6 +36,7 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
             organization.Property(x => x.AccessState).IsCode();
             organization.Property(x => x.SuspensionKind).IsCode();
             organization.Property(x => x.RowVersion).IsRowVersion();
+            organization.HasIndex(x => x.OrganizationType);
             organization.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Org_Organization_Type",

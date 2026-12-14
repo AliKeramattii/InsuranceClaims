@@ -35,7 +35,7 @@ internal static class BrandEndpoints
             .RequirePermission(TenantOperations.PublishBranding);
     }
 
-    private static async Task<IResult> GetAsync(HttpContext http, CfgDbContext database, CancellationToken cancellationToken)
+    internal static async Task<IResult> GetAsync(HttpContext http, CfgDbContext database, CancellationToken cancellationToken)
     {
         var current = await (
             from profile in database.Profiles.AsNoTracking()
@@ -49,7 +49,7 @@ internal static class BrandEndpoints
         return Response(http, current?.Profile, current?.Publication);
     }
 
-    private static async Task<IResult> HistoryAsync(
+    internal static async Task<IResult> HistoryAsync(
         int? beforeVersion, HttpContext http, CfgDbContext database, CancellationToken cancellationToken)
     {
         if (beforeVersion is <= 0)
@@ -79,6 +79,10 @@ internal static class BrandEndpoints
 
     private static Task<IResult> SaveDraftAsync(BrandColors colors, HttpContext http, CfgDbContext database,
         ICurrentTenant tenant, IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken)
+        => ValidateColors(colors) is { } invalid ? Task.FromResult<IResult>(invalid)
+            : ChangeForTenantAsync(BrandAction.SaveDraft, colors, null, http, database, tenant, audit, clock, cancellationToken);
+
+    internal static ApiProblem? ValidateColors(BrandColors colors)
     {
         Dictionary<string, string[]> errors = [];
         if (!BrandColorRules.IsHexColor(colors.PrimaryColor))
@@ -90,29 +94,37 @@ internal static class BrandEndpoints
             errors["accentColor"] = ["Must be a six-digit hexadecimal color beginning with #."];
         }
 
-        return errors.Count > 0 ? Task.FromResult<IResult>(ApiProblem.InvalidFields(errors))
-            : ChangeAsync(BrandAction.SaveDraft, colors, null, http, database, tenant, audit, clock, cancellationToken);
+        return errors.Count > 0 ? ApiProblem.InvalidFields(errors) : null;
     }
 
     private static Task<IResult> PreviewAsync(HttpContext http, CfgDbContext database, ICurrentTenant tenant,
         IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken) =>
-        ChangeAsync(BrandAction.Preview, null, null, http, database, tenant, audit, clock, cancellationToken);
+        ChangeForTenantAsync(BrandAction.Preview, null, null, http, database, tenant, audit, clock, cancellationToken);
 
     private static Task<IResult> PublishAsync(HttpContext http, CfgDbContext database, ICurrentTenant tenant,
         IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken) =>
-        ChangeAsync(BrandAction.Publish, null, null, http, database, tenant, audit, clock, cancellationToken);
+        ChangeForTenantAsync(BrandAction.Publish, null, null, http, database, tenant, audit, clock, cancellationToken);
 
     private static Task<IResult> RollbackAsync(int version, HttpContext http, CfgDbContext database, ICurrentTenant tenant,
         IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken) =>
-        ChangeAsync(BrandAction.Rollback, null, version, http, database, tenant, audit, clock, cancellationToken);
+        ChangeForTenantAsync(BrandAction.Rollback, null, version, http, database, tenant, audit, clock, cancellationToken);
 
     private static Task<IResult> ResetAsync(HttpContext http, CfgDbContext database, ICurrentTenant tenant,
         IAuditTrail audit, TimeProvider clock, CancellationToken cancellationToken) =>
-        ChangeAsync(BrandAction.Reset, null, null, http, database, tenant, audit, clock, cancellationToken);
+        ChangeForTenantAsync(BrandAction.Reset, null, null, http, database, tenant, audit, clock, cancellationToken);
 
-    private static async Task<IResult> ChangeAsync(BrandAction action, BrandColors? colors, int? restoredVersion,
+    private static Task<IResult> ChangeForTenantAsync(BrandAction action, BrandColors? colors, int? restoredVersion,
         HttpContext http, CfgDbContext database, ICurrentTenant tenant, IAuditTrail audit,
         TimeProvider clock, CancellationToken cancellationToken)
+    {
+        TenantContext actor = tenant.Context!;
+        return ChangeAsync(action, colors, restoredVersion, http, database,
+            new BrandActor(actor.AccountId, actor.TenantId, actor.OrganizationId), audit, clock, cancellationToken);
+    }
+
+    internal static async Task<IResult> ChangeAsync(BrandAction action, BrandColors? colors, int? restoredVersion,
+        HttpContext http, CfgDbContext database, BrandActor actor, IAuditTrail audit,
+        TimeProvider clock, CancellationToken cancellationToken, IFreshMfaEvidence? platformMfa = null)
     {
         var condition = http.Request.Headers.IfMatch;
         if (condition.Count == 0)
@@ -120,7 +132,6 @@ internal static class BrandEndpoints
             return new ApiProblem(StatusCodes.Status428PreconditionRequired);
         }
 
-        TenantContext actor = tenant.Context!;
         await using IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         // The range lock also serializes the first write, when this tenant has no profile row yet.
         BrandProfile? current = await database.Profiles
@@ -129,6 +140,12 @@ internal static class BrandEndpoints
         if (condition.Count != 1 || !string.Equals(condition[0], Tag(current), StringComparison.Ordinal))
         {
             return new ApiProblem(StatusCodes.Status412PreconditionFailed);
+        }
+
+        string auditAction = platformMfa is null ? $"Brand.{action}" : PlatformOrganizationAccess.BrandPrefix + action;
+        if (platformMfa is not null && !await platformMfa.IsValidAsync(http, auditAction, cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "fresh_mfa_required");
         }
 
         BrandProfile profile = current ?? new BrandProfile
@@ -223,7 +240,8 @@ internal static class BrandEndpoints
         }
 
         await audit.AppendAsync(transaction.GetDbTransaction(),
-            new AuditEffect($"Brand.{action}", actor.AccountId, actor.TenantId, actor.OrganizationId, ResourceKind, actor.TenantId)
+            new AuditEffect(auditAction, actor.AccountId, actor.TenantId,
+                platformMfa is null ? actor.OrganizationId : null, ResourceKind, actor.TenantId)
             {
                 ResourceVersion = VersionOf(profile),
             }, cancellationToken);
@@ -254,7 +272,9 @@ internal static class BrandEndpoints
 
     private static ApiProblem Conflict(string code) => new(StatusCodes.Status409Conflict, code);
 
-    private enum BrandAction { SaveDraft, Preview, Publish, Rollback, Reset }
+    internal sealed record BrandActor(Guid AccountId, Guid TenantId, Guid OrganizationId);
+
+    internal enum BrandAction { SaveDraft, Preview, Publish, Rollback, Reset }
 }
 
 internal sealed record BrandSettingsDetail(BrandColors? Draft, bool Previewed, bool DraftReadable,

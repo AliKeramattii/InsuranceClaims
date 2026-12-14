@@ -21,6 +21,8 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
     internal static IamDbContext Create(DbConnection connection) =>
         new(ModulePersistence.Options<IamDbContext>(connection, TablePrefix));
 
+    public DbSet<PlatformRoleGrant> PlatformRoleGrants => Set<PlatformRoleGrant>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Account>(account =>
@@ -112,6 +114,28 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
             });
         });
 
+        modelBuilder.Entity<PlatformRoleGrant>(grant =>
+        {
+            grant.HasKey(x => x.PlatformGrantId);
+            grant.HasAlternateKey(x => new { x.PlatformGrantId, x.AccountId });
+            grant.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+            grant.Property(x => x.RoleCode).IsCode(64);
+            grant.Property(x => x.GrantState).IsCode();
+            grant.HasIndex(x => x.AuthorityDecisionId).IsUnique();
+            grant.HasIndex(x => x.AccountId).IsUnique().HasFilter("[GrantState] = 'Active'");
+            grant.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Iam_PlatformRoleGrant_State",
+                    "[RoleCode] = 'PlatformSuperAdmin' AND [GrantState] IN ('Active','Suspended','Revoked')");
+                t.HasCheckConstraint("CK_Iam_PlatformRoleGrant_Evidence",
+                    "[AuthorityDecisionId] <> '00000000-0000-0000-0000-000000000000' AND "
+                    + "[OwnerApprovalEvidenceId] <> '00000000-0000-0000-0000-000000000000' AND "
+                    + "[IdentityEvidenceId] <> '00000000-0000-0000-0000-000000000000'");
+                t.HasCheckConstraint("CK_Iam_PlatformRoleGrant_Effective",
+                    "[EffectiveUntil] IS NULL OR [EffectiveUntil] > [EffectiveFrom]");
+            });
+        });
+
         modelBuilder.Entity<ReferenceSession>(session =>
         {
             session.HasKey(x => x.SessionId);
@@ -122,24 +146,28 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
             session.Property(x => x.RevocationReasonCode).IsCode(64);
             session.Property(x => x.RowVersion).IsRowVersion();
             session.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId);
+            session.HasOne<PlatformRoleGrant>().WithMany()
+                .HasForeignKey(x => new { x.PlatformGrantId, x.AccountId })
+                .HasPrincipalKey(x => new { x.PlatformGrantId, x.AccountId })
+                .OnDelete(DeleteBehavior.Restrict);
             session.HasIndex(x => x.ReferenceVerifier).IsUnique();
             session.HasIndex(x => new { x.AccountId, x.SessionState });
             session.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_State",
                     "[SessionState] IN ('Active','Rotated','Expired','Revoked')");
-                // A personal session carries no membership; an organization session carries exactly one (K-06).
-                // The platform context is added with the feature that needs it.
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_Context",
-                    "([ContextKind] = 'Personal' AND [MembershipId] IS NULL AND [ActingOrganizationId] IS NULL) OR ([ContextKind] = 'Organization' AND [MembershipId] IS NOT NULL AND [ActingOrganizationId] IS NOT NULL)");
+                    "([ContextKind] = 'Personal' AND [MembershipId] IS NULL AND [ActingOrganizationId] IS NULL AND [PlatformGrantId] IS NULL) "
+                    + "OR ([ContextKind] = 'Organization' AND [MembershipId] IS NOT NULL AND [ActingOrganizationId] IS NOT NULL AND [PlatformGrantId] IS NULL) "
+                    + "OR ([ContextKind] = 'Platform' AND [MembershipId] IS NULL AND [ActingOrganizationId] IS NULL AND [PlatformGrantId] IS NOT NULL AND [AuthLevel] = 'Mfa')");
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_PersonalTenant",
                     "([ContextKind] = 'Personal' AND ([PersonalTenantId] IS NOT NULL OR [SessionState] <> 'Active')) "
-                    + "OR ([ContextKind] = 'Organization' AND [PersonalTenantId] IS NULL)");
+                    + "OR ([ContextKind] IN ('Organization','Platform') AND [PersonalTenantId] IS NULL)");
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_StaffTenant",
                     "[StaffTenantId] IS NULL OR [ContextKind] = 'Organization'");
-                // Absolute ceiling: personal 2 hours, organization 8 hours (ADR-082).
+                // Absolute ceiling: personal 2 hours, platform 4 hours, organization 8 hours (ADR-082).
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_Lifetime",
-                    "[AbsoluteExpiresAt] > [EstablishedAt] AND [AbsoluteExpiresAt] <= DATEADD(hour, CASE [ContextKind] WHEN 'Personal' THEN 2 ELSE 8 END, [EstablishedAt]) AND [IdleExpiresAt] <= [AbsoluteExpiresAt]");
+                    "[AbsoluteExpiresAt] > [EstablishedAt] AND [AbsoluteExpiresAt] <= DATEADD(hour, CASE [ContextKind] WHEN 'Personal' THEN 2 WHEN 'Platform' THEN 4 ELSE 8 END, [EstablishedAt]) AND [IdleExpiresAt] <= [AbsoluteExpiresAt]");
             });
         });
 

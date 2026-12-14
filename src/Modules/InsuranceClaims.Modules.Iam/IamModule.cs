@@ -38,6 +38,10 @@ public static class IamModule
         {
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build();
             options.AddPolicy(AccessPolicies.SignedIn, policy => policy.RequireAuthenticatedUser());
+            options.AddPolicy(PlatformOrganizationAccess.Policy, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => context.Resource is HttpContext http
+                    && PlatformOrganizationAccess.IsAllowed(context.User, http)));
             options.AddPolicy(AccessPolicies.Personal, policy => policy
                 .AddAuthenticationSchemes(SessionCookie.PersonalScheme)
                 .RequireAuthenticatedUser()
@@ -45,6 +49,7 @@ public static class IamModule
                 .RequireAssertion(context => !context.User.HasClaim(claim => claim.Type == SessionClaimTypes.MembershipId)));
         });
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResults>();
+        services.AddScoped<PlatformGrants>();
         services.AddScoped<SessionService>();
         services.AddScoped<OtpChallenges>();
         services.AddScoped<PersonalSignIn>();

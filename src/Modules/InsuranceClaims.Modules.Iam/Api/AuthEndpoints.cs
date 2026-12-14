@@ -113,14 +113,15 @@ internal static class AuthEndpoints
         http.Response.Headers.CacheControl = "no-store";
         if (request.LoginIdentifier is not { Length: > 0 and <= AuthenticationPolicy.MaxLoginIdentifierLength }
             || request.Password is not { Length: > 0 and <= AuthenticationPolicy.MaxPasswordLength }
-            || request.CaptchaResponse is not { Length: > 0 and <= 4096 })
+            || request.CaptchaResponse is not { Length: > 0 and <= 4096 }
+            || (request.Platform && (request.MembershipId.HasValue || http.Features.Get<TenantRequestContext>() is not null)))
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_request");
         }
 
         SignInStart start = await signIn.StartAsync(
             request.LoginIdentifier, request.Password, request.CaptchaResponse, request.MembershipId,
-            http.Features.Get<TenantRequestContext>(), cancellationToken);
+            http.Features.Get<TenantRequestContext>(), cancellationToken, request.Platform);
 
         switch (start.Outcome)
         {
@@ -250,8 +251,8 @@ internal static class AuthEndpoints
         CancellationToken cancellationToken)
     {
         string reference = await sessions.IssueAsync(
-            staff.AccountId, staff.Membership.MembershipId, staff.Membership.OrganizationId, authLevel,
-            cancellationToken, http.Features.Get<TenantRequestContext>(), CurrentSessionId(http));
+            staff.AccountId, staff.Membership?.MembershipId, staff.Membership?.OrganizationId, authLevel,
+            cancellationToken, http.Features.Get<TenantRequestContext>(), CurrentSessionId(http), staff.PlatformGrantId);
         await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
         http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions());
     }
@@ -299,13 +300,19 @@ internal static class AuthEndpoints
             "relationshipId" => body.RelationshipId,
             "discrepancyId" => body.DiscrepancyId,
             "paymentId" => body.PaymentId,
+            "organizationId" => body.OrganizationId,
             _ => null,
         };
-        Guid?[] specifiedTargets = [body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId];
-        if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version)
+        Guid?[] specifiedTargets = [body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId, body.OrganizationId];
+        if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version, body.Operation)
             || specifiedTargets.Count(id => id.HasValue) != 1 || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid_request");
+        }
+
+        if (body.OrganizationId.HasValue && !PlatformOrganizationAccess.IsAllowed(http.User, http))
+        {
+            return Problem(StatusCodes.Status403Forbidden, "access_denied");
         }
 
         SignInStart started = await fresh.StartAsync(http.User, body.Operation!, target, body.Version!,
@@ -346,7 +353,7 @@ internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName)
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
 internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
-    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse);
+    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 
@@ -361,6 +368,9 @@ internal sealed class StaffSignInRequest
 
     /// <summary>Needed only when the account has more than one active membership.</summary>
     public Guid? MembershipId { get; init; }
+
+    /// <summary>Selects a separate MFA session for an existing platform grant on the shared host.</summary>
+    public bool Platform { get; init; }
 }
 
 internal sealed class OtpRequest

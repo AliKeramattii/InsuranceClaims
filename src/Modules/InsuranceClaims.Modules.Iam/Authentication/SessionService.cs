@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace InsuranceClaims.Modules.Iam.Authentication;
 
 /// <summary>What a valid session stands for, read from the server record on every request.</summary>
-internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? MembershipId, string AuthLevel);
+internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? MembershipId, string AuthLevel, Guid? PlatformGrantId = null);
 
 /// <summary>
 /// The server-side session record is the only authority. The browser holds a random reference; the
@@ -17,7 +17,7 @@ internal sealed record SessionIdentity(Guid SessionId, Guid AccountId, Guid? Mem
 /// ending a session are audited in the same transaction; neither the reference nor its digest is.
 /// </summary>
 internal sealed class SessionService(
-    IamDbContext database, TimeProvider clock, IAuditTrail audit, IStaffMembershipDirectory directory)
+    IamDbContext database, TimeProvider clock, IAuditTrail audit, IStaffMembershipDirectory directory, PlatformGrants platformGrants)
 {
     private const int ReferenceBytes = 32;
 
@@ -34,8 +34,13 @@ internal sealed class SessionService(
         string authLevel,
         CancellationToken cancellationToken,
         TenantRequestContext? destination = null,
-        Guid? previousSessionId = null)
+        Guid? previousSessionId = null, Guid? platformGrantId = null)
     {
+        if (platformGrantId.HasValue && (membershipId.HasValue || organizationId.HasValue || destination is not null
+            || authLevel != AuthLevels.Mfa))
+        {
+            throw new InvalidOperationException("A platform session requires MFA on the shared host.");
+        }
         if (destination is not null && (destination.PathScoped || destination.OrganizationId != organizationId))
         {
             throw new InvalidOperationException("The staff session must belong to the verified organization.");
@@ -51,14 +56,14 @@ internal sealed class SessionService(
 
         string reference = await IssueInTransactionAsync(
             shared, accountId, membershipId, organizationId, authLevel, cancellationToken,
-            staffTenantId: destination?.TenantId);
+            staffTenantId: destination?.TenantId, platformGrantId: platformGrantId);
         await transaction.CommitAsync(cancellationToken);
         return reference;
     }
 
     internal async Task<string> IssueInTransactionAsync(
         DbTransaction transaction, Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel,
-        CancellationToken cancellationToken, Guid? personalTenantId = null, Guid? staffTenantId = null)
+        CancellationToken cancellationToken, Guid? personalTenantId = null, Guid? staffTenantId = null, Guid? platformGrantId = null)
     {
         int generation = await database.Accounts
             .Where(x => x.AccountId == accountId && x.AccountStatus == Active)
@@ -77,7 +82,8 @@ internal sealed class SessionService(
             SessionId = sessionId,
             ReferenceVerifier = SHA256.HashData(reference),
             AccountId = accountId,
-            ContextKind = organization ? "Organization" : "Personal",
+            ContextKind = platformGrantId.HasValue ? "Platform" : organization ? "Organization" : "Personal",
+            PlatformGrantId = platformGrantId,
             MembershipId = membershipId,
             ActingOrganizationId = organizationId,
             PersonalTenantId = personalTenantId,
@@ -86,11 +92,11 @@ internal sealed class SessionService(
             AccountGenerationAtIssue = generation,
             AuthLevel = authLevel,
             EstablishedAt = now,
-            AbsoluteExpiresAt = now + (organization
-                ? AuthenticationPolicy.OrganizationSessionLifetime
-                : AuthenticationPolicy.PersonalSessionLifetime),
+            AbsoluteExpiresAt = now + (platformGrantId.HasValue
+                ? AuthenticationPolicy.PlatformSessionLifetime
+                : organization ? AuthenticationPolicy.OrganizationSessionLifetime : AuthenticationPolicy.PersonalSessionLifetime),
             LastQualifyingActivityAt = now,
-            IdleExpiresAt = now + IdleLimit(organization),
+            IdleExpiresAt = now + IdleLimit(organization, platformGrantId.HasValue),
             SessionState = Active,
         });
         await database.SaveChangesAsync(cancellationToken);
@@ -118,14 +124,16 @@ internal sealed class SessionService(
             return null;
         }
 
-        string contextKind = personal ? "Personal" : "Organization";
         Guid? personalTenantId = personal ? destination?.TenantId : null;
         Guid? staffTenantId = personal ? null : destination?.TenantId;
         Guid? staffOrganizationId = personal ? null : destination?.OrganizationId;
+        bool allowPlatform = !personal && destination is null;
         var found = await (
             from session in database.ReferenceSessions.AsNoTracking()
             join account in database.Accounts on session.AccountId equals account.AccountId
-            where session.ReferenceVerifier == verifier && session.ContextKind == contextKind
+            where session.ReferenceVerifier == verifier
+                && (personal ? session.ContextKind == "Personal"
+                    : session.ContextKind == "Organization" || (allowPlatform && session.ContextKind == "Platform"))
                 && session.PersonalTenantId == personalTenantId
                 && session.StaffTenantId == staffTenantId
                 && (staffOrganizationId == null || session.ActingOrganizationId == staffOrganizationId)
@@ -135,6 +143,7 @@ internal sealed class SessionService(
                 session.AccountId,
                 session.MembershipId,
                 session.AuthLevel,
+                session.PlatformGrantId,
                 session.SessionState,
                 session.AbsoluteExpiresAt,
                 session.IdleExpiresAt,
@@ -170,7 +179,14 @@ internal sealed class SessionService(
             return null;
         }
 
-        DateTimeOffset idle = now + IdleLimit(found.MembershipId is not null);
+        if (found.PlatformGrantId is Guid grantId
+            && await platformGrants.FindCurrentAsync(found.AccountId, cancellationToken) != grantId)
+        {
+            await CloseAsync(found.SessionId, "Revoked", "PlatformAuthorityChanged", cancellationToken);
+            return null;
+        }
+
+        DateTimeOffset idle = now + IdleLimit(found.MembershipId is not null, found.PlatformGrantId.HasValue);
         DateTimeOffset idleExpiresAt = idle < found.AbsoluteExpiresAt ? idle : found.AbsoluteExpiresAt;
         int extended = await database.ReferenceSessions
             .Where(x => x.SessionId == found.SessionId && x.SessionState == Active)
@@ -182,7 +198,7 @@ internal sealed class SessionService(
 
         // Zero means it was revoked while this request was being checked.
         return extended == 1
-            ? new SessionIdentity(found.SessionId, found.AccountId, found.MembershipId, found.AuthLevel)
+            ? new SessionIdentity(found.SessionId, found.AccountId, found.MembershipId, found.AuthLevel, found.PlatformGrantId)
             : null;
     }
 
@@ -275,7 +291,8 @@ internal sealed class SessionService(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private static TimeSpan IdleLimit(bool organization) => organization
+    private static TimeSpan IdleLimit(bool organization, bool platform) => platform
+        ? AuthenticationPolicy.PlatformSessionIdle : organization
         ? AuthenticationPolicy.OrganizationSessionIdle
         : AuthenticationPolicy.PersonalSessionIdle;
 

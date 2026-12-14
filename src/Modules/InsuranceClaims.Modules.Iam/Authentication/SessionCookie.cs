@@ -106,6 +106,11 @@ internal static class SessionCookie
             claims.Add(new(SessionClaimTypes.MembershipId, membershipId.ToString()));
         }
 
+        if (session.PlatformGrantId is Guid platformGrantId)
+        {
+            claims.Add(new(SessionClaimTypes.PlatformGrantId, platformGrantId.ToString()));
+        }
+
         context.ReplacePrincipal(new ClaimsPrincipal(new ClaimsIdentity(claims, context.Scheme.Name)));
     }
 

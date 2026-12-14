@@ -12,7 +12,11 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
     public DbSet<BrandProfile> Profiles => Set<BrandProfile>();
     public DbSet<BrandPublication> Publications => Set<BrandPublication>();
 
-    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
+    private Guid? BrandTenantId { get; init; }
+    private Guid? CurrentTenantId => BrandTenantId ?? currentTenant?.Context?.TenantId;
+
+    internal static CfgDbContext ForBrandTenant(DbContextOptions<CfgDbContext> options, Guid tenantId) =>
+        new(options, null) { BrandTenantId = tenantId };
 
     internal static CfgDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
         new(ModulePersistence.Options<CfgDbContext>(connectionString, TablePrefix), tenant);

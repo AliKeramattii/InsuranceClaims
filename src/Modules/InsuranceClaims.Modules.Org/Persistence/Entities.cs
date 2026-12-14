@@ -10,6 +10,8 @@ internal sealed class Organization
     public required string DisplayName { get; set; }
     public required string AccessState { get; set; }
     public string? SuspensionKind { get; set; }
+    public Guid? InitialAdministratorGrantId { get; set; }
+    public Guid? AdminNominationEvidenceId { get; set; }
     public DateTimeOffset StateEffectiveAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
 }

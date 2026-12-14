@@ -25,6 +25,7 @@ public static class CfgModule
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         BrandEndpoints.Map(endpoints);
+        PlatformBrandEndpoints.Map(endpoints);
         return endpoints;
     }
 

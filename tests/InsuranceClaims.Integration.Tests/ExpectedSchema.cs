@@ -48,6 +48,7 @@ internal static class ExpectedSchema
         "Iam_Account",
         "Iam_AuthenticationChallenge",
         "Iam_PhoneCredential",
+        "Iam_PlatformRoleGrant",
         "Iam_ReferenceSession",
         "Iam_StaffCredential",
         "Ops_OutboxEvent",
@@ -86,13 +87,13 @@ internal static class ExpectedSchema
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests", "AddDocumentRequirementFlag", "AddDocumentRequestItemReviews",
                 "BindDocumentsToAssessmentAssignment", "AddDocumentRequestSubmissions"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection", "PersonalOtpChallenges",
-                "BindPersonalSessionsToTenant", "BindStaffSessionsToTenant"],
+                "BindPersonalSessionsToTenant", "BindStaffSessionsToTenant", "AddPlatformOrganizationSessions"],
             ["Ops_"] = ["InitialOperationsSchema"],
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
                 "AddOrganizationRelationships", "GrantBrandPermissions", "GrantCaseCorrectionPermission",
                 "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution", "AddTenantDomains",
-                "AddTenantDomainAdministration"],
+                "AddTenantDomainAdministration", "AddPlatformOrganizationAdministration"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>

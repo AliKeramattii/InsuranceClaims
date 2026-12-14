@@ -2,10 +2,57 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.3.0",
-    "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal."
+    "version": "0.4.0",
+    "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
+    "/api/platform/organizations": {
+      "get": {
+        "operationId": "ListPlatformOrganizations",
+        "summary": "List brokerages and insurance companies",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"name":"page","in":"query","schema":{"type":"integer","minimum":1,"default":1}}],
+        "responses": {"200":{"description":"Up to 50 organizations.","content":{"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{"items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformOrganization"}},"nextPage":{"type":["integer","null"]}}}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}": {
+      "get": {
+        "operationId": "GetPlatformOrganization",
+        "summary": "Get an organization by ID",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {"200":{"description":"Organization and its strong ETag.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      },
+      "post": {
+        "operationId": "CreatePlatformOrganization",
+        "summary": "Create a brokerage or insurance company",
+        "x-roles": ["PlatformSuperAdmin"],
+        "description": "Choose a new UUID for organizationId and use `\"0\"` as the If-Match value and the PlatformOrganization.Create MFA version. A repeated ID or display name within the same type returns 409 organization_exists. A brokerage receives a tenant ID.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"X-CSRF-TOKEN","in":"header","required":true,"description":"Current identity antiforgery token.","schema":{"type":"string"}},{"name":"If-Match","in":"header","required":true,"description":"Strong ETag, or `\"0\"` for creation.","schema":{"type":"string"}},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["organizationType","displayName"],"additionalProperties":false,"properties":{"organizationType":{"enum":["Brokerage","InsuranceCompany"]},"displayName":{"type":"string","minLength":1,"maxLength":200}}}}}},
+        "responses": {"201":{"description":"Organization created.","headers":{"ETag":{"schema":{"type":"string"}},"Location":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      },
+      "put": {
+        "operationId": "UpdatePlatformOrganization",
+        "summary": "Change the organization display name",
+        "x-roles": ["PlatformSuperAdmin"],
+        "description": "Requires the current ETag and fresh MFA for PlatformOrganization.Update.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"X-CSRF-TOKEN","in":"header","required":true,"description":"Current identity antiforgery token.","schema":{"type":"string"}},{"name":"If-Match","in":"header","required":true,"description":"Strong ETag, or `\"0\"` for creation.","schema":{"type":"string"}},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["displayName"],"additionalProperties":false,"properties":{"displayName":{"type":"string","minLength":1,"maxLength":200}}}}}},
+        "responses": {"200":{"description":"Updated organization.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/initial-admin": {
+      "post": {
+        "operationId": "AssignInitialOrganizationAdmin",
+        "summary": "Appoint the first administrator for this organization",
+        "x-roles": ["PlatformSuperAdmin"],
+        "description": "Requires an existing active staff account other than the caller, the current ETag and fresh MFA for PlatformOrganization.AssignInitialAdmin. The server chooses the administrator role. InsuranceCompany requires verified nomination and approval bound to the organization version and candidate. An unavailable verifier or unverified evidence returns 409 insurer_nomination_evidence_unavailable.",
+        "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"X-CSRF-TOKEN","in":"header","required":true,"description":"Current identity antiforgery token.","schema":{"type":"string"}},{"name":"If-Match","in":"header","required":true,"description":"Strong ETag, or `\"0\"` for creation.","schema":{"type":"string"}},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["accountId"],"additionalProperties":false,"properties":{"accountId":{"type":"string","format":"uuid"},"nominationEvidenceId":{"type":["string","null"],"format":"uuid"}}}}}},
+        "responses": {"200":{"description":"Appointed.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
     "/api/organization/domains": {
       "get": {
         "operationId": "ListTenantDomains",
@@ -371,6 +418,7 @@
       }
     },
     "schemas": {
+      "PlatformOrganization": {"type":"object","required":["organizationId","organizationType","displayName","accessState","tenantId","initialAdministratorGrantId"],"properties":{"organizationId":{"type":"string","format":"uuid"},"organizationType":{"enum":["Brokerage","InsuranceCompany"]},"displayName":{"type":"string","minLength":1,"maxLength":200},"accessState":{"enum":["Active","Suspended","Inactive"]},"tenantId":{"type":["string","null"],"format":"uuid"},"initialAdministratorGrantId":{"type":["string","null"],"format":"uuid","description":"The grant created by this appointment API, if any."}}},
       "TenantDomain": {
         "type": "object",
         "required": ["domainId", "hostname", "isActive", "version"],

@@ -46,10 +46,13 @@ internal static class RoleDefinitions
     /// The organization's role of this type that holds exactly what <see cref="Of"/> says, or a new one.
     /// A role holding more or less is never given out. Saves what it adds.
     /// </summary>
-    internal static async Task<Guid> EnsureRoleAsync(
-        OrgDbContext database, Guid organizationId, string roleType, CancellationToken cancellationToken)
+    internal static Task<Guid> EnsureRoleAsync(
+        OrgDbContext database, Guid organizationId, string roleType, CancellationToken cancellationToken) =>
+        EnsureRoleAsync(database, organizationId, roleType, Of(roleType), cancellationToken);
+
+    internal static async Task<Guid> EnsureRoleAsync(OrgDbContext database, Guid organizationId, string roleType,
+        IReadOnlyList<TenantOperation> operations, CancellationToken cancellationToken)
     {
-        IReadOnlyList<TenantOperation> operations = Of(roleType);
         string[] wanted = [.. operations.Select(x => $"{x.Code}|{x.ResourceKind}").Order(StringComparer.Ordinal)];
 
         List<Guid> candidates = await database.OrganizationRoles
