@@ -177,7 +177,43 @@ public sealed partial class SqlAuthenticationTests
         }
     }
 
-    private async Task<Scenario> StartStaffDomainsAsync(bool administrator = true)
+    [Fact]
+    public async Task MountedStaffMfaAndSessionStayWithinTheResolvedDomain()
+    {
+        const string mount = "/insuranceclaims";
+        await using Scenario s = await StartStaffDomainsAsync(mount: mount);
+        CookieContainer cookiesA = new();
+        CookieContainer cookiesB = new();
+        using HttpClient a = await StaffBrowserAsync(s.Host, StaffDomainA, cookiesA, mount);
+        using HttpClient b = await StaffBrowserAsync(s.Host, StaffDomainB, cookiesB, mount);
+        using HttpResponseMessage started = await a.PostAsJsonAsync(mount + SignInPath,
+            new { loginIdentifier = s.Login, password = s.Password, captchaResponse = ApiTestHost.SyntheticCaptcha }, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        AssertProtectedCookie(started, "__host-ic_signin=");
+        string code = s.Host.Codes.Latest;
+        CopyStaffCookie(s.Host, cookiesA, cookiesB, "__Host-ic_signin");
+        using HttpResponseMessage replayOtp = await b.PostAsJsonAsync(mount + OtpPath, new { code }, Cancel);
+        await AssertProblemAsync(replayOtp, HttpStatusCode.Unauthorized, "otp_rejected");
+        using HttpResponseMessage signedIn = await a.PostAsJsonAsync(mount + OtpPath, new { code }, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, signedIn.StatusCode);
+        AssertProtectedCookie(signedIn, "__host-ic_session=");
+
+        using HttpResponseMessage own = await a.GetAsync(mount + StaffSessionPath, Cancel);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        Assert.Equal(StaffOrganizationA, (await ReadBodyAsync(own)).GetProperty("organizationName").GetString());
+        CopyStaffCookie(s.Host, cookiesA, cookiesB, SessionCookie.Name);
+        using HttpResponseMessage foreign = await b.GetAsync(mount + StaffSessionPath, Cancel);
+        await AssertProblemAsync(foreign, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage outsideMount = await a.GetAsync(StaffSessionPath, Cancel);
+        await AssertProblemAsync(outsideMount, HttpStatusCode.NotFound, "deployment_path_unavailable");
+        await ApiTestHost.AddCsrfTokenAsync(a, mount + "/api/auth/antiforgery");
+        using HttpResponseMessage signout = await a.PostAsync(mount + "/api/auth/sign-out", null, Cancel);
+        Assert.Equal(HttpStatusCode.NoContent, signout.StatusCode);
+        using HttpResponseMessage signedOut = await a.GetAsync(mount + StaffSessionPath, Cancel);
+        await AssertProblemAsync(signedOut, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
+    private async Task<Scenario> StartStaffDomainsAsync(bool administrator = true, string mount = "")
     {
         string connection = schema.RequireConnectionString();
         Scenario scenario = await Scenario.StartAsync(schema, administrator, data => new ApiTestHost.Settings(connection)
@@ -188,6 +224,7 @@ public sealed partial class SqlAuthenticationTests
                 ["TenantRouting:ProxyHost"] = "staff-ingress.internal.test",
                 ["TenantRouting:TrustedProxies:0"] = "127.0.0.1",
                 ["TenantRouting:SharedHosts"] = StaffSharedHost,
+                ["TenantRouting:PathBase"] = mount,
                 ["AllowedHosts"] = "*",
                 ["Branding:Brokerages:staff-a:OrganizationId"] = data.A.Broker.OrganizationId.ToString(),
                 ["Branding:Brokerages:staff-a:ProductName"] = StaffBrandA,
@@ -231,13 +268,14 @@ public sealed partial class SqlAuthenticationTests
         return membership;
     }
 
-    private static async Task<HttpClient> StaffBrowserAsync(ApiTestHost host, string domain, CookieContainer cookies)
+    private static async Task<HttpClient> StaffBrowserAsync(ApiTestHost host, string domain, CookieContainer cookies,
+        string mount = "")
     {
         HttpClient client = host.Anonymous(cookies);
         client.DefaultRequestHeaders.Host = "staff-ingress.internal.test";
         client.DefaultRequestHeaders.Add("X-Forwarded-Host", domain);
         client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
-        await ApiTestHost.AddCsrfTokenAsync(client);
+        await ApiTestHost.AddCsrfTokenAsync(client, mount + "/api/auth/antiforgery");
         return client;
     }
 

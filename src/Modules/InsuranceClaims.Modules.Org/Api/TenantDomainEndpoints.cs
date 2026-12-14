@@ -5,7 +5,6 @@ using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -14,16 +13,11 @@ namespace InsuranceClaims.Modules.Org.Api;
 internal static class TenantDomainEndpoints
 {
     private const string ResourceKind = "TenantDomain";
-    private const string RegisterAction = "TenantDomain.Register";
-    private const string ActivateAction = "TenantDomain.Activate";
 
     internal static void Map(RouteGroupBuilder domains)
     {
         domains.MapGet("", ListAsync).WithName("ListTenantDomains").RequirePermission(TenantOperations.ReadDomains);
         domains.MapGet("{domainId:guid}", GetAsync).WithName("GetTenantDomain").RequirePermission(TenantOperations.ReadDomains);
-        domains.MapPost("", RegisterAsync).WithName("RegisterTenantDomain").RequirePermission(TenantOperations.ManageDomains);
-        domains.MapPost("{domainId:guid}/activate", ActivateAsync).WithName("ActivateTenantDomain")
-            .RequirePermission(TenantOperations.ManageDomains);
         domains.MapPost("{domainId:guid}/deactivate", DeactivateAsync).WithName("DeactivateTenantDomain")
             .RequirePermission(TenantOperations.ManageDomains);
     }
@@ -73,61 +67,10 @@ internal static class TenantDomainEndpoints
         return Results.Ok(response);
     }
 
-    private static async Task<IResult> RegisterAsync(RegisterDomain request, HttpContext http, ICurrentTenant tenant,
-        OrgDbContext database, ITenantDomainReservations reservations, IAuditTrail audit, CancellationToken token)
-    {
-        if (request.Hostname is not { Length: > 0 and <= 254 } name
-            || TenantHostname.Normalize(name) is not string canonical || !canonical.Contains('.'))
-        {
-            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
-            {
-                ["hostname"] = ["A fully qualified DNS name is required."],
-            });
-        }
-
-        TenantContext actor = tenant.Context!;
-        if (reservations.IsReserved(canonical))
-        {
-            return await RefuseRegistrationAsync(actor, audit, token);
-        }
-
-        var domain = new TenantDomain(canonical, actor.TenantId, isActive: false);
-        await using var transaction = await database.Database.BeginTransactionAsync(token);
-        database.TenantDomains.Add(domain);
-        try
-        {
-            await database.SaveChangesAsync(token);
-        }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
-        {
-            await transaction.RollbackAsync(token);
-            return await RefuseRegistrationAsync(actor, audit, token);
-        }
-
-        DomainResponse response = Describe(domain);
-        await audit.AppendAsync(transaction.GetDbTransaction(), Change(RegisterAction, actor, response), token);
-        await transaction.CommitAsync(token);
-        SetResponseHeaders(http, response);
-        return Results.Created($"/api/organization/domains/{domain.DomainId:D}", response);
-    }
-
-    private static async Task<IResult> RefuseRegistrationAsync(TenantContext actor, IAuditTrail audit, CancellationToken token)
-    {
-        await audit.RecordRefusalAsync(new AuditRefusal(RegisterAction, "DomainUnavailable", actor.AccountId), token);
-        return new ApiProblem(StatusCodes.Status409Conflict, "domain_unavailable");
-    }
-
-    private static Task<IResult> ActivateAsync(Guid domainId, HttpContext http, ICurrentTenant tenant,
-        OrgDbContext database, IAuditTrail audit, CancellationToken token) =>
-        ChangeAsync(domainId, activate: true, http, tenant.Context!, database, audit, token);
-
-    private static Task<IResult> DeactivateAsync(Guid domainId, HttpContext http, ICurrentTenant tenant,
-        OrgDbContext database, IAuditTrail audit, CancellationToken token) =>
-        ChangeAsync(domainId, activate: false, http, tenant.Context!, database, audit, token);
-
-    private static async Task<IResult> ChangeAsync(Guid domainId, bool activate, HttpContext http, TenantContext actor,
+    private static async Task<IResult> DeactivateAsync(Guid domainId, HttpContext http, ICurrentTenant tenant,
         OrgDbContext database, IAuditTrail audit, CancellationToken token)
     {
+        TenantContext actor = tenant.Context!;
         TenantDomain? domain = await database.TenantDomains
             .SingleOrDefaultAsync(x => x.TenantId == actor.TenantId && x.DomainId == domainId, token);
         if (domain is null)
@@ -145,13 +88,6 @@ internal static class TenantDomainEndpoints
         if (condition.Count != 1 || !string.Equals(condition[0], Tag(response), StringComparison.Ordinal))
         {
             return new ApiProblem(StatusCodes.Status412PreconditionFailed);
-        }
-
-        if (activate)
-        {
-            // ADR-257 establishes routing but no method of verifying control of a registered name.
-            await audit.RecordRefusalAsync(new AuditRefusal(ActivateAction, "OwnershipVerificationUnavailable", actor.AccountId), token);
-            return new ApiProblem(StatusCodes.Status409Conflict, "domain_ownership_verification_unavailable");
         }
 
         if (domain.IsActive)
@@ -196,7 +132,6 @@ internal static class TenantDomainEndpoints
 
     private static ApiProblem UnavailableResource() => new(StatusCodes.Status404NotFound, "resource_unavailable");
 
-    private sealed record RegisterDomain(string? Hostname);
     private sealed record DomainResponse(Guid DomainId, string Hostname, bool IsActive, string Version);
     private sealed record DomainPage(DomainResponse[] Items, int? NextOffset);
 }

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.2.0",
-    "description": "Domain administration is scoped to the signed-in brokerage. Relationship records are scoped to the signed-in organization and describe the current proposal."
+    "version": "0.3.0",
+    "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal."
   },
   "paths": {
     "/api/organization/domains": {
@@ -26,33 +26,6 @@
           "403": { "$ref": "#/components/responses/Failure" },
           "default": { "$ref": "#/components/responses/Failure" }
         }
-      },
-      "post": {
-        "operationId": "RegisterTenantDomain",
-        "summary": "Reserve a canonical DNS name for the current brokerage as an inactive registration",
-        "x-roles": ["BrokerageAdmin"],
-        "x-permission": "TenantDomain.Manage",
-        "parameters": [{ "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }],
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": {
-            "type": "object",
-            "required": ["hostname"],
-            "properties": { "hostname": { "type": "string", "minLength": 1, "maxLength": 254 } }
-          } } }
-        },
-        "responses": {
-          "201": {
-            "description": "Inactive registration created",
-            "headers": { "Location": { "schema": { "type": "string" } }, "ETag": { "schema": { "type": "string" } } },
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TenantDomain" } } }
-          },
-          "400": { "$ref": "#/components/responses/Failure" },
-          "401": { "$ref": "#/components/responses/Failure" },
-          "403": { "$ref": "#/components/responses/Failure" },
-          "409": { "$ref": "#/components/responses/DomainUnavailable" },
-          "default": { "$ref": "#/components/responses/Failure" }
-        }
       }
     },
     "/api/organization/domains/{domainId}": {
@@ -67,30 +40,6 @@
           "401": { "$ref": "#/components/responses/Failure" },
           "403": { "$ref": "#/components/responses/Failure" },
           "404": { "$ref": "#/components/responses/Failure" },
-          "default": { "$ref": "#/components/responses/Failure" }
-        }
-      }
-    },
-    "/api/organization/domains/{domainId}/activate": {
-      "post": {
-        "operationId": "ActivateTenantDomain",
-        "summary": "Request activation of a domain registration in the current brokerage",
-        "description": "Activation requires verified control of the hostname. Requests are refused while there is no approved verification method.",
-        "x-roles": ["BrokerageAdmin"],
-        "x-permission": "TenantDomain.Manage",
-        "parameters": [
-          { "name": "domainId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
-          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
-        ],
-        "responses": {
-          "400": { "$ref": "#/components/responses/Failure" },
-          "401": { "$ref": "#/components/responses/Failure" },
-          "403": { "$ref": "#/components/responses/Failure" },
-          "404": { "$ref": "#/components/responses/Failure" },
-          "409": { "$ref": "#/components/responses/DomainVerificationUnavailable" },
-          "412": { "$ref": "#/components/responses/Failure" },
-          "428": { "$ref": "#/components/responses/Failure" },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -395,14 +344,6 @@
         "description": "Domain registration and its current version",
         "headers": { "ETag": { "schema": { "type": "string" } } },
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TenantDomain" } } }
-      },
-      "DomainUnavailable": {
-        "description": "domain_unavailable when the canonical name is reserved or registered",
-        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
-      },
-      "DomainVerificationUnavailable": {
-        "description": "domain_ownership_verification_unavailable until control of the domain can be verified",
-        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
       },
       "Approved": {
         "description": "Approval recorded for the caller's side",

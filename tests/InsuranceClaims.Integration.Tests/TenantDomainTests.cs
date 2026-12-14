@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -125,15 +127,17 @@ public sealed class TenantDomainTests
         await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.Unauthorized, "authentication_required");
     }
 
-    [Fact]
-    public async Task StaffSignInRequiresTheCsrfTokenOfTheResolvedDomain()
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
+    public async Task StaffSignInRequiresTheCsrfTokenOfTheResolvedDomain(string prefix)
     {
-        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true);
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true, prefix: prefix);
         using HttpClient client = host.Anonymous();
         client.DefaultRequestHeaders.Host = ProxyHost;
         client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
         client.DefaultRequestHeaders.Add("X-Forwarded-Host", DomainA);
-        await ApiTestHost.AddCsrfTokenAsync(client);
+        await ApiTestHost.AddCsrfTokenAsync(client, prefix + "/api/auth/antiforgery");
         using HttpResponseMessage ownToken = await SignInAsync();
         await TenantApiGateTests.AssertProblemAsync(ownToken, HttpStatusCode.BadRequest, "captcha_rejected");
 
@@ -143,13 +147,38 @@ public sealed class TenantDomainTests
         using HttpResponseMessage otherToken = await SignInAsync();
         await TenantApiGateTests.AssertProblemAsync(otherToken, HttpStatusCode.BadRequest, "antiforgery_rejected");
 
-        await ApiTestHost.AddCsrfTokenAsync(client);
+        await ApiTestHost.AddCsrfTokenAsync(client, prefix + "/api/auth/antiforgery");
         using HttpResponseMessage correctToken = await SignInAsync();
         await TenantApiGateTests.AssertProblemAsync(correctToken, HttpStatusCode.BadRequest, "captcha_rejected");
         Assert.Equal(0, host.Codes.Count);
 
-        Task<HttpResponseMessage> SignInAsync() => client.PostAsJsonAsync("/api/auth/staff/sign-in",
+        Task<HttpResponseMessage> SignInAsync() => client.PostAsJsonAsync(prefix + "/api/auth/staff/sign-in",
             new { loginIdentifier = "synthetic", password = "synthetic", captchaResponse = "reject" }, Cancel);
+    }
+
+    [Fact]
+    public async Task MountPrefixIsRequiredBeforeRoutingAndIsIncludedInApiLocations()
+    {
+        const string prefix = "/insuranceclaims";
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", prefix: prefix);
+        using HttpClient client = host.Anonymous();
+        client.DefaultRequestHeaders.Add("X-Forwarded-Prefix", prefix);
+
+        using HttpResponseMessage noPrefix = await ForwardAsync(client, DomainA, "/api/auth/antiforgery");
+        await TenantApiGateTests.AssertProblemAsync(noPrefix, HttpStatusCode.NotFound, "deployment_path_unavailable");
+        using HttpResponseMessage partialPrefix = await ForwardAsync(client, DomainA, prefix + "-other/api/auth/antiforgery");
+        await TenantApiGateTests.AssertProblemAsync(partialPrefix, HttpStatusCode.NotFound, "deployment_path_unavailable");
+        using HttpResponseMessage foreignPath = await ForwardAsync(client, DomainA, prefix + "/b/test-b/api/auth/antiforgery");
+        await TenantApiGateTests.AssertProblemAsync(foreignPath, HttpStatusCode.NotFound, "tenant_host_unavailable");
+        using HttpResponseMessage sharedPath = await ForwardAsync(client, "127.0.0.1", prefix + "/b/test-a/api/auth/antiforgery");
+        Assert.Equal(HttpStatusCode.OK, sharedPath.StatusCode);
+        string cookie = Assert.Single(sharedPath.Headers.GetValues("Set-Cookie"), value => value.StartsWith("__Host-ic_csrf="));
+        Assert.Contains("path=/;", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+
+        using HttpResponseMessage created = await ForwardAsync(client, DomainA, prefix + "/api/synthetic/location");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(prefix + "/api/synthetic/resource", created.Headers.Location!.OriginalString);
     }
 
     private static async Task<HttpResponseMessage> ForwardAsync(
@@ -167,11 +196,12 @@ public sealed class TenantDomainTests
     }
 
     private static Task<ApiTestHost> HostAsync(
-        string? trustedProxy = null, bool plainHttp = false, bool withProviders = false)
+        string? trustedProxy = null, bool plainHttp = false, bool withProviders = false, string prefix = "")
     {
         Dictionary<string, string> configuration = new()
         {
             ["AllowedHosts"] = "*",
+            ["TenantRouting:PathBase"] = prefix,
             ["Branding:Brokerages:test-a:OrganizationId"] = TenantA.OrganizationId.ToString(),
             ["Branding:Brokerages:test-a:LogoPath"] = "/brands/test-a.svg",
             ["Branding:Brokerages:test-b:OrganizationId"] = TenantB.OrganizationId.ToString(),
@@ -193,6 +223,8 @@ public sealed class TenantDomainTests
             UseSni = !plainHttp,
             Configuration = configuration,
             ConfigureServices = services => services.AddSingleton<ITenantDomainDirectory, TestDomains>(),
+            ExtraEndpoints = app => app.MapGet("/api/synthetic/location",
+                () => Results.Created("/api/synthetic/resource", new { })).AllowAnonymous(),
         });
     }
 

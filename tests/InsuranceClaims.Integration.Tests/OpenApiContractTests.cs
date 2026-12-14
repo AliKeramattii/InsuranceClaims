@@ -66,7 +66,7 @@ public sealed class OpenApiContractTests
                 or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
                 or "ReportUnverifiedExternalPayment" or "ApproveInitialClaimAmount" or "ReviewClaimObjection" or "RecordClaimDisposition"
                 or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship" or "ReviewDocumentRequestItem"
-                or "ActivateTenantDomain" or "DeactivateTenantDomain"
+                or "DeactivateTenantDomain"
                 or "ResolveClaimPaymentDiscrepancy" or "RecordVerifiedExternalPayment"
                 or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement";
             Assert.Equal(versioned, headers.Contains("If-Match"));

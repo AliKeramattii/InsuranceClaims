@@ -1,6 +1,7 @@
 using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Doc;
 using InsuranceClaims.Modules.Iam;
+using InsuranceClaims.Modules.Org;
 using Microsoft.Data.SqlClient;
 
 namespace InsuranceClaims.Host.Bootstrap;
@@ -16,6 +17,7 @@ internal static class OperatorCommands
     internal const string ResetPasswordVerb = "reset-staff-password";
     internal const string CreateStaffAccountVerb = "create-staff-account";
     internal const string GrantMemberAdministrationVerb = "grant-member-administration";
+    internal const string ManageTenantDomainVerb = "manage-tenant-domain";
 
     /// <summary>A first argument that is not an option is meant as a command, even if misspelled.</summary>
     internal static bool IsCommand(string[] args) => args.Length > 0 && !args[0].StartsWith('-');
@@ -23,14 +25,14 @@ internal static class OperatorCommands
     internal static async Task<int> RunAsync(string[] args, IOperatorConsole console)
     {
         bool known = args[0] is MigrateVerb or BootstrapVerb or ResetPasswordVerb
-            or CreateStaffAccountVerb or GrantMemberAdministrationVerb;
+            or CreateStaffAccountVerb or GrantMemberAdministrationVerb or ManageTenantDomainVerb;
         bool onlyEnvironment = args.Length == 1 || (args.Length == 3 && args[1] == "--environment");
         if (!known || !onlyEnvironment)
         {
             // The arguments are not repeated: someone may have typed a secret there.
             console.WriteLine(
                 $"Usage: {MigrateVerb} | {BootstrapVerb} | {ResetPasswordVerb} | {CreateStaffAccountVerb} | "
-                + $"{GrantMemberAdministrationVerb}  [--environment Development]");
+                + $"{GrantMemberAdministrationVerb} | {ManageTenantDomainVerb}  [--environment Development]");
             return 2;
         }
 
@@ -38,6 +40,10 @@ internal static class OperatorCommands
         // The commands report on the console themselves; no log provider receives anything.
         builder.Logging.ClearProviders();
         builder.Services.AddInsuranceClaimsModules();
+        if (args[0] == ManageTenantDomainVerb)
+        {
+            builder.Services.AddTenantDomainDeployment();
+        }
 
         try
         {
@@ -59,6 +65,21 @@ internal static class OperatorCommands
         }
 
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        if (args[0] == ManageTenantDomainVerb)
+        {
+            string? operatorId = TenantDomainDeploymentCommand.AuthorizedWindowsOperator();
+            if (operatorId is null || !console.IsInteractive)
+            {
+                console.WriteLine("Refused: an interactive member of the deployment administrators group is required.");
+                return 2;
+            }
+            // Approval comes from the installation file, separate from environment and command-line providers.
+            using var approvals = new ConfigurationManager();
+            approvals.SetBasePath(AppContext.BaseDirectory).AddJsonFile("appsettings.json", optional: true);
+            return await ActivatorUtilities.CreateInstance<TenantDomainDeploymentCommand>(scope.ServiceProvider)
+                .RunAsync(console, operatorId, approvals, CancellationToken.None);
+        }
+
         if (args[0] == ResetPasswordVerb)
         {
             PasswordResetResult reset = await scope.ServiceProvider.GetRequiredService<StaffPasswordResetCommand>()

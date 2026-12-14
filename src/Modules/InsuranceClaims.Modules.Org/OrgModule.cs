@@ -38,6 +38,9 @@ public static class OrgModule
         return services;
     }
 
+    public static IServiceCollection AddTenantDomainDeployment(this IServiceCollection services) =>
+        services.AddScoped<ITenantDomainDeployment, TenantDomainDeployment>();
+
     /// <summary>Maps administration of members, domains and organizational relationships.</summary>
     public static IEndpointRouteBuilder MapOrgEndpoints(this IEndpointRouteBuilder app)
     {

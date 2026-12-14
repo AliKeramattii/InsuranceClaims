@@ -81,8 +81,6 @@ public sealed class AuthorizationPolicyTests
             "GET /api/organization/relationships -> Relationship.Read",
             "GET /api/organization/domains/ -> TenantDomain.Read",
             "GET /api/organization/domains/{domainId:guid} -> TenantDomain.Read",
-            "POST /api/organization/domains/ -> TenantDomain.Manage",
-            "POST /api/organization/domains/{domainId:guid}/activate -> TenantDomain.Manage",
             "POST /api/organization/domains/{domainId:guid}/deactivate -> TenantDomain.Manage",
             "POST /api/organization/relationships/{relationshipId:guid}/approve -> Relationship.Approve",
             "GET /api/insurer/organization-relationships -> Relationship.Read",

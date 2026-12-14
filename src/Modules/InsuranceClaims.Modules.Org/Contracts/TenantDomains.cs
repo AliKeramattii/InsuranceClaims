@@ -14,3 +14,14 @@ public interface ITenantDomainReservations
 {
     bool IsReserved(string canonicalHostname);
 }
+
+/// <summary>Used by authorized server deployment, outside the tenant HTTP API.</summary>
+public interface ITenantDomainDeployment
+{
+    Task<TenantDomainRegistration?> InspectAsync(Guid tenantId, string hostname, CancellationToken token);
+    Task<TenantDomainRegistration?> RegisterAsync(Guid tenantId, string hostname, string operatorId, CancellationToken token);
+    Task<TenantDomainRegistration?> ActivateAsync(Guid tenantId, string hostname, string approvedVersion,
+        Guid approvalId, string operatorId, CancellationToken token);
+}
+
+public sealed record TenantDomainRegistration(Guid DomainId, string Hostname, bool IsActive, string Version);

@@ -72,10 +72,13 @@ internal static class ApiAntiforgery
         request.Headers.Origin.Count == 0
         || string.Equals(request.Headers.Origin, $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase);
 
-    private sealed class TenantAntiforgeryData : IAntiforgeryAdditionalDataProvider
+    private sealed class TenantAntiforgeryData(DeploymentPathBase pathBase) : IAntiforgeryAdditionalDataProvider
     {
-        public string GetAdditionalData(HttpContext context) =>
-            context.Features.Get<TenantRequestContext>()?.CookieSuffix ?? string.Empty;
+        public string GetAdditionalData(HttpContext context)
+        {
+            string tenant = context.Features.Get<TenantRequestContext>()?.CookieSuffix ?? string.Empty;
+            return pathBase.Value.HasValue ? $"{pathBase.Value.Value}|{tenant}" : tenant;
+        }
 
         public bool ValidateAdditionalData(HttpContext context, string additionalData) =>
             string.Equals(GetAdditionalData(context), additionalData, StringComparison.Ordinal);

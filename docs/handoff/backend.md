@@ -327,3 +327,9 @@
 - مبنا `70b51cb` و والد تحویل `d6922d0`. در `organizations.json` نسخهٔ `0.2.0`، ثبت غیرفعال با `POST /api/organization/domains` و بدنهٔ `{"hostname":"broker.example.test"}`، فهرست، جزئیات و غیرفعال‌سازی با `If-Match` برای مدیر دارای مجوز همان کارگزاری ثبت شده‌اند. غیرفعال‌سازی نام را برای همان کارگزاری نگه می‌دارد. مسیر فعال‌سازی تا تصویب روش احراز مالکیت پاسخ `domain_ownership_verification_unavailable` می‌دهد.
 - Migration `20261214084338_AddTenantDomainAdministration` شناسهٔ پایدار، نسخهٔ رکورد و مجوزهای مستقل مدیر کارگزاری را اضافه می‌کند. تولید SQL رفت‌وبرگشت، Locked Restore و Release Build موفق‌اند.
 - ۹۰ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۵ SQL Skip شامل سناریوهای جدید دو کارگزاری در انتظار اجرای علی‌اند. فرمان مالک در `IC_Developer` ‏`.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
+
+## تسک ۰۷-A — استقرار کنترل‌شدهٔ White Label
+
+- مبنا `473e9d4`. ثبت و فعال‌سازی از HTTP کارگزاری به فرمان `manage-tenant-domain` برای مدیر مجاز استقرار منتقل شدند. رکورد تأیید محافظت‌شده به دامنه، Tenant، نسخه و مسیر نصب مقید است. قرارداد مشاهده و غیرفعال‌سازی در `organizations.json` نسخهٔ `0.3.0` است. Migration تازه لازم نیست.
+- `TenantRouting__PathBase` برای Backend پیش از مسیریابی و احراز اعمال می‌شود. وابستگی‌های مرحلهٔ Frontend و نمونهٔ تأیید استقرار در [ADR-257](../adr/ADR-257-tenant-domains.md) ثبت شده‌اند.
+- Release Build در خروجی جدا، ۱۷۷ تست هدفمند و ۴۳ تست معماری موفق بودند. ۵۵ مورد SQL Skip شدند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.

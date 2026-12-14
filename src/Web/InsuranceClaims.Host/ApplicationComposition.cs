@@ -51,6 +51,7 @@ internal static class ApplicationComposition
         services.AddScoped<FirstAdminBootstrap>();
         services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
+        services.AddSingleton(provider => new DeploymentPathBase(provider.GetRequiredService<IConfiguration>()));
         services.AddSingleton(provider => new TenantRequestRouting(provider.GetRequiredService<IConfiguration>()));
         services.AddSingleton<ITenantDomainReservations>(provider => provider.GetRequiredService<TenantRequestRouting>());
         services.AddScoped<BrandCatalog>();
@@ -109,6 +110,8 @@ internal static class ApplicationComposition
                 : StatusCodes.Status500InternalServerError;
             return new ApiProblem(status).ExecuteAsync(context);
         }));
+        var pathBase = app.Services.GetRequiredService<DeploymentPathBase>();
+        app.Use(pathBase.InvokeAsync);
         var tenantRouting = app.Services.GetRequiredService<TenantRequestRouting>();
         app.Use(tenantRouting.InvokeAsync);
         app.UseApiStatusCodes();

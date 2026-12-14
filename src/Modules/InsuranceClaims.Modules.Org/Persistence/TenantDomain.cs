@@ -24,5 +24,6 @@ internal sealed class TenantDomain
     public bool IsActive { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
+    internal void Activate() => IsActive = true;
     internal void Deactivate() => IsActive = false;
 }
