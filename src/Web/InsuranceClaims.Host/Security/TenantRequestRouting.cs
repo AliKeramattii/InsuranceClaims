@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Connections.Features;
 namespace InsuranceClaims.Host.Security;
 
 /// <summary>Validates the request authority before routing and resolves the public tenant destination.</summary>
-internal sealed class TenantRequestRouting
+internal sealed class TenantRequestRouting : ITenantDomainReservations
 {
     private const string ForwardedHost = "X-Forwarded-Host";
     private const string ForwardedProto = "X-Forwarded-Proto";
@@ -132,6 +132,9 @@ internal sealed class TenantRequestRouting
 
         await next(http);
     }
+
+    public bool IsReserved(string canonicalHostname) =>
+        sharedHosts.Contains(canonicalHostname) || canonicalHostname == proxyHost;
 
     private static bool IsForwardingHeader(string header) =>
         header.Equals("Forwarded", StringComparison.OrdinalIgnoreCase)

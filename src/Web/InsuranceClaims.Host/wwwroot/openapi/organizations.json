@@ -1,11 +1,123 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "InsuranceClaims Organization Relationships",
-    "version": "0.1.0",
-    "description": "The signed-in organization is one party to every returned record. Recorded state and decisions describe the current proposal."
+    "title": "InsuranceClaims Organization Administration and Relationships",
+    "version": "0.2.0",
+    "description": "Domain administration is scoped to the signed-in brokerage. Relationship records are scoped to the signed-in organization and describe the current proposal."
   },
   "paths": {
+    "/api/organization/domains": {
+      "get": {
+        "operationId": "ListTenantDomains",
+        "summary": "List registered domains for the current brokerage",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "TenantDomain.Read",
+        "parameters": [
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the brokerage's active and inactive registrations",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TenantDomainPage" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/Failure" },
+          "403": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "RegisterTenantDomain",
+        "summary": "Reserve a canonical DNS name for the current brokerage as an inactive registration",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "TenantDomain.Manage",
+        "parameters": [{ "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["hostname"],
+            "properties": { "hostname": { "type": "string", "minLength": 1, "maxLength": 254 } }
+          } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Inactive registration created",
+            "headers": { "Location": { "schema": { "type": "string" } }, "ETag": { "schema": { "type": "string" } } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TenantDomain" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/Failure" },
+          "403": { "$ref": "#/components/responses/Failure" },
+          "409": { "$ref": "#/components/responses/DomainUnavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/organization/domains/{domainId}": {
+      "get": {
+        "operationId": "GetTenantDomain",
+        "summary": "Read one domain registration in the current brokerage",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "TenantDomain.Read",
+        "parameters": [{ "name": "domainId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/TenantDomain" },
+          "401": { "$ref": "#/components/responses/Failure" },
+          "403": { "$ref": "#/components/responses/Failure" },
+          "404": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/organization/domains/{domainId}/activate": {
+      "post": {
+        "operationId": "ActivateTenantDomain",
+        "summary": "Request activation of a domain registration in the current brokerage",
+        "description": "Activation requires verified control of the hostname. Requests are refused while there is no approved verification method.",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "TenantDomain.Manage",
+        "parameters": [
+          { "name": "domainId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/Failure" },
+          "403": { "$ref": "#/components/responses/Failure" },
+          "404": { "$ref": "#/components/responses/Failure" },
+          "409": { "$ref": "#/components/responses/DomainVerificationUnavailable" },
+          "412": { "$ref": "#/components/responses/Failure" },
+          "428": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/organization/domains/{domainId}/deactivate": {
+      "post": {
+        "operationId": "DeactivateTenantDomain",
+        "summary": "Disable routing for a domain and keep its registration with the current brokerage",
+        "x-roles": ["BrokerageAdmin"],
+        "x-permission": "TenantDomain.Manage",
+        "parameters": [
+          { "name": "domainId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/TenantDomain" },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/Failure" },
+          "403": { "$ref": "#/components/responses/Failure" },
+          "404": { "$ref": "#/components/responses/Failure" },
+          "412": { "$ref": "#/components/responses/Failure" },
+          "428": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/organization/relationships": {
       "get": {
         "operationId": "ListBrokerageRelationships",
@@ -279,6 +391,19 @@
   },
   "components": {
     "responses": {
+      "TenantDomain": {
+        "description": "Domain registration and its current version",
+        "headers": { "ETag": { "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TenantDomain" } } }
+      },
+      "DomainUnavailable": {
+        "description": "domain_unavailable when the canonical name is reserved or registered",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "DomainVerificationUnavailable": {
+        "description": "domain_ownership_verification_unavailable until control of the domain can be verified",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
       "Approved": {
         "description": "Approval recorded for the caller's side",
         "headers": { "ETag": { "schema": { "type": "string" } } },
@@ -305,6 +430,24 @@
       }
     },
     "schemas": {
+      "TenantDomain": {
+        "type": "object",
+        "required": ["domainId", "hostname", "isActive", "version"],
+        "properties": {
+          "domainId": { "type": "string", "format": "uuid" },
+          "hostname": { "type": "string", "description": "Canonical lower-case ASCII DNS name" },
+          "isActive": { "type": "boolean" },
+          "version": { "type": "string", "description": "Base64url version without ETag quotation marks" }
+        }
+      },
+      "TenantDomainPage": {
+        "type": "object",
+        "required": ["items", "nextOffset"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/TenantDomain" } },
+          "nextOffset": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      },
       "RelationshipPage": {
         "type": "object",
         "required": [

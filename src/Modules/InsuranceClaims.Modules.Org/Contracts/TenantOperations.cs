@@ -184,4 +184,10 @@ public static class TenantOperations
 
     public static TenantOperation PublishBranding { get; } =
         new("Brand.Publish", "Brand", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation ReadDomains { get; } =
+        new("TenantDomain.Read", "TenantDomain", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation ManageDomains { get; } =
+        new("TenantDomain.Manage", "TenantDomain", Contracts.RoleTypes.BrokerageAdmin);
 }

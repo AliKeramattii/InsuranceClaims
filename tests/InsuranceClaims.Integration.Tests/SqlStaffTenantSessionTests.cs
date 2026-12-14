@@ -118,6 +118,65 @@ public sealed partial class SqlAuthenticationTests
         Assert.Equal(0, s.Host.Codes.Count);
     }
 
+    [Fact]
+    public async Task DeactivatingAStaffDomainStopsItsSessionAndDoesNotReleaseTheNameOrAffectAnotherTenant()
+    {
+        await using Scenario s = await StartStaffDomainsAsync();
+        foreach (Broker broker in new[] { s.Data.A.Broker, s.Data.B.Broker })
+        {
+            await s.Data.GrantRoleAsync(broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadDomains, TenantOperations.ManageDomains);
+        }
+
+        CookieContainer cookiesA = new();
+        CookieContainer cookiesB = new();
+        using HttpClient a = await StaffBrowserAsync(s.Host, StaffDomainA, cookiesA);
+        using HttpClient b = await StaffBrowserAsync(s.Host, StaffDomainB, cookiesB);
+        using HttpResponseMessage starting = await s.SignInAsync(a);
+        Assert.Equal(HttpStatusCode.Accepted, starting.StatusCode);
+        using HttpResponseMessage signedIn = await SendCodeAsync(a, s.Host.Codes.Latest);
+        Assert.Equal(HttpStatusCode.NoContent, signedIn.StatusCode);
+        await AssertStaffSessionAsync(a, StaffOrganizationA, StaffBrandA, "Mfa");
+        await ApiTestHost.AddCsrfTokenAsync(a);
+
+        const string domains = "/api/organization/domains";
+        using HttpResponseMessage list = await a.GetAsync(domains, Cancel);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        JsonElement row = Assert.Single((await ReadBodyAsync(list)).GetProperty("items").EnumerateArray());
+        Assert.True(row.GetProperty("isActive").GetBoolean());
+        string path = $"{domains}/{row.GetProperty("domainId").GetGuid():D}/deactivate";
+        string tag = $"\"{row.GetProperty("version").GetString()}\"";
+
+        using HttpResponseMessage stale = await DeactivateAsync("\"AAAAAAAAAAA\"");
+        Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
+        await AssertStaffSessionAsync(a, StaffOrganizationA, StaffBrandA, "Mfa");
+        using HttpResponseMessage deactivated = await DeactivateAsync(tag);
+        Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+        Assert.False((await ReadBodyAsync(deactivated)).GetProperty("isActive").GetBoolean());
+        Assert.NotEqual(tag, deactivated.Headers.ETag!.ToString());
+
+        using HttpResponseMessage after = await a.GetAsync(StaffSessionPath, Cancel);
+        await AssertProblemAsync(after, HttpStatusCode.NotFound, "tenant_host_unavailable");
+        CopyStaffCookie(s.Host, cookiesA, cookiesB, SessionCookie.Name);
+        using HttpResponseMessage replay = await b.GetAsync(StaffSessionPath, Cancel);
+        await AssertProblemAsync(replay, HttpStatusCode.Unauthorized, "authentication_required");
+
+        await using OrgDbContext org = OrgDbContext.Create(schema.RequireConnectionString());
+        TenantDomain inactive = await org.TenantDomains.SingleAsync(x => x.Hostname == StaffDomainA, Cancel);
+        Assert.False(inactive.IsActive);
+        Assert.Equal(s.Data.A.Broker.TenantId, inactive.TenantId);
+        Assert.True(await org.TenantDomains.AnyAsync(x => x.Hostname == StaffDomainB && x.IsActive, Cancel));
+        var effect = Assert.Single(await s.Data.AuditAsync(s.Data.A), x => x.ActionCode == "TenantDomain.Deactivate");
+        Assert.Equal(inactive.DomainId, effect.ResourceId);
+        Assert.Equal(inactive.TenantId, effect.OwnerTenantId);
+
+        async Task<HttpResponseMessage> DeactivateAsync(string etag)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, path);
+            request.Headers.TryAddWithoutValidation("If-Match", etag);
+            return await a.SendAsync(request, Cancel);
+        }
+    }
+
     private async Task<Scenario> StartStaffDomainsAsync(bool administrator = true)
     {
         string connection = schema.RequireConnectionString();

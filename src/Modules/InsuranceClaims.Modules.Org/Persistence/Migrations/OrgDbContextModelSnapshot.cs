@@ -431,13 +431,27 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         .HasColumnType("varchar(253)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<Guid>("DomainId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWID()");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Hostname");
+
+                    b.HasIndex("DomainId")
+                        .IsUnique();
 
                     b.HasIndex("TenantId");
 

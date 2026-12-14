@@ -89,7 +89,8 @@ internal static class ExpectedSchema
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
                 "AddOrganizationRelationships", "GrantBrandPermissions", "GrantCaseCorrectionPermission",
-                "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution", "AddTenantDomains"],
+                "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution", "AddTenantDomains",
+                "AddTenantDomainAdministration"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>

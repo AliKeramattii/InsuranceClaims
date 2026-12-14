@@ -321,3 +321,9 @@
 
 - مبنا `70b51cb`. مقدار `PersonalTenantId` در Fixture نشست شخصی تنظیم شد تا قید Tenant در دو آزمون `Context` و `Lifetime` برقرار باشد. `BindStaffSessionsToTenant` به فهرست مستقل Migrationهای IAM افزوده شد.
 - Release Build و ۲۸ آزمون مدل موفق بودند. فیلتر دقیق سه مورد تأیید شد و هر سه بدون اتصال SQL در وضعیت Skip ماندند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
+
+## تسک ۰۷ — مدیریت دامنهٔ کارگزاری
+
+- مبنا `70b51cb` و والد تحویل `d6922d0`. در `organizations.json` نسخهٔ `0.2.0`، ثبت غیرفعال با `POST /api/organization/domains` و بدنهٔ `{"hostname":"broker.example.test"}`، فهرست، جزئیات و غیرفعال‌سازی با `If-Match` برای مدیر دارای مجوز همان کارگزاری ثبت شده‌اند. غیرفعال‌سازی نام را برای همان کارگزاری نگه می‌دارد. مسیر فعال‌سازی تا تصویب روش احراز مالکیت پاسخ `domain_ownership_verification_unavailable` می‌دهد.
+- Migration `20261214084338_AddTenantDomainAdministration` شناسهٔ پایدار، نسخهٔ رکورد و مجوزهای مستقل مدیر کارگزاری را اضافه می‌کند. تولید SQL رفت‌وبرگشت، Locked Restore و Release Build موفق‌اند.
+- ۹۰ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۵ SQL Skip شامل سناریوهای جدید دو کارگزاری در انتظار اجرای علی‌اند. فرمان مالک در `IC_Developer` ‏`.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.

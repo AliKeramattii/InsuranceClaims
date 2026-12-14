@@ -63,6 +63,9 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
         {
             domain.HasKey(x => x.Hostname);
             domain.Property(x => x.Hostname).HasMaxLength(253).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
+            domain.Property(x => x.DomainId).HasDefaultValueSql("NEWID()");
+            domain.HasIndex(x => x.DomainId).IsUnique();
+            domain.Property(x => x.RowVersion).IsRowVersion();
             domain.HasOne<BrokerageTenant>().WithMany().HasForeignKey(x => x.TenantId);
             domain.ToTable(t => t.HasCheckConstraint("CK_Org_TenantDomain_Hostname",
                 "DATALENGTH([Hostname]) = LEN([Hostname]) AND [Hostname] LIKE '%.%' "

@@ -19,6 +19,10 @@ internal sealed class TenantDomain
     }
 
     public string Hostname { get; private set; } = null!;
+    public Guid DomainId { get; private set; }
     public Guid TenantId { get; private set; }
     public bool IsActive { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    internal void Deactivate() => IsActive = false;
 }

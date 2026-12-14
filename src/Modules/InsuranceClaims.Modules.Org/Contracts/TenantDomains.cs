@@ -8,3 +8,9 @@ public interface ITenantDomainDirectory
     Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken);
     Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken);
 }
+
+/// <summary>Recognizes names reserved by the current host routing configuration.</summary>
+public interface ITenantDomainReservations
+{
+    bool IsReserved(string canonicalHostname);
+}

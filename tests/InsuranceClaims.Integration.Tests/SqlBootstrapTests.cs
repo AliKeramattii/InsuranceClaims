@@ -92,7 +92,8 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
             ],
             operations[true].Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["Brand.Manage", "Brand.Publish", "Brand.Read", "Member.Manage", "Member.Read", "Role.Assign"],
+            ["Brand.Manage", "Brand.Publish", "Brand.Read", "Member.Manage", "Member.Read", "Role.Assign",
+                "TenantDomain.Manage", "TenantDomain.Read"],
             operations[false].Order(StringComparer.Ordinal));
 
         List<AuditEnvelope> audit = await AuditAsync(connectionString);

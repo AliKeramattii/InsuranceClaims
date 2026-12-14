@@ -38,12 +38,13 @@ public static class OrgModule
         return services;
     }
 
-    /// <summary>Maps member administration and organizational relationship reads.</summary>
+    /// <summary>Maps administration of members, domains and organizational relationships.</summary>
     public static IEndpointRouteBuilder MapOrgEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
         MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
         var brokerage = app.MapGroup("/api/organization").RequireTenantContext();
+        TenantDomainEndpoints.Map(brokerage.MapGroup("domains"));
         brokerage.MapGet("relationships", RelationshipEndpoints.ListForBrokerageAsync)
             .WithName("ListBrokerageRelationships").RequirePermission(TenantOperations.ReadRelationships);
         brokerage.MapPost("relationships/{relationshipId:guid}/approve", RelationshipEndpoints.ApproveForBrokerageAsync)
