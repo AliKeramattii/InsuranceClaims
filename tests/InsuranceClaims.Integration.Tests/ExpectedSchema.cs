@@ -59,6 +59,7 @@ internal static class ExpectedSchema
         "Org_Permission",
         "Org_RelationshipApproval",
         "Org_RolePermission",
+        "Org_TenantDomain",
     ];
 
     internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Cfg_", "Clm_", "Doc_", "Iam_", "Ops_", "Org_"];
@@ -87,7 +88,7 @@ internal static class ExpectedSchema
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
                 "AddOrganizationRelationships", "GrantBrandPermissions", "GrantCaseCorrectionPermission",
-                "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution"],
+                "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution", "AddTenantDomains"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>

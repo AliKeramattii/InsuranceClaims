@@ -25,6 +25,7 @@ public static class OrgModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<TenantContextAccessor>();
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
+        services.AddScoped<ITenantDomainDirectory, TenantDomainDirectory>();
         services.AddScoped<InsurerContextAccessor>();
         services.AddScoped<ICurrentInsurer>(provider => provider.GetRequiredService<InsurerContextAccessor>());
         services.AddScoped<IStaffMembershipDirectory, StaffMembershipDirectory>();

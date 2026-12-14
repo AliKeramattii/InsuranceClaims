@@ -1,6 +1,7 @@
 using InsuranceClaims.Client.Branding;
 using InsuranceClaims.Modules.Cfg.Contracts;
 using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 
 namespace InsuranceClaims.Host.Branding;
@@ -17,38 +18,54 @@ internal sealed class BrandCatalog(IConfiguration configuration, IServiceProvide
 
     private const string Brokerages = "Branding:Brokerages";
 
-    /// <summary>The brand for the address that was asked for; the platform's for any other.</summary>
-    internal Task<OrganizationBrand> ForPathAsync(PathString path, CancellationToken cancellationToken)
+    internal Task<OrganizationBrand> ForRequestAsync(HttpContext http)
     {
+        if (http.Features.Get<TenantDomainDestination>() is { } destination)
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            OrganizationBrand brand = FindBrokerage(destination.OrganizationId)
+                ?? new(null, destination.DisplayName, null, null, null);
+            return ApplyPublicationAsync(brand, destination.OrganizationId, http.RequestAborted, destination.TenantId);
+        }
+
+        PathString path = http.Request.Path;
         if (path.Value?.Split('/') is [_, "b", string key, "sign-in", ..] && BrandSettings.IsKey(key)
             && configuration.GetSection($"{Brokerages}:{key}") is var section && section.Exists())
         {
             Guid? organizationId = Guid.TryParse(section["OrganizationId"], out Guid owner) ? owner : null;
-            return ApplyPublicationAsync(Read(section, key), organizationId, cancellationToken);
+            return ApplyPublicationAsync(Read(section, key), organizationId, http.RequestAborted);
         }
 
         return Task.FromResult(Read(configuration.GetSection(Platform), null));
     }
 
-    public Task<OrganizationBrand> ForAsync(Guid? organizationId, CancellationToken cancellationToken)
+    public Task<OrganizationBrand> ForAsync(Guid? organizationId, CancellationToken cancellationToken) =>
+        ApplyPublicationAsync(
+            (organizationId is Guid owner ? FindBrokerage(owner) : null) ?? Read(configuration.GetSection(Platform), null),
+            organizationId, cancellationToken);
+
+    internal bool CanServeAsset(TenantDomainDestination destination, PathString path)
     {
-        if (organizationId is Guid wanted)
+        if (string.Equals(FindBrokerage(destination.OrganizationId)?.LogoPath, path.Value,
+            StringComparison.OrdinalIgnoreCase))
         {
-            foreach (IConfigurationSection section in configuration.GetSection(Brokerages).GetChildren())
-            {
-                if (BrandSettings.IsKey(section.Key)
-                    && Guid.TryParse(section["OrganizationId"], out Guid owner) && owner == wanted)
-                {
-                    return ApplyPublicationAsync(Read(section, section.Key), neededOrganization: wanted, cancellationToken);
-                }
-            }
+            return true;
         }
 
-        return ApplyPublicationAsync(Read(configuration.GetSection(Platform), null), organizationId, cancellationToken);
+        return !path.StartsWithSegments("/brands")
+            && !string.Equals(configuration[$"{Platform}:LogoPath"], path.Value, StringComparison.OrdinalIgnoreCase)
+            && !configuration.GetSection(Brokerages).GetChildren().Any(section =>
+                string.Equals(section["LogoPath"], path.Value, StringComparison.OrdinalIgnoreCase));
     }
 
+    private OrganizationBrand? FindBrokerage(Guid organizationId) =>
+        configuration.GetSection(Brokerages).GetChildren()
+            .Where(section => BrandSettings.IsKey(section.Key)
+                && Guid.TryParse(section["OrganizationId"], out Guid owner) && owner == organizationId)
+            .Select(section => Read(section, section.Key)).FirstOrDefault();
+
     private async Task<OrganizationBrand> ApplyPublicationAsync(
-        OrganizationBrand brand, Guid? neededOrganization, CancellationToken cancellationToken)
+        OrganizationBrand brand, Guid? neededOrganization, CancellationToken cancellationToken, Guid? tenantId = null)
     {
         if (neededOrganization is not Guid organizationId
             || string.IsNullOrWhiteSpace(configuration.GetConnectionString(ModulePersistence.ConnectionStringName)))
@@ -56,8 +73,10 @@ internal sealed class BrandCatalog(IConfiguration configuration, IServiceProvide
             return brand;
         }
 
-        BrandColors? published = await services.GetRequiredService<IPublishedBrandColors>()
-            .ForOrganizationAsync(organizationId, cancellationToken);
+        IPublishedBrandColors colors = services.GetRequiredService<IPublishedBrandColors>();
+        BrandColors? published = tenantId is Guid owner
+            ? await colors.ForTenantAsync(owner, organizationId, cancellationToken)
+            : await colors.ForOrganizationAsync(organizationId, cancellationToken);
         return published is null ? brand : brand with
         {
             PrimaryColor = published.PrimaryColor,

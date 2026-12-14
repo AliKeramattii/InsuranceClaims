@@ -42,8 +42,6 @@ internal static partial class RelationshipEndpoints
                 on (isBrokerage ? relation.InsurerOrganizationId : relation.BrokerageOrganizationId)
                 equals counterparty.OrganizationId
             orderby counterparty.DisplayName, relation.OrganizationRelationshipId
-            let approvals = database.RelationshipApprovals.Where(x => x.RelationshipId == relation.OrganizationRelationshipId
-                && x.ProposalVersionId == relation.ProposalVersionId)
             select new
             {
                 relationshipId = relation.OrganizationRelationshipId,
@@ -54,8 +52,14 @@ internal static partial class RelationshipEndpoints
                 relation.EffectiveFrom,
                 relation.EffectiveUntil,
                 relation.RowVersion,
-                brokerageDecision = approvals.Where(x => x.ApprovalSide == "Brokerage").Select(x => x.ApprovalOutcome).FirstOrDefault(),
-                insurerDecision = approvals.Where(x => x.ApprovalSide == "Insurer").Select(x => x.ApprovalOutcome).FirstOrDefault(),
+                brokerageDecision = database.RelationshipApprovals
+                    .Where(approval => approval.RelationshipId == relation.OrganizationRelationshipId
+                        && approval.ProposalVersionId == relation.ProposalVersionId && approval.ApprovalSide == "Brokerage")
+                    .Select(approval => approval.ApprovalOutcome).FirstOrDefault(),
+                insurerDecision = database.RelationshipApprovals
+                    .Where(approval => approval.RelationshipId == relation.OrganizationRelationshipId
+                        && approval.ProposalVersionId == relation.ProposalVersionId && approval.ApprovalSide == "Insurer")
+                    .Select(approval => approval.ApprovalOutcome).FirstOrDefault(),
             }).Skip(skip).Take(take + 1).ToListAsync(cancellationToken);
 
         await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadRelationships.Code, accountId, tenantId,

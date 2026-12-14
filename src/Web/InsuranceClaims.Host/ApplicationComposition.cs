@@ -108,6 +108,9 @@ internal static class ApplicationComposition
             return new ApiProblem(status).ExecuteAsync(context);
         }));
         app.UseApiStatusCodes();
+        var tenantRouting = new TenantRequestRouting(app.Configuration);
+        app.Use(tenantRouting.InvokeAsync);
+        app.UseRouting();
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseApiAntiforgery();

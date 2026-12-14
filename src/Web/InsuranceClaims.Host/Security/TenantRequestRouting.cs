@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using InsuranceClaims.Host.Branding;
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Connections.Features;
+
+namespace InsuranceClaims.Host.Security;
+
+/// <summary>Validates the request authority before routing and resolves the public tenant destination.</summary>
+internal sealed class TenantRequestRouting
+{
+    private const string ForwardedHost = "X-Forwarded-Host";
+    private const string ForwardedProto = "X-Forwarded-Proto";
+    private const string DefaultSharedHosts = "localhost;127.0.0.1;[::1]";
+
+    private readonly HashSet<string> sharedHosts;
+    private readonly HashSet<IPAddress> trustedProxies;
+    private readonly string? proxyHost;
+
+    internal TenantRequestRouting(IConfiguration configuration)
+    {
+        if (configuration.GetValue<bool>("ForwardedHeaders_Enabled"))
+        {
+            throw new InvalidOperationException("Disable automatic forwarded headers and use TenantRouting.");
+        }
+
+        string? allowedHosts = configuration["AllowedHosts"];
+        sharedHosts = (configuration["TenantRouting:SharedHosts"]
+                ?? (string.IsNullOrWhiteSpace(allowedHosts) || allowedHosts.Contains('*') ? DefaultSharedHosts : allowedHosts))
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(ConfiguredHost).ToHashSet(StringComparer.Ordinal);
+        trustedProxies = configuration.GetSection("TenantRouting:TrustedProxies").GetChildren()
+            .Select(entry => ConfiguredProxy(entry.Value))
+            .ToHashSet();
+        proxyHost = configuration["TenantRouting:ProxyHost"] is { } configured ? ConfiguredHost(configured) : null;
+        if ((proxyHost is null) != (trustedProxies.Count == 0) || (proxyHost is not null && sharedHosts.Contains(proxyHost)))
+        {
+            throw new InvalidOperationException("TenantRouting requires both proxy settings and a separate proxy Host.");
+        }
+    }
+
+    internal async Task InvokeAsync(HttpContext http, RequestDelegate next)
+    {
+        string? hostname = NormalizeAuthority(http.Request.Host.Value ?? string.Empty);
+        if (hostname is null)
+        {
+            await RejectAsync(http, StatusCodes.Status400BadRequest);
+            return;
+        }
+
+        bool fromProxy = http.Connection.RemoteIpAddress is { } peer && trustedProxies.Contains(CanonicalIp(peer));
+        if (fromProxy || hostname == proxyHost)
+        {
+            if (!fromProxy || hostname != proxyHost
+                || !http.Request.Headers.TryGetValue(ForwardedHost, out var host) || host.Count != 1
+                || NormalizeAuthority(host[0] ?? string.Empty) is not string forwarded
+                || !http.Request.Headers.TryGetValue(ForwardedProto, out var proto) || proto.Count != 1
+                || !string.Equals(proto[0], "https", StringComparison.OrdinalIgnoreCase)
+                || forwarded == proxyHost)
+            {
+                await RejectAsync(http, StatusCodes.Status400BadRequest);
+                return;
+            }
+
+            hostname = forwarded;
+            http.Request.Host = new HostString(host[0]!);
+            http.Request.Scheme = "https";
+        }
+        else
+        {
+            string? sni = http.Features.Get<ITlsHandshakeFeature>()?.HostName;
+            if (string.IsNullOrEmpty(sni) ? !sharedHosts.Contains(hostname) : NormalizeAuthority(sni, allowPort: false) != hostname)
+            {
+                await RejectAsync(http, StatusCodes.Status400BadRequest);
+                return;
+            }
+        }
+
+        foreach (string header in http.Request.Headers.Keys.Where(IsForwardingHeader).ToArray())
+        {
+            http.Request.Headers.Remove(header);
+        }
+
+        if (!sharedHosts.Contains(hostname))
+        {
+            if (!hostname.Contains('.') || http.Request.Path.StartsWithSegments("/b"))
+            {
+                await RejectAsync(http, StatusCodes.Status404NotFound);
+                return;
+            }
+
+            TenantDomainDestination? destination = await http.RequestServices.GetRequiredService<ITenantDomainDirectory>()
+                .ResolveAsync(hostname, http.RequestAborted);
+            if (destination is null
+                || !http.RequestServices.GetRequiredService<BrandCatalog>().CanServeAsset(destination, http.Request.Path))
+            {
+                await RejectAsync(http, StatusCodes.Status404NotFound);
+                return;
+            }
+
+            http.Features.Set(destination);
+        }
+
+        await next(http);
+    }
+
+    private static bool IsForwardingHeader(string header) =>
+        header.Equals("Forwarded", StringComparison.OrdinalIgnoreCase)
+        || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
+        || header.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase);
+
+    private static IPAddress CanonicalIp(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+
+    private static IPAddress ConfiguredProxy(string? value)
+    {
+        if (!IPAddress.TryParse(value, out IPAddress? address)
+            || (address.AddressFamily == AddressFamily.InterNetworkV6 && address.ScopeId != 0)
+            || (address.AddressFamily == AddressFamily.InterNetwork && value != address.ToString()))
+        {
+            throw new InvalidOperationException("TenantRouting requires explicit proxy IP addresses.");
+        }
+
+        IPAddress canonical = CanonicalIp(address);
+        return canonical.Equals(IPAddress.Any) || canonical.Equals(IPAddress.IPv6Any)
+            ? throw new InvalidOperationException("TenantRouting requires explicit proxy IP addresses.")
+            : canonical;
+    }
+
+    private static string ConfiguredHost(string value) =>
+        NormalizeAuthority(value, allowPort: false)
+        ?? throw new InvalidOperationException("TenantRouting requires an exact hostname without a port.");
+
+    private static string? NormalizeAuthority(string value, bool allowPort = true)
+    {
+        if (value.StartsWith('['))
+        {
+            int end = value.IndexOf(']');
+            return end > 0 && ValidPort(value.AsSpan(end + 1), allowPort)
+                && IPAddress.TryParse(value.AsSpan(1, end - 1), out var address)
+                && address.AddressFamily == AddressFamily.InterNetworkV6 && !value.Contains('%')
+                ? $"[{address}]" : null;
+        }
+
+        int colon = value.IndexOf(':');
+        if (colon >= 0)
+        {
+            if (!ValidPort(value.AsSpan(colon), allowPort))
+            {
+                return null;
+            }
+
+            value = value[..colon];
+        }
+
+        if (IPAddress.TryParse(value, out var ip))
+        {
+            return ip.AddressFamily == AddressFamily.InterNetwork && ip.ToString() == value ? value : null;
+        }
+
+        return TenantHostname.Normalize(value);
+    }
+
+    private static bool ValidPort(ReadOnlySpan<char> suffix, bool allowPort) =>
+        suffix.IsEmpty || (allowPort && suffix[0] == ':'
+            && ushort.TryParse(suffix[1..], NumberStyles.None, CultureInfo.InvariantCulture, out ushort port) && port > 0);
+
+    private static Task RejectAsync(HttpContext http, int status)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return new ApiProblem(status, "tenant_host_unavailable").ExecuteAsync(http);
+    }
+}

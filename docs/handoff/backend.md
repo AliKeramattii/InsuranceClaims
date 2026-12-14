@@ -294,3 +294,9 @@
 - مبنا `9ed3444`. قرارداد `POST /api/auth/personal/sign-in` با `mobile` و `POST /api/auth/personal/otp` با `mobile` و `code` در OpenAPI است. نشست `Otp` بدون عضویت صادر می‌شود. حساب تازه فقط پس از اثبات کنترل شمارهٔ بدون سابقه برقرار می‌شود و رابطه یا اختیار به آن تخصیص نمی‌یابد.
 - Migration `PersonalOtpChallenges`. Locked Restore و Release Build موفق، آزمون هدفمند ۱۲۶ PASS، ۰ FAIL و ۴۶ SKIP. SQL با ارائه‌دهندهٔ ساختگی SMS در انتظار اجرای مالک با `IC_Developer` است. ارسال عملیاتی به ارائه‌دهندهٔ پیکربندی‌شده نیاز دارد.
 - فرمان مالک در ریشهٔ مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLEXPRESS' -DotnetRoot 'C:\Program Files\dotnet'` است.
+
+## تسک ۰۴ — تشخیص Tenant و برند از دامنه
+
+- مبنا `8536150`. دامنه یا زیردامنهٔ فعال، مقصد و برند عمومی `/sign-in` را تعیین می‌کند. `/b/{key}/sign-in` روی دامنهٔ مشترک معتبر برقرار است. قرارداد JSON جاری برقرار است. تنظیمات اتصال مستقیم و پراکسی در [ADR-257](../adr/ADR-257-tenant-domains.md) آمده است.
+- Migration `20261214063018_AddTenantDomains`. تولید SQL رفت‌وبرگشت، Release Build و ۳۵ آزمون نرمال‌سازی و مدل موفق‌اند. چهار آزمون SQL هدفمند Skip شدند. اجرای نهایی HTTP و SQL با مالک است.
+- پیوست SQL مالک سه شکست داشت. انتظار مجوز Bootstrap و سناریوی مدرک الزامی با قواعد جاری همگام شدند. خطای ترجمهٔ فهرست روابط برای هر دو طرف بازتولید شد و تولید SQL پس از اصلاح موفق بود.

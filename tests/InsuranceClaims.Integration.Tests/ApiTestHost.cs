@@ -101,7 +101,11 @@ internal sealed class ApiTestHost : IAsyncDisposable
         builder.Configuration["Files:DevStorePath"] = settings.DevStorePath;
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
         {
-            if (!settings.PlainHttp)
+            if (settings.UseSni)
+            {
+                listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificate);
+            }
+            else if (!settings.PlainHttp)
             {
                 listen.UseHttps(certificate);
             }
@@ -249,6 +253,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     internal sealed record Settings(string? ConnectionString)
     {
+        internal bool UseSni { get; init; }
         public string Environment { get; init; } = Environments.Production;
 
         public bool WithProviders { get; init; }

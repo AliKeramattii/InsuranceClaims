@@ -1,0 +1,177 @@
+using System.Net;
+using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace InsuranceClaims.Integration.Tests;
+
+public sealed class TenantDomainTests
+{
+    private const string DomainA = "broker-a.claims.example.test";
+    private const string DomainB = "custom-b.example.test";
+    private const string ProxyHost = "ingress.internal.test";
+    private static readonly TenantDomainDestination TenantA = new(Guid.NewGuid(), Guid.NewGuid(), "Tenant A");
+    private static readonly TenantDomainDestination TenantB = new(Guid.NewGuid(), Guid.NewGuid(), "Tenant B");
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("BROKER-A.Claims.Example.TEST.", DomainA)]
+    [InlineData("bücher.example.test", "xn--bcher-kva.example.test")]
+    [InlineData("broken..example.test", null)]
+    [InlineData("example.test..", null)]
+    [InlineData("*.example.test", null)]
+    [InlineData("example.test:443", null)]
+    [InlineData("127.0.0.1", null)]
+    public void NormalizesDnsNames(string input, string? expected) =>
+        Assert.Equal(expected, TenantHostname.Normalize(input));
+
+    [Theory]
+    [InlineData(DomainA, "/brands/test-a.svg", "/brands/test-b.svg")]
+    [InlineData(DomainB, "/brands/test-b.svg", "/brands/test-a.svg")]
+    public async Task TrustedDomainsRenderOnlyTheirOwnPreLoginBrand(string domain, string logo, string otherLogo)
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1");
+        using HttpClient client = host.Anonymous();
+        using HttpResponseMessage answer = await ForwardAsync(client, domain, "/sign-in");
+        string html = await answer.Content.ReadAsStringAsync(Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.True(answer.Headers.CacheControl?.NoStore);
+        Assert.Contains(logo, html);
+        Assert.DoesNotContain(otherLogo, html);
+        using HttpResponseMessage ownAsset = await ForwardAsync(client, domain, logo);
+        using HttpResponseMessage otherAsset = await ForwardAsync(client, domain, otherLogo);
+        Assert.Equal(HttpStatusCode.OK, ownAsset.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, otherAsset.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("unknown.example.test", "/sign-in")]
+    [InlineData(DomainA, "/b/test-b/sign-in")]
+    public async Task InvalidDestinationCannotFallBackToABrand(string domain, string path)
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1");
+        using HttpClient client = host.Anonymous();
+        using HttpResponseMessage answer = await ForwardAsync(client, domain, path);
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.NotFound, "tenant_host_unavailable");
+    }
+
+    [Fact]
+    public async Task SharedHostKeepsLegacyPathAndIgnoresUntrustedForwardedHeaders()
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "192.0.2.1");
+        using HttpClient client = host.Anonymous();
+        using HttpRequestMessage request = new(HttpMethod.Get, "/b/test-a/sign-in");
+        request.Headers.Add("X-Forwarded-Host", DomainB);
+        request.Headers.Add("X-Forwarded-Proto", "https");
+        request.Headers.Add("X-Original-Host", DomainB);
+        request.Headers.Add("Forwarded", $"host={DomainB};proto=https");
+        using HttpResponseMessage answer = await client.SendAsync(request, Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        string html = await answer.Content.ReadAsStringAsync(Cancel);
+        Assert.Contains("/brands/test-a.svg", html);
+        Assert.DoesNotContain("/brands/test-b.svg", html);
+
+        using HttpResponseMessage spoofedProxy = await ForwardAsync(client, DomainB, "/sign-in");
+        await TenantApiGateTests.AssertProblemAsync(spoofedProxy, HttpStatusCode.BadRequest, "tenant_host_unavailable");
+    }
+
+    [Fact]
+    public async Task DirectHttpsWithMatchingSniResolvesADedicatedDomain()
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient client = host.Anonymous();
+        using HttpRequestMessage request = new(HttpMethod.Get, "/sign-in");
+        request.Headers.Host = DomainA;
+        request.Headers.Add("X-Forwarded-Host", DomainB);
+        using HttpResponseMessage answer = await client.SendAsync(request, Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Contains("/brands/test-a.svg", await answer.Content.ReadAsStringAsync(Cancel));
+    }
+
+    [Fact]
+    public async Task DedicatedHostClaimOverPlainHttpIsRejected()
+    {
+        await using ApiTestHost host = await HostAsync(plainHttp: true);
+        using HttpClient client = host.Anonymous();
+        using HttpRequestMessage request = new(HttpMethod.Get, "/sign-in");
+        request.Headers.Host = DomainB;
+        request.Headers.Add("X-Forwarded-Proto", "https");
+        using HttpResponseMessage answer = await client.SendAsync(request, Cancel);
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.BadRequest, "tenant_host_unavailable");
+    }
+
+    [Theory]
+    [InlineData(DomainB + ", " + DomainA, "https")]
+    [InlineData(DomainA, "http")]
+    [InlineData(null, "https")]
+    public async Task TrustedProxyMustSupplyASingleHttpsAuthority(string? domain, string scheme)
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1");
+        using HttpClient client = host.Anonymous();
+        using HttpResponseMessage answer = await ForwardAsync(client, domain, "/sign-in", scheme);
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.BadRequest, "tenant_host_unavailable");
+    }
+
+    [Fact]
+    public async Task ResolvedDomainDoesNotAuthorizePrivateEndpoints()
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1");
+        using HttpClient client = host.Anonymous();
+        using HttpResponseMessage answer = await ForwardAsync(client, DomainA, "/api/members");
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
+    private static async Task<HttpResponseMessage> ForwardAsync(
+        HttpClient client, string? forwardedHost, string path, string scheme = "https")
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, path);
+        request.Headers.Host = ProxyHost;
+        if (forwardedHost is not null)
+        {
+            request.Headers.Add("X-Forwarded-Host", forwardedHost);
+        }
+
+        request.Headers.Add("X-Forwarded-Proto", scheme);
+        return await client.SendAsync(request, Cancel);
+    }
+
+    private static Task<ApiTestHost> HostAsync(string? trustedProxy = null, bool plainHttp = false)
+    {
+        Dictionary<string, string> configuration = new()
+        {
+            ["AllowedHosts"] = "*",
+            ["Branding:Brokerages:test-a:OrganizationId"] = TenantA.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-a:LogoPath"] = "/brands/test-a.svg",
+            ["Branding:Brokerages:test-b:OrganizationId"] = TenantB.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-b:LogoPath"] = "/brands/test-b.svg",
+        };
+        if (trustedProxy is not null)
+        {
+            configuration["TenantRouting:ProxyHost"] = ProxyHost;
+            configuration["TenantRouting:TrustedProxies:0"] = trustedProxy;
+        }
+
+        return ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            ServeUi = true,
+            PlainHttp = plainHttp,
+            UseSni = !plainHttp,
+            Configuration = configuration,
+            ConfigureServices = services => services.AddSingleton<ITenantDomainDirectory, TestDomains>(),
+        });
+    }
+
+    private sealed class TestDomains : ITenantDomainDirectory
+    {
+        public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken) =>
+            Task.FromResult(hostname switch
+            {
+                DomainA => TenantA,
+                DomainB => TenantB,
+                _ => null,
+            });
+    }
+}

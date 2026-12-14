@@ -7,4 +7,5 @@ public interface IPublishedBrandColors
 {
     /// <summary>Null before first publication. A published reset returns the Industrial defaults.</summary>
     Task<BrandColors?> ForOrganizationAsync(Guid organizationId, CancellationToken cancellationToken);
+    Task<BrandColors?> ForTenantAsync(Guid tenantId, Guid organizationId, CancellationToken cancellationToken);
 }

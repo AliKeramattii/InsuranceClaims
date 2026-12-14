@@ -9,14 +9,20 @@ internal sealed class PublishedBrandColors(CfgDbContext database) : IPublishedBr
 {
     // This public-data projection can be used before authentication. The caller first resolves
     // the organization's configured address. Neither a draft nor its approval history is selected.
-    public async Task<BrandColors?> ForOrganizationAsync(Guid organizationId, CancellationToken cancellationToken)
+    public Task<BrandColors?> ForOrganizationAsync(Guid organizationId, CancellationToken cancellationToken) =>
+        FindAsync(organizationId, null, cancellationToken);
+
+    public Task<BrandColors?> ForTenantAsync(Guid tenantId, Guid organizationId, CancellationToken cancellationToken) =>
+        FindAsync(organizationId, tenantId, cancellationToken);
+
+    private async Task<BrandColors?> FindAsync(Guid organizationId, Guid? tenantId, CancellationToken cancellationToken)
     {
         BrandColors? colors = await (
             from profile in database.Profiles.IgnoreQueryFilters([TenantIsolation.FilterName])
             join publication in database.Publications.IgnoreQueryFilters([TenantIsolation.FilterName])
                 on new { profile.OwnerTenantId, Version = profile.PublishedVersion }
                 equals new { publication.OwnerTenantId, publication.Version }
-            where profile.OrganizationId == organizationId
+            where profile.OrganizationId == organizationId && (tenantId == null || profile.OwnerTenantId == tenantId)
             select new BrandColors(publication.PrimaryColor, publication.AccentColor))
             .SingleOrDefaultAsync(cancellationToken);
 

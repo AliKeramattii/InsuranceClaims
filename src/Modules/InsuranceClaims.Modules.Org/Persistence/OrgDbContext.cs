@@ -11,6 +11,7 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
 
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<BrokerageTenant> BrokerageTenants => Set<BrokerageTenant>();
+    public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<OrganizationRole> OrganizationRoles => Set<OrganizationRole>();
     public DbSet<Permission> Permissions => Set<Permission>();
@@ -56,6 +57,19 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
             tenant.HasIndex(x => x.OrganizationId).IsUnique();
             tenant.ToTable(t => t.HasCheckConstraint(
                 "CK_Org_BrokerageTenant_Type", "[OrganizationType] = 'Brokerage'"));
+        });
+
+        modelBuilder.Entity<TenantDomain>(domain =>
+        {
+            domain.HasKey(x => x.Hostname);
+            domain.Property(x => x.Hostname).HasMaxLength(253).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
+            domain.HasOne<BrokerageTenant>().WithMany().HasForeignKey(x => x.TenantId);
+            domain.ToTable(t => t.HasCheckConstraint("CK_Org_TenantDomain_Hostname",
+                "DATALENGTH([Hostname]) = LEN([Hostname]) AND [Hostname] LIKE '%.%' "
+                + "AND [Hostname] NOT LIKE '%[^a-z0-9.-]%' "
+                + "AND [Hostname] NOT LIKE '[.-]%' AND [Hostname] NOT LIKE '%[.-]' "
+                + "AND [Hostname] NOT LIKE '%..%' AND [Hostname] NOT LIKE '%.-%' AND [Hostname] NOT LIKE '%-.%' "
+                + "AND [Hostname] NOT LIKE '%' + REPLICATE('[a-z0-9-]', 64) + '%'"));
         });
 
         modelBuilder.Entity<Membership>(membership =>

@@ -48,7 +48,7 @@
     protected override async Task OnInitializedAsync()
     {
         importMapAttributes = new() { ["nonce"] = InsuranceClaims.Host.Security.SecurityHeaders.AllowPageScript(Http) };
-        brand = await Brands.ForPathAsync(Http.Request.Path, Http.RequestAborted);
+        brand = await Brands.ForRequestAsync(Http);
         settings = BrandSettings.From(
             brand.ProductName, brand.LogoPath, brand.PrimaryColor, brand.AccentColor, brand.Key);
     }

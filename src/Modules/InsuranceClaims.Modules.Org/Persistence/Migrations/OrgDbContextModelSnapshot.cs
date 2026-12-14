@@ -423,6 +423,30 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.TenantDomain", b =>
+                {
+                    b.Property<string>("Hostname")
+                        .HasMaxLength(253)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(253)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Hostname");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("Org_TenantDomain", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Org_TenantDomain_Hostname", "DATALENGTH([Hostname]) = LEN([Hostname]) AND [Hostname] LIKE '%.%' AND [Hostname] NOT LIKE '%[^a-z0-9.-]%' AND [Hostname] NOT LIKE '[.-]%' AND [Hostname] NOT LIKE '%[.-]' AND [Hostname] NOT LIKE '%..%' AND [Hostname] NOT LIKE '%.-%' AND [Hostname] NOT LIKE '%-.%' AND [Hostname] NOT LIKE '%' + REPLICATE('[a-z0-9-]', 64) + '%'");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.BrokerageTenant", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
@@ -524,6 +548,15 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OrganizationId", "RoleId")
                         .HasPrincipalKey("OrganizationId", "RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.TenantDomain", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.BrokerageTenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

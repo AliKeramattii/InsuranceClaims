@@ -66,6 +66,9 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage asBroker = await broker.GetAsync("/api/organization/relationships", Cancel);
             using HttpResponseMessage asInsurer = await carrier.GetAsync("/api/insurer/organization-relationships", Cancel);
             using HttpResponseMessage asUnrelated = await unrelated.GetAsync("/api/organization/relationships", Cancel);
+            asBroker.EnsureSuccessStatusCode();
+            asInsurer.EnsureSuccessStatusCode();
+            asUnrelated.EnsureSuccessStatusCode();
             var brokerRelation = Assert.Single((await ReadBodyAsync(asBroker)).GetProperty("items").EnumerateArray());
             var insurerRelation = Assert.Single((await ReadBodyAsync(asInsurer)).GetProperty("items").EnumerateArray());
             Assert.Equal(insurerId, brokerRelation.GetProperty("counterpartyOrganizationId").GetGuid());

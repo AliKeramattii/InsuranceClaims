@@ -75,7 +75,7 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
         List<MembershipRoleGrant> grants = await org.MembershipRoleGrants.AsNoTracking().ToListAsync(Cancel);
         Assert.Equal(2, grants.Count);
 
-        // The case rights sit on the broker role; the administrator role holds member administration only.
+        // Keep brokerage work separate from member and branding administration.
         Guid brokerRole = roles.Single(x => x.RoleTypeCode == RoleTypes.Broker).RoleId;
         List<Permission> permissions = await org.Permissions.ToListAsync(Cancel);
         ILookup<bool, string> operations = (await org.RolePermissions.ToListAsync(Cancel)).ToLookup(
@@ -83,13 +83,17 @@ public sealed class SqlBootstrapTests(SqlSchemaFixture schema) : IAsyncDisposabl
             x => permissions.Single(p => p.PermissionId == x.PermissionId).OperationCode);
         Assert.Equal(
             [
-                "Assessment.Read", "AssessmentOffer.Manage", "Assignment.Revoke", "Case.CreateDraft", "Case.Read", "Case.ResolveDuplicate", "Case.UpdateDetails", "Case.UpdateDraft",
+                "Assessment.Read", "Assessment.Resolve", "AssessmentOffer.Manage", "AssessmentOffer.Reassess",
+                "Assignment.Reassess", "Assignment.Revoke",
+                "Case.CorrectRegistration", "Case.CreateDraft", "Case.Read", "Case.ResolveDuplicate",
+                "Case.UpdateDetails", "Case.UpdateDraft", "ClaimDraft.Manage", "ClaimDraft.Read",
                 "DocumentRequest.Manage", "DocumentRequest.Read",
                 "Report.Review",
             ],
             operations[true].Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["Member.Manage", "Member.Read", "Role.Assign"], operations[false].Order(StringComparer.Ordinal));
+            ["Brand.Manage", "Brand.Publish", "Brand.Read", "Member.Manage", "Member.Read", "Role.Assign"],
+            operations[false].Order(StringComparer.Ordinal));
 
         List<AuditEnvelope> audit = await AuditAsync(connectionString);
         Assert.Equal(
