@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace InsuranceClaims.Modules.Asm.Contracts;
 
 /// <summary>Resolves an approved report version within the current tenant and case.</summary>
@@ -13,17 +15,18 @@ public interface IApprovedAssessmentReports
 public interface IAssignmentAccess
 {
     /// <summary>The case of an assignment that this account holds and that is still active; otherwise null.</summary>
-    Task<Guid?> FindActiveCaseAsync(Guid assignmentId, Guid accountId, CancellationToken cancellationToken);
+    Task<Guid?> FindActiveCaseAsync(Guid assignmentId, Guid accountId, CancellationToken cancellationToken,
+        DbTransaction? transaction = null);
 }
 
 /// <summary>Implemented by the module that owns the files; this module does not reference it.</summary>
 public interface IAssessmentFiles
 {
-    /// <summary>True if this account uploaded every one of these attachments to that case.</summary>
+    /// <summary>True if this account uploaded every attachment through the specified assignment.</summary>
     Task<bool> AreAllUploadedByAsync(
-        Guid caseId, IReadOnlyCollection<Guid> attachmentIds, Guid accountId, CancellationToken cancellationToken);
+        Guid caseId, Guid assignmentId, IReadOnlyCollection<Guid> attachmentIds, Guid accountId, CancellationToken cancellationToken);
 
-    /// <summary>True if every one of these attachments of that case has passed the scan.</summary>
+    /// <summary>True if every attachment belongs to the assignment and its current version has passed the scan.</summary>
     Task<bool> AreAllAvailableAsync(
-        Guid caseId, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken);
+        Guid caseId, Guid assignmentId, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken);
 }

@@ -514,6 +514,37 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task ReassignmentDoesNotGiveTheSameAssessorAccessToTheEarlierAttachments()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+
+        using HttpResponseMessage first = await assessor.PostWithKeyAsync(Accept(await OfferAsync(broker, caseId)), new { }, NewKey());
+        Guid oldAssignment = (await ReadBodyAsync(first)).GetProperty("assignmentId").GetGuid();
+        Guid oldFile = await UploadedAsync(assessor, oldAssignment);
+        using HttpResponseMessage withdrawn = await broker.PostWithHeaderIfMatchAsync($"/api/assignments/{oldAssignment}/revoke",
+            new { reason = "Synthetic reassignment" }, first.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
+
+        using HttpResponseMessage second = await assessor.PostWithKeyAsync(Accept(await OfferAsync(broker, caseId)), new { }, NewKey());
+        Guid newAssignment = (await ReadBodyAsync(second)).GetProperty("assignmentId").GetGuid();
+        Assert.Empty(await ItemsAsync(assessor, Files(newAssignment)));
+
+        using HttpResponseMessage oldDownload = await assessor.GetAsync($"{Files(newAssignment)}/{oldFile}/content", Cancel);
+        await AssertProblemAsync(oldDownload, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage oldReference = await assessor.PutIfMatchAsync(Report(newAssignment), Draft(1000, oldFile),
+            second.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.BadRequest, oldReference.StatusCode);
+
+        Guid newFile = await UploadedAsync(assessor, newAssignment);
+        Assert.Equal(newFile, Assert.Single(await ItemsAsync(assessor, Files(newAssignment))).GetProperty("attachmentId").GetGuid());
+        using HttpResponseMessage valid = await assessor.PutIfMatchAsync(Report(newAssignment), Draft(1000, newFile), second.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+    }
+
+    [Fact]
     public async Task AnotherBrokerage_CanNeitherSeeNorActOnAnything()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

@@ -8,29 +8,31 @@ namespace InsuranceClaims.Modules.Doc.Files;
 internal sealed class AssessmentFiles(DocDbContext database) : IAssessmentFiles
 {
     public async Task<bool> AreAllUploadedByAsync(
-        Guid caseId, IReadOnlyCollection<Guid> attachmentIds, Guid accountId, CancellationToken cancellationToken)
+        Guid caseId, Guid assignmentId, IReadOnlyCollection<Guid> attachmentIds, Guid accountId, CancellationToken cancellationToken)
     {
         Guid[] wanted = [.. attachmentIds.Distinct()];
-        return await database.DocumentVersions.AsNoTracking()
-            .Where(x => x.CaseId == caseId && x.CreatedByAccountId == accountId && wanted.Contains(x.DocumentId))
-            .Select(x => x.DocumentId)
-            .Distinct()
-            .CountAsync(cancellationToken) == wanted.Length;
+        return await (from document in database.Documents
+                      where document.CaseId == caseId && document.SourceAssignmentId == assignmentId && wanted.Contains(document.DocumentId)
+                      join version in database.DocumentVersions
+                          on new { document.OwnerTenantId, document.CaseId, document.DocumentId, document.CurrentVersionId }
+                          equals new { version.OwnerTenantId, version.CaseId, version.DocumentId, CurrentVersionId = (Guid?)version.VersionId }
+                      where version.CreatedByAccountId == accountId && version.VersionDisposition == "Current"
+                      select document.DocumentId).CountAsync(cancellationToken) == wanted.Length;
     }
 
     public async Task<bool> AreAllAvailableAsync(
-        Guid caseId, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken)
+        Guid caseId, Guid assignmentId, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken)
     {
         Guid[] wanted = [.. attachmentIds.Distinct()];
         return await (
             from document in database.Documents.AsNoTracking()
-            where document.CaseId == caseId && wanted.Contains(document.DocumentId)
+            where document.CaseId == caseId && document.SourceAssignmentId == assignmentId && wanted.Contains(document.DocumentId)
             join version in database.DocumentVersions
-                on new { document.DocumentId, VersionId = document.CurrentVersionId }
-                equals new { version.DocumentId, VersionId = (Guid?)version.VersionId }
+                on new { document.OwnerTenantId, document.CaseId, document.DocumentId, document.CurrentVersionId }
+                equals new { version.OwnerTenantId, version.CaseId, version.DocumentId, CurrentVersionId = (Guid?)version.VersionId }
             join file in database.FileObjects
-                on new { version.CaseId, version.FileId } equals new { file.CaseId, file.FileId }
-            where file.AvailabilityState == "Available"
+                on new { version.OwnerTenantId, version.CaseId, version.FileId } equals new { file.OwnerTenantId, file.CaseId, file.FileId }
+            where version.VersionDisposition == "Current" && file.AvailabilityState == "Available" && file.InspectionEvidenceRef != null
             select document.DocumentId)
             .CountAsync(cancellationToken) == wanted.Length;
     }

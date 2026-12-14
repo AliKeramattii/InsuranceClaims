@@ -56,6 +56,8 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
         modelBuilder.Entity<Document>(document =>
         {
             document.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.DocumentId });
+            document.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.SourceAssignmentId })
+                .HasFilter("[SourceAssignmentId] IS NOT NULL");
             document.Property(x => x.DocumentId).ValueGeneratedNever();
             document.Property(x => x.DocumentCategory).IsCode(64);
             document.Property(x => x.RowVersion).IsRowVersion();

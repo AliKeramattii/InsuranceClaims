@@ -1,3 +1,4 @@
+using System.Data.Common;
 using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Doc.Contracts;
@@ -14,8 +15,8 @@ namespace InsuranceClaims.Modules.Doc.Api;
 
 /// <summary>
 /// The files an assessor adds to the case of an active assignment, under the rules of the case
-/// attachments. An assessor lists and downloads only their own uploads, and nothing once the
-/// assignment ends (BR-050). Contract: wwwroot/openapi/assessments.json in the host.
+/// attachments. An assessor lists and downloads their own uploads for this assignment while it is
+/// active (BR-050). Contract: wwwroot/openapi/assessments.json in the host.
 /// </summary>
 internal static partial class AttachmentEndpoints
 {
@@ -39,10 +40,13 @@ internal static partial class AttachmentEndpoints
         DocDbContext database,
         CancellationToken cancellationToken)
     {
-        Guid accountId = Required(tenant).AccountId;
-        return await assignments.FindActiveCaseAsync(assignmentId, accountId, cancellationToken) is { } caseId
-            ? Results.Ok(await AttachmentsAsync(database, caseId, accountId, cancellationToken))
-            : Unavailable();
+        AssignmentFileScope scope = new(assignmentId, Required(tenant).AccountId, assignments);
+        if (await scope.ActiveCaseAsync(cancellationToken) is not { } caseId)
+        {
+            return Unavailable();
+        }
+        var files = await AttachmentsAsync(database, caseId, cancellationToken, scope);
+        return await scope.ActiveCaseAsync(cancellationToken) == caseId ? Results.Ok(files) : Unavailable();
     }
 
     private static async Task<IResult> UploadOwnAsync(
@@ -57,20 +61,21 @@ internal static partial class AttachmentEndpoints
         IAuditTrail audit,
         TimeProvider clock,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken) =>
-        await assignments.FindActiveCaseAsync(assignmentId, Required(tenant).AccountId, cancellationToken)
-            is { } caseId
+        CancellationToken cancellationToken)
+    {
+        AssignmentFileScope scope = new(assignmentId, Required(tenant).AccountId, assignments);
+        return await scope.ActiveCaseAsync(cancellationToken) is { } caseId
             ? await StoreAsync(
                 caseId, $"/api/assignments/{assignmentId}/attachments", http, cases, database, tenant, store,
-                scanner, audit, clock, loggers, cancellationToken)
+                scanner, audit, clock, loggers, cancellationToken, scope)
             : Unavailable();
+    }
 
     private static async Task<IResult> DownloadOwnAsync(
         Guid assignmentId,
         Guid attachmentId,
         HttpContext http,
         IAssignmentAccess assignments,
-        IAssessmentFiles files,
         DocDbContext database,
         ICurrentTenant tenant,
         IPrivateFileStore store,
@@ -79,15 +84,20 @@ internal static partial class AttachmentEndpoints
         ILoggerFactory loggers,
         CancellationToken cancellationToken)
     {
-        Guid accountId = Required(tenant).AccountId;
-        if (await assignments.FindActiveCaseAsync(assignmentId, accountId, cancellationToken) is not { } caseId
-            || !await files.AreAllUploadedByAsync(caseId, [attachmentId], accountId, cancellationToken))
+        AssignmentFileScope scope = new(assignmentId, Required(tenant).AccountId, assignments);
+        if (await scope.ActiveCaseAsync(cancellationToken) is not { } caseId)
         {
             return Unavailable();
         }
 
         return await DownloadAsync(
             caseId, attachmentId, http, database, tenant, store, disclosures, environment, loggers,
-            cancellationToken);
+            cancellationToken, scope);
+    }
+
+    private sealed record AssignmentFileScope(Guid AssignmentId, Guid AccountId, IAssignmentAccess Access)
+    {
+        internal Task<Guid?> ActiveCaseAsync(CancellationToken cancellationToken, DbTransaction? transaction = null) =>
+            Access.FindActiveCaseAsync(AssignmentId, AccountId, cancellationToken, transaction);
     }
 }

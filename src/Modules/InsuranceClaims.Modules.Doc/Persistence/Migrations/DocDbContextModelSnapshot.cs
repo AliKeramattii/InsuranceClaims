@@ -52,7 +52,13 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("SourceAssignmentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("OwnerTenantId", "CaseId", "DocumentId");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "SourceAssignmentId")
+                        .HasFilter("[SourceAssignmentId] IS NOT NULL");
 
                     b.ToTable("Doc_Document", "dbo", t =>
                         {

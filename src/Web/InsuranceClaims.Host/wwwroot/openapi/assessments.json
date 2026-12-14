@@ -1530,7 +1530,7 @@
         "x-roles": [
           "Assessor"
         ],
-        "summary": "Files this assessor uploaded for an active assignment",
+        "summary": "Files this assessor uploaded for this active assignment",
         "parameters": [
           {
             "$ref": "#/components/parameters/AssignmentId"
@@ -1727,7 +1727,7 @@
         "x-roles": [
           "Assessor"
         ],
-        "summary": "Download one of those files",
+        "summary": "Download a scanned file uploaded through this active assignment",
         "parameters": [
           {
             "$ref": "#/components/parameters/AssignmentId"

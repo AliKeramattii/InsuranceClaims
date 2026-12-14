@@ -96,7 +96,7 @@ internal static partial class AssessmentEndpoints
 
         TenantContext actor = Required(tenant);
         Guid[] attachments = [.. (body.AttachmentIds ?? []).Distinct()];
-        if (!await files.AreAllUploadedByAsync(assignment.CaseId, attachments, actor.AccountId, cancellationToken))
+        if (!await files.AreAllUploadedByAsync(assignment.CaseId, assignmentId, attachments, actor.AccountId, cancellationToken))
         {
             return ApiProblem.InvalidFields(new Dictionary<string, string[]>
             {
@@ -189,7 +189,7 @@ internal static partial class AssessmentEndpoints
             .Where(x => x.AssignmentId == assignmentId && x.VersionNumber == latest.VersionNumber)
             .Select(x => x.DocumentId)
             .ToArrayAsync(cancellationToken);
-        if (!await files.AreAllAvailableAsync(assignment.CaseId, attachments, cancellationToken))
+        if (!await files.AreAllAvailableAsync(assignment.CaseId, assignmentId, attachments, cancellationToken))
         {
             return Conflict("attachment_not_available");
         }

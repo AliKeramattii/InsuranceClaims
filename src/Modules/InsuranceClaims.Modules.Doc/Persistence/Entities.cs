@@ -8,6 +8,7 @@ internal sealed class Document
     public Guid CaseId { get; set; }
     public Guid DocumentId { get; set; }
     public required string DocumentCategory { get; set; }
+    public Guid? SourceAssignmentId { get; set; }
     public Guid? CurrentVersionId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];

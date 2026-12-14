@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Cryptography;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Doc.Contracts;
@@ -44,7 +45,7 @@ internal static partial class AttachmentEndpoints
         attachments.MapPost("", UploadAsync)
             .WithName("UploadCaseAttachment")
             .RequirePermission(TenantOperations.UpdateDraftCase);
-        attachments.MapGet("{attachmentId:guid}/content", DownloadAsync)
+        attachments.MapGet("{attachmentId:guid}/content", DownloadCaseAsync)
             .WithName("DownloadCaseAttachment")
             .RequirePermission(TenantOperations.ReadCase);
     }
@@ -54,21 +55,23 @@ internal static partial class AttachmentEndpoints
     {
         return await cases.FindAsync(caseId, cancellationToken) is null
             ? Unavailable()
-            : Results.Ok(await AttachmentsAsync(database, caseId, uploadedBy: null, cancellationToken));
+            : Results.Ok(await AttachmentsAsync(database, caseId, cancellationToken));
     }
 
     private static async Task<AttachmentListResponse> AttachmentsAsync(
-        DocDbContext database, Guid caseId, Guid? uploadedBy, CancellationToken cancellationToken)
+        DocDbContext database, Guid caseId, CancellationToken cancellationToken, AssignmentFileScope? assignment = null)
     {
+        Guid? sourceAssignment = assignment?.AssignmentId;
+        Guid? uploadedBy = assignment?.AccountId;
         var rows = await (
             from document in database.Documents.AsNoTracking()
-            where document.CaseId == caseId
+            where document.CaseId == caseId && (sourceAssignment == null || document.SourceAssignmentId == sourceAssignment)
             join version in database.DocumentVersions
-                on new { document.DocumentId, VersionId = document.CurrentVersionId }
-                equals new { version.DocumentId, VersionId = (Guid?)version.VersionId }
+                on new { document.OwnerTenantId, document.CaseId, document.DocumentId, VersionId = document.CurrentVersionId }
+                equals new { version.OwnerTenantId, version.CaseId, version.DocumentId, VersionId = (Guid?)version.VersionId }
             where uploadedBy == null || version.CreatedByAccountId == uploadedBy
             join file in database.FileObjects
-                on new { version.CaseId, version.FileId } equals new { file.CaseId, file.FileId }
+                on new { version.OwnerTenantId, version.CaseId, version.FileId } equals new { file.OwnerTenantId, file.CaseId, file.FileId }
             orderby document.CreatedAt descending, document.DocumentId
             select new
             {
@@ -120,7 +123,8 @@ internal static partial class AttachmentEndpoints
         IAuditTrail audit,
         TimeProvider clock,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AssignmentFileScope? assignment = null)
     {
         ILogger log = loggers.CreateLogger(typeof(AttachmentEndpoints));
         if (await cases.FindAsync(caseId, cancellationToken) is not { } target)
@@ -204,6 +208,7 @@ internal static partial class AttachmentEndpoints
             CaseId = caseId,
             DocumentId = Guid.NewGuid(),
             DocumentCategory = Category,
+            SourceAssignmentId = assignment?.AssignmentId,
             CreatedAt = now,
         };
         DocumentVersion version = new()
@@ -233,14 +238,24 @@ internal static partial class AttachmentEndpoints
         try
         {
             await using IDbContextTransaction transaction =
-                await database.Database.BeginTransactionAsync(cancellationToken);
+                await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var shared = transaction.GetDbTransaction();
+            CaseStatus? parent = await cases.LockAsync(caseId, shared, cancellationToken);
+            if (parent is null || (assignment is not null && await assignment.ActiveCaseAsync(cancellationToken, shared) != caseId))
+            {
+                return Unavailable();
+            }
+            if (!parent.AcceptsDocuments || (assignment is not null && (parent.State != "Open" || parent.LossKind == "Bodily")))
+            {
+                return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
+            }
             database.AddRange(file, document, version);
             await database.SaveChangesAsync(cancellationToken);
             // Only now can the document point at its version.
             document.CurrentVersionId = version.VersionId;
             await database.SaveChangesAsync(cancellationToken);
             await audit.AppendAsync(
-                transaction.GetDbTransaction(),
+                shared,
                 new AuditEffect(
                     UploadAction, actor.AccountId, actor.TenantId, actor.OrganizationId, ResourceKind,
                     document.DocumentId)
@@ -329,6 +344,11 @@ internal static partial class AttachmentEndpoints
         await transaction.CommitAsync(cancellationToken);
     }
 
+    private static Task<IResult> DownloadCaseAsync(Guid caseId, Guid attachmentId, HttpContext http, DocDbContext database,
+        ICurrentTenant tenant, IPrivateFileStore store, IDisclosureAudit disclosures, IHostEnvironment environment,
+        ILoggerFactory loggers, CancellationToken cancellationToken) =>
+        DownloadAsync(caseId, attachmentId, http, database, tenant, store, disclosures, environment, loggers, cancellationToken);
+
     /// <summary>
     /// Always the whole file; a Range header is ignored. The disclosure is recorded durably before the
     /// first byte, and if it cannot be recorded nothing is sent.
@@ -343,17 +363,22 @@ internal static partial class AttachmentEndpoints
         IDisclosureAudit disclosures,
         IHostEnvironment environment,
         ILoggerFactory loggers,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AssignmentFileScope? assignment = null)
     {
         ILogger log = loggers.CreateLogger(typeof(AttachmentEndpoints));
+        Guid? sourceAssignment = assignment?.AssignmentId;
+        Guid? uploadedBy = assignment?.AccountId;
         var found = await (
             from document in database.Documents.AsNoTracking()
             where document.CaseId == caseId && document.DocumentId == attachmentId
+                && (sourceAssignment == null || document.SourceAssignmentId == sourceAssignment)
             join version in database.DocumentVersions.AsNoTracking()
-                on new { document.DocumentId, VersionId = document.CurrentVersionId }
-                equals new { version.DocumentId, VersionId = (Guid?)version.VersionId }
+                on new { document.OwnerTenantId, document.CaseId, document.DocumentId, VersionId = document.CurrentVersionId }
+                equals new { version.OwnerTenantId, version.CaseId, version.DocumentId, VersionId = (Guid?)version.VersionId }
+            where uploadedBy == null || version.CreatedByAccountId == uploadedBy
             join file in database.FileObjects.AsNoTracking()
-                on new { version.CaseId, version.FileId } equals new { file.CaseId, file.FileId }
+                on new { version.OwnerTenantId, version.CaseId, version.FileId } equals new { file.OwnerTenantId, file.CaseId, file.FileId }
             select new { version.VersionId, version.DisplayName, File = file })
             .SingleOrDefaultAsync(cancellationToken);
         if (found is null)
@@ -390,6 +415,11 @@ internal static partial class AttachmentEndpoints
         {
             LogContentMismatch(log, attachmentId);
             return StorageUnavailable();
+        }
+
+        if (assignment is not null && await assignment.ActiveCaseAsync(cancellationToken) != caseId)
+        {
+            return Unavailable();
         }
 
         TenantContext actor = Required(tenant);
