@@ -345,3 +345,9 @@
 - تأیید از `POST /api/cases/{caseId}/parties/{partyId}/personal-grants` با بدنهٔ نمونهٔ `{"evidenceId":"5c33215d-e3ce-40e5-be5c-9b954bc161a9"}` و لغو از زیرمسیر `/revoke` با `decisionReference` انجام می‌شود. هر دو مجوز مستقل، احراز تازهٔ تعریف‌شده در `auth.json` نسخهٔ `0.7.0`، CSRF و `If-Match` می‌خواهند. ثبت تکراری رد می‌شود و تغییر یا حذف طرف، رابطهٔ قبلی را با ممیزی لغو می‌کند.
 - فعال‌سازی در انتظار Q-055 است. نوع شاهد مستقل و مرجع مجاز احراز باید تصویب و راستی‌آزما متصل شود. بدون آن پاسخ `personal_case_evidence_unavailable` است. مجوز `Case.PersonalGrant.Manage` به نقش‌های موجود خودکار تخصیص داده نشده است. شروط بهره‌برداری حساس Q-057/Q-065 برقرارند.
 - Migration `20261214185358_AddPersonalCaseGrants` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۱۸۴ آزمون هدفمند و ۴۳ آزمون معماری موفق، صفر شکست و ۲۶ Skip SQL. دو سناریوی جدید روی `InsuranceClaims_Test` در `lpc:localhost\SQLSERVER2019` در انتظار اجرای علی هستند.
+
+## تسک ۰۸-R01 — سیاست نشست شخصی و نسخهٔ شاهد
+
+- مبنا `9e5c1ac`. هر دو GET قرارداد موجود سیاست صریح `personal-session` دارند. فهرست مستقل علاوه بر دو GET، مجوز کارمندی `Case.PersonalGrant.Manage` را برای دو POST اعطا و لغو بررسی می‌کند.
+- تطبیق دقیق Verifier آزمایشی با ETag کوتیشن‌دار به‌جای نسخهٔ خام، مسیر هر دو `409 personal_case_evidence_unavailable` را مشخص کرد. آزمون کد Problem Details هر دو رد را می‌خواند و سپس با نسخهٔ خام انتظار `200` و `412 stale_version` دارد.
+- Release Build موفق بود. در اجرای دقیق سه تست، دو Policy پاس و سناریوی SQL به‌علت نبود نشست `IC_Developer` Skip شد. اجرای واقعی روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با علی است.

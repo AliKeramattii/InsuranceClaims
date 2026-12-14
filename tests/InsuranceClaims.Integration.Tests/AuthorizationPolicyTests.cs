@@ -55,6 +55,10 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/duplicate-candidates -> Case.Read",
             "GET /api/cases/{caseId:guid}/parties -> Case.Read",
             "PUT /api/cases/{caseId:guid}/parties -> Case.UpdateDetails",
+            "POST /api/cases/{caseId:guid}/parties/{partyId:guid}/personal-grants -> Case.PersonalGrant.Manage",
+            "POST /api/cases/{caseId:guid}/parties/{partyId:guid}/personal-grants/revoke -> Case.PersonalGrant.Manage",
+            "GET /api/personal/cases/ -> personal-session",
+            "GET /api/personal/cases/{caseId:guid} -> personal-session",
             "GET /api/cases/{caseId:guid}/insurance-policies -> Case.Read",
             "PUT /api/cases/{caseId:guid}/insurance-policies -> Case.UpdateDetails",
             "GET /api/cases/{caseId:guid}/attachments/ -> Case.Read",
@@ -394,10 +398,9 @@ public sealed class AuthorizationPolicyTests
             stated.Add(Anonymous);
         }
 
-        if (endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(x => x.Policy == AccessPolicies.SignedIn))
-        {
-            stated.Add(AccessPolicies.SignedIn);
-        }
+        stated.AddRange(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+            .Where(data => !string.IsNullOrWhiteSpace(data.Policy))
+            .Select(data => data.Policy!));
 
         return stated.Count == 1 ? stated[0] : null;
     }

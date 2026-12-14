@@ -16,9 +16,13 @@ internal static class PersonalCaseEndpoints
 
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
-        var cases = endpoints.MapGroup("/api/personal/cases").RequireAuthorization(AccessPolicies.Personal);
-        cases.MapGet("", ListAsync).WithName("ListPersonalCases");
-        cases.MapGet("{caseId:guid}", GetAsync).WithName("GetPersonalCase");
+        var cases = endpoints.MapGroup("/api/personal/cases");
+        cases.MapGet("", ListAsync)
+            .WithName("ListPersonalCases")
+            .RequireAuthorization(AccessPolicies.Personal);
+        cases.MapGet("{caseId:guid}", GetAsync)
+            .WithName("GetPersonalCase")
+            .RequireAuthorization(AccessPolicies.Personal);
     }
 
     private static async Task<IResult> ListAsync(int? offset, HttpContext http, CaseDbContext database,

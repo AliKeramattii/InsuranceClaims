@@ -14,6 +14,7 @@ public interface IPersonalCaseEvidence
         CancellationToken cancellationToken);
 }
 
+/// <summary>CaseVersion is the Base64Url case row version without HTTP ETag quotes.</summary>
 public sealed record PersonalCaseReview(Guid TenantId, Guid CaseId, Guid PartyId, string CaseVersion,
     Guid ReviewerAccountId, Guid ReviewerMembershipId, Guid EvidenceId);
 

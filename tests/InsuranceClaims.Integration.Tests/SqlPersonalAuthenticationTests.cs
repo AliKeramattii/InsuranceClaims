@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -339,10 +340,15 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Equal(3, body.EnumerateObject().Count());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PersonalAccess_RequiresExactReviewedEvidenceAndEndsWhenTheGrantOrPartyChanges(bool verifierAvailable)
+    [Fact]
+    public Task PersonalAccess_RequiresExactReviewedEvidenceAndEndsWhenTheGrantOrPartyChanges() =>
+        CheckPersonalAccessAsync(verifierAvailable: true);
+
+    [Fact]
+    public Task PersonalAccess_CannotBeApprovedWithoutAnEvidenceVerifier() =>
+        CheckPersonalAccessAsync(verifierAvailable: false);
+
+    private async Task CheckPersonalAccessAsync(bool verifierAvailable)
     {
         const string mobile = "09000000001";
         const string listPath = "/api/personal/cases";
@@ -393,6 +399,11 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
 
         using HttpClient reviewer = await host.SignedInAsync(data.A.Broker.AccountId,
             data.A.Broker.MembershipId, data.A.Broker.OrganizationId);
+        foreach (string personalPath in new[] { ScopeA + listPath, detailA })
+        {
+            using HttpResponseMessage staffOnly = await reviewer.GetAsync(personalPath, Cancel);
+            await AssertProblemAsync(staffOnly, HttpStatusCode.Unauthorized, "authentication_required");
+        }
         using (HttpResponseMessage unprivileged = await PostAsync(reviewer, command, new { evidenceId }, version))
         {
             await AssertProblemAsync(unprivileged, HttpStatusCode.Forbidden, "permission_denied");
@@ -418,11 +429,14 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         {
             using HttpResponseMessage freshRequired = await PostAsync(reviewer, command, new { evidenceId }, version, fresh: false);
             await AssertProblemAsync(freshRequired, HttpStatusCode.Forbidden, "fresh_mfa_required");
+            verifier.Review = ReviewFor(evidenceId, version) with { CaseVersion = version };
         }
-        using (HttpResponseMessage missingEvidence = await PostAsync(reviewer, command, new { evidenceId }, version))
-        {
-            await AssertProblemAsync(missingEvidence, HttpStatusCode.Conflict, "personal_case_evidence_unavailable");
-        }
+        HttpResponseMessage[] rejected = await Task.WhenAll(
+            PostAsync(reviewer, command, new { evidenceId }, version), PostAsync(reviewer, command, new { evidenceId }, version));
+        using HttpResponseMessage rejectedFirst = rejected[0];
+        using HttpResponseMessage rejectedSecond = rejected[1];
+        Assert.Equal(["409 personal_case_evidence_unavailable", "409 personal_case_evidence_unavailable"],
+            await Task.WhenAll(rejected.Select(OutcomeAsync)));
         Assert.Equal(version, await data.ETagAsync(data.A));
         if (!verifierAvailable)
         {
@@ -433,8 +447,13 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         verifier.Review = ReviewFor(evidenceId, version);
         HttpResponseMessage[] attempts = await Task.WhenAll(
             PostAsync(reviewer, command, new { evidenceId }, version), PostAsync(reviewer, command, new { evidenceId }, version));
-        using HttpResponseMessage approved = Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
-        using HttpResponseMessage stale = Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.PreconditionFailed);
+        using HttpResponseMessage first = attempts[0];
+        using HttpResponseMessage second = attempts[1];
+        string[] outcomes = await Task.WhenAll(attempts.Select(OutcomeAsync));
+        Assert.Equal(["200", "412 stale_version"], outcomes.Order(StringComparer.Ordinal));
+        HttpResponseMessage approved = Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
+        HttpResponseMessage stale = Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.PreconditionFailed);
+        await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
         string currentVersion = approved.Headers.ETag!.Tag;
         Guid grantId = (await ReadBodyAsync(approved)).GetProperty("grantId").GetGuid();
 
@@ -494,8 +513,20 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Single(audit, x => x.ResourceId == grantId && x.ActionCode == "Case.PersonalGrant.Revoke");
         Assert.Single(audit, x => x.ActionCode == "Case.PersonalGrant.Revoke" && x.OutcomeCode == "PartyChanged");
 
-        PersonalCaseReview ReviewFor(Guid id, string revision) =>
-            new(data.A.Broker.TenantId, data.A.CaseId, partyId, revision, data.A.Broker.AccountId, data.A.Broker.MembershipId, id);
+        PersonalCaseReview ReviewFor(Guid id, string etag) =>
+            new(data.A.Broker.TenantId, data.A.CaseId, partyId, EntityTagHeaderValue.Parse(etag).Tag[1..^1],
+                data.A.Broker.AccountId, data.A.Broker.MembershipId, id);
+
+        static async Task<string> OutcomeAsync(HttpResponseMessage response)
+        {
+            string status = ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
+            if (response.Content.Headers.ContentType?.MediaType == ApiProblem.ContentType)
+            {
+                JsonElement problem = await ReadBodyAsync(response);
+                return $"{status} {problem.GetProperty("code").GetString()}";
+            }
+            return status;
+        }
 
         async Task<HttpClient> SignInAsync(string scope)
         {
