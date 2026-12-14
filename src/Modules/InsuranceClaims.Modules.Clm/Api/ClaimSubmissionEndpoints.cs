@@ -2,6 +2,7 @@ using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
+using InsuranceClaims.Modules.Doc.Contracts;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.AspNetCore.Http;
@@ -15,7 +16,7 @@ internal static partial class ClaimDraftEndpoints
 {
     private static async Task<IResult> SubmitClaimAsync(Guid caseId, Guid requestId, HttpContext http,
         ClmDbContext database, ICaseDirectory cases, ICurrentTenant tenant, IOrganizationRelationshipAuthority relationships,
-        IApprovedAssessmentReports reports, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock,
+        IApprovedAssessmentReports reports, ICaseDocumentVersions documents, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock,
         CancellationToken cancellationToken)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -44,9 +45,13 @@ internal static partial class ClaimDraftEndpoints
         if (parent.LossKind == "Bodily" || version.ClaimKind != "Financial" || version.AssessmentAssignmentId is not { } assignment
             || version.AssessmentReportVersion is not { } reportVersion || version.RecipientPartyId is not { } recipient
             || version.InsurerOrganizationId is not { } insurer
-            || !await cases.AreAllPartiesAsync(caseId, [recipient], cancellationToken)
-            || !await reports.IsApprovedAsync(caseId, assignment, reportVersion, cancellationToken)
-            || !await DraftItems(database, version).AnyAsync(cancellationToken))
+            || !await reports.IsApprovedAsync(caseId, assignment, reportVersion, cancellationToken))
+        {
+            return Conflict("claim_not_ready_for_submission");
+        }
+        var parties = await DraftItems(database, version).Select(x => x.AffectedPartyId).ToListAsync(cancellationToken);
+        if (parties.Count == 0 || !await cases.AreAllPartiesAsync(caseId,
+            [recipient, .. parties.OfType<Guid>()], cancellationToken))
         {
             return Conflict("claim_not_ready_for_submission");
         }
@@ -80,7 +85,8 @@ internal static partial class ClaimDraftEndpoints
         if (http.RequestServices.GetService<IClaimReferralEvidence>() is not { } evidence
             || await evidence.VerifyAsync(actor, caseId, requestId, version.VersionNumber, VersionOf(claim),
                 insurer, shared, cancellationToken) is not { } verified
-            || verified.DocumentId == Guid.Empty || verified.DocumentVersionId == Guid.Empty)
+            || verified.DocumentId == Guid.Empty || verified.DocumentVersionId == Guid.Empty
+            || !await documents.IsAvailableAsync(caseId, verified.DocumentId, verified.DocumentVersionId, cancellationToken))
         {
             return Conflict("coverage_evidence_unavailable");
         }

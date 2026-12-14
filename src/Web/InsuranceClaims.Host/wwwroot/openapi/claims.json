@@ -1414,7 +1414,7 @@
           "Broker"
         ],
         "summary": "Freeze a verified financial claim version and refer it to its selected or previously fixed insurer",
-        "description": "The claim transaction checks the approved assessment, active relationship, current draft version and approved coverage and item evidence. The absent evidence provider keeps submission closed.",
+        "description": "The claim transaction checks the approved assessment, active relationship, current draft and case parties, then requires approved coverage and item evidence linked to an available scanned document version. A linked replacement also requires a different destination and disposition of the original.",
         "parameters": [
           {
             "$ref": "#/components/parameters/CaseId"
