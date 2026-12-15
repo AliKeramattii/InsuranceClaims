@@ -19,6 +19,50 @@ public sealed class PlatformOrganizationPolicyTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void MembershipDirectoryScopesAndPagesOneOrganizationInSqlServer()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        string sql = PlatformOrganizationEndpoints.MembershipDirectoryPage(database, Guid.NewGuid(), 2).ToQueryString();
+
+        Assert.Contains("[Org_Membership]", sql, StringComparison.Ordinal);
+        Assert.Matches(@"WHERE \[\w+\]\.\[OrganizationId\] =", sql);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[EffectiveFrom\], \[\w+\]\.\[MembershipId\]", sql);
+        Assert.Contains("OFFSET", sql, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MembershipDirectoryRequiresPlatformAuthorityAndValidatesInputBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ConfigureServices = services => services.AddScoped(_ => new OrgDbContext(new DbContextOptions<OrgDbContext>())),
+        });
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        using HttpClient platform = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid());
+        string path = $"{PlatformOrganizationAccess.Route}/{Guid.NewGuid()}/memberships";
+        using HttpResponseMessage challenge = await anonymous.GetAsync(path, Cancel);
+        await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage denied = await member.GetAsync(path + "?page=0", Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+
+        foreach (string page in new[] { "0", "-1", "42949673", "invalid" })
+        {
+            using HttpResponseMessage invalidPage = await platform.GetAsync(path + "?page=" + page, Cancel);
+            await AssertProblemAsync(invalidPage, HttpStatusCode.BadRequest, "invalid_request");
+        }
+        foreach (string id in new[] { "invalid", Guid.Empty.ToString() })
+        {
+            using HttpResponseMessage invalidId = await platform.GetAsync(
+                $"{PlatformOrganizationAccess.Route}/{id}/memberships", Cancel);
+            await AssertProblemAsync(invalidId, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+    }
+
+    [Fact]
     public void RelationshipDirectoryOrdersAndPagesTheRecordedRelationshipsInSqlServer()
     {
         using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");

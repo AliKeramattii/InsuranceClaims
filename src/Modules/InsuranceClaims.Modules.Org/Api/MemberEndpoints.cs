@@ -566,7 +566,7 @@ internal static class MemberEndpoints
         }
     }
 
-    private static async Task<ILookup<Guid, string>> RolesOfAsync(
+    internal static async Task<ILookup<Guid, string>> RolesOfAsync(
         OrgDbContext database,
         Guid organizationId,
         Guid[] membershipIds,

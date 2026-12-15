@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Data.SqlTypes;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Api;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +23,110 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
 {
     private const string EmptyVersion = "\"0\"";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task MembershipDirectoryScopesCurrentRolesAndAccountsAndAuditsEachPage()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        Broker target = data.A.Broker;
+        Broker other = data.B.Broker;
+        (Guid memberAccountId, string login, _) = await EnrollAsync(host, connection);
+        DateTimeOffset now = host.Clock.GetUtcNow();
+        Membership identified = new()
+        {
+            MembershipId = Guid.NewGuid(), OrganizationId = target.OrganizationId, AccountId = memberAccountId,
+            MembershipState = "Active", EffectiveFrom = now.AddDays(-1),
+        };
+        Membership[] inactive = Enumerable.Range(0, 49).Select(index => new Membership
+        {
+            MembershipId = Guid.NewGuid(), OrganizationId = target.OrganizationId, AccountId = other.AccountId,
+            MembershipState = "Inactive", EffectiveFrom = index == 0 ? null : now.AddDays(-4),
+            EffectiveUntil = index == 0 ? null : now.AddDays(-3),
+        }).ToArray();
+        org.Add(identified);
+        org.AddRange(inactive);
+        await org.SaveChangesAsync(Cancel);
+        Membership original = await org.Memberships.AsNoTracking().SingleAsync(x => x.MembershipId == target.MembershipId, Cancel);
+
+        Broker enrolled = new(identified.AccountId, target.OrganizationId, target.TenantId, identified.MembershipId);
+        await data.GrantRoleAsync(enrolled, RoleTypes.Broker);
+        await data.RevokeRolesAsync(enrolled);
+        await data.GrantRoleAsync(enrolled, RoleTypes.Operator);
+        await data.GrantRoleAsync(enrolled, RoleTypes.Assessor);
+        await data.GrantRoleAsync(target, RoleTypes.BrokerageAdmin, TenantOperations.ReadMembers);
+        await data.GrantRoleAsync(other, RoleTypes.Operator);
+
+        string path = PathOf(target.OrganizationId) + "/memberships";
+        using HttpClient administrator = await host.SignedInAsync(target.AccountId, target.MembershipId, target.OrganizationId);
+        using HttpResponseMessage denied = await administrator.GetAsync(path, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        (Guid actor, _, HttpClient browser) = await PlatformSignInAsync(host, connection);
+        using var platform = browser;
+
+        using HttpResponseMessage first = await platform.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.True(first.Headers.CacheControl?.NoStore);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Assert.Equal(2, firstPage.GetProperty("nextPage").GetInt32());
+        Assert.Equal(50, firstPage.GetProperty("items").GetArrayLength());
+        using HttpResponseMessage second = await platform.GetAsync(path + "?page=2", Cancel);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextPage").ValueKind);
+        Assert.Single(secondPage.GetProperty("items").EnumerateArray());
+
+        JsonElement[] rows = firstPage.GetProperty("items").EnumerateArray().Concat(secondPage.GetProperty("items").EnumerateArray()).ToArray();
+        PlatformOrganizationMembership[] returned = rows
+            .Select(x => x.Deserialize<PlatformOrganizationMembership>(JsonSerializerOptions.Web)!).ToArray();
+        Membership[] expected = inactive.Append(identified).Append(original)
+            .OrderBy(x => x.EffectiveFrom).ThenBy(x => new SqlGuid(x.MembershipId)).ToArray();
+        Assert.Equal(expected.Select(x => x.MembershipId), returned.Select(x => x.MembershipId));
+        foreach ((Membership stored, PlatformOrganizationMembership item) in expected.Zip(returned))
+        {
+            Assert.Equal(stored.AccountId, item.AccountId);
+            Assert.Equal(stored.MembershipState, item.State);
+            Assert.Equal(stored.EffectiveFrom, item.EffectiveFrom);
+            Assert.Equal(stored.EffectiveUntil, item.EffectiveUntil);
+        }
+        Assert.All(rows, row => Assert.Equal(7, row.EnumerateObject().Count()));
+        Assert.All(returned.Where(x => x.AccountId == other.AccountId), sharedAccountMembership =>
+        {
+            Assert.Empty(sharedAccountMembership.Roles);
+            Assert.Null(sharedAccountMembership.LoginIdentifier);
+        });
+        PlatformOrganizationMembership granted = Assert.Single(returned, x => x.MembershipId == identified.MembershipId);
+        Assert.Equal(login, granted.LoginIdentifier);
+        Assert.Equal(new[] { RoleTypes.Assessor, RoleTypes.Operator }, granted.Roles);
+        Assert.Equal(new[] { RoleTypes.Broker, RoleTypes.BrokerageAdmin },
+            Assert.Single(returned, x => x.MembershipId == target.MembershipId).Roles);
+
+        using HttpResponseMessage empty = await platform.GetAsync(path + "?page=3", Cancel);
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        Assert.Empty((await ReadBodyAsync(empty)).GetProperty("items").EnumerateArray());
+        using HttpResponseMessage missing = await platform.GetAsync(PathOf(Guid.NewGuid()) + "/memberships", Cancel);
+        await AssertProblemAsync(missing, HttpStatusCode.NotFound, "resource_unavailable");
+
+        await using AudDbContext audit = AudDbContext.Create(connection);
+        AuditEnvelope[] observations = await audit.AuditEnvelopes.IgnoreQueryFilters()
+            .Where(x => x.ActionCode == "PlatformOrganization.ListMemberships"
+                && (x.ResourceId == target.OrganizationId || x.ActorAccountId == actor))
+            .ToArrayAsync(Cancel);
+        Assert.Equal(3, observations.Length);
+        Assert.Equal(3, observations.Select(x => x.CorrelationId).Distinct().Count());
+        Assert.All(observations, x =>
+        {
+            Assert.Equal(actor, x.ActorAccountId);
+            Assert.Equal(target.OrganizationId, x.ResourceId);
+            Assert.Equal(target.TenantId, x.OwnerTenantId);
+            Assert.Equal("Organization", x.ResourceKind);
+            Assert.Equal("B", x.EvidenceClass);
+            Assert.Equal("SensitiveAccess", x.AuditKind);
+            Assert.False(string.IsNullOrWhiteSpace(x.CorrelationId));
+        });
+    }
 
     [Fact]
     public async Task AccessHistoryPagesOnlyTheRequestedOrganizationsDecisionsAndAuditsEachRead()
@@ -414,6 +520,11 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
                              where grant.RoleGrantId == grantId
                              select definition.RoleTypeCode).SingleAsync(Cancel);
         Assert.Equal(RoleTypes.InsuranceCompanyAdmin, role);
+        using HttpResponseMessage insurerMembers = await browser.GetAsync(PathOf(insurerId) + "/memberships", Cancel);
+        Assert.Equal(HttpStatusCode.OK, insurerMembers.StatusCode);
+        JsonElement insurerMember = Assert.Single((await ReadBodyAsync(insurerMembers)).GetProperty("items").EnumerateArray());
+        Assert.Equal(candidate.AccountId, insurerMember.GetProperty("accountId").GetGuid());
+        Assert.Equal(RoleTypes.InsuranceCompanyAdmin, Assert.Single(insurerMember.GetProperty("roles").EnumerateArray()).GetString());
 
         Guid first = tenants.A.Broker.OrganizationId;
         Guid second = tenants.B.Broker.OrganizationId;

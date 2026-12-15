@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -51,6 +51,33 @@
         "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"X-CSRF-TOKEN","in":"header","required":true,"description":"Current identity antiforgery token.","schema":{"type":"string"}},{"name":"If-Match","in":"header","required":true,"description":"Strong ETag, or `\"0\"` for creation.","schema":{"type":"string"}},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["accountId"],"additionalProperties":false,"properties":{"accountId":{"type":"string","format":"uuid"},"nominationEvidenceId":{"type":["string","null"],"format":"uuid"}}}}}},
         "responses": {"200":{"description":"Appointed.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/memberships": {
+      "get": {
+        "operationId": "ListPlatformOrganizationMemberships",
+        "summary": "List memberships of the specified brokerage or insurance company",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. Memberships are ordered by effectiveFrom ascending with null first, then by membershipId ascending. State and effective dates describe the stored membership. Roles list currently effective organization role grants only. Each successful read is audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"$ref":"#/components/parameters/AccessOrganizationId"},
+          {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 memberships from the requested organization. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformOrganizationMembership"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
       }
     },
     "/api/platform/organizations/{organizationId}/subscription": {
@@ -547,6 +574,19 @@
       }
     },
     "schemas": {
+      "PlatformOrganizationMembership": {
+        "type": "object",
+        "required": ["membershipId","accountId","loginIdentifier","state","roles","effectiveFrom","effectiveUntil"],
+        "properties": {
+          "membershipId":{"type":"string","format":"uuid"},
+          "accountId":{"type":"string","format":"uuid"},
+          "loginIdentifier":{"type":["string","null"],"description":"Staff sign-in identifier when one is recorded and unrevoked."},
+          "state":{"enum":["Active","Suspended","Inactive"]},
+          "roles":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+          "effectiveFrom":{"type":["string","null"],"format":"date-time"},
+          "effectiveUntil":{"type":["string","null"],"format":"date-time"}
+        }
+      },
       "OrganizationAccessDecision": {
         "type": "object",
         "required": ["changeId","accessState","suspensionKind","decisionReference","actorAccountId","occurredAt"],
