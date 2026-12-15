@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.7.0",
-    "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
+    "version": "0.8.0",
+    "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
     "/api/platform/organizations": {
@@ -179,6 +179,35 @@
           "412": { "$ref": "#/components/responses/Failure" },
           "428": { "$ref": "#/components/responses/Failure" },
           "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/platform/organization-relationships/{relationshipId}/history": {
+      "get": {
+        "operationId": "ListPlatformRelationshipHistory",
+        "summary": "List recorded decisions on a brokerage–insurer relationship",
+        "description": "Returns the persisted approval decisions of either side, including any recorded rejections. Decisions are ordered by decidedAt descending, then relationshipApprovalId descending. Keep pageSize fixed when following nextPage. Proposal creation, activation, suspension, termination and other state changes have no independent historical event in the current store. A known relationship with no recorded decisions returns an empty page. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"name":"relationshipId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
+          {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}},
+          {"name":"pageSize","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":50,"default":50}}
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of decisions for the requested relationship. nextPage is null on the last page.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["relationshipId","items","nextPage"],"properties":{
+              "relationshipId":{"type":"string","format":"uuid"},
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/RelationshipApprovalDecision"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
         }
       }
     },
@@ -535,6 +564,19 @@
         "properties": {
           "items": { "type": "array", "items": { "$ref": "#/components/schemas/TenantDomain" } },
           "nextOffset": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      },
+      "RelationshipApprovalDecision": {
+        "type": "object",
+        "required": ["relationshipApprovalId","proposalVersionId","approvalSide","approvalOutcome","approverOrganizationId","approverMembershipId","decidedAt"],
+        "properties": {
+          "relationshipApprovalId":{"type":"string","format":"uuid"},
+          "proposalVersionId":{"type":"string","format":"uuid"},
+          "approvalSide":{"enum":["Brokerage","Insurer"]},
+          "approvalOutcome":{"enum":["Approved","Rejected"]},
+          "approverOrganizationId":{"type":"string","format":"uuid"},
+          "approverMembershipId":{"type":"string","format":"uuid"},
+          "decidedAt":{"type":"string","format":"date-time","description":"Time of the recorded decision in UTC."}
         }
       },
       "RelationshipPage": {

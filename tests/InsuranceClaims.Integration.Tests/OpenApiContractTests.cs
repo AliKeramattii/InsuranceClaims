@@ -95,6 +95,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/organization", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/organizations", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/platform/organization-relationships", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/brand", StringComparison.Ordinal))
             {
                 Assert.Contains("403", operation.Statuses);

@@ -1,3 +1,7 @@
+using System.Data.SqlTypes;
+using System.Net;
+using System.Text.Json;
+using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Clm.Api;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
@@ -7,6 +11,7 @@ using InsuranceClaims.Modules.Org.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
+using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
 
 namespace InsuranceClaims.Integration.Tests;
 
@@ -14,6 +19,144 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PlatformHistoryReadsOnlyPersistedDecisionsAndAuditsEachPage(bool sameDecisionTime)
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        Broker brokerage = data.A.Broker;
+        Broker otherBrokerage = data.B.Broker;
+        Organization insurer = new()
+        {
+            OrganizationId = Guid.NewGuid(), OrganizationType = "InsuranceCompany", DisplayName = "Synthetic insurer",
+            AccessState = "Active", StateEffectiveAt = Now,
+        };
+        Membership insurerMember = new()
+        {
+            MembershipId = Guid.NewGuid(), OrganizationId = insurer.OrganizationId, AccountId = otherBrokerage.AccountId,
+            MembershipState = "Active", EffectiveFrom = Now,
+        };
+        OrganizationRelationship relationship = NewRelationship(brokerage, insurer);
+        OrganizationRelationship unrelated = NewRelationship(otherBrokerage, insurer);
+        unrelated.RelationshipState = "Pending";
+        OrganizationRelationship withoutDecisions = NewRelationship(brokerage, insurer);
+        withoutDecisions.RelationshipState = "Ended";
+        withoutDecisions.EffectiveUntil = withoutDecisions.EffectiveFrom!.Value.AddDays(1);
+
+        RelationshipApproval brokerDecision = NewApproval(relationship, brokerage.MembershipId, "Brokerage");
+        RelationshipApproval insurerDecision = NewApproval(relationship, insurerMember.MembershipId, "Insurer");
+        Guid[] ids = new[] { new SqlGuid(Guid.NewGuid()), new SqlGuid(Guid.NewGuid()) }.Order().Select(x => x.Value).ToArray();
+        insurerDecision.RelationshipApprovalId = ids[0];
+        brokerDecision.RelationshipApprovalId = ids[1];
+        insurerDecision.DecidedAt = sameDecisionTime ? brokerDecision.DecidedAt : brokerDecision.DecidedAt.AddMinutes(1);
+        RelationshipApproval rejection = NewApproval(unrelated, insurerMember.MembershipId, "Insurer");
+        rejection.ApprovalOutcome = "Rejected";
+
+        try
+        {
+            org.AddRange(insurer, insurerMember, relationship, unrelated, withoutDecisions,
+                brokerDecision, insurerDecision, rejection);
+            await org.SaveChangesAsync(Cancel);
+
+            await data.GrantRoleAsync(brokerage, RoleTypes.BrokerageAdmin, TenantOperations.ReadRelationships);
+            using HttpClient admin = await host.SignedInAsync(brokerage.AccountId, brokerage.MembershipId, brokerage.OrganizationId);
+            using HttpClient carrier = await host.SignedInAsync(insurerMember.AccountId, insurerMember.MembershipId, insurer.OrganizationId);
+            string path = HistoryPath(relationship.OrganizationRelationshipId);
+            using HttpResponseMessage brokerageDenied = await admin.GetAsync(path, Cancel);
+            await AssertProblemAsync(brokerageDenied, HttpStatusCode.Forbidden, "access_denied");
+            using HttpResponseMessage insurerDenied = await carrier.GetAsync(path, Cancel);
+            await AssertProblemAsync(insurerDenied, HttpStatusCode.Forbidden, "access_denied");
+
+            (Guid actor, _, HttpClient browser) = await SqlPlatformOrganizationTests.PlatformSignInAsync(host, connection);
+            using var platform = browser;
+            DateTimeOffset beforeReads = host.Clock.GetUtcNow();
+            using HttpResponseMessage first = await platform.GetAsync(path + "?pageSize=1", Cancel);
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            Assert.True(first.Headers.CacheControl?.NoStore);
+            JsonElement firstPage = await ReadBodyAsync(first);
+            Assert.Equal(relationship.OrganizationRelationshipId, firstPage.GetProperty("relationshipId").GetGuid());
+            Assert.Equal(2, firstPage.GetProperty("nextPage").GetInt32());
+            AssertDecision(sameDecisionTime ? brokerDecision : insurerDecision, firstPage);
+
+            using HttpResponseMessage second = await platform.GetAsync(path + "?pageSize=1&page=2", Cancel);
+            Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+            JsonElement secondPage = await ReadBodyAsync(second);
+            Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextPage").ValueKind);
+            AssertDecision(sameDecisionTime ? insurerDecision : brokerDecision, secondPage);
+
+            using HttpResponseMessage other = await platform.GetAsync(HistoryPath(unrelated.OrganizationRelationshipId), Cancel);
+            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+            AssertDecision(rejection, await ReadBodyAsync(other));
+
+            using HttpResponseMessage empty = await platform.GetAsync(HistoryPath(withoutDecisions.OrganizationRelationshipId), Cancel);
+            Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+            JsonElement emptyPage = await ReadBodyAsync(empty);
+            Assert.Empty(emptyPage.GetProperty("items").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, emptyPage.GetProperty("nextPage").ValueKind);
+
+            using HttpResponseMessage missing = await platform.GetAsync(HistoryPath(Guid.NewGuid()), Cancel);
+            await AssertProblemAsync(missing, HttpStatusCode.NotFound, "resource_unavailable");
+            byte[] storedVersion = await org.OrganizationRelationships.Where(x => x.OrganizationRelationshipId == relationship.OrganizationRelationshipId)
+                .Select(x => x.RowVersion).SingleAsync(Cancel);
+            Assert.Equal(relationship.RowVersion, storedVersion);
+
+            await using AudDbContext audit = AudDbContext.Create(connection);
+            AuditEnvelope[] observations = await audit.AuditEnvelopes.IgnoreQueryFilters()
+                .Where(x => x.ActionCode == "PlatformRelationship.ReadHistory"
+                    && (x.ActorAccountId == actor || x.ResourceId == relationship.OrganizationRelationshipId))
+                .ToArrayAsync(Cancel);
+            Assert.Equal(4, observations.Length);
+            Assert.Equal(4, observations.Select(x => x.CorrelationId).Distinct().Count());
+            Assert.Equal(2, observations.Count(x => x.ResourceId == relationship.OrganizationRelationshipId));
+            Assert.Single(observations, x => x.ResourceId == unrelated.OrganizationRelationshipId);
+            Assert.Single(observations, x => x.ResourceId == withoutDecisions.OrganizationRelationshipId);
+            DateTimeOffset afterReads = host.Clock.GetUtcNow();
+            Assert.All(observations, x =>
+            {
+                Assert.Equal(actor, x.ActorAccountId);
+                Assert.Equal(x.ResourceId == unrelated.OrganizationRelationshipId ? otherBrokerage.TenantId : brokerage.TenantId, x.OwnerTenantId);
+                Assert.Equal("OrganizationRelationship", x.ResourceKind);
+                Assert.Equal("B", x.EvidenceClass);
+                Assert.Equal("SensitiveAccess", x.AuditKind);
+                Assert.Equal("Succeeded", x.OutcomeCode);
+                Assert.False(string.IsNullOrWhiteSpace(x.CorrelationId));
+                Assert.InRange(x.OccurredAt, beforeReads, afterReads);
+                Assert.Equal(TimeSpan.Zero, x.OccurredAt.Offset);
+            });
+        }
+        finally
+        {
+            await org.RelationshipApprovals.Where(x => x.InsurerOrganizationId == insurer.OrganizationId)
+                .ExecuteDeleteAsync(CancellationToken.None);
+            await org.OrganizationRelationships.Where(x => x.InsurerOrganizationId == insurer.OrganizationId)
+                .ExecuteDeleteAsync(CancellationToken.None);
+            await org.Memberships.Where(x => x.MembershipId == insurerMember.MembershipId)
+                .ExecuteDeleteAsync(CancellationToken.None);
+            await org.Organizations.Where(x => x.OrganizationId == insurer.OrganizationId)
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
+    }
+
+    private static string HistoryPath(Guid id) => $"/api/platform/organization-relationships/{id}/history";
+
+    private static void AssertDecision(RelationshipApproval expected, JsonElement page)
+    {
+        JsonElement decision = Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal(7, decision.EnumerateObject().Count());
+        Assert.Equal(expected.RelationshipApprovalId, decision.GetProperty("relationshipApprovalId").GetGuid());
+        Assert.Equal(expected.ProposalVersionId, decision.GetProperty("proposalVersionId").GetGuid());
+        Assert.Equal(expected.ApprovalSide, decision.GetProperty("approvalSide").GetString());
+        Assert.Equal(expected.ApprovalOutcome, decision.GetProperty("approvalOutcome").GetString());
+        Assert.Equal(expected.ApproverOrganizationId, decision.GetProperty("approverOrganizationId").GetGuid());
+        Assert.Equal(expected.ApproverMembershipId, decision.GetProperty("approverMembershipId").GetGuid());
+        Assert.Equal(expected.DecidedAt, decision.GetProperty("decidedAt").GetDateTimeOffset());
+        Assert.Equal(TimeSpan.Zero, decision.GetProperty("decidedAt").GetDateTimeOffset().Offset);
+    }
 
     [Fact]
     public async Task RelationshipAuthorityRequiresBothApprovalsAndBothOrganizationsActive()

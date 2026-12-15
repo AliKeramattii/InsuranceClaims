@@ -19,6 +19,48 @@ public sealed class PlatformOrganizationPolicyTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void RelationshipHistoryScopesAndOrdersRecordedDecisionsInSqlServer()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        string sql = PlatformOrganizationEndpoints.RelationshipHistoryPage(database, Guid.NewGuid(), 2, 1).ToQueryString();
+
+        Assert.Contains("[Org_RelationshipApproval]", sql, StringComparison.Ordinal);
+        Assert.Matches(@"WHERE \[\w+\]\.\[RelationshipId\] =", sql);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[DecidedAt\] DESC, \[\w+\]\.\[RelationshipApprovalId\] DESC", sql);
+        Assert.Contains("OFFSET", sql, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RelationshipHistoryRequiresPlatformAuthorityAndValidatesInputBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ConfigureServices = services => services.AddScoped(_ => new OrgDbContext(new DbContextOptions<OrgDbContext>())),
+        });
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        using HttpClient platform = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid());
+        const string root = "/api/platform/organization-relationships";
+        string path = $"{root}/{Guid.NewGuid()}/history";
+        using HttpResponseMessage challenge = await anonymous.GetAsync(path, Cancel);
+        await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage denied = await member.GetAsync(path + "?page=0", Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+
+        foreach (string query in new[] { "page=0", "page=-1", "page=42949673", "page=invalid", "pageSize=0", "pageSize=51" })
+        {
+            using HttpResponseMessage invalidPage = await platform.GetAsync(path + "?" + query, Cancel);
+            await AssertProblemAsync(invalidPage, HttpStatusCode.BadRequest, "invalid_request");
+        }
+
+        using HttpResponseMessage invalidId = await platform.GetAsync($"{root}/invalid/history", Cancel);
+        await AssertProblemAsync(invalidId, HttpStatusCode.NotFound, "resource_unavailable");
+    }
+
+    [Fact]
     public void OrganizationResponseJsonContractKeepsTheRowVersionInTheHeader()
     {
         var contract = JsonSerializerOptions.Web.GetTypeInfo(typeof(PlatformOrganizationDetail));

@@ -427,3 +427,9 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 
 - Checkpoint `d5d44edb63b859e58657584925efb324e1ff09ee`. ‏`GET /api/platform/organizations/{organizationId}/access-history?page=1` در `organizations.json` نسخهٔ `0.7.0` برای نشست سراسری معتبر با MFA، حداکثر ۵۰ تصمیم را به ترتیب نزولی زمان و شناسه برمی‌گرداند. منبع `Org_OrganizationAccessChange` است. مشاهده با `PlatformOrganization.ReadAccessHistory` و شاهد کلاس B پیش از ارسال پاسخ ثبت می‌شود.
 - Locked Restore و Release Build موفق بودند. ۲۳ آزمون هدفمند، ۳۹ آزمون مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۶ Skip وابسته به SQL ثبت شد. Migration نیاز نبود. اجرای `SqlPlatformOrganizationTests` روی `InsuranceClaims_Test` با حساب `IC_Developer` برای علی باقی است.
+
+## تسک ۱۷ — تاریخچهٔ رابطهٔ کارگزاری و بیمه‌گر
+
+- Checkpoint `be8425b9f59ef86c886b54432f49cb52d7c13fc8`. علی اجرای SQL تسک ۱۶ را با ۶ PASS، صفر FAIL و صفر SKIP تأیید کرد. ‏`GET /api/platform/organization-relationships/{relationshipId}/history` در `organizations.json` نسخهٔ `0.8.0` تصمیم‌های ثبت‌شدهٔ هر دو طرف را با `page`، `pageSize` و `nextPage` و ترتیب نزولی زمان و شناسه ارائه می‌کند. نشست سراسری معتبر با MFA لازم است و مشاهده با `PlatformRelationship.ReadHistory` در کلاس B ثبت می‌شود.
+- منبع رویدادها `Org_RelationshipApproval` است. سطر رابطه فقط وضعیت فعلی، شناسهٔ پیشنهاد و بازهٔ اعتبار را دارد. Audit تأیید نیز فقط خود تأیید را ثبت می‌کند و شاهد مستقل برای ایجاد پیشنهاد، فعال‌سازی، تعلیق، پایان یا دیگر تغییرات وضعیت وجود ندارد. Migration لازم نبود.
+- Locked Restore و Release Build نهایی بدون خطا و هشدار بودند. آزمون‌های هدفمند، مجوز و قرارداد ۷۰ PASS و ۴ SQL SKIP داشتند و ۴۳ آزمون معماری پاس شدند. علی `SqlOrganizationRelationshipTests` را روی `InsuranceClaims_Test` با حساب `IC_Developer` اجرا می‌کند.
