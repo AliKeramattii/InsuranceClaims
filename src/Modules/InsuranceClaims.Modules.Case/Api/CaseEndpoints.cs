@@ -292,6 +292,7 @@ internal static partial class CaseEndpoints
         HttpContext http,
         CaseDbContext database,
         ICurrentTenant tenant,
+        IBrokerageActivity brokerage,
         IOperationLedger ledger,
         IAuditTrail audit,
         TimeProvider clock,
@@ -340,12 +341,17 @@ internal static partial class CaseEndpoints
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
         {
+            DbTransaction shared = transaction.GetDbTransaction();
+            if (!await brokerage.LockActiveAsync(actor.TenantId, shared, cancellationToken))
+            {
+                return new ApiProblem(StatusCodes.Status403Forbidden, "tenant_context_unavailable");
+            }
+
             database.CaseRecords.Add(record);
             database.CaseVehicles.AddRange(vehicles);
             database.CaseHistory.Add(History(record, "DraftCreated", before: null, vehicles, actor, now));
             await database.SaveChangesAsync(cancellationToken);
 
-            DbTransaction shared = transaction.GetDbTransaction();
             await RecordEffectAsync(
                 shared, record, CreateOperation, "Case.DraftCreated", actor, audit, ledger, cancellationToken);
             IdempotencyReceipt receipt = new(fingerprint, ResourceKind, record.CaseId, VersionOf(record));
@@ -523,6 +529,7 @@ internal static partial class CaseEndpoints
         HttpContext http,
         CaseDbContext database,
         ICurrentTenant tenant,
+        IBrokerageActivity brokerage,
         IOperationLedger ledger,
         IAuditTrail audit,
         TimeProvider clock,
@@ -585,6 +592,10 @@ internal static partial class CaseEndpoints
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
+        if (!await brokerage.LockActiveAsync(actor.TenantId, transaction.GetDbTransaction(), cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "tenant_context_unavailable");
+        }
         try
         {
             await database.SaveChangesAsync(cancellationToken);

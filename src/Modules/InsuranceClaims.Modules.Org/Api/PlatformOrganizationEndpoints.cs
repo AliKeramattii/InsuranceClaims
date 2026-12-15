@@ -19,6 +19,7 @@ internal static class PlatformOrganizationEndpoints
     private const string Brokerage = "Brokerage";
     private const string Insurer = "InsuranceCompany";
     private const string Active = "Active";
+    private const string Suspended = "Suspended";
     private const string ResourceKind = "Organization";
     private const int PageSize = 50;
 
@@ -32,6 +33,8 @@ internal static class PlatformOrganizationEndpoints
         group.MapPost("{organizationId:guid}", CreateAsync).WithName("CreatePlatformOrganization");
         group.MapPut("{organizationId:guid}", UpdateAsync).WithName("UpdatePlatformOrganization");
         group.MapPost("{organizationId:guid}/initial-admin", AssignInitialAdminAsync).WithName("AssignInitialOrganizationAdmin");
+        group.MapPost("{organizationId:guid}/suspend", SuspendAsync).WithName("SuspendPlatformOrganization");
+        group.MapPost("{organizationId:guid}/reactivate", ReactivateAsync).WithName("ReactivatePlatformOrganization");
     }
 
     private static async Task<IResult> ListAsync(int? page, HttpContext http, OrgDbContext database,
@@ -266,6 +269,84 @@ internal static class PlatformOrganizationEndpoints
         return Respond(http, detail);
     }
 
+    private static Task<IResult> SuspendAsync(Guid organizationId, SuspendOrganization request, HttpContext http,
+        OrgDbContext database, IOrganizationSessions sessions, IAuditTrail audit, IFreshMfaEvidence mfa,
+        TimeProvider clock, CancellationToken token) =>
+        request.SuspensionKind is "Commercial" or "Security" && request.DecisionReference != Guid.Empty
+            ? ChangeAccessAsync(organizationId, request.DecisionReference, request.SuspensionKind, http, database,
+                sessions, audit, mfa, clock, token)
+            : Task.FromResult<IResult>(InvalidRequest());
+
+    private static Task<IResult> ReactivateAsync(Guid organizationId, ReactivateOrganization request, HttpContext http,
+        OrgDbContext database, IOrganizationSessions sessions, IAuditTrail audit, IFreshMfaEvidence mfa,
+        TimeProvider clock, CancellationToken token) =>
+        request.DecisionReference != Guid.Empty
+            ? ChangeAccessAsync(organizationId, request.DecisionReference, null, http, database, sessions, audit, mfa, clock, token)
+            : Task.FromResult<IResult>(InvalidRequest());
+
+    private static async Task<IResult> ChangeAccessAsync(Guid organizationId, Guid decisionReference, string? suspensionKind,
+        HttpContext http, OrgDbContext database, IOrganizationSessions sessions, IAuditTrail audit, IFreshMfaEvidence mfa,
+        TimeProvider clock, CancellationToken token)
+    {
+        bool suspending = suspensionKind is not null;
+        string operation = suspending ? PlatformOrganizationAccess.Suspend : PlatformOrganizationAccess.Reactivate;
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        Organization? organization = await LockOrganization(database, organizationId).SingleOrDefaultAsync(token);
+        if (organization is null)
+        {
+            return Unavailable();
+        }
+        string version = TagOf(organization.RowVersion);
+        if (RequireVersion(http, version) is { } precondition)
+        {
+            return precondition;
+        }
+        if (organization.AccessState != (suspending ? Active : Suspended))
+        {
+            return Conflict("organization_access_transition_invalid");
+        }
+        if (!await mfa.IsValidAsync(http, operation, token))
+        {
+            return FreshMfaRequired();
+        }
+
+        var shared = transaction.GetDbTransaction();
+        Guid actor = Actor(http);
+        string kind = suspensionKind ?? organization.SuspensionKind!;
+        if (!suspending && (http.RequestServices.GetService<IOrganizationReactivationEvidence>() is not { } evidence
+            || !await evidence.IsVerifiedAsync(decisionReference, organizationId, version, kind, actor, shared, token)))
+        {
+            return Conflict("organization_reactivation_evidence_unavailable");
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        organization.AccessState = suspending ? Suspended : Active;
+        organization.SuspensionKind = suspensionKind;
+        organization.StateEffectiveAt = now;
+        await database.SaveChangesAsync(token);
+
+        if (suspending)
+        {
+            await sessions.RevokeAsync(organizationId, now, shared, token);
+        }
+        database.OrganizationAccessChanges.Add(new OrganizationAccessChange
+        {
+            OrganizationId = organizationId, ChangeId = Guid.NewGuid(), DecisionReference = decisionReference,
+            ActorAccountId = actor, AccessState = organization.AccessState, SuspensionKind = kind,
+            OccurredAt = now, OrganizationVersion = organization.RowVersion,
+        });
+        await database.SaveChangesAsync(token);
+
+        PlatformOrganizationDetail detail = Detail(organization, await FindTenantAsync(database, organizationId, token));
+        await audit.AppendAsync(shared, new AuditEffect(operation, actor, detail.TenantId, null, ResourceKind, organizationId)
+        {
+            OutcomeCode = kind,
+            ResourceVersion = VersionOf(detail.RowVersion),
+        }, token);
+        await transaction.CommitAsync(token);
+        return Respond(http, detail);
+    }
+
     private static Task LockNamesAsync(OrgDbContext database, CancellationToken token) =>
         database.Database.ExecuteSqlRawAsync("""
             DECLARE @result int;
@@ -295,6 +376,8 @@ internal static class PlatformOrganizationEndpoints
             OrganizationType = organization.OrganizationType,
             DisplayName = organization.DisplayName,
             AccessState = organization.AccessState,
+            SuspensionKind = organization.SuspensionKind,
+            StateEffectiveAt = organization.StateEffectiveAt,
             TenantId = (Guid?)tenant.TenantId,
             InitialAdministratorGrantId = organization.InitialAdministratorGrantId,
             RowVersion = organization.RowVersion,
@@ -310,6 +393,8 @@ internal static class PlatformOrganizationEndpoints
             OrganizationType = organization.OrganizationType,
             DisplayName = organization.DisplayName,
             AccessState = organization.AccessState,
+            SuspensionKind = organization.SuspensionKind,
+            StateEffectiveAt = organization.StateEffectiveAt,
             TenantId = tenantId,
             InitialAdministratorGrantId = organization.InitialAdministratorGrantId,
             RowVersion = organization.RowVersion,
@@ -360,12 +445,20 @@ internal sealed record UpdatePlatformOrganization(string? DisplayName);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record AssignInitialOrganizationAdmin(Guid AccountId, Guid? NominationEvidenceId);
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record SuspendOrganization(string? SuspensionKind, Guid DecisionReference);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ReactivateOrganization(Guid DecisionReference);
+
 internal sealed class PlatformOrganizationDetail
 {
     public Guid OrganizationId { get; init; }
     public required string OrganizationType { get; init; }
     public required string DisplayName { get; init; }
     public required string AccessState { get; init; }
+    public string? SuspensionKind { get; init; }
+    public DateTimeOffset StateEffectiveAt { get; init; }
     public Guid? TenantId { get; init; }
     public Guid? InitialAdministratorGrantId { get; init; }
 

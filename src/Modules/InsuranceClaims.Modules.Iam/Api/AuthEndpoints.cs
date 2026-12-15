@@ -126,8 +126,8 @@ internal static class AuthEndpoints
         switch (start.Outcome)
         {
             case SignInOutcome.SignedIn:
-                await BeginSessionAsync(http, sessions, start.Staff!, AuthLevels.Password, cancellationToken);
-                return Results.NoContent();
+                return await BeginSessionAsync(http, sessions, start.Staff!, AuthLevels.Password, cancellationToken)
+                    ? Results.NoContent() : Problem(StatusCodes.Status401Unauthorized, "invalid_credentials");
             case SignInOutcome.CodeSent:
                 http.Response.Cookies.Append(
                     ChallengeCookie, start.Challenge!.Serialize(), ChallengeCookieOptions());
@@ -169,8 +169,8 @@ internal static class AuthEndpoints
             return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
         }
 
-        await BeginSessionAsync(http, sessions, staff, AuthLevels.Mfa, cancellationToken);
-        return Results.NoContent();
+        return await BeginSessionAsync(http, sessions, staff, AuthLevels.Mfa, cancellationToken)
+            ? Results.NoContent() : Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
     }
 
     private static async Task<IResult> StartPersonalSignInAsync(
@@ -243,18 +243,23 @@ internal static class AuthEndpoints
         $"{PersonalChallengeCookie}_{tenant.CookieSuffix}";
 
     /// <summary>Signing in always makes a new session; one this browser already held is closed.</summary>
-    private static async Task BeginSessionAsync(
+    private static async Task<bool> BeginSessionAsync(
         HttpContext http,
         SessionService sessions,
         VerifiedStaff staff,
         string authLevel,
         CancellationToken cancellationToken)
     {
-        string reference = await sessions.IssueAsync(
+        string? reference = await sessions.IssueAsync(
             staff.AccountId, staff.Membership?.MembershipId, staff.Membership?.OrganizationId, authLevel,
-            cancellationToken, http.Features.Get<TenantRequestContext>(), CurrentSessionId(http), staff.PlatformGrantId);
+            staff.VerifiedAt, cancellationToken, http.Features.Get<TenantRequestContext>(), CurrentSessionId(http), staff.PlatformGrantId);
+        if (reference is null)
+        {
+            return false;
+        }
         await http.SignInAsync(SessionCookie.Scheme, SessionCookie.TicketFor(reference));
         http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions());
+        return true;
     }
 
     private static async Task<IResult> SignOutAsync(HttpContext http, CancellationToken cancellationToken)

@@ -105,7 +105,8 @@ internal static partial class DocumentRequestEndpoints
 
     private static async Task<IResult> SubmitPersonalAsync(Guid caseId, Guid requestId, Guid itemId, HttpContext http,
         DbContextOptions<DocDbContext> options, IPersonalCaseAccess access, IPrivateFileStore store, IFileScanner scanner,
-        IAuditTrail audit, IOperationLedger ledger, TimeProvider clock, ILoggerFactory logs, CancellationToken token)
+        IAuditTrail audit, IOperationLedger ledger, IBrokerageActivity brokerage, TimeProvider clock, ILoggerFactory logs,
+        CancellationToken token)
     {
         if (PersonalSessionScope.From(http) is not { } scope)
         {
@@ -117,6 +118,10 @@ internal static partial class DocumentRequestEndpoints
         if (initial is null)
         {
             return refusal!;
+        }
+        if (!await brokerage.IsActiveAsync(scope.TenantId, token))
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "organization_inactive");
         }
         ILogger log = logs.CreateLogger(typeof(DocumentRequestEndpoints));
         var (upload, uploadRefusal) = await AttachmentEndpoints.StageUploadAsync(http, store, scanner, scope.TenantId,
@@ -133,6 +138,10 @@ internal static partial class DocumentRequestEndpoints
         {
             await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
             var shared = transaction.GetDbTransaction();
+            if (!await brokerage.LockActiveAsync(scope.TenantId, shared, token))
+            {
+                return new ApiProblem(StatusCodes.Status409Conflict, "organization_inactive");
+            }
             var current = await access.LockAsync(scope, caseId, shared, token);
             var (target, currentRefusal) = await SubmissionTargetAsync(database, current, scope, caseId, requestId, itemId, http, true, token);
             if (target is null || target.GrantId != initial.GrantId)

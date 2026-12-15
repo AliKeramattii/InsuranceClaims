@@ -22,6 +22,80 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
     private const string EmptyVersion = "\"0\"";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData("Commercial")]
+    [InlineData("Security")]
+    public async Task SuspensionRevokesOnlyItsStaffSessionsAndRecoveryRequiresVerifiedApproval(string kind)
+    {
+        string connection = schema.RequireConnectionString();
+        ReactivationVerifier verifier = new();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
+        {
+            WithProviders = true,
+            ConfigureServices = services => services.AddSingleton<IOrganizationReactivationEvidence>(verifier),
+        });
+        (Guid actor, _, HttpClient browser) = await PlatformSignInAsync(host, connection);
+        using var platform = browser;
+        Broker target = data.A.Broker;
+        Broker unrelated = data.B.Broker;
+        using HttpClient staff = await host.SignedInAsync(target.AccountId, target.MembershipId, target.OrganizationId);
+        using HttpClient other = await host.SignedInAsync(unrelated.AccountId, unrelated.MembershipId, unrelated.OrganizationId);
+        string path = PathOf(target.OrganizationId);
+        using HttpResponseMessage active = await platform.GetAsync(path, Cancel);
+        string activeVersion = active.Headers.ETag!.Tag;
+        string caseVersion = await data.ETagAsync(data.A);
+        Guid suspensionDecision = Guid.NewGuid();
+        object suspension = new { suspensionKind = kind, decisionReference = suspensionDecision };
+        await ExpectAsync(HttpStatusCode.PreconditionRequired, platform, HttpMethod.Post, path + "/suspend", suspension);
+        await ExpectAsync(HttpStatusCode.Forbidden, platform, HttpMethod.Post, path + "/suspend", suspension,
+            activeVersion, problem: "fresh_mfa_required");
+
+        string otp = await FreshCodeAsync(host, platform, PlatformOrganizationAccess.Suspend, target.OrganizationId, activeVersion);
+        using HttpResponseMessage suspended = await SendAsync(platform, HttpMethod.Post, path + "/suspend", suspension, activeVersion, otp);
+        Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+        Assert.Equal(kind, (await ReadBodyAsync(suspended)).GetProperty("suspensionKind").GetString());
+        string suspendedVersion = suspended.Headers.ETag!.Tag;
+        await ExpectAsync(HttpStatusCode.PreconditionFailed, platform, HttpMethod.Post, path + "/suspend", suspension,
+            activeVersion, otp, "stale_version");
+        using HttpResponseMessage denied = await staff.GetAsync("/api/cases", Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage allowed = await other.GetAsync("/api/cases", Cancel);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+
+        await data.RevokeRolesAsync(target);
+        Guid recoveryDecision = Guid.NewGuid();
+        object recovery = new { decisionReference = recoveryDecision };
+        string recoveryOtp = await FreshCodeAsync(host, platform, PlatformOrganizationAccess.Reactivate, target.OrganizationId, suspendedVersion);
+        await ExpectAsync(HttpStatusCode.Conflict, platform, HttpMethod.Post, path + "/reactivate", recovery,
+            suspendedVersion, recoveryOtp, "organization_reactivation_evidence_unavailable");
+        verifier.Verified = (recoveryDecision, target.OrganizationId, suspendedVersion, kind, actor);
+        recoveryOtp = await FreshCodeAsync(host, platform, PlatformOrganizationAccess.Reactivate, target.OrganizationId, suspendedVersion);
+        using HttpResponseMessage recovered = await SendAsync(platform, HttpMethod.Post, path + "/reactivate", recovery,
+            suspendedVersion, recoveryOtp);
+        Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
+        Assert.Equal("Active", (await ReadBodyAsync(recovered)).GetProperty("accessState").GetString());
+
+        using HttpResponseMessage stillRevoked = await staff.GetAsync("/api/auth/session", Cancel);
+        await AssertProblemAsync(stillRevoked, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpClient newStaff = await host.SignedInAsync(target.AccountId, target.MembershipId, target.OrganizationId);
+        using HttpResponseMessage noRole = await newStaff.GetAsync("/api/cases", Cancel);
+        Assert.Equal(HttpStatusCode.Forbidden, noRole.StatusCode);
+        Assert.Equal(caseVersion, await data.ETagAsync(data.A));
+
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        OrganizationAccessChange[] changes = await org.OrganizationAccessChanges.AsNoTracking()
+            .Where(x => x.OrganizationId == target.OrganizationId).OrderBy(x => x.OccurredAt).ToArrayAsync(Cancel);
+        Assert.Equal(new[] { suspensionDecision, recoveryDecision }, changes.Select(x => x.DecisionReference));
+        Assert.All(changes, change => Assert.Equal(actor, change.ActorAccountId));
+        await using AudDbContext aud = AudDbContext.Create(connection);
+        string[] actions = await aud.AuditEnvelopes.IgnoreQueryFilters().Where(x =>
+            x.ResourceId == target.OrganizationId && x.OwnerTenantId == target.TenantId && x.ActorAccountId == actor)
+            .Select(x => x.ActionCode).ToArrayAsync(Cancel);
+        Assert.Contains(PlatformOrganizationAccess.Suspend, actions);
+        Assert.Contains(PlatformOrganizationAccess.Reactivate, actions);
+    }
+
     [Fact]
     public async Task CreateRenameAndAppointRequireBoundFreshMfaAndAreAudited()
     {
@@ -163,6 +237,17 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         Assert.Equal(EmptyVersion, untouched.Headers.ETag!.ToString());
         using HttpResponseMessage noBrand = await browser.GetAsync(PathOf(insurerId) + "/brand", Cancel);
         Assert.Equal(HttpStatusCode.NotFound, noBrand.StatusCode);
+
+        string insurerVersion = appointed.Headers.ETag!.Tag;
+        using HttpClient insurerStaff = await host.SignedInAsync(candidate.AccountId,
+            await org.Memberships.Where(x => x.OrganizationId == insurerId).Select(x => x.MembershipId).SingleAsync(Cancel),
+            insurerId);
+        string suspendOtp = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Suspend, insurerId, insurerVersion);
+        using HttpResponseMessage suspended = await SendAsync(browser, HttpMethod.Post, PathOf(insurerId) + "/suspend",
+            new { suspensionKind = "Security", decisionReference = Guid.NewGuid() }, insurerVersion, suspendOtp);
+        Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+        using HttpResponseMessage expiredAuthority = await insurerStaff.GetAsync("/api/auth/session", Cancel);
+        await AssertProblemAsync(expiredAuthority, HttpStatusCode.Unauthorized, "authentication_required");
     }
 
     internal static async Task<(Guid AccountId, Guid GrantId, HttpClient Client)> PlatformSignInAsync(ApiTestHost host, string connection)
@@ -255,5 +340,14 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         public Task<bool> IsVerifiedAsync(Guid evidenceId, Guid organizationId, string organizationVersion, Guid candidateAccountId,
             Guid appointingAccountId, DbTransaction transaction, CancellationToken cancellationToken) =>
             Task.FromResult(Verified == (evidenceId, organizationId, organizationVersion, candidateAccountId, appointingAccountId));
+    }
+
+    private sealed class ReactivationVerifier : IOrganizationReactivationEvidence
+    {
+        internal (Guid Decision, Guid Organization, string Version, string Kind, Guid Actor)? Verified { get; set; }
+
+        public Task<bool> IsVerifiedAsync(Guid decisionReference, Guid organizationId, string organizationVersion,
+            string suspensionKind, Guid actorAccountId, DbTransaction transaction, CancellationToken token) =>
+            Task.FromResult(Verified == (decisionReference, organizationId, organizationVersion, suspensionKind, actorAccountId));
     }
 }

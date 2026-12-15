@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace InsuranceClaims.Modules.Iam.Contracts;
 
 /// <summary>
@@ -18,6 +20,10 @@ public interface IStaffMembershipDirectory
 
     /// <summary>The tenant an organization owns, for audit records; null if it owns none.</summary>
     Task<Guid?> FindTenantAsync(Guid organizationId, CancellationToken cancellationToken);
+
+    /// <summary>Checks current membership under the same transaction that issues its staff session.</summary>
+    Task<bool> LockActiveAsync(Guid accountId, Guid membershipId, Guid organizationId,
+        DateTimeOffset verifiedAt, DbTransaction transaction, CancellationToken token);
 }
 
 public sealed record StaffMembership(Guid MembershipId, Guid OrganizationId, string OrganizationName);

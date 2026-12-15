@@ -304,6 +304,7 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Org_Membership WHERE OrganizationId = @organization OR AccountId = @account;
             DELETE dbo.Org_TenantDomain WHERE TenantId = @tenant;
             DELETE dbo.Org_BrokerageTenant WHERE TenantId = @tenant;
+            DELETE dbo.Org_OrganizationAccessChange WHERE OrganizationId = @organization;
             DELETE dbo.Org_Organization WHERE OrganizationId = @organization;
             DELETE dbo.Iam_ReferenceSession WHERE AccountId = @account;
             DELETE dbo.Iam_AuthenticationChallenge WHERE AccountId = @account;

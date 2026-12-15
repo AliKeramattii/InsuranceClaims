@@ -24,6 +24,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
         "PaymentDiscrepancy.ResolveWithoutAdjustment" => "discrepancyId",
         "ClaimFinance.CorrectExternalPayment" or "ClaimFinance.VoidExternalPayment" => "paymentId",
         PlatformOrganizationAccess.Create or PlatformOrganizationAccess.Update or PlatformOrganizationAccess.AssignInitialAdmin
+            or PlatformOrganizationAccess.Suspend or PlatformOrganizationAccess.Reactivate
             or PlatformOrganizationAccess.BrandPrefix + "SaveDraft" or PlatformOrganizationAccess.BrandPrefix + "Preview"
             or PlatformOrganizationAccess.BrandPrefix + "Publish" or PlatformOrganizationAccess.BrandPrefix + "Rollback"
             or PlatformOrganizationAccess.BrandPrefix + "Reset" => "organizationId",

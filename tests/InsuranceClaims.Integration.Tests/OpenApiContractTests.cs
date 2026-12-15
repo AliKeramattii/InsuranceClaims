@@ -70,6 +70,7 @@ public sealed class OpenApiContractTests
                 or "ResolveClaimPaymentDiscrepancy" or "RecordVerifiedExternalPayment"
                 or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement"
                 or "CreatePlatformOrganization" or "AssignInitialOrganizationAdmin" or "PreviewPlatformOrganizationBrand"
+                or "SuspendPlatformOrganization" or "ReactivatePlatformOrganization"
                 or "PublishPlatformOrganizationBrand" or "RollbackPlatformOrganizationBrand" or "ResetPlatformOrganizationBrand"
                 || endpoint.Name is "GrantBrokerageDelegation" or "RevokeBrokerageDelegation" or "GrantInsurerDelegation"
                     or "RevokeInsurerDelegation" or "GrantPlatformDelegation" or "RevokePlatformDelegation";

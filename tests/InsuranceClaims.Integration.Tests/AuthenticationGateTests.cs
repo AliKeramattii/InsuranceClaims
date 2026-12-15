@@ -383,10 +383,12 @@ public sealed class AuthenticationGateTests
 
     private sealed class SyntheticDomainDirectory : ITenantDomainDirectory
     {
-        public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken) =>
+        public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken,
+            bool includeSuspended = false) =>
             Task.FromResult<TenantDomainDestination?>(null);
 
-        public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken) =>
+        public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken,
+            bool includeSuspended = false) =>
             Task.FromResult<TenantDomainDestination?>(organizationId == PersonalTenant.OrganizationId
                 ? new(PersonalTenant.TenantId, organizationId, PersonalTenant.DisplayName) : null);
     }

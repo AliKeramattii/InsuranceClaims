@@ -1,3 +1,4 @@
+using System.Data.Common;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -20,6 +21,26 @@ internal sealed class StaffMembershipDirectory(
             .Where(x => x.OrganizationId == organizationId)
             .Select(x => (Guid?)x.TenantId)
             .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<bool> LockActiveAsync(Guid accountId, Guid membershipId, Guid organizationId,
+        DateTimeOffset verifiedAt, DbTransaction transaction, CancellationToken token)
+    {
+        await using var locked = OrgDbContext.Create(transaction.Connection!);
+        await locked.Database.UseTransactionAsync(transaction, token);
+        if (!await locked.Organizations.FromSql($"""
+            SELECT * FROM dbo.Org_Organization WITH (HOLDLOCK) WHERE OrganizationId = {organizationId}
+            """).AnyAsync(x => x.AccessState == "Active" && x.StateEffectiveAt <= verifiedAt, token))
+        {
+            return false;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        return await locked.Memberships.FromSql($"""
+            SELECT * FROM dbo.Org_Membership WITH (HOLDLOCK) WHERE MembershipId = {membershipId}
+            """).AnyAsync(x => x.OrganizationId == organizationId && x.AccountId == accountId
+                && x.MembershipState == "Active" && x.EffectiveFrom <= now
+                && (x.EffectiveUntil == null || x.EffectiveUntil > now), token);
+    }
 
     public async Task<IReadOnlyList<StaffMembership>> FindActiveAsync(
         Guid accountId, CancellationToken cancellationToken, Guid? organizationId = null)

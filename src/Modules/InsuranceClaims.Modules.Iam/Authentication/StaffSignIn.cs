@@ -25,7 +25,8 @@ internal sealed record SignInStart(
     IReadOnlyList<StaffMembership>? Memberships = null,
     VerifiedStaff? Staff = null);
 
-internal sealed record VerifiedStaff(Guid AccountId, StaffMembership? Membership, Guid? PlatformGrantId = null);
+internal sealed record VerifiedStaff(Guid AccountId, StaffMembership? Membership, DateTimeOffset VerifiedAt,
+    Guid? PlatformGrantId = null);
 
 /// <summary>
 /// Staff sign-in: CAPTCHA and password, then, for a membership in the MFA scope of ADR-087, a code
@@ -123,6 +124,7 @@ internal sealed partial class StaffSignIn(
                     grantId!.Value, cancellationToken);
         }
 
+        DateTimeOffset membershipCheckedAt = clock.GetUtcNow();
         IReadOnlyList<StaffMembership> memberships =
             await directory.FindActiveAsync(credential.AccountId, cancellationToken, destination?.OrganizationId);
         if (membershipId is null && memberships.Count > 1)
@@ -141,7 +143,7 @@ internal sealed partial class StaffSignIn(
 
         if (!await directory.RequiresMfaAsync(chosen.MembershipId, cancellationToken))
         {
-            return new(SignInOutcome.SignedIn, Staff: new VerifiedStaff(credential.AccountId, chosen));
+            return new(SignInOutcome.SignedIn, Staff: new VerifiedStaff(credential.AccountId, chosen, membershipCheckedAt));
         }
 
         PhoneCredential? phone = await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
@@ -197,7 +199,7 @@ internal sealed partial class StaffSignIn(
                 && await platformGrants.FindCurrentAsync(accountId, cancellationToken) == pending.MembershipId
                 && (await VerifiedPhoneAsync(accountId, cancellationToken))?.PhoneCredentialId == challenge.PhoneCredentialId)
             {
-                return new VerifiedStaff(accountId, null, pending.MembershipId);
+                return new VerifiedStaff(accountId, null, challenge.IssuedAt, pending.MembershipId);
             }
 
             await audit.RecordRefusalAsync(
@@ -211,7 +213,7 @@ internal sealed partial class StaffSignIn(
         if (credentialActive && membership is not null
             && await IsAccountActiveAsync(accountId, cancellationToken))
         {
-            return new VerifiedStaff(accountId, membership);
+            return new VerifiedStaff(accountId, membership, challenge.IssuedAt);
         }
 
         await audit.RecordRefusalAsync(

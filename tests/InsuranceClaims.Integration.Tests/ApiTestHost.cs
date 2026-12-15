@@ -202,7 +202,9 @@ internal sealed class ApiTestHost : IAsyncDisposable
         await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
         {
             reference = await scope.ServiceProvider.GetRequiredService<SessionService>()
-                .IssueAsync(accountId, membershipId, organizationId, authLevel, Cancel);
+                .IssueAsync(accountId, membershipId, organizationId, authLevel,
+                    scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(), Cancel)
+                ?? throw new InvalidOperationException("The test membership cannot issue a staff session.");
         }
 
         CookieAuthenticationOptions options = app.Services

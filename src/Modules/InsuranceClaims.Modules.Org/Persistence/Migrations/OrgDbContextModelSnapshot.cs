@@ -267,6 +267,51 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationAccessChange", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChangeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccessState")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DecisionReference")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("OrganizationVersion")
+                        .IsRequired()
+                        .HasColumnType("binary(8)");
+
+                    b.Property<string>("SuspensionKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("OrganizationId", "ChangeId");
+
+                    b.ToTable("Org_OrganizationAccessChange", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Org_OrganizationAccessChange_Kind", "[SuspensionKind] IN ('Commercial','Security')");
+
+                            t.HasCheckConstraint("CK_Org_OrganizationAccessChange_OccurredAt_Utc", "DATEPART(tzoffset, [OccurredAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_OrganizationAccessChange_State", "[AccessState] IN ('Active','Suspended')");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationRelationship", b =>
                 {
                     b.Property<Guid>("OrganizationRelationshipId")
@@ -585,6 +630,15 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OrganizationId", "RoleId")
                         .HasPrincipalKey("OrganizationId", "RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.OrganizationAccessChange", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

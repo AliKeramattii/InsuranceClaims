@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -51,6 +51,28 @@
         "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"X-CSRF-TOKEN","in":"header","required":true,"description":"Current identity antiforgery token.","schema":{"type":"string"}},{"name":"If-Match","in":"header","required":true,"description":"Strong ETag, or `\"0\"` for creation.","schema":{"type":"string"}},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["accountId"],"additionalProperties":false,"properties":{"accountId":{"type":"string","format":"uuid"},"nominationEvidenceId":{"type":["string","null"],"format":"uuid"}}}}}},
         "responses": {"200":{"description":"Appointed.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/suspend": {
+      "post": {
+        "operationId": "SuspendPlatformOrganization",
+        "summary": "Suspend an active brokerage or insurance company",
+        "description": "Fresh MFA for PlatformOrganization.Suspend is bound to the organization and ETag. The decision reference identifies the recorded reason. Commercial and Security suspension revoke staff sessions. Independent personal reads remain available.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"$ref":"#/components/parameters/AccessOrganizationId"},{"$ref":"#/components/parameters/AccessCsrf"},{"$ref":"#/components/parameters/AccessIfMatch"},{"$ref":"#/components/parameters/AccessFreshMfa"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["suspensionKind","decisionReference"],"additionalProperties":false,"properties":{"suspensionKind":{"enum":["Commercial","Security"]},"decisionReference":{"type":"string","format":"uuid"}}},"example":{"suspensionKind":"Commercial","decisionReference":"c621d6b1-ad34-46f9-9287-759bb6fd3191"}}}},
+        "responses": {"200":{"$ref":"#/components/responses/AccessChanged"},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"description":"organization_access_transition_invalid","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/reactivate": {
+      "post": {
+        "operationId": "ReactivatePlatformOrganization",
+        "summary": "Reactivate a suspended organization with verified approval",
+        "description": "Fresh MFA for PlatformOrganization.Reactivate is bound to the organization and ETag. The recovery decision must satisfy the approved policy for the current suspension. Revoked sessions and grants remain revoked.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"$ref":"#/components/parameters/AccessOrganizationId"},{"$ref":"#/components/parameters/AccessCsrf"},{"$ref":"#/components/parameters/AccessIfMatch"},{"$ref":"#/components/parameters/AccessFreshMfa"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["decisionReference"],"additionalProperties":false,"properties":{"decisionReference":{"type":"string","format":"uuid"}}},"example":{"decisionReference":"daa44537-c3b7-41be-b155-877e171734b2"}}}},
+        "responses": {"200":{"$ref":"#/components/responses/AccessChanged"},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"description":"organization_access_transition_invalid or organization_reactivation_evidence_unavailable","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
       }
     },
     "/api/organization/domains": {
@@ -386,7 +408,14 @@
     }
   },
   "components": {
+    "parameters": {
+      "AccessOrganizationId": {"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
+      "AccessCsrf": {"name":"X-CSRF-TOKEN","in":"header","required":true,"schema":{"type":"string"}},
+      "AccessIfMatch": {"name":"If-Match","in":"header","required":true,"description":"Current strong organization ETag.","schema":{"type":"string"}},
+      "AccessFreshMfa": {"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}
+    },
     "responses": {
+      "AccessChanged": {"description":"Organization access state changed.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},
       "TenantDomain": {
         "description": "Domain registration and its current version",
         "headers": { "ETag": { "schema": { "type": "string" } } },
@@ -418,7 +447,7 @@
       }
     },
     "schemas": {
-      "PlatformOrganization": {"type":"object","required":["organizationId","organizationType","displayName","accessState","tenantId","initialAdministratorGrantId"],"properties":{"organizationId":{"type":"string","format":"uuid"},"organizationType":{"enum":["Brokerage","InsuranceCompany"]},"displayName":{"type":"string","minLength":1,"maxLength":200},"accessState":{"enum":["Active","Suspended","Inactive"]},"tenantId":{"type":["string","null"],"format":"uuid"},"initialAdministratorGrantId":{"type":["string","null"],"format":"uuid","description":"The grant created by this appointment API, if any."}}},
+      "PlatformOrganization": {"type":"object","required":["organizationId","organizationType","displayName","accessState","suspensionKind","stateEffectiveAt","tenantId","initialAdministratorGrantId"],"properties":{"organizationId":{"type":"string","format":"uuid"},"organizationType":{"enum":["Brokerage","InsuranceCompany"]},"displayName":{"type":"string","minLength":1,"maxLength":200},"accessState":{"enum":["Active","Suspended","Inactive"]},"suspensionKind":{"enum":["Commercial","Security",null]},"stateEffectiveAt":{"type":"string","format":"date-time"},"tenantId":{"type":["string","null"],"format":"uuid"},"initialAdministratorGrantId":{"type":["string","null"],"format":"uuid","description":"The grant created by this appointment API, if any."}}},
       "TenantDomain": {
         "type": "object",
         "required": ["domainId", "hostname", "isActive", "version"],

@@ -58,6 +58,7 @@ internal static class ExpectedSchema
         "Org_Membership",
         "Org_MembershipRoleGrant",
         "Org_Organization",
+        "Org_OrganizationAccessChange",
         "Org_OrganizationRelationship",
         "Org_OrganizationRole",
         "Org_Permission",
@@ -88,13 +89,14 @@ internal static class ExpectedSchema
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests", "AddDocumentRequirementFlag", "AddDocumentRequestItemReviews",
                 "BindDocumentsToAssessmentAssignment", "AddDocumentRequestSubmissions"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection", "PersonalOtpChallenges",
-                "BindPersonalSessionsToTenant", "BindStaffSessionsToTenant", "AddPlatformOrganizationSessions"],
+                "BindPersonalSessionsToTenant", "BindStaffSessionsToTenant", "AddPlatformOrganizationSessions", "IndexOrganizationSessions"],
             ["Ops_"] = ["InitialOperationsSchema"],
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
                 "AddOrganizationRelationships", "GrantBrandPermissions", "GrantCaseCorrectionPermission",
                 "GrantDirectReassessmentPermission", "GrantAssessmentRoundResolution", "AddTenantDomains",
-                "AddTenantDomainAdministration", "AddPlatformOrganizationAdministration", "AddOrganizationAuthorityDelegations"],
+                "AddTenantDomainAdministration", "AddPlatformOrganizationAdministration", "AddOrganizationAuthorityDelegations",
+                "AddOrganizationAccessHistory"],
         };
 
     /// <summary>Every foreign key that crosses an owner boundary, as "table(columns) -> table".</summary>

@@ -51,6 +51,7 @@ public static class IamModule
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResults>();
         services.AddScoped<PlatformGrants>();
         services.AddScoped<SessionService>();
+        services.AddScoped<IOrganizationSessions, OrganizationSessions>();
         services.AddScoped<OtpChallenges>();
         services.AddScoped<PersonalSignIn>();
         services.AddScoped<StaffSignIn>();

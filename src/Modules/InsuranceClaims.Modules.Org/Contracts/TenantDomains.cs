@@ -5,8 +5,9 @@ public sealed record TenantDomainDestination(Guid TenantId, Guid OrganizationId,
 
 public interface ITenantDomainDirectory
 {
-    Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken);
-    Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken);
+    Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken, bool includeSuspended = false);
+    Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken,
+        bool includeSuspended = false);
 }
 
 /// <summary>Recognizes names reserved by the current host routing configuration.</summary>

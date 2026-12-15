@@ -230,10 +230,12 @@ public sealed class TenantDomainTests
 
     private sealed class TestDomains : ITenantDomainDirectory
     {
-        public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken) =>
+        public Task<TenantDomainDestination?> ResolveOrganizationAsync(Guid organizationId, CancellationToken cancellationToken,
+            bool includeSuspended = false) =>
             Task.FromResult(new[] { TenantA, TenantB }.SingleOrDefault(tenant => tenant.OrganizationId == organizationId));
 
-        public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken) =>
+        public Task<TenantDomainDestination?> ResolveAsync(string hostname, CancellationToken cancellationToken,
+            bool includeSuspended = false) =>
             Task.FromResult(hostname switch
             {
                 DomainA => TenantA,

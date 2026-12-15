@@ -11,6 +11,7 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
 
     public DbSet<AuthorityDelegation> AuthorityDelegations => Set<AuthorityDelegation>();
     public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<OrganizationAccessChange> OrganizationAccessChanges => Set<OrganizationAccessChange>();
     public DbSet<BrokerageTenant> BrokerageTenants => Set<BrokerageTenant>();
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
     public DbSet<Membership> Memberships => Set<Membership>();
@@ -48,6 +49,21 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
                     "[AccessState] IN ('Active','Suspended','Inactive')");
                 t.HasCheckConstraint("CK_Org_Organization_Suspension",
                     "([AccessState] = 'Suspended' AND [SuspensionKind] IS NOT NULL AND [SuspensionKind] IN ('Commercial','Security')) OR ([AccessState] <> 'Suspended' AND [SuspensionKind] IS NULL)");
+            });
+        });
+
+        modelBuilder.Entity<OrganizationAccessChange>(change =>
+        {
+            change.HasKey(x => new { x.OrganizationId, x.ChangeId });
+            change.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            change.Property(x => x.AccessState).IsCode();
+            change.Property(x => x.SuspensionKind).IsCode();
+            change.Property(x => x.OrganizationVersion).HasColumnType("binary(8)");
+            change.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_Org_OrganizationAccessChange_State", "[AccessState] IN ('Active','Suspended')");
+                table.HasCheckConstraint("CK_Org_OrganizationAccessChange_Kind", "[SuspensionKind] IN ('Commercial','Security')");
             });
         });
 

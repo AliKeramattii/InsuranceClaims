@@ -10,6 +10,8 @@ public static class PlatformOrganizationAccess
     public const string Create = "PlatformOrganization.Create";
     public const string Update = "PlatformOrganization.Update";
     public const string AssignInitialAdmin = "PlatformOrganization.AssignInitialAdmin";
+    public const string Suspend = "PlatformOrganization.Suspend";
+    public const string Reactivate = "PlatformOrganization.Reactivate";
     public const string BrandPrefix = "PlatformOrganization.Brand.";
 
     public static bool IsAllowed(ClaimsPrincipal user, HttpContext http) =>

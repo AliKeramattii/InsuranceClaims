@@ -8,7 +8,9 @@ using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Xunit;
 
 namespace InsuranceClaims.Integration.Tests;
@@ -57,6 +59,18 @@ public sealed class SchemaModelTests
         }
 
         Assert.Equal(ExpectedSchema.Tables, tables.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Iam_", "AddPlatformOrganizationSessions", "IndexOrganizationSessions", "CREATE INDEX", "DROP INDEX")]
+    [InlineData("Org_", "AddOrganizationAuthorityDelegations", "AddOrganizationAccessHistory", "CREATE TABLE", "DROP TABLE")]
+    public void OrganizationLifecycleMigrations_GenerateForwardAndRollbackSql(
+        string prefix, string previous, string current, string create, string drop)
+    {
+        using DbContext context = Create(prefix);
+        IMigrator migrator = context.GetService<IMigrator>();
+        Assert.Contains(create, migrator.GenerateScript(previous, current), StringComparison.Ordinal);
+        Assert.Contains(drop, migrator.GenerateScript(current, previous), StringComparison.Ordinal);
     }
 
     [Theory]

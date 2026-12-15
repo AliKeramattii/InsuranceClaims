@@ -457,6 +457,20 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
             Assert.Empty(folder.Files);
         }
 
+        await data.ExecuteAsync(
+            "UPDATE dbo.Org_Organization SET AccessState = 'Suspended', SuspensionKind = 'Commercial' WHERE OrganizationId = @id;",
+            data.A.Broker.OrganizationId);
+        using (HttpResponseMessage historical = await personal.GetAsync(detail, Cancel))
+        using (HttpResponseMessage paused = await SubmitAsync(itemId, tag))
+        {
+            Assert.Equal(HttpStatusCode.OK, historical.StatusCode);
+            await AssertProblemAsync(paused, HttpStatusCode.Conflict, "organization_inactive");
+            Assert.Empty(folder.Files);
+        }
+        await data.ExecuteAsync(
+            "UPDATE dbo.Org_Organization SET AccessState = 'Active', SuspensionKind = NULL WHERE OrganizationId = @id;",
+            data.A.Broker.OrganizationId);
+
         scanner.Answer = () => Task.FromResult(new FileScanResult(FileScanVerdict.Rejected, ScriptedScanner.Evidence));
         using HttpResponseMessage quarantined = await SubmitAsync(itemId, tag);
         Assert.Equal(HttpStatusCode.Created, quarantined.StatusCode);

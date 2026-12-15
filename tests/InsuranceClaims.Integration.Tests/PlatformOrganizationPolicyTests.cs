@@ -51,6 +51,24 @@ public sealed class PlatformOrganizationPolicyTests
     }
 
     [Theory]
+    [InlineData("suspend", PlatformOrganizationAccess.Suspend)]
+    [InlineData("reactivate", PlatformOrganizationAccess.Reactivate)]
+    public async Task LifecycleWritesRequireAPlatformSession(string action, string operation)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        string path = $"{PlatformOrganizationAccess.Route}/{Guid.NewGuid()}/{action}";
+
+        using HttpResponseMessage challenge = await anonymous.PostAsJsonAsync(path, new { decisionReference = Guid.NewGuid() }, Cancel);
+        await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage denied = await member.PostAsJsonAsync(path, new { decisionReference = Guid.NewGuid() }, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        Assert.Equal("organizationId", FreshActionMfa.ResourceParameter(operation));
+        Assert.False(FreshActionMfa.IsVersionTag("\"0\"", operation));
+    }
+
+    [Theory]
     [InlineData(AuthLevels.Mfa, true, false, false, true)]
     [InlineData(AuthLevels.Password, true, false, false, false)]
     [InlineData(AuthLevels.Otp, true, false, false, false)]

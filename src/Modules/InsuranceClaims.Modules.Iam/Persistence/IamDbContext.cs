@@ -152,6 +152,7 @@ internal sealed class IamDbContext(DbContextOptions<IamDbContext> options) : DbC
                 .OnDelete(DeleteBehavior.Restrict);
             session.HasIndex(x => x.ReferenceVerifier).IsUnique();
             session.HasIndex(x => new { x.AccountId, x.SessionState });
+            session.HasIndex(x => new { x.ActingOrganizationId, x.SessionState });
             session.ToTable(t =>
             {
                 t.HasCheckConstraint("CK_Iam_ReferenceSession_State",

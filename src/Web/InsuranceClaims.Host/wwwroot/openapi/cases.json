@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
@@ -58,7 +58,7 @@
       "post": {
         "operationId": "SubmitPersonalDocumentResponse",
         "summary": "Submit a private file in response to one addressed document request item",
-        "description": "Use the same destination as the personal session. Send the file itself with its Content-Type and a filename in Content-Disposition. The file begins in quarantine and only a clean scan can release it for review. The request remains open on submission.",
+        "description": "Use the same destination as the personal session. Send the file itself with its Content-Type and a filename in Content-Disposition. The file begins in quarantine and only a clean scan can release it for review. The request remains open on submission. A suspended owner brokerage pauses submissions. Current independently authorized personal reads remain available.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" },
@@ -81,7 +81,7 @@
           "400": { "$ref": "#/components/responses/PersonalGrantInvalid" },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "404": { "$ref": "#/components/responses/PersonalCaseUnavailable" },
-          "409": { "description": "document_request_not_open or document_response_not_open",
+          "409": { "description": "document_request_not_open, document_response_not_open or organization_inactive",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "412": { "$ref": "#/components/responses/PersonalGrantStale" },
           "413": { "description": "File exceeds 10 MiB",

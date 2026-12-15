@@ -375,6 +375,8 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
 
                     b.HasIndex("AccountId", "SessionState");
 
+                    b.HasIndex("ActingOrganizationId", "SessionState");
+
                     b.HasIndex("PlatformGrantId", "AccountId");
 
                     b.ToTable("Iam_ReferenceSession", "dbo", t =>

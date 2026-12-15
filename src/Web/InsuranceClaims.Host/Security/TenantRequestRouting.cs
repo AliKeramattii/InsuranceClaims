@@ -97,7 +97,8 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
             }
 
             TenantDomainDestination? destination = await http.RequestServices.GetRequiredService<ITenantDomainDirectory>()
-                .ResolveAsync(hostname, http.RequestAborted);
+                .ResolveAsync(hostname, http.RequestAborted,
+                    includeSuspended: IsPathScopedApi(http.Request.Path.Value?.TrimEnd('/') ?? string.Empty));
             if (destination is null
                 || !http.RequestServices.GetRequiredService<BrandCatalog>().CanServeAsset(destination, http.Request.Path))
             {
@@ -116,7 +117,7 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
             Guid? owner = http.RequestServices.GetRequiredService<BrandCatalog>().FindPathOrganization(key);
             TenantDomainDestination? destination = owner is Guid organizationId
                 ? await http.RequestServices.GetRequiredService<ITenantDomainDirectory>()
-                    .ResolveOrganizationAsync(organizationId, http.RequestAborted)
+                    .ResolveOrganizationAsync(organizationId, http.RequestAborted, includeSuspended: true)
                 : null;
             if (destination is null)
             {

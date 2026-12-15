@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
+using InsuranceClaims.Modules.Iam.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
@@ -148,10 +149,12 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     public async Task SessionNamingAnotherAccountsMembership_Is403()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);
-        using HttpClient client = await scenario.Host.SignedInAsync(
-            scenario.Data.A.Broker.AccountId,
-            scenario.Data.B.Broker.MembershipId,
-            scenario.Data.B.Broker.OrganizationId);
+        using HttpClient client = await scenario.SignedInAsync(scenario.Data.A);
+        // Simulate a corrupt server-side reference; normal issuance now checks the membership, too.
+        await using IamDbContext iam = IamDbContext.Create(schema.RequireConnectionString());
+        await iam.ReferenceSessions.Where(x => x.AccountId == scenario.Data.A.Broker.AccountId)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.MembershipId, scenario.Data.B.Broker.MembershipId)
+                .SetProperty(x => x.ActingOrganizationId, scenario.Data.B.Broker.OrganizationId), Cancel);
 
         using HttpResponseMessage response = await client.GetAsync("/api/cases", Cancel);
 

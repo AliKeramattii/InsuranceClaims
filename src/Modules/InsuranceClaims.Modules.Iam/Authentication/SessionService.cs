@@ -27,11 +27,12 @@ internal sealed class SessionService(
     /// Creates a session and returns the reference, which is stored nowhere else. A membership makes
     /// it an organization session; ORG still verifies that membership on every request.
     /// </summary>
-    internal async Task<string> IssueAsync(
+    internal async Task<string?> IssueAsync(
         Guid accountId,
         Guid? membershipId,
         Guid? organizationId,
         string authLevel,
+        DateTimeOffset verifiedAt,
         CancellationToken cancellationToken,
         TenantRequestContext? destination = null,
         Guid? previousSessionId = null, Guid? platformGrantId = null)
@@ -49,6 +50,11 @@ internal sealed class SessionService(
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
         DbTransaction shared = transaction.GetDbTransaction();
+        if (membershipId is Guid membership && (organizationId is not Guid organization
+            || !await directory.LockActiveAsync(accountId, membership, organization, verifiedAt, shared, cancellationToken)))
+        {
+            return null;
+        }
         if (previousSessionId is Guid previous)
         {
             await CloseInTransactionAsync(shared, previous, "Rotated", "SignedInAgain", cancellationToken);
