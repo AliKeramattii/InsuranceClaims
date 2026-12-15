@@ -90,6 +90,16 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 review.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
+            using HttpResponseMessage report = await carrier.GetAsync("/api/insurer/reports/referrals?state=RequiresCorrection", Cancel);
+            Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+            var reportData = await ReadBodyAsync(report);
+            var referralRow = Assert.Single(reportData.GetProperty("items").EnumerateArray());
+            Assert.Equal(referralId, referralRow.GetProperty("id").GetGuid());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, referralRow.GetProperty("ownerTenantId").ValueKind);
+            Assert.Equal(1, Assert.Single(reportData.GetProperty("counts").EnumerateArray()).GetProperty("count").GetInt64());
+            using HttpResponseMessage forbiddenReport = await unrelated.GetAsync("/api/insurer/reports/referrals", Cancel);
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenReport.StatusCode);
+
             string claim = $"/api/cases/{data.A.CaseId}/claims/{requestId}";
             var replacementInput = new { reason = "Synthetic wrong destination" };
             const string ReplacementKey = "synthetic-claim-replacement";

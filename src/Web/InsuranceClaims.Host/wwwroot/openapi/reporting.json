@@ -1,0 +1,697 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Operational Reporting API",
+    "version": "0.1.0",
+    "description": "Read-only operational summaries and pages. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. Reports include no files, party details, or bank details."
+  },
+  "paths": {
+    "/api/reports/cases": {
+      "get": {
+        "operationId": "GetBrokerageCasesReport",
+        "summary": "Read the brokerage cases report",
+        "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
+        "x-permission": "Case.Read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/platform/reports/cases": {
+      "get": {
+        "operationId": "GetPlatformCasesReport",
+        "summary": "Read the platform cases report",
+        "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
+        "x-permission": "platform-organization-administration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Brokerage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/reports/assessments": {
+      "get": {
+        "operationId": "GetBrokerageAssessmentsReport",
+        "summary": "Read the brokerage assessments report",
+        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
+        "x-permission": "Assessment.Read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/platform/reports/assessments": {
+      "get": {
+        "operationId": "GetPlatformAssessmentsReport",
+        "summary": "Read the platform assessments report",
+        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
+        "x-permission": "platform-organization-administration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Brokerage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/reports/referrals": {
+      "get": {
+        "operationId": "GetBrokerageReferralsReport",
+        "summary": "Read the brokerage referrals report",
+        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
+        "x-permission": "ClaimDraft.Read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/platform/reports/referrals": {
+      "get": {
+        "operationId": "GetPlatformReferralsReport",
+        "summary": "Read the platform referrals report",
+        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
+        "x-permission": "platform-organization-administration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Brokerage"
+          },
+          {
+            "$ref": "#/components/parameters/Insurer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/reports/payments": {
+      "get": {
+        "operationId": "GetBrokeragePaymentsReport",
+        "summary": "Read the brokerage payments report",
+        "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
+        "x-permission": "ClaimFinance.Read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/platform/reports/payments": {
+      "get": {
+        "operationId": "GetPlatformPaymentsReport",
+        "summary": "Read the platform payments report",
+        "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
+        "x-permission": "platform-organization-administration",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Brokerage"
+          },
+          {
+            "$ref": "#/components/parameters/Insurer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/insurer/reports/referrals": {
+      "get": {
+        "operationId": "GetInsurerReferralsReport",
+        "summary": "Read currently authorized insurer referrals",
+        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC). Only referrals addressed to the current insurer under a current relationship are visible.",
+        "x-permission": "ClaimReferral.Read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
+    "/api/assessor/reports/assessments": {
+      "get": {
+        "operationId": "GetAssessorAssessmentsReport",
+        "summary": "Read the assessor's currently assigned assessment rounds",
+        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC). The scope is the authenticated assessor's own active assignments.",
+        "x-permission": "Assignment.Work",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/Before"
+          },
+          {
+            "$ref": "#/components/parameters/State"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Report"
+          },
+          "400": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "401": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "403": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "404": {
+            "$ref": "#/components/responses/Failure"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "From": {
+        "name": "from",
+        "in": "query",
+        "description": "Inclusive UTC date for the report's recordedAt field.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "Before": {
+        "name": "before",
+        "in": "query",
+        "description": "Exclusive UTC date for the report's recordedAt field.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "State": {
+        "name": "state",
+        "in": "query",
+        "description": "Case-sensitive current state of the report's source workflow.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Offset": {
+        "name": "offset",
+        "in": "query",
+        "description": "Start of the row page.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "description": "Maximum number of rows.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 50
+        }
+      },
+      "Brokerage": {
+        "name": "brokerageOrganizationId",
+        "in": "query",
+        "description": "Optional platform filter for the owner brokerage.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "Insurer": {
+        "name": "insurerOrganizationId",
+        "in": "query",
+        "description": "Optional platform filter for referral destination or recorded payer.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "Report": {
+        "description": "Current operational report in the authorized scope.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Report"
+            }
+          }
+        }
+      },
+      "Failure": {
+        "description": "Problem Details with a trace identifier.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "counts",
+          "validAmountRials",
+          "items",
+          "nextOffset"
+        ],
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC time used to evaluate current operational state. Counts and the page are live reads."
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "state",
+                "count"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "validAmountRials": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+$",
+            "description": "Sum of valid current payments in the filtered dataset. Other reports return null."
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "state",
+                "recordedAt",
+                "paymentDate",
+                "amountRials",
+                "ownerTenantId"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "recordedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "paymentDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
+                "amountRials": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9]+$",
+                  "description": "Current valid payment amount in rials. Other rows return null."
+                },
+                "ownerTenantId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "Available in the platform workspace."
+                }
+              }
+            }
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

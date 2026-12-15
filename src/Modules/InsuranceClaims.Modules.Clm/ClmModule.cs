@@ -1,6 +1,7 @@
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Clm.Api;
 using InsuranceClaims.Modules.Clm.Persistence;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,8 @@ public static class ClmModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<ClmDbContext>(ClmDbContext.TablePrefix);
         services.AddScoped<ICaseClosureCheck, ClaimClosureCheck>();
+        services.AddKeyedScoped<IOperationalReportSource, ReferralOperationalReport>(OperationalReportKind.Referrals);
+        services.AddKeyedScoped<IOperationalReportSource, PaymentOperationalReport>(OperationalReportKind.Payments);
         return services;
     }
 

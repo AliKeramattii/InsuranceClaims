@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "insurer-claims", "members", "organizations", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "insurer-claims", "members", "organizations", "reporting", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -151,7 +151,7 @@ public sealed class OpenApiContractTests
         using HttpClient client = host.Anonymous();
 
         foreach (Operation operation in (await OperationsAsync(host))
-            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "delegations" or "insurer-claims" or "members" or "organizations"))
+            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "delegations" or "insurer-claims" or "members" or "organizations" or "reporting"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),

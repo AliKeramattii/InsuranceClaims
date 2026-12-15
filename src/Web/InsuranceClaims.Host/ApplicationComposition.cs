@@ -130,5 +130,6 @@ internal static class ApplicationComposition
         app.MapAsmEndpoints();
         app.MapClmEndpoints();
         app.MapCfgEndpoints();
+        app.MapRptEndpoints();
     }
 }

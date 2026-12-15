@@ -3,6 +3,7 @@ using InsuranceClaims.Modules.Asm.Assignments;
 using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Case.Contracts;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public static class AsmModule
         services.AddScoped<IAssignmentAccess, AssignmentAccess>();
         services.AddScoped<IApprovedAssessmentReports, ApprovedAssessmentReports>();
         services.AddScoped<ICaseClosureCheck, AssessmentClosureCheck>();
+        services.AddKeyedScoped<IOperationalReportSource, AssessmentOperationalReport>(OperationalReportKind.Assessments);
         return services;
     }
 

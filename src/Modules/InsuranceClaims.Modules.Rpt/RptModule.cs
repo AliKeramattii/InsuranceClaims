@@ -1,3 +1,5 @@
+using InsuranceClaims.Modules.Rpt.Api;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Rpt;
@@ -12,5 +14,12 @@ public static class RptModule
     {
         ArgumentNullException.ThrowIfNull(services);
         return services;
+    }
+
+    public static IEndpointRouteBuilder MapRptEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        OperationalReportEndpoints.Map(endpoints);
+        return endpoints;
     }
 }

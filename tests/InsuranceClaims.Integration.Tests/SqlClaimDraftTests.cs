@@ -66,6 +66,19 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal("25", summary.GetProperty("overpaymentRials").GetString());
         Assert.Contains(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimFinance.Read");
 
+        using HttpResponseMessage reportPage = await broker.GetAsync("/api/reports/payments?state=Valid&limit=1", Cancel);
+        Assert.Equal(HttpStatusCode.OK, reportPage.StatusCode);
+        var operational = await ReadBodyAsync(reportPage);
+        Assert.Equal("125", operational.GetProperty("validAmountRials").GetString());
+        Assert.Equal(2, Assert.Single(operational.GetProperty("counts").EnumerateArray()).GetProperty("count").GetInt64());
+        Assert.Equal(1, operational.GetProperty("nextOffset").GetInt32());
+        Assert.Single(operational.GetProperty("items").EnumerateArray());
+        using HttpResponseMessage otherTenantReport = await outsider.GetAsync("/api/reports/payments", Cancel);
+        Assert.Equal(HttpStatusCode.OK, otherTenantReport.StatusCode);
+        var outside = await ReadBodyAsync(otherTenantReport);
+        Assert.Empty(outside.GetProperty("counts").EnumerateArray());
+        Assert.Equal("0", outside.GetProperty("validAmountRials").GetString());
+
         string readiness = $"/api/cases/{data.A.CaseId}/closure-readiness";
         using HttpResponseMessage overpaid = await broker.GetAsync(readiness, Cancel);
         var beforeReport = (await ReadBodyAsync(overpaid)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString());

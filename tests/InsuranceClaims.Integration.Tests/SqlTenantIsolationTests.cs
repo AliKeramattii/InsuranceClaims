@@ -56,6 +56,31 @@ public sealed class SqlTenantIsolationTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task OperationalCaseReportFiltersDatesAndCountsOnlyTheCallersClosedCases()
+    {
+        await using Scenario scenario = await Scenario.StartAsync(schema);
+        foreach (var tenant in new[] { scenario.Data.A, scenario.Data.B })
+        {
+            await scenario.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Closed' WHERE CaseId = @id;", tenant.CaseId);
+        }
+        using HttpClient caller = await scenario.SignedInAsync(scenario.Data.A);
+        const string report = "/api/reports/cases?state=Closed&from=2026-01-01&before=2026-01-02";
+        JsonElement result = await caller.GetFromJsonAsync<JsonElement>(report, Cancel);
+        var count = Assert.Single(result.GetProperty("counts").EnumerateArray());
+        Assert.Equal("Closed", count.GetProperty("state").GetString());
+        Assert.Equal(1, count.GetProperty("count").GetInt64());
+        var item = Assert.Single(result.GetProperty("items").EnumerateArray());
+        Assert.Equal(scenario.Data.A.CaseId, item.GetProperty("id").GetGuid());
+
+        JsonElement secondPage = await caller.GetFromJsonAsync<JsonElement>(report + "&offset=1", Cancel);
+        Assert.Empty(secondPage.GetProperty("items").EnumerateArray());
+        Assert.Single(secondPage.GetProperty("counts").EnumerateArray());
+        using HttpResponseMessage otherTenantFilter = await caller.GetAsync(
+            report + "&brokerageOrganizationId=" + scenario.Data.B.Broker.OrganizationId, Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, otherTenantFilter.StatusCode);
+    }
+
+    [Fact]
     public async Task Read_AnotherTenantsCase_Is404_ExactlyLikeAMissingCase()
     {
         await using Scenario scenario = await Scenario.StartAsync(schema);

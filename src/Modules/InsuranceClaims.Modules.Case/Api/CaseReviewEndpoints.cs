@@ -26,7 +26,7 @@ internal static partial class CaseEndpoints
     private const string Ready = "Ready";
     private const string NotConfirmed = "NotConfirmed";
 
-    private static readonly string[] States =
+    internal static readonly IReadOnlyList<string> States =
         ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"];
 
     private static void MapReview(RouteGroupBuilder cases)
@@ -61,7 +61,7 @@ internal static partial class CaseEndpoints
         return errors;
     }
 
-    private static IQueryable<CaseRecord> Filtered(CaseDbContext database, string? state, string? reviewReadiness)
+    internal static IQueryable<CaseRecord> Filtered(CaseDbContext database, string? state, string? reviewReadiness)
     {
         IQueryable<CaseRecord> records = database.CaseRecords.AsNoTracking();
         if (state is not null)

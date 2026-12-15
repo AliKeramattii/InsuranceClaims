@@ -2,6 +2,7 @@ using InsuranceClaims.Modules.Case.Api;
 using InsuranceClaims.Modules.Case.Cases;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.AspNetCore.Builder;
@@ -22,6 +23,7 @@ public static class CaseModule
         services.AddModuleDbContext<CaseDbContext>(CaseDbContext.TablePrefix);
         services.AddScoped<ICaseDirectory, CaseDirectory>();
         services.AddScoped<IPersonalCaseAccess, PersonalCaseAccess>();
+        services.AddKeyedScoped<IOperationalReportSource, CaseOperationalReport>(OperationalReportKind.Cases);
         return services;
     }
 

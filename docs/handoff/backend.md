@@ -398,3 +398,9 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 - Checkpoint `26457c2`. پیکربندی JSON برای `PlatformOrganizationDetail` با ترکیب `required` و `JsonIgnore` روی `rowVersion`، خطای `InvalidOperationException` را بازتولید کرد. پاسخ‌های ایجاد پس از ثبت تراکنش و Audit هنگام سریال‌سازی شکست می‌خوردند. در هر دو سناریوی تعلیق، Fixture پیش از کنترل وضعیت HTTP، `ETag` خالیِ پاسخ GET را می‌خواند.
 - نسخه برای کنترل هم‌زمانی داخل Backend و در هدر `ETag` باقی است. آزمون رگرسیون قرارداد JSON و پیام دقیق شکست HTTP اضافه شد. قرارداد، Migration و گیت‌های مجوز تغییری ندارند.
 - Locked Restore و Release Build موفق بودند. ۶۲ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. چهار مورد `SqlPlatformOrganizationTests` برای اجرای علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` باقی ماندند.
+
+## تسک ۱۳ — داشبورد و گزارش عملیاتی
+
+- Checkpoint `26457c2` و والد تحویل `a74dca5`. قرارداد `reporting.json` نسخهٔ `0.1.0` مسیرهای `/api/reports/{cases|assessments|referrals|payments}`، همتایان سراسری در `/api/platform/reports` و نماهای ارزیاب و بیمه‌گر را ثبت می‌کند. گزارش حالت جاری، شمارش، فیلتر تاریخ UTC، وضعیت و صفحه‌بندی دارد. پروندهٔ مختومه و تکراری حالت مستقل دارند. گزارش بیمه‌گر فقط آخرین نسخهٔ ارجاع مجاز هر درخواست را در رابطهٔ جاری می‌بیند.
+- شمارش پیش از صفحه‌بندی در SQL و در دامنهٔ مجاز انجام می‌شود. مبلغ فقط از آخرین نسخهٔ `Valid` هر پرداخت محاسبه و به‌صورت رشتهٔ دقیق ریال ارائه می‌شود. خواندن صفحه و جمع از دادهٔ جاری انجام می‌شود. Migration لازم نبود.
+- Release Build، ۲۳ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. ۲۵ سناریوی SQL Skip شدند. علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` گزارش پروندهٔ مختومه، پرداخت معتبر و ارجاع بیمه‌گر را بررسی می‌کند. شاخص‌های تکمیلی، مجوز مستقل گزارش مدیریتی سازمان و خروجی Excel/PDF در انتظار تصمیم Q-054 هستند.
