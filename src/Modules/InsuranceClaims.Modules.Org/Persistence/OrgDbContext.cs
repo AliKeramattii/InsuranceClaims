@@ -12,6 +12,7 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
     public DbSet<AuthorityDelegation> AuthorityDelegations => Set<AuthorityDelegation>();
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationAccessChange> OrganizationAccessChanges => Set<OrganizationAccessChange>();
+    public DbSet<SubscriptionRecord> SubscriptionRecords => Set<SubscriptionRecord>();
     public DbSet<BrokerageTenant> BrokerageTenants => Set<BrokerageTenant>();
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
     public DbSet<Membership> Memberships => Set<Membership>();
@@ -64,6 +65,24 @@ internal sealed class OrgDbContext(DbContextOptions<OrgDbContext> options) : DbC
             {
                 table.HasCheckConstraint("CK_Org_OrganizationAccessChange_State", "[AccessState] IN ('Active','Suspended')");
                 table.HasCheckConstraint("CK_Org_OrganizationAccessChange_Kind", "[SuspensionKind] IN ('Commercial','Security')");
+            });
+        });
+
+        modelBuilder.Entity<SubscriptionRecord>(subscription =>
+        {
+            subscription.HasKey(x => x.SubscriptionRecordId);
+            subscription.HasOne<Organization>().WithMany()
+                .HasForeignKey(x => new { x.OrganizationId, x.OrganizationType })
+                .HasPrincipalKey(x => new { x.OrganizationId, x.OrganizationType });
+            subscription.Property(x => x.OrganizationType).IsCode();
+            subscription.Property(x => x.SubscriptionStatus).IsCode();
+            subscription.Property(x => x.RowVersion).IsRowVersion();
+            subscription.HasIndex(x => new { x.OrganizationId, x.VersionNumber }).IsUnique();
+            subscription.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Org_SubscriptionRecord_Brokerage", "[OrganizationType] = 'Brokerage'");
+                t.HasCheckConstraint("CK_Org_SubscriptionRecord_Period", "[PeriodStart] < [PeriodEnd]");
+                t.HasCheckConstraint("CK_Org_SubscriptionRecord_Version", "[VersionNumber] > 0");
             });
         });
 

@@ -65,6 +65,7 @@ public sealed class SchemaModelTests
     [Theory]
     [InlineData("Iam_", "AddPlatformOrganizationSessions", "IndexOrganizationSessions", "CREATE INDEX", "DROP INDEX")]
     [InlineData("Org_", "AddOrganizationAuthorityDelegations", "AddOrganizationAccessHistory", "CREATE TABLE", "DROP TABLE")]
+    [InlineData("Org_", "AddOrganizationAccessHistory", "AddBrokerageSubscriptionRecords", "CREATE TABLE [dbo].[Org_SubscriptionRecord]", "DROP TABLE [dbo].[Org_SubscriptionRecord]")]
     public void OrganizationLifecycleMigrations_GenerateForwardAndRollbackSql(
         string prefix, string previous, string current, string create, string drop)
     {

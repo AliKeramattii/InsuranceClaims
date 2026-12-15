@@ -416,3 +416,9 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 
 - Checkpoint `3d2b1a6`. کارخانهٔ `SchemaModelTests` اکنون مدل واقعی `NtfDbContext` را برای `Ntf_` باز می‌کند. چهار شکست گزارش‌شده در بررسی Snapshot، نام و Schema جدول، انواع ستون و فهرست جدول‌ها رفع شدند. Migration موجود `20261215213914_AddInAppNotifications` با مدل منطبق است.
 - Locked Restore و Release Build موفق بودند. ۳۳ آزمون مدل Schema، ۸ آزمون هدفمند و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۱ Skip وابسته به SQL ثبت شد. بازاجرای مجموعه روی `InsuranceClaims_Test` با علی است.
+
+## تسک ۱۵ — ثبت دستی اشتراک کارگزاری
+
+- Checkpoint `53c091f` با نتیجهٔ SQL تسک ۱۴ برابر ۸۹۸ پاس، صفر شکست و یک Skip مرورگر طبق گزارش علی. تسک ۱۵ بخش مستقل P1-01 را طبق ADR-028 و Q-041 پیاده می‌کند. `GET/POST /api/platform/organizations/{organizationId}/subscription` در `organizations.json` نسخهٔ `0.6.0` سابقهٔ صفحه‌بندی‌شده و ثبت نسخهٔ جدید را ارائه می‌کنند. ثبت به نشست سراسری معتبر، CSRF، `If-Match` و Fresh MFA مقید به کارگزاری و نسخه نیاز دارد (`auth.json` نسخهٔ `0.11.0`).
+- Migration `20261215225326_AddBrokerageSubscriptionRecords` فقط `dbo.Org_SubscriptionRecord` را اضافه می‌کند. دوره، کد وضعیت ثبت‌شده و مرجع تصمیم با نسخه و Audit اتمیک حفظ می‌شوند. کد ثبت‌شده و رسیدن به پایان دوره در تصمیم دسترسی سازمان دخالت ندارند.
+- Locked Restore، Release Build و تطابق Snapshot موفق بودند. SQL رفت‌وبرگشت تولید شد. ۹۹ آزمون هدفمند و مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۴ Skip وابسته به SQL ثبت شد. علی مجموعهٔ SQL را روی `InsuranceClaims_Test` اجرا می‌کند، به‌ویژه `SqlPlatformOrganizationTests.SubscriptionHistoryRequiresBoundMfaAndDoesNotChangeOrganizationAccess` و `SqlSchemaTests`.

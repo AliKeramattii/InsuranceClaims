@@ -12,6 +12,7 @@ public static class PlatformOrganizationAccess
     public const string AssignInitialAdmin = "PlatformOrganization.AssignInitialAdmin";
     public const string Suspend = "PlatformOrganization.Suspend";
     public const string Reactivate = "PlatformOrganization.Reactivate";
+    public const string RecordSubscription = "PlatformOrganization.RecordSubscription";
     public const string BrandPrefix = "PlatformOrganization.Brand.";
 
     public static bool IsAllowed(ClaimsPrincipal user, HttpContext http) =>

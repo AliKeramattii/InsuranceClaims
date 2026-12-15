@@ -25,6 +25,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
         "ClaimFinance.CorrectExternalPayment" or "ClaimFinance.VoidExternalPayment" => "paymentId",
         PlatformOrganizationAccess.Create or PlatformOrganizationAccess.Update or PlatformOrganizationAccess.AssignInitialAdmin
             or PlatformOrganizationAccess.Suspend or PlatformOrganizationAccess.Reactivate
+            or PlatformOrganizationAccess.RecordSubscription
             or PlatformOrganizationAccess.BrandPrefix + "SaveDraft" or PlatformOrganizationAccess.BrandPrefix + "Preview"
             or PlatformOrganizationAccess.BrandPrefix + "Publish" or PlatformOrganizationAccess.BrandPrefix + "Rollback"
             or PlatformOrganizationAccess.BrandPrefix + "Reset" => "organizationId",
@@ -70,6 +71,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
         (value is { Length: 13 } && value[0] == '"' && value[^1] == '"'
             && System.Buffers.Text.Base64Url.IsValid(value.AsSpan(1, value.Length - 2)))
         || (value == "\"0\"" && (operation is PlatformOrganizationAccess.Create or DelegationActions.Grant or DelegationActions.PlatformGrant
+            or PlatformOrganizationAccess.RecordSubscription
             || operation == PlatformOrganizationAccess.BrandPrefix + "SaveDraft"
             || operation == PlatformOrganizationAccess.BrandPrefix + "Reset"));
 

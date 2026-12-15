@@ -158,6 +158,8 @@ public sealed class AuthorizationPolicyTests
             "POST /api/platform/organizations/{organizationId:guid}/initial-admin -> platform-organization-administration",
             "POST /api/platform/organizations/{organizationId:guid}/suspend -> platform-organization-administration",
             "POST /api/platform/organizations/{organizationId:guid}/reactivate -> platform-organization-administration",
+            "GET /api/platform/organizations/{organizationId:guid}/subscription -> platform-organization-administration",
+            "POST /api/platform/organizations/{organizationId:guid}/subscription -> platform-organization-administration",
             "GET /api/platform/organizations/{organizationId:guid}/brand/ -> platform-organization-administration",
             "GET /api/platform/organizations/{organizationId:guid}/brand/history -> platform-organization-administration",
             "PUT /api/platform/organizations/{organizationId:guid}/brand/draft -> platform-organization-administration",

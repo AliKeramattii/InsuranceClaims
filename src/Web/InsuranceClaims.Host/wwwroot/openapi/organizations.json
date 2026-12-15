@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -51,6 +51,25 @@
         "parameters": [{"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"X-CSRF-TOKEN","in":"header","required":true,"description":"Current identity antiforgery token.","schema":{"type":"string"}},{"name":"If-Match","in":"header","required":true,"description":"Strong ETag, or `\"0\"` for creation.","schema":{"type":"string"}},{"name":"X-Fresh-MFA-Code","in":"header","required":true,"description":"One-time code from POST /api/auth/fresh-action.","schema":{"type":"string","pattern":"^[0-9]{6}$"}}],
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["accountId"],"additionalProperties":false,"properties":{"accountId":{"type":"string","format":"uuid"},"nominationEvidenceId":{"type":["string","null"],"format":"uuid"}}}}}},
         "responses": {"200":{"description":"Appointed.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PlatformOrganization"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"409":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/subscription": {
+      "get": {
+        "operationId": "ListBrokerageSubscriptionRecords",
+        "summary": "Read the manual subscription history for a brokerage",
+        "description": "Newest version first. The first page returns the current subscription ETag, or `\"0\"` when no subscription is recorded. Use nextBeforeVersion to read older records.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"$ref":"#/components/parameters/AccessOrganizationId"},{"name":"beforeVersion","in":"query","schema":{"type":"integer","minimum":1}}],
+        "responses": {"200":{"description":"Up to 50 subscription records.","headers":{"ETag":{"description":"Current subscription version on the first page.","schema":{"type":"string"}}},"content":{"application/json":{"schema":{"type":"object","required":["items","nextBeforeVersion"],"properties":{"items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/BrokerageSubscriptionRecord"}},"nextBeforeVersion":{"type":["integer","null"]}}}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      },
+      "post": {
+        "operationId": "RecordBrokerageSubscription",
+        "summary": "Append a manual subscription record for a brokerage",
+        "description": "Requires fresh MFA for PlatformOrganization.RecordSubscription bound to the brokerage and subscription ETag. If-Match is the current subscription ETag or `\"0\"` for the first record. Status is an opaque code from the recorded decision. The subscription period is stored in UTC. Recording a subscription has no effect on organization access.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"$ref":"#/components/parameters/AccessOrganizationId"},{"$ref":"#/components/parameters/AccessCsrf"},{"name":"If-Match","in":"header","required":true,"description":"Current subscription ETag, or `\"0\"` for the first record.","schema":{"type":"string"}},{"$ref":"#/components/parameters/AccessFreshMfa"}],
+        "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["periodStart","periodEnd","subscriptionStatus","decisionReference"],"properties":{"periodStart":{"type":"string","format":"date-time"},"periodEnd":{"type":"string","format":"date-time"},"subscriptionStatus":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,32}$"},"decisionReference":{"type":"string","format":"uuid"}}}}}},
+        "responses": {"200":{"description":"Recorded subscription and its new ETag.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/BrokerageSubscriptionRecord"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
       }
     },
     "/api/platform/organizations/{organizationId}/suspend": {
@@ -447,6 +466,19 @@
       }
     },
     "schemas": {
+      "BrokerageSubscriptionRecord": {
+        "type": "object",
+        "required": ["subscriptionRecordId","versionNumber","periodStart","periodEnd","subscriptionStatus","decisionReference","recordedAt"],
+        "properties": {
+          "subscriptionRecordId":{"type":"string","format":"uuid"},
+          "versionNumber":{"type":"integer","minimum":1},
+          "periodStart":{"type":"string","format":"date-time"},
+          "periodEnd":{"type":"string","format":"date-time"},
+          "subscriptionStatus":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,32}$"},
+          "decisionReference":{"type":"string","format":"uuid"},
+          "recordedAt":{"type":"string","format":"date-time"}
+        }
+      },
       "PlatformOrganization": {"type":"object","required":["organizationId","organizationType","displayName","accessState","suspensionKind","stateEffectiveAt","tenantId","initialAdministratorGrantId"],"properties":{"organizationId":{"type":"string","format":"uuid"},"organizationType":{"enum":["Brokerage","InsuranceCompany"]},"displayName":{"type":"string","minLength":1,"maxLength":200},"accessState":{"enum":["Active","Suspended","Inactive"]},"suspensionKind":{"enum":["Commercial","Security",null]},"stateEffectiveAt":{"type":"string","format":"date-time"},"tenantId":{"type":["string","null"],"format":"uuid"},"initialAdministratorGrantId":{"type":["string","null"],"format":"uuid","description":"The grant created by this appointment API, if any."}}},
       "TenantDomain": {
         "type": "object",

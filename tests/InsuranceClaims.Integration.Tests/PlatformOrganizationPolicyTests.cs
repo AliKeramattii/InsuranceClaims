@@ -78,6 +78,25 @@ public sealed class PlatformOrganizationPolicyTests
         Assert.False(FreshActionMfa.IsVersionTag("\"0\"", operation));
     }
 
+    [Fact]
+    public async Task SubscriptionReadsAndWritesRequireAPlatformSession()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        string path = $"{PlatformOrganizationAccess.Route}/{Guid.NewGuid()}/subscription";
+
+        using HttpResponseMessage anonymousRead = await anonymous.GetAsync(path, Cancel);
+        await AssertProblemAsync(anonymousRead, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage anonymousWrite = await anonymous.PostAsJsonAsync(path, new { }, Cancel);
+        await AssertProblemAsync(anonymousWrite, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage memberRead = await member.GetAsync(path, Cancel);
+        await AssertProblemAsync(memberRead, HttpStatusCode.Forbidden, "access_denied");
+        using HttpResponseMessage memberWrite = await member.PostAsJsonAsync(path, new { }, Cancel);
+        await AssertProblemAsync(memberWrite, HttpStatusCode.Forbidden, "access_denied");
+        Assert.Equal("organizationId", FreshActionMfa.ResourceParameter(PlatformOrganizationAccess.RecordSubscription));
+    }
+
     [Theory]
     [InlineData(AuthLevels.Mfa, true, false, false, true)]
     [InlineData(AuthLevels.Password, true, false, false, false)]
@@ -116,6 +135,7 @@ public sealed class PlatformOrganizationPolicyTests
     [InlineData(PlatformOrganizationAccess.Create, true)]
     [InlineData(PlatformOrganizationAccess.Update, false)]
     [InlineData(PlatformOrganizationAccess.AssignInitialAdmin, false)]
+    [InlineData(PlatformOrganizationAccess.RecordSubscription, true)]
     [InlineData(PlatformOrganizationAccess.BrandPrefix + "SaveDraft", true)]
     [InlineData(PlatformOrganizationAccess.BrandPrefix + "Reset", true)]
     [InlineData(PlatformOrganizationAccess.BrandPrefix + "Publish", false)]

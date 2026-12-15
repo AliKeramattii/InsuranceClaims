@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Org.Api;
 
-internal static class PlatformOrganizationEndpoints
+internal static partial class PlatformOrganizationEndpoints
 {
     private const string Brokerage = "Brokerage";
     private const string Insurer = "InsuranceCompany";
@@ -35,6 +35,8 @@ internal static class PlatformOrganizationEndpoints
         group.MapPost("{organizationId:guid}/initial-admin", AssignInitialAdminAsync).WithName("AssignInitialOrganizationAdmin");
         group.MapPost("{organizationId:guid}/suspend", SuspendAsync).WithName("SuspendPlatformOrganization");
         group.MapPost("{organizationId:guid}/reactivate", ReactivateAsync).WithName("ReactivatePlatformOrganization");
+        group.MapGet("{organizationId:guid}/subscription", ListSubscriptionsAsync).WithName("ListBrokerageSubscriptionRecords");
+        group.MapPost("{organizationId:guid}/subscription", RecordSubscriptionAsync).WithName("RecordBrokerageSubscription");
     }
 
     private static async Task<IResult> ListAsync(int? page, HttpContext http, OrgDbContext database,

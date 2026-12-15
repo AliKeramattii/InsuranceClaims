@@ -537,6 +537,73 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.SubscriptionRecord", b =>
+                {
+                    b.Property<Guid>("SubscriptionRecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DecisionReference")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OrganizationType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("PeriodEnd")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("PeriodStart")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("SubscriptionStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("SubscriptionRecordId");
+
+                    b.HasIndex("OrganizationId", "OrganizationType");
+
+                    b.HasIndex("OrganizationId", "VersionNumber")
+                        .IsUnique();
+
+                    b.ToTable("Org_SubscriptionRecord", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Org_SubscriptionRecord_Brokerage", "[OrganizationType] = 'Brokerage'");
+
+                            t.HasCheckConstraint("CK_Org_SubscriptionRecord_Period", "[PeriodStart] < [PeriodEnd]");
+
+                            t.HasCheckConstraint("CK_Org_SubscriptionRecord_PeriodEnd_Utc", "DATEPART(tzoffset, [PeriodEnd]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_SubscriptionRecord_PeriodStart_Utc", "DATEPART(tzoffset, [PeriodStart]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_SubscriptionRecord_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Org_SubscriptionRecord_Version", "[VersionNumber] > 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.TenantDomain", b =>
                 {
                     b.Property<string>("Hostname")
@@ -708,6 +775,16 @@ namespace InsuranceClaims.Modules.Org.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OrganizationId", "RoleId")
                         .HasPrincipalKey("OrganizationId", "RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Org.Persistence.SubscriptionRecord", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Org.Persistence.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OrganizationType")
+                        .HasPrincipalKey("OrganizationId", "OrganizationType")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

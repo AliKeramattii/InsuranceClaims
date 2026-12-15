@@ -22,6 +22,75 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
     private const string EmptyVersion = "\"0\"";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task SubscriptionHistoryRequiresBoundMfaAndDoesNotChangeOrganizationAccess()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        (Guid actor, _, HttpClient client) = await PlatformSignInAsync(host, connection);
+        using var platform = client;
+        Broker target = data.A.Broker;
+        string organizationPath = PathOf(target.OrganizationId);
+        string path = organizationPath + "/subscription";
+        string otherPath = PathOf(data.B.Broker.OrganizationId) + "/subscription";
+        using HttpClient staff = await host.SignedInAsync(target.AccountId, target.MembershipId, target.OrganizationId);
+        using HttpResponseMessage organizationBefore = await platform.GetAsync(organizationPath, Cancel);
+        string organizationVersion = await RequireVersionAsync(organizationBefore, HttpStatusCode.OK);
+
+        using HttpResponseMessage empty = await platform.GetAsync(path, Cancel);
+        Assert.Equal(EmptyVersion, await RequireVersionAsync(empty, HttpStatusCode.OK));
+        Assert.Equal(0, (await ReadBodyAsync(empty)).GetProperty("items").GetArrayLength());
+        DateTimeOffset end = host.Clock.GetUtcNow().AddDays(-1).ToOffset(TimeSpan.FromHours(3));
+        var initial = new { periodStart = end.AddDays(-30), periodEnd = end, subscriptionStatus = "Recorded",
+            decisionReference = Guid.NewGuid() };
+        await ExpectAsync(HttpStatusCode.BadRequest, platform, HttpMethod.Post, path, initial with { periodStart = end },
+            EmptyVersion, problem: "invalid_request");
+        await ExpectAsync(HttpStatusCode.PreconditionRequired, platform, HttpMethod.Post, path, initial);
+        await ExpectAsync(HttpStatusCode.Forbidden, platform, HttpMethod.Post, path, initial,
+            EmptyVersion, problem: "fresh_mfa_required");
+
+        string code = await FreshCodeAsync(host, platform, PlatformOrganizationAccess.RecordSubscription, target.OrganizationId, EmptyVersion);
+        await ExpectAsync(HttpStatusCode.Forbidden, platform, HttpMethod.Post, otherPath, initial,
+            EmptyVersion, code, "fresh_mfa_required");
+        using HttpResponseMessage first = await SendAsync(platform, HttpMethod.Post, path, initial, EmptyVersion, code);
+        string version = await RequireVersionAsync(first, HttpStatusCode.OK);
+        JsonElement firstRecord = await ReadBodyAsync(first);
+        Assert.Equal(1, firstRecord.GetProperty("versionNumber").GetInt32());
+        DateTimeOffset storedEnd = firstRecord.GetProperty("periodEnd").GetDateTimeOffset();
+        Assert.Equal(end, storedEnd);
+        Assert.Equal(TimeSpan.Zero, storedEnd.Offset);
+        await ExpectAsync(HttpStatusCode.PreconditionFailed, platform, HttpMethod.Post, path, initial, EmptyVersion, code, "stale_version");
+
+        var correction = initial with { subscriptionStatus = "Corrected", decisionReference = Guid.NewGuid() };
+        string correctionCode = await FreshCodeAsync(host, platform, PlatformOrganizationAccess.RecordSubscription, target.OrganizationId, version);
+        using HttpResponseMessage second = await SendAsync(platform, HttpMethod.Post, path, correction, version, correctionCode);
+        string current = await RequireVersionAsync(second, HttpStatusCode.OK);
+        Assert.NotEqual(version, current);
+
+        using HttpResponseMessage history = await platform.GetAsync(path, Cancel);
+        Assert.Equal(current, await RequireVersionAsync(history, HttpStatusCode.OK));
+        JsonElement items = (await ReadBodyAsync(history)).GetProperty("items");
+        Assert.Equal(new[] { correction.decisionReference, initial.decisionReference },
+            items.EnumerateArray().Select(x => x.GetProperty("decisionReference").GetGuid()));
+        using HttpResponseMessage older = await platform.GetAsync(path + "?beforeVersion=2", Cancel);
+        Assert.Equal(HttpStatusCode.OK, older.StatusCode);
+        Assert.Equal(1, Assert.Single((await ReadBodyAsync(older)).GetProperty("items").EnumerateArray())
+            .GetProperty("versionNumber").GetInt32());
+        using HttpResponseMessage other = await platform.GetAsync(otherPath, Cancel);
+        Assert.Equal(EmptyVersion, await RequireVersionAsync(other, HttpStatusCode.OK));
+        Assert.Equal(0, (await ReadBodyAsync(other)).GetProperty("items").GetArrayLength());
+
+        using HttpResponseMessage organizationAfter = await platform.GetAsync(organizationPath, Cancel);
+        Assert.Equal(organizationVersion, await RequireVersionAsync(organizationAfter, HttpStatusCode.OK));
+        using HttpResponseMessage caseList = await staff.GetAsync("/api/cases", Cancel);
+        Assert.Equal(HttpStatusCode.OK, caseList.StatusCode);
+        await using AudDbContext audit = AudDbContext.Create(connection);
+        Assert.Equal(2, await audit.AuditEnvelopes.IgnoreQueryFilters().CountAsync(x =>
+            x.OwnerTenantId == target.TenantId && x.ActorAccountId == actor
+            && x.ActionCode == PlatformOrganizationAccess.RecordSubscription, Cancel));
+    }
+
     [Theory]
     [InlineData("Commercial")]
     [InlineData("Security")]
