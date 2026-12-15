@@ -374,3 +374,14 @@
 - مدیر سراسری دارای اعطای جاری برای یک عمل، مجوز اجرا یا سقف تفویض صریح ایجاد می‌کند. مدیر سازمانی با سقف معتبر فقط مجوز اجرای همان عمل را برای عضویت و نقش موجود همان سازمان و تا پایان اعتبار مصدر و مقصد اعطا می‌کند. مجوزهای این برش `Brand.Read`، `Brand.Manage`، `Brand.Publish`، `ClaimReferral.Read`، `ClaimReferral.StartReview` و `ClaimReferral.Respond` هستند. اعطای به خود رد می‌شود. لغو یا انقضای سقف، نقش یا عضویت در درخواست بعدی اثر می‌کند. وضعیت نقش/عضویت از ORG دوباره خوانده می‌شود و اثر و Audit در یک تراکنش ثبت می‌شوند.
 - Migration `20261214205718_AddOrganizationAuthorityDelegations` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۵۵ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. ۲۰ مورد SQL شامل سناریوی تازهٔ `SqlOrganizationDelegationTests` Skip شدند.
 - علی تست واقعی را با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` در `IC_Developer` برای `InsuranceClaims_Test` اجرا می‌کند. بهره‌برداری از مسیر سراسری به اعطای معتبر IAM طبق ADR-083 وابسته است. افزایش دامنهٔ عملیاتی، از جمله ریزتفویض مالی و دامنه‌های جزئی سازمانی، تابع تصمیم و شاهد Q-004 و Q-042 است.
+
+
+## تسک ۱۰-R01 — رفع خطای خواندن سازمان سراسری
+
+- Checkpoint `1148aeb` روی `dev/atefeh-backend-continuation`. بازتولید HTTP با هویت ساختگی و اتصال SQL مسدود، برای هر دو GET جزئیات و فهرست پاسخ `500 application/problem+json` با کد `unexpected_failure` ثبت کرد. EF Core فیلتر و ترتیب روی DTO ساخته‌شده با سازندهٔ positional را به SQL ترجمه نمی‌کرد. تست در خط ۷۴، `displayName` را از بدنهٔ خطا می‌خواند.
+- مقداردهی پراپرتی‌ها در نگاشت DTO، ترجمهٔ هر دو کوئری SQL Server را اصلاح کرد. پاسخ موفق و OpenAPI همچنان همان فیلدها را دارند. Fixture هنگام شکست خواندن، StatusCode و بدنه را گزارش می‌کند. Release Build، ۲۶ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. دو سناریوی SQL Skip شدند.
+- برای اجرای فقط آزمون گزارش‌شده، علی این فرمان را از ریشهٔ مخزن در `IC_Developer` اجرا کند.
+
+```powershell
+$env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'; & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-method 'InsuranceClaims.Integration.Tests.SqlPlatformOrganizationTests.CreateRenameAndAppointRequireBoundFreshMfaAndAreAudited'
+```

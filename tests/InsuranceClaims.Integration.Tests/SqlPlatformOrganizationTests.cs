@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -71,7 +72,10 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
             new { accountId = candidate.AccountId }, appointed.Headers.ETag!.ToString(), problem: "initial_admin_already_assigned");
 
         using HttpResponseMessage viewed = await browser.GetAsync(path, Cancel);
-        Assert.Equal(renamed, (await ReadBodyAsync(viewed)).GetProperty("displayName").GetString());
+        string responseBody = await viewed.Content.ReadAsStringAsync(Cancel);
+        Assert.True(viewed.StatusCode == HttpStatusCode.OK, $"Expected HTTP 200, got {(int)viewed.StatusCode}. Body: {responseBody}");
+        using JsonDocument detail = JsonDocument.Parse(responseBody);
+        Assert.Equal(renamed, detail.RootElement.GetProperty("displayName").GetString());
         using HttpResponseMessage list = await browser.GetAsync(PlatformOrganizationAccess.Route, Cancel);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         using HttpResponseMessage tenantApi = await browser.GetAsync("/api/members", Cancel);

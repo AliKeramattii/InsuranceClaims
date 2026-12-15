@@ -285,20 +285,35 @@ internal static class PlatformOrganizationEndpoints
             WHERE OrganizationType = {kind} AND LTRIM(RTRIM(DisplayName)) = {name} COLLATE Latin1_General_100_CI_AS
             """).AnyAsync(x => x.OrganizationId != except, token);
 
-    private static IQueryable<PlatformOrganizationDetail> Details(OrgDbContext database) =>
+    internal static IQueryable<PlatformOrganizationDetail> Details(OrgDbContext database) =>
         from organization in database.Organizations.AsNoTracking()
         join tenant in database.BrokerageTenants on organization.OrganizationId equals tenant.OrganizationId into tenants
         from tenant in tenants.DefaultIfEmpty()
-        select new PlatformOrganizationDetail(organization.OrganizationId, organization.OrganizationType,
-            organization.DisplayName, organization.AccessState, (Guid?)tenant.TenantId,
-            organization.InitialAdministratorGrantId, organization.RowVersion);
+        select new PlatformOrganizationDetail
+        {
+            OrganizationId = organization.OrganizationId,
+            OrganizationType = organization.OrganizationType,
+            DisplayName = organization.DisplayName,
+            AccessState = organization.AccessState,
+            TenantId = (Guid?)tenant.TenantId,
+            InitialAdministratorGrantId = organization.InitialAdministratorGrantId,
+            RowVersion = organization.RowVersion,
+        };
 
     private static Task<Guid?> FindTenantAsync(OrgDbContext database, Guid organizationId, CancellationToken token) =>
         database.BrokerageTenants.Where(x => x.OrganizationId == organizationId).Select(x => (Guid?)x.TenantId).SingleOrDefaultAsync(token);
 
     private static PlatformOrganizationDetail Detail(Organization organization, Guid? tenantId) =>
-        new(organization.OrganizationId, organization.OrganizationType, organization.DisplayName,
-            organization.AccessState, tenantId, organization.InitialAdministratorGrantId, organization.RowVersion);
+        new()
+        {
+            OrganizationId = organization.OrganizationId,
+            OrganizationType = organization.OrganizationType,
+            DisplayName = organization.DisplayName,
+            AccessState = organization.AccessState,
+            TenantId = tenantId,
+            InitialAdministratorGrantId = organization.InitialAdministratorGrantId,
+            RowVersion = organization.RowVersion,
+        };
 
     private static Task WriteAuditAsync(IAuditTrail audit, IDbContextTransaction transaction, string operation, HttpContext http,
         PlatformOrganizationDetail detail, CancellationToken token) =>
@@ -345,5 +360,15 @@ internal sealed record UpdatePlatformOrganization(string? DisplayName);
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record AssignInitialOrganizationAdmin(Guid AccountId, Guid? NominationEvidenceId);
 
-internal sealed record PlatformOrganizationDetail(Guid OrganizationId, string OrganizationType, string DisplayName,
-    string AccessState, Guid? TenantId, Guid? InitialAdministratorGrantId, [property: JsonIgnore] byte[] RowVersion);
+internal sealed class PlatformOrganizationDetail
+{
+    public Guid OrganizationId { get; init; }
+    public required string OrganizationType { get; init; }
+    public required string DisplayName { get; init; }
+    public required string AccessState { get; init; }
+    public Guid? TenantId { get; init; }
+    public Guid? InitialAdministratorGrantId { get; init; }
+
+    [JsonIgnore]
+    public required byte[] RowVersion { get; init; }
+}

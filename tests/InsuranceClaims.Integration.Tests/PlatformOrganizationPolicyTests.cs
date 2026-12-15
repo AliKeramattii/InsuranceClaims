@@ -3,7 +3,10 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Api;
+using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
 
@@ -12,6 +15,23 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class PlatformOrganizationPolicyTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void OrganizationDetailFilterAndListOrderingTranslateToSqlServer()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        var organizations = PlatformOrganizationEndpoints.Details(database);
+        Guid organizationId = Guid.NewGuid();
+
+        string details = organizations.Where(x => x.OrganizationId == organizationId).ToQueryString();
+        string list = organizations.OrderBy(x => x.DisplayName).ThenBy(x => x.OrganizationId)
+            .Skip(50).Take(51).ToQueryString();
+
+        Assert.Contains("LEFT JOIN", details, StringComparison.Ordinal);
+        Assert.Contains("WHERE", details, StringComparison.Ordinal);
+        Assert.Contains("ORDER BY", list, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT", list, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task AnOrganizationSessionCannotReadOrCreatePlatformOrganizations()
