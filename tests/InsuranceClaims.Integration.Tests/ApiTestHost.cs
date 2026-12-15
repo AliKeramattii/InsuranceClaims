@@ -223,10 +223,10 @@ internal sealed class ApiTestHost : IAsyncDisposable
     /// <summary>
     /// A principal without any session record, for refusals that must happen before data access.
     /// </summary>
-    internal async Task<HttpClient> SignedInWithoutDatabaseAsync(Guid accountId, Guid? membershipId)
+    internal async Task<HttpClient> SignedInWithoutDatabaseAsync(Guid accountId, Guid? membershipId, Guid? platformGrantId = null)
     {
         string reference = Guid.NewGuid().ToString("N");
-        app.Services.GetRequiredService<TestSessions>().Items[reference] = (accountId, membershipId);
+        app.Services.GetRequiredService<TestSessions>().Items[reference] = (accountId, membershipId, platformGrantId);
         HttpClient client = Anonymous();
         client.DefaultRequestHeaders.Add(TestHeader, reference);
         await AddCsrfTokenAsync(client);
@@ -312,7 +312,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     private sealed class TestSessions
     {
-        public ConcurrentDictionary<string, (Guid AccountId, Guid? MembershipId)> Items { get; } = new();
+        public ConcurrentDictionary<string, (Guid AccountId, Guid? MembershipId, Guid? PlatformGrantId)> Items { get; } = new();
     }
 
     private sealed class TestSignInHandler(
@@ -324,7 +324,8 @@ internal sealed class ApiTestHost : IAsyncDisposable
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            if (!sessions.Items.TryGetValue(Request.Headers[TestHeader].ToString(), out var session))
+            string reference = Request.Headers[TestHeader].ToString();
+            if (!sessions.Items.TryGetValue(reference, out var session))
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }
@@ -333,6 +334,12 @@ internal sealed class ApiTestHost : IAsyncDisposable
             if (session.MembershipId is Guid membershipId)
             {
                 claims.Add(new(SessionClaimTypes.MembershipId, membershipId.ToString()));
+            }
+            if (session.PlatformGrantId is Guid platformGrantId)
+            {
+                claims.Add(new(SessionClaimTypes.PlatformGrantId, platformGrantId.ToString()));
+                claims.Add(new(SessionClaimTypes.SessionId, reference));
+                claims.Add(new(SessionClaimTypes.AuthLevel, AuthLevels.Mfa));
             }
 
             ClaimsPrincipal principal = new(new ClaimsIdentity(claims, Scheme.Name));

@@ -8,6 +8,7 @@ using InsuranceClaims.Modules.Org.Api;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
 
@@ -41,6 +42,60 @@ public sealed class PlatformOrganizationPolicyTests
         Assert.Contains("WHERE", details, StringComparison.Ordinal);
         Assert.Contains("ORDER BY", list, StringComparison.Ordinal);
         Assert.Contains("FETCH NEXT", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AccessHistoryScopesAndPagesDecisionsInSqlServer()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        string sql = PlatformOrganizationEndpoints.AccessHistoryPage(database, Guid.NewGuid(), 2).ToQueryString();
+
+        Assert.Contains("[Org_OrganizationAccessChange]", sql, StringComparison.Ordinal);
+        Assert.Matches(@"WHERE \[\w+\]\.\[OrganizationId\] =", sql);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[OccurredAt\] DESC, \[\w+\]\.\[ChangeId\] DESC", sql);
+        Assert.Contains("OFFSET", sql, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AccessHistoryDeniesAnonymousAndOrganizationSessionsBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        string target = $"{PlatformOrganizationAccess.Route}/{Guid.NewGuid()}/access-history";
+
+        using HttpResponseMessage challenge = await anonymous.GetAsync(target, Cancel);
+        await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage denied = await member.GetAsync(target, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        using HttpResponseMessage malformed = await member.GetAsync($"{PlatformOrganizationAccess.Route}/invalid/access-history?page=0", Cancel);
+        await AssertProblemAsync(malformed, HttpStatusCode.Forbidden, "access_denied");
+    }
+
+    [Fact]
+    public async Task AccessHistoryRejectsInvalidInputBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ConfigureServices = services => services.AddScoped(_ => new OrgDbContext(new DbContextOptions<OrgDbContext>())),
+        });
+        using HttpClient platform = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid());
+        foreach (string id in new[] { "invalid", Guid.Empty.ToString() })
+        {
+            using HttpResponseMessage invalidId = await platform.GetAsync(
+                $"{PlatformOrganizationAccess.Route}/{id}/access-history", Cancel);
+            await AssertProblemAsync(invalidId, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+
+        string path = $"{PlatformOrganizationAccess.Route}/{Guid.NewGuid()}/access-history";
+        foreach (string page in new[] { "0", "-1", "42949673", "2147483648", "invalid" })
+        {
+            using HttpResponseMessage invalidPage = await platform.GetAsync(path + "?page=" + page, Cancel);
+            await AssertProblemAsync(invalidPage, HttpStatusCode.BadRequest, "invalid_request");
+        }
     }
 
     [Fact]

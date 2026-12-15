@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Relationship records are scoped to the signed-in organization and describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -70,6 +70,33 @@
         "parameters": [{"$ref":"#/components/parameters/AccessOrganizationId"},{"$ref":"#/components/parameters/AccessCsrf"},{"name":"If-Match","in":"header","required":true,"description":"Current subscription ETag, or `\"0\"` for the first record.","schema":{"type":"string"}},{"$ref":"#/components/parameters/AccessFreshMfa"}],
         "requestBody": {"required":true,"content":{"application/json":{"schema":{"type":"object","required":["periodStart","periodEnd","subscriptionStatus","decisionReference"],"properties":{"periodStart":{"type":"string","format":"date-time"},"periodEnd":{"type":"string","format":"date-time"},"subscriptionStatus":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,32}$"},"decisionReference":{"type":"string","format":"uuid"}}}}}},
         "responses": {"200":{"description":"Recorded subscription and its new ETag.","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/BrokerageSubscriptionRecord"}}}},"400":{"$ref":"#/components/responses/Failure"},"401":{"$ref":"#/components/responses/Failure"},"403":{"$ref":"#/components/responses/Failure"},"404":{"$ref":"#/components/responses/Failure"},"412":{"$ref":"#/components/responses/Failure"},"428":{"$ref":"#/components/responses/Failure"},"default":{"$ref":"#/components/responses/Failure"}}
+      }
+    },
+    "/api/platform/organizations/{organizationId}/access-history": {
+      "get": {
+        "operationId": "ListPlatformOrganizationAccessHistory",
+        "summary": "List recorded organization suspension and reactivation decisions",
+        "description": "Available for brokerages and insurance companies in any access state on the shared host, with a current Platform Super Admin grant and MFA session. Decisions are returned newest first by occurredAt, with changeId descending as the tie-breaker. Each successful read is audited before disclosure. Unknown, malformed or empty organization IDs return 404.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"$ref":"#/components/parameters/AccessOrganizationId"},
+          {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 decisions for the requested organization. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/OrganizationAccessDecision"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
       }
     },
     "/api/platform/organizations/{organizationId}/suspend": {
@@ -466,6 +493,18 @@
       }
     },
     "schemas": {
+      "OrganizationAccessDecision": {
+        "type": "object",
+        "required": ["changeId","accessState","suspensionKind","decisionReference","actorAccountId","occurredAt"],
+        "properties": {
+          "changeId":{"type":"string","format":"uuid"},
+          "accessState":{"enum":["Suspended","Active"],"description":"Resulting access state. Active indicates reactivation."},
+          "suspensionKind":{"enum":["Commercial","Security"],"description":"The kind of suspension imposed or lifted by the decision."},
+          "decisionReference":{"type":"string","format":"uuid"},
+          "actorAccountId":{"type":"string","format":"uuid"},
+          "occurredAt":{"type":"string","format":"date-time","description":"Time of the decision in UTC."}
+        }
+      },
       "BrokerageSubscriptionRecord": {
         "type": "object",
         "required": ["subscriptionRecordId","versionNumber","periodStart","periodEnd","subscriptionStatus","decisionReference","recordedAt"],

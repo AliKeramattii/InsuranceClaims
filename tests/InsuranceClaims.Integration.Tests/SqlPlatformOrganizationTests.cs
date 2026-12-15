@@ -23,6 +23,126 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task AccessHistoryPagesOnlyTheRequestedOrganizationsDecisionsAndAuditsEachRead()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        (Guid actor, _, HttpClient browser) = await PlatformSignInAsync(host, connection);
+        using var platform = browser;
+        Broker target = data.A.Broker;
+        Broker other = data.B.Broker;
+        Guid missing = Guid.NewGuid();
+        string path = PathOf(target.OrganizationId) + "/access-history";
+        DateTimeOffset now = host.Clock.GetUtcNow();
+
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        byte[] version = await org.Organizations.Where(x => x.OrganizationId == target.OrganizationId)
+            .Select(x => x.RowVersion).SingleAsync(Cancel);
+        OrganizationAccessChange[] decisions = Enumerable.Range(0, 52).Select(index => new OrganizationAccessChange
+        {
+            OrganizationId = target.OrganizationId,
+            ChangeId = new Guid(index + 1, 0, 0, new byte[8]),
+            AccessState = index % 2 == 0 ? "Suspended" : "Active",
+            SuspensionKind = "Commercial",
+            DecisionReference = Guid.NewGuid(),
+            ActorAccountId = actor,
+            OccurredAt = now.AddMinutes((index == 1 ? 2 : index) - 60),
+            OrganizationVersion = version,
+        }).ToArray();
+        org.OrganizationAccessChanges.AddRange(decisions);
+        org.OrganizationAccessChanges.Add(new OrganizationAccessChange
+        {
+            OrganizationId = other.OrganizationId,
+            ChangeId = Guid.NewGuid(),
+            AccessState = "Suspended",
+            SuspensionKind = "Security",
+            DecisionReference = Guid.NewGuid(),
+            ActorAccountId = actor,
+            OccurredAt = now.AddMinutes(-1),
+            OrganizationVersion = await org.Organizations.Where(x => x.OrganizationId == other.OrganizationId)
+                .Select(x => x.RowVersion).SingleAsync(Cancel),
+        });
+        await org.SaveChangesAsync(Cancel);
+
+        using HttpResponseMessage detail = await platform.GetAsync(PathOf(target.OrganizationId), Cancel);
+        string originalTag = await RequireVersionAsync(detail, HttpStatusCode.OK);
+        await data.GrantRoleAsync(other, RoleTypes.BrokerageAdmin);
+        using HttpClient admin = await host.SignedInAsync(other.AccountId, other.MembershipId, other.OrganizationId);
+        using HttpClient member = await host.SignedInAsync(target.AccountId, target.MembershipId, target.OrganizationId);
+        using HttpResponseMessage memberRead = await member.GetAsync(path, Cancel);
+        await AssertProblemAsync(memberRead, HttpStatusCode.Forbidden, "access_denied");
+        foreach (Guid id in new[] { target.OrganizationId, other.OrganizationId, missing })
+        {
+            using HttpResponseMessage denied = await admin.GetAsync(PathOf(id) + "/access-history", Cancel);
+            await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        }
+
+        using HttpResponseMessage first = await platform.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.True(first.Headers.CacheControl?.NoStore);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Assert.Equal(2, firstPage.GetProperty("nextPage").GetInt32());
+        using HttpResponseMessage second = await platform.GetAsync(path + "?page=2", Cancel);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextPage").ValueKind);
+        Assert.Equal(50, firstPage.GetProperty("items").GetArrayLength());
+        Assert.Equal(2, secondPage.GetProperty("items").GetArrayLength());
+        JsonElement[] returned = firstPage.GetProperty("items").EnumerateArray()
+            .Concat(secondPage.GetProperty("items").EnumerateArray()).ToArray();
+        foreach ((OrganizationAccessChange expected, JsonElement actual) in decisions.Reverse().Zip(returned))
+        {
+            Assert.Equal(expected.ChangeId, actual.GetProperty("changeId").GetGuid());
+            Assert.Equal(expected.AccessState, actual.GetProperty("accessState").GetString());
+            Assert.Equal(expected.SuspensionKind, actual.GetProperty("suspensionKind").GetString());
+            Assert.Equal(expected.DecisionReference, actual.GetProperty("decisionReference").GetGuid());
+            Assert.Equal(expected.ActorAccountId, actual.GetProperty("actorAccountId").GetGuid());
+            Assert.Equal(expected.OccurredAt, actual.GetProperty("occurredAt").GetDateTimeOffset());
+            Assert.Equal(TimeSpan.Zero, actual.GetProperty("occurredAt").GetDateTimeOffset().Offset);
+            Assert.Equal(6, actual.EnumerateObject().Count());
+        }
+
+        using HttpResponseMessage empty = await platform.GetAsync(path + "?page=3", Cancel);
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        JsonElement emptyPage = await ReadBodyAsync(empty);
+        Assert.Empty(emptyPage.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, emptyPage.GetProperty("nextPage").ValueKind);
+
+        using HttpResponseMessage invalidOrganization = await platform.GetAsync(PathOf(missing) + "/access-history", Cancel);
+        await AssertProblemAsync(invalidOrganization, HttpStatusCode.NotFound, "resource_unavailable");
+
+        using HttpResponseMessage after = await platform.GetAsync(PathOf(target.OrganizationId), Cancel);
+        Assert.Equal(originalTag, await RequireVersionAsync(after, HttpStatusCode.OK));
+        OrganizationAccessChange[] stored = await org.OrganizationAccessChanges.AsNoTracking()
+            .Where(x => x.OrganizationId == target.OrganizationId).ToArrayAsync(Cancel);
+        Assert.Equivalent(decisions, stored, strict: true);
+
+        await using AudDbContext audit = AudDbContext.Create(connection);
+        AuditEnvelope[] observations = await audit.AuditEnvelopes.IgnoreQueryFilters()
+            .Where(x => x.ActionCode == "PlatformOrganization.ReadAccessHistory"
+                && (x.ActorAccountId == actor || x.ResourceId == target.OrganizationId || x.ResourceId == other.OrganizationId))
+            .ToArrayAsync(Cancel);
+        Assert.Equal(3, observations.Length);
+        Assert.Equal(3, observations.Select(x => x.CorrelationId).Distinct().Count());
+        DateTimeOffset checkedAt = host.Clock.GetUtcNow();
+        Assert.All(observations, observation =>
+        {
+            Assert.Equal("B", observation.EvidenceClass);
+            Assert.Equal("SensitiveAccess", observation.AuditKind);
+            Assert.Equal("Succeeded", observation.OutcomeCode);
+            Assert.Equal(actor, observation.ActorAccountId);
+            Assert.Equal("Organization", observation.ResourceKind);
+            Assert.Equal(target.OrganizationId, observation.ResourceId);
+            Assert.Equal(target.TenantId, observation.OwnerTenantId);
+            Assert.Null(observation.ActingOrganizationId);
+            Assert.InRange(observation.OccurredAt, now, checkedAt);
+            Assert.Equal(TimeSpan.Zero, observation.OccurredAt.Offset);
+            Assert.False(string.IsNullOrWhiteSpace(observation.CorrelationId));
+        });
+    }
+
+    [Fact]
     public async Task SubscriptionHistoryRequiresBoundMfaAndDoesNotChangeOrganizationAccess()
     {
         string connection = schema.RequireConnectionString();
@@ -156,6 +276,13 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
             .Where(x => x.OrganizationId == target.OrganizationId).OrderBy(x => x.OccurredAt).ToArrayAsync(Cancel);
         Assert.Equal(new[] { suspensionDecision, recoveryDecision }, changes.Select(x => x.DecisionReference));
         Assert.All(changes, change => Assert.Equal(actor, change.ActorAccountId));
+        using HttpResponseMessage history = await platform.GetAsync(path + "/access-history", Cancel);
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        JsonElement decisions = (await ReadBodyAsync(history)).GetProperty("items");
+        Assert.Equal(new[] { recoveryDecision, suspensionDecision },
+            decisions.EnumerateArray().Select(x => x.GetProperty("decisionReference").GetGuid()));
+        Assert.Equal(new[] { "Active", "Suspended" },
+            decisions.EnumerateArray().Select(x => x.GetProperty("accessState").GetString()));
         await using AudDbContext aud = AudDbContext.Create(connection);
         string[] actions = await aud.AuditEnvelopes.IgnoreQueryFilters().Where(x =>
             x.ResourceId == target.OrganizationId && x.OwnerTenantId == target.TenantId && x.ActorAccountId == actor)
@@ -312,6 +439,14 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         using HttpResponseMessage suspended = await SendAsync(browser, HttpMethod.Post, PathOf(insurerId) + "/suspend",
             new { suspensionKind = "Security", decisionReference = Guid.NewGuid() }, insurerVersion, suspendOtp);
         Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+        using HttpResponseMessage history = await browser.GetAsync(PathOf(insurerId) + "/access-history", Cancel);
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        JsonElement decision = Assert.Single((await ReadBodyAsync(history)).GetProperty("items").EnumerateArray());
+        Assert.Equal("Suspended", decision.GetProperty("accessState").GetString());
+        await using AudDbContext audit = AudDbContext.Create(connection);
+        AuditEnvelope observation = await audit.AuditEnvelopes.IgnoreQueryFilters().SingleAsync(x =>
+            x.ActionCode == "PlatformOrganization.ReadAccessHistory" && x.ResourceId == insurerId, Cancel);
+        Assert.Null(observation.OwnerTenantId);
         using HttpResponseMessage expiredAuthority = await insurerStaff.GetAsync("/api/auth/session", Cancel);
         await AssertProblemAsync(expiredAuthority, HttpStatusCode.Unauthorized, "authentication_required");
     }
