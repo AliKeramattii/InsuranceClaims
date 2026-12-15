@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -179,6 +179,31 @@
           "412": { "$ref": "#/components/responses/Failure" },
           "428": { "$ref": "#/components/responses/Failure" },
           "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/platform/organization-relationships": {
+      "get": {
+        "operationId": "ListPlatformRelationships",
+        "summary": "List recorded brokerage–insurer relationships",
+        "description": "Lists relationships across all brokerages on the shared host with a current Platform Super Admin grant and MFA session. The recorded state and effective dates describe the stored proposal. Results are ordered by brokerage name, insurer name and relationship ID, all ascending. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 relationships. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformRelationship"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
         }
       }
     },
@@ -564,6 +589,21 @@
         "properties": {
           "items": { "type": "array", "items": { "$ref": "#/components/schemas/TenantDomain" } },
           "nextOffset": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      },
+      "PlatformRelationship": {
+        "type": "object",
+        "required": ["relationshipId","brokerageOrganizationId","brokerageName","insurerOrganizationId","insurerName","proposalVersionId","recordedState","effectiveFrom","effectiveUntil"],
+        "properties": {
+          "relationshipId":{"type":"string","format":"uuid"},
+          "brokerageOrganizationId":{"type":"string","format":"uuid"},
+          "brokerageName":{"type":"string"},
+          "insurerOrganizationId":{"type":"string","format":"uuid"},
+          "insurerName":{"type":"string"},
+          "proposalVersionId":{"type":"string","format":"uuid"},
+          "recordedState":{"enum":["Pending","Active","Suspended","Ended"],"description":"Stored state of the relationship proposal."},
+          "effectiveFrom":{"type":["string","null"],"format":"date-time"},
+          "effectiveUntil":{"type":["string","null"],"format":"date-time"}
         }
       },
       "RelationshipApprovalDecision": {

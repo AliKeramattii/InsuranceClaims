@@ -19,6 +19,44 @@ public sealed class PlatformOrganizationPolicyTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void RelationshipDirectoryOrdersAndPagesTheRecordedRelationshipsInSqlServer()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        string sql = PlatformOrganizationEndpoints.RelationshipDirectoryPage(database, 2).ToQueryString();
+
+        Assert.Contains("[Org_OrganizationRelationship]", sql, StringComparison.Ordinal);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(sql, @"INNER JOIN \[dbo\]\.\[Org_Organization\]").Count);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[DisplayName\], \[\w+\]\.\[DisplayName\], \[\w+\]\.\[OrganizationRelationshipId\]", sql);
+        Assert.Contains("OFFSET", sql, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("WHERE", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RelationshipDirectoryRequiresPlatformAuthorityAndValidatesPageBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ConfigureServices = services => services.AddScoped(_ => new OrgDbContext(new DbContextOptions<OrgDbContext>())),
+        });
+        const string path = "/api/platform/organization-relationships";
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        using HttpClient platform = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid());
+        using HttpResponseMessage challenge = await anonymous.GetAsync(path, Cancel);
+        await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage denied = await member.GetAsync(path + "?page=0", Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        foreach (string value in new[] { "0", "-1", "42949673", "invalid" })
+        {
+            using HttpResponseMessage invalid = await platform.GetAsync(path + "?page=" + value, Cancel);
+            await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, "invalid_request");
+        }
+    }
+
+    [Fact]
     public void RelationshipHistoryScopesAndOrdersRecordedDecisionsInSqlServer()
     {
         using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
