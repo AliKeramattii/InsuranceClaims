@@ -6,6 +6,7 @@ using InsuranceClaims.Modules.Cfg.Persistence;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Ntf.Persistence;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -95,6 +96,7 @@ public sealed class SchemaModelTests
         "Clm_" => ClmDbContext.Create(Offline),
         "Doc_" => DocDbContext.Create(Offline),
         "Iam_" => IamDbContext.Create(Offline),
+        "Ntf_" => NtfDbContext.Create(Offline),
         "Ops_" => OperationsDbContext.Create(Offline),
         "Org_" => OrgDbContext.Create(Offline),
         _ => throw new ArgumentOutOfRangeException(nameof(prefix), prefix, "Unknown table owner."),

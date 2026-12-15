@@ -411,3 +411,8 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 - Migration `20261215213914_AddInAppNotifications` جدول `Ntf_InAppNotification` را می‌سازد. ثبت اعلان و تأیید مصرف رویداد Outbox در یک تراکنش‌اند. فعال‌شدن تولید اعلان به نگاشت مصوب گیرنده و کانال در Q-053 وابسته است. SMS همچنان پیکربندی نشده است.
 - Locked Restore و Release Build موفق بودند. ۶۳ آزمون هدفمند و مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۴ Skip وابسته به SQL ثبت شد. اسکریپت رفت‌وبرگشت Migration تولید شد.
 - علی در `IC_Developer` روی `InsuranceClaims_Test` با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` مجموعه را اجرا می‌کند. موارد مرتبط `SqlInAppNotificationTests`، `SqlOutboxTests` و `SqlSchemaTests` هستند.
+
+## تسک ۱۴-R01 — ثبت NTF در آزمون مدل
+
+- Checkpoint `3d2b1a6`. کارخانهٔ `SchemaModelTests` اکنون مدل واقعی `NtfDbContext` را برای `Ntf_` باز می‌کند. چهار شکست گزارش‌شده در بررسی Snapshot، نام و Schema جدول، انواع ستون و فهرست جدول‌ها رفع شدند. Migration موجود `20261215213914_AddInAppNotifications` با مدل منطبق است.
+- Locked Restore و Release Build موفق بودند. ۳۳ آزمون مدل Schema، ۸ آزمون هدفمند و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۱ Skip وابسته به SQL ثبت شد. بازاجرای مجموعه روی `InsuranceClaims_Test` با علی است.
