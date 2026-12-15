@@ -1,5 +1,9 @@
+using InsuranceClaims.Modules.Ntf.Api;
 using InsuranceClaims.Modules.Ntf.Contracts;
 using InsuranceClaims.Modules.Ntf.Notifications;
+using InsuranceClaims.Modules.Ntf.Persistence;
+using InsuranceClaims.Shared.Persistence;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -18,6 +22,22 @@ public static class NtfModule
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<ISmsGateway, UnconfiguredSmsGateway>();
         services.TryAddScoped<INotificationSender, NotificationSender>();
+        services.AddModuleDbContext<NtfDbContext>(NtfDbContext.TablePrefix);
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<NotificationInbox>();
+        services.AddScoped<IInAppNotificationConsumer, InAppNotificationConsumer>();
         return services;
     }
+
+    public static IEndpointRouteBuilder MapNtfEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        InAppNotificationEndpoints.Map(endpoints);
+        return endpoints;
+    }
+
+    public static Task MigrateNtfSchemaAsync(
+        string connectionString, string? targetMigration = null, CancellationToken cancellationToken = default) =>
+        ModulePersistence.MigrateAsync(NtfDbContext.Create(connectionString), targetMigration, cancellationToken);
 }

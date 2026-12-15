@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "insurer-claims", "members", "organizations", "reporting", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "insurer-claims", "members", "notifications", "organizations", "reporting", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

@@ -38,6 +38,12 @@ public sealed class AuthorizationPolicyTests
         [
             $"GET /api/auth/antiforgery -> {Anonymous}",
             $"GET /api/auth/session -> {AccessPolicies.SignedIn}",
+            $"GET /api/notifications/ -> {AccessPolicies.SignedIn}",
+            $"GET /api/notifications/unread-count -> {AccessPolicies.SignedIn}",
+            $"POST /api/notifications/{{notificationId:guid}}/read -> {AccessPolicies.SignedIn}",
+            $"GET /api/personal/notifications/ -> {AccessPolicies.Personal}",
+            $"GET /api/personal/notifications/unread-count -> {AccessPolicies.Personal}",
+            $"POST /api/personal/notifications/{{notificationId:guid}}/read -> {AccessPolicies.Personal}",
             "GET /api/cases/ -> Case.Read",
             "POST /api/cases/ -> Case.CreateDraft",
             "GET /api/cases/{caseId:guid} -> Case.Read",

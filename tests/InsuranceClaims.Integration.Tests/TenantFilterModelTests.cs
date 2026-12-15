@@ -6,6 +6,7 @@ using InsuranceClaims.Modules.Cfg.Persistence;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Ntf.Persistence;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -36,10 +37,11 @@ public sealed class TenantFilterModelTests
         using ClmDbContext claims = ClmDbContext.Create(Offline);
         using DocDbContext doc = DocDbContext.Create(Offline);
         using IamDbContext iam = IamDbContext.Create(Offline);
+        using NtfDbContext ntf = NtfDbContext.Create(Offline);
         using OperationsDbContext ops = OperationsDbContext.Create(Offline);
         using OrgDbContext org = OrgDbContext.Create(Offline);
 
-        List<IEntityType> owned = new DbContext[] { asm, aud, cases, cfg, claims, doc, iam, ops, org }
+        List<IEntityType> owned = new DbContext[] { asm, aud, cases, cfg, claims, doc, iam, ntf, ops, org }
             .SelectMany(context => context.Model.GetEntityTypes())
             .Where(entity => entity.FindProperty("OwnerTenantId") is not null)
             .Where(entity => !SystemOnly.Contains(entity.GetTableName()))
@@ -56,7 +58,8 @@ public sealed class TenantFilterModelTests
                 "Clm_ClaimPaymentDiscrepancyResolution", "Clm_ClaimPaymentVersion", "Clm_ClaimReferral",
                 "Clm_ClaimRequest", "Clm_ClaimReviewEvent", "Clm_ClaimVersion",
                 "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem", "Doc_DocumentRequestItemReview",
-                "Doc_DocumentRequestSubmission", "Doc_DocumentVersion", "Doc_FileObject", "Ops_TechnicalReceipt",
+                "Doc_DocumentRequestSubmission", "Doc_DocumentVersion", "Doc_FileObject", "Ntf_InAppNotification",
+                "Ops_TechnicalReceipt",
             ],
             owned.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
         Assert.All(owned, entity => Assert.True(
@@ -75,6 +78,7 @@ public sealed class TenantFilterModelTests
         using AsmDbContext asm = AsmDbContext.Create(Offline, tenant);
         using AudDbContext aud = AudDbContext.Create(Offline, tenant);
         using OperationsDbContext ops = OperationsDbContext.Create(Offline, tenant);
+        using NtfDbContext ntf = NtfDbContext.Create(Offline, tenant);
 
         string[] queries =
         [
@@ -116,6 +120,7 @@ public sealed class TenantFilterModelTests
             doc.FileObjects.ToQueryString(),
             aud.AuditEnvelopes.ToQueryString(),
             ops.TechnicalReceipts.ToQueryString(),
+            ntf.Notifications.ToQueryString(),
         ];
 
         Assert.All(queries, sql =>

@@ -25,7 +25,7 @@ internal sealed partial class OutboxDispatchWorker(
                 DispatchResult result = await dispatcher.DispatchPendingAsync(BatchSize, stoppingToken);
                 if (!result.Available)
                 {
-                    // Await an explicitly configured publisher and a host restart.
+                    // Await a configured delivery route and a host restart.
                     return;
                 }
             }

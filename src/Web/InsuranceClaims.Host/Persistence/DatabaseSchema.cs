@@ -5,6 +5,7 @@ using InsuranceClaims.Modules.Cfg;
 using InsuranceClaims.Modules.Clm;
 using InsuranceClaims.Modules.Doc;
 using InsuranceClaims.Modules.Iam;
+using InsuranceClaims.Modules.Ntf;
 using InsuranceClaims.Modules.Org;
 using InsuranceClaims.Shared.Persistence;
 
@@ -27,6 +28,7 @@ internal static class DatabaseSchema
         ClmModule.MigrateClmSchemaAsync,
         AudModule.MigrateAudSchemaAsync,
         MigrateOperationsSchemaAsync,
+        NtfModule.MigrateNtfSchemaAsync,
     ];
 
     internal static async Task MigrateAsync(string connectionString, CancellationToken cancellationToken = default)

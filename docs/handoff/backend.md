@@ -404,3 +404,10 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 - Checkpoint `26457c2` و والد تحویل `a74dca5`. قرارداد `reporting.json` نسخهٔ `0.1.0` مسیرهای `/api/reports/{cases|assessments|referrals|payments}`، همتایان سراسری در `/api/platform/reports` و نماهای ارزیاب و بیمه‌گر را ثبت می‌کند. گزارش حالت جاری، شمارش، فیلتر تاریخ UTC، وضعیت و صفحه‌بندی دارد. پروندهٔ مختومه و تکراری حالت مستقل دارند. گزارش بیمه‌گر فقط آخرین نسخهٔ ارجاع مجاز هر درخواست را در رابطهٔ جاری می‌بیند.
 - شمارش پیش از صفحه‌بندی در SQL و در دامنهٔ مجاز انجام می‌شود. مبلغ فقط از آخرین نسخهٔ `Valid` هر پرداخت محاسبه و به‌صورت رشتهٔ دقیق ریال ارائه می‌شود. خواندن صفحه و جمع از دادهٔ جاری انجام می‌شود. Migration لازم نبود.
 - Release Build، ۲۳ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. ۲۵ سناریوی SQL Skip شدند. علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` گزارش پروندهٔ مختومه، پرداخت معتبر و ارجاع بیمه‌گر را بررسی می‌کند. شاخص‌های تکمیلی، مجوز مستقل گزارش مدیریتی سازمان و خروجی Excel/PDF در انتظار تصمیم Q-054 هستند.
+
+## تسک ۱۴ — صندوق اعلان درون‌برنامه‌ای
+
+- Checkpoint `cd5a5f2` روی `dev/atefeh-backend-continuation`. قرارداد `notifications.json` نسخهٔ `0.1.0` در مسیرهای `/api/notifications` و `/api/personal/notifications` فهرست صفحه‌بندی‌شده، فیلتر `unreadOnly`، شمارش خوانده‌نشده و ثبت اولین زمان خواندن را تعریف می‌کند. پیش‌نمایش ثابت است و دسترسی به منبع در هر درخواست بازسنجی می‌شود.
+- Migration `20261215213914_AddInAppNotifications` جدول `Ntf_InAppNotification` را می‌سازد. ثبت اعلان و تأیید مصرف رویداد Outbox در یک تراکنش‌اند. فعال‌شدن تولید اعلان به نگاشت مصوب گیرنده و کانال در Q-053 وابسته است. SMS همچنان پیکربندی نشده است.
+- Locked Restore و Release Build موفق بودند. ۶۳ آزمون هدفمند و مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۴ Skip وابسته به SQL ثبت شد. اسکریپت رفت‌وبرگشت Migration تولید شد.
+- علی در `IC_Developer` روی `InsuranceClaims_Test` با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` مجموعه را اجرا می‌کند. موارد مرتبط `SqlInAppNotificationTests`، `SqlOutboxTests` و `SqlSchemaTests` هستند.

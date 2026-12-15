@@ -283,6 +283,7 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_Assignment WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_AssessmentOffer WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Ntf_InAppNotification WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_OutboxEvent WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_TechnicalReceipt WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseDuplicate WHERE OwnerTenantId = @tenant;

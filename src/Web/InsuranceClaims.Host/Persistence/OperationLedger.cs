@@ -10,8 +10,7 @@ internal sealed class OperationLedger(IServiceProvider services, TimeProvider cl
     private const string UniqueKey = "UX_Ops_TechnicalReceipt_ScopedKey";
     private const string Pending = "Pending";
 
-    /// <summary>Nothing outside the application consumes events yet.</summary>
-    private const string InternalDelivery = "Internal";
+    internal const string InternalDelivery = "Internal";
 
     public async Task<IdempotencyReceipt?> FindReceiptAsync(
         IdempotencyScope scope, CancellationToken cancellationToken)

@@ -51,6 +51,7 @@ internal static class ExpectedSchema
         "Iam_PlatformRoleGrant",
         "Iam_ReferenceSession",
         "Iam_StaffCredential",
+        "Ntf_InAppNotification",
         "Ops_OutboxEvent",
         "Ops_TechnicalReceipt",
         "Org_AuthorityDelegation",
@@ -67,7 +68,7 @@ internal static class ExpectedSchema
         "Org_TenantDomain",
     ];
 
-    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Cfg_", "Clm_", "Doc_", "Iam_", "Ops_", "Org_"];
+    internal static readonly string[] Prefixes = ["Asm_", "Aud_", "Case_", "Cfg_", "Clm_", "Doc_", "Iam_", "Ntf_", "Ops_", "Org_"];
 
     internal static readonly string[] HistoryTables =
         [.. Prefixes.Select(prefix => prefix + "MigrationsHistory")];
@@ -90,6 +91,7 @@ internal static class ExpectedSchema
                 "BindDocumentsToAssessmentAssignment", "AddDocumentRequestSubmissions"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection", "PersonalOtpChallenges",
                 "BindPersonalSessionsToTenant", "BindStaffSessionsToTenant", "AddPlatformOrganizationSessions", "IndexOrganizationSessions"],
+            ["Ntf_"] = ["AddInAppNotifications"],
             ["Ops_"] = ["InitialOperationsSchema"],
             ["Org_"] = ["InitialOrgSchema", "GrantCaseUpdateDetails", "GrantCaseReviewPermissions",
                 "GrantAssessmentPermissions", "GrantReassessmentPermission", "GrantClaimDraftPermissions",
