@@ -462,6 +462,5 @@ internal sealed class PlatformOrganizationDetail
     public Guid? TenantId { get; init; }
     public Guid? InitialAdministratorGrantId { get; init; }
 
-    [JsonIgnore]
-    public required byte[] RowVersion { get; init; }
+    internal required byte[] RowVersion { get; init; }
 }

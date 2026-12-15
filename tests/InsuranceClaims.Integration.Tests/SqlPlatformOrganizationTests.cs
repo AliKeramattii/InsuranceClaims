@@ -43,7 +43,7 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         using HttpClient other = await host.SignedInAsync(unrelated.AccountId, unrelated.MembershipId, unrelated.OrganizationId);
         string path = PathOf(target.OrganizationId);
         using HttpResponseMessage active = await platform.GetAsync(path, Cancel);
-        string activeVersion = active.Headers.ETag!.Tag;
+        string activeVersion = await RequireVersionAsync(active, HttpStatusCode.OK);
         string caseVersion = await data.ETagAsync(data.A);
         Guid suspensionDecision = Guid.NewGuid();
         object suspension = new { suspensionKind = kind, decisionReference = suspensionDecision };
@@ -53,9 +53,8 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
 
         string otp = await FreshCodeAsync(host, platform, PlatformOrganizationAccess.Suspend, target.OrganizationId, activeVersion);
         using HttpResponseMessage suspended = await SendAsync(platform, HttpMethod.Post, path + "/suspend", suspension, activeVersion, otp);
-        Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+        string suspendedVersion = await RequireVersionAsync(suspended, HttpStatusCode.OK);
         Assert.Equal(kind, (await ReadBodyAsync(suspended)).GetProperty("suspensionKind").GetString());
-        string suspendedVersion = suspended.Headers.ETag!.Tag;
         await ExpectAsync(HttpStatusCode.PreconditionFailed, platform, HttpMethod.Post, path + "/suspend", suspension,
             activeVersion, otp, "stale_version");
         using HttpResponseMessage denied = await staff.GetAsync("/api/cases", Cancel);
@@ -114,8 +113,7 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         await ExpectAsync(HttpStatusCode.Forbidden, browser, HttpMethod.Post, PathOf(Guid.NewGuid()), request, EmptyVersion,
             createCode, "fresh_mfa_required");
         using HttpResponseMessage created = await SendAsync(browser, HttpMethod.Post, path, request, EmptyVersion, createCode);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        string version = created.Headers.ETag!.ToString();
+        string version = await RequireVersionAsync(created, HttpStatusCode.Created);
         var data = await ReadBodyAsync(created);
         Guid tenantId = data.GetProperty("tenantId").GetGuid();
         await ExpectAsync(HttpStatusCode.Conflict, browser, HttpMethod.Post, PathOf(Guid.NewGuid()),
@@ -201,9 +199,8 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         using HttpResponseMessage insurer = await SendAsync(browser, HttpMethod.Post, PathOf(insurerId),
             new { organizationType = "InsuranceCompany", displayName = $"Insurer {insurerId:N}" },
             EmptyVersion, await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Create, insurerId, EmptyVersion));
-        Assert.Equal(HttpStatusCode.Created, insurer.StatusCode);
+        string version = await RequireVersionAsync(insurer, HttpStatusCode.Created);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, (await ReadBodyAsync(insurer)).GetProperty("tenantId").ValueKind);
-        string version = insurer.Headers.ETag!.ToString();
         var candidate = await EnrollAsync(host, connection);
         string grantPath = PathOf(insurerId) + "/initial-admin";
         Guid evidenceId = Guid.NewGuid();
@@ -329,6 +326,19 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
             request.Headers.TryAddWithoutValidation(FreshActionMfa.CodeHeader, code);
         }
         return await browser.SendAsync(request, Cancel);
+    }
+
+    private static async Task<string> RequireVersionAsync(HttpResponseMessage response, HttpStatusCode expectedStatus)
+    {
+        if (response.StatusCode != expectedStatus)
+        {
+            string problem = await response.Content.ReadAsStringAsync(Cancel);
+            Assert.Fail($"Expected HTTP {(int)expectedStatus}, got {(int)response.StatusCode}. Body: {problem}");
+        }
+
+        var version = response.Headers.ETag;
+        Assert.True(version is { IsWeak: false }, $"HTTP {(int)expectedStatus} must include a strong ETag.");
+        return version.Tag;
     }
 
     private static string PathOf(Guid id) => $"{PlatformOrganizationAccess.Route}/{id}";

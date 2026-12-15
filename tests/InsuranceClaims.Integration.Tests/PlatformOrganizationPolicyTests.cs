@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Text.Json;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Api;
@@ -15,6 +16,15 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class PlatformOrganizationPolicyTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void OrganizationResponseJsonContractKeepsTheRowVersionInTheHeader()
+    {
+        var contract = JsonSerializerOptions.Web.GetTypeInfo(typeof(PlatformOrganizationDetail));
+
+        Assert.Contains(contract.Properties, property => property.Name == "organizationId" && property.Get is not null);
+        Assert.DoesNotContain(contract.Properties, property => property.Name == "rowVersion");
+    }
 
     [Fact]
     public void OrganizationDetailFilterAndListOrderingTranslateToSqlServer()

@@ -392,3 +392,9 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 - تعلیق تجاری و امنیتی هر دو نوع سازمان، وضعیت، سابقهٔ تصمیم، Audit و لغو نشست کارکنان همان سازمان را در یک تراکنش ثبت می‌کند. بررسی عضویت و وضعیت سازمان با صدور نشست و ثبت تازه هماهنگ است. خواندن شخصی با مجوز مستقل برقرار می‌ماند. ارسال مدرک شخصی تا تعیین تکلیف کار جاری متوقف است (`cases.json` نسخهٔ `0.7.0`). بازیابی به نشست یا اختیار لغوشده اثری نمی‌دهد.
 - Migrationهای `20261215200312_IndexOrganizationSessions` و `20261215200313_AddOrganizationAccessHistory` با مدل EF منطبق‌اند و تولید SQL رفت‌وبرگشت موفق بود. Release Build، ۱۲۹ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. ۴۲ سناریوی SQL در اجرای هدفمند Skip شدند.
 - علی سناریوهای واقعی را با `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` اجرا می‌کند. تصمیم و شواهد Q-039/Q-052 برای ادامهٔ کار جاری و راستی‌آزمای `IOrganizationReactivationEvidence` لازم‌اند. بازیابی تا تأمین شاهد معتبر با `409 organization_reactivation_evidence_unavailable` بسته می‌ماند.
+
+## رفع رگرسیون تسک‌های ۱۰ و ۱۲
+
+- Checkpoint `26457c2`. پیکربندی JSON برای `PlatformOrganizationDetail` با ترکیب `required` و `JsonIgnore` روی `rowVersion`، خطای `InvalidOperationException` را بازتولید کرد. پاسخ‌های ایجاد پس از ثبت تراکنش و Audit هنگام سریال‌سازی شکست می‌خوردند. در هر دو سناریوی تعلیق، Fixture پیش از کنترل وضعیت HTTP، `ETag` خالیِ پاسخ GET را می‌خواند.
+- نسخه برای کنترل هم‌زمانی داخل Backend و در هدر `ETag` باقی است. آزمون رگرسیون قرارداد JSON و پیام دقیق شکست HTTP اضافه شد. قرارداد، Migration و گیت‌های مجوز تغییری ندارند.
+- Locked Restore و Release Build موفق بودند. ۶۲ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. چهار مورد `SqlPlatformOrganizationTests` برای اجرای علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` باقی ماندند.
