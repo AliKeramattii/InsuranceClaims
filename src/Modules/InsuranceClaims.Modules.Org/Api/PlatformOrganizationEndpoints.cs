@@ -42,6 +42,8 @@ internal static partial class PlatformOrganizationEndpoints
         group.MapGet("{organizationId}/memberships", ListMembershipsAsync).WithName("ListPlatformOrganizationMemberships");
         group.MapGet("{organizationId}/memberships/{membershipId}/role-grants", ListMembershipRoleGrantsAsync)
             .WithName("ListPlatformMembershipRoleGrants");
+        group.MapGet("{organizationId}/roles/{roleId}/permissions", ListRolePermissionsAsync)
+            .WithName("ListPlatformOrganizationRolePermissions");
         group.MapPost("{organizationId:guid}/suspend", SuspendAsync).WithName("SuspendPlatformOrganization");
         group.MapPost("{organizationId:guid}/reactivate", ReactivateAsync).WithName("ReactivatePlatformOrganization");
         group.MapGet("{organizationId}/access-history", ListAccessHistoryAsync).WithName("ListPlatformOrganizationAccessHistory");

@@ -25,6 +25,117 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task RolePermissionCatalogPagesTheRequestedPolicyVersionAndAuditsEachRead()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        await using OrgDbContext org = OrgDbContext.Create(connection);
+        Broker target = data.A.Broker;
+        Broker other = data.B.Broker;
+        OrganizationRole role = new()
+        {
+            RoleId = Guid.NewGuid(), OrganizationId = target.OrganizationId,
+            RoleTypeCode = RoleTypes.Assessor, RoleState = "Active", RolePolicyVersion = 3,
+        };
+        OrganizationRole emptyRole = new()
+        {
+            RoleId = Guid.NewGuid(), OrganizationId = target.OrganizationId,
+            RoleTypeCode = RoleTypes.Operator, RoleState = "Retired", RolePolicyVersion = 1,
+        };
+        DateTimeOffset expiry = host.Clock.GetUtcNow().AddDays(-1);
+        PlatformRolePermission[] expected = Enumerable.Range(0, 51).Select(index => new PlatformRolePermission(
+            Guid.NewGuid(), $"Synthetic.RoleCatalog.{index / 2:D2}", index % 3 == 0 ? "Organization" : "Membership",
+            index % 2 + 7, index % 2 == 0, index == 0 ? expiry : null))
+            .OrderBy(x => x.OperationCode, StringComparer.Ordinal)
+            .ThenBy(x => x.PermittedResourceKind, StringComparer.Ordinal)
+            .ThenBy(x => x.PermissionPolicyVersion).ToArray();
+
+        org.AddRange(role, emptyRole);
+        org.AddRange(expected.Select(x => new Permission
+        {
+            PermissionId = x.PermissionId, OrganizationId = target.OrganizationId,
+            OperationCode = x.OperationCode, PermittedResourceKind = x.PermittedResourceKind,
+            PermissionPolicyVersion = x.PermissionPolicyVersion, DelegationEligible = x.DelegationEligible,
+        }));
+        org.AddRange(expected.Select(x => new RolePermission
+        {
+            RolePermissionId = Guid.NewGuid(), OrganizationId = target.OrganizationId,
+            RoleId = role.RoleId, RoleVersion = role.RolePolicyVersion, PermissionId = x.PermissionId,
+            EffectiveUntil = x.EffectiveUntil,
+        }));
+        org.Add(new RolePermission
+        {
+            RolePermissionId = Guid.NewGuid(), OrganizationId = target.OrganizationId,
+            RoleId = role.RoleId, RoleVersion = role.RolePolicyVersion - 1, PermissionId = expected[0].PermissionId,
+        });
+        await org.SaveChangesAsync(Cancel);
+
+        string path = PathOf(target.OrganizationId) + $"/roles/{role.RoleId}/permissions";
+        await data.GrantRoleAsync(target, RoleTypes.BrokerageAdmin, TenantOperations.ReadMembers);
+        using HttpClient administrator = await host.SignedInAsync(target.AccountId, target.MembershipId, target.OrganizationId);
+        using HttpResponseMessage denied = await administrator.GetAsync(path, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        (Guid actor, _, HttpClient browser) = await PlatformSignInAsync(host, connection);
+        using var platform = browser;
+
+        using HttpResponseMessage mismatch = await platform.GetAsync(
+            PathOf(other.OrganizationId) + $"/roles/{role.RoleId}/permissions", Cancel);
+        await AssertProblemAsync(mismatch, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage missing = await platform.GetAsync(
+            PathOf(target.OrganizationId) + $"/roles/{Guid.NewGuid()}/permissions", Cancel);
+        await AssertProblemAsync(missing, HttpStatusCode.NotFound, "resource_unavailable");
+
+        using HttpResponseMessage first = await platform.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.True(first.Headers.CacheControl?.NoStore);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Assert.Equal(target.OrganizationId, firstPage.GetProperty("organizationId").GetGuid());
+        Assert.Equal(role.RoleId, firstPage.GetProperty("roleId").GetGuid());
+        Assert.Equal(role.RoleTypeCode, firstPage.GetProperty("roleTypeCode").GetString());
+        Assert.Equal(role.RoleState, firstPage.GetProperty("roleState").GetString());
+        Assert.Equal(role.RolePolicyVersion, firstPage.GetProperty("rolePolicyVersion").GetInt32());
+        Assert.Equal(2, firstPage.GetProperty("nextPage").GetInt32());
+        Assert.Equal(50, firstPage.GetProperty("items").GetArrayLength());
+
+        using HttpResponseMessage second = await platform.GetAsync(path + "?page=2", Cancel);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextPage").ValueKind);
+        Assert.Single(secondPage.GetProperty("items").EnumerateArray());
+        var returned = firstPage.GetProperty("items").EnumerateArray().Concat(secondPage.GetProperty("items").EnumerateArray())
+            .Select(x => x.Deserialize<PlatformRolePermission>(JsonSerializerOptions.Web));
+        Assert.Equal(expected, returned);
+
+        using HttpResponseMessage empty = await platform.GetAsync(
+            PathOf(target.OrganizationId) + $"/roles/{emptyRole.RoleId}/permissions", Cancel);
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        JsonElement emptyPage = await ReadBodyAsync(empty);
+        Assert.Equal("Retired", emptyPage.GetProperty("roleState").GetString());
+        Assert.Empty(emptyPage.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, emptyPage.GetProperty("nextPage").ValueKind);
+
+        await using AudDbContext audit = AudDbContext.Create(connection);
+        AuditEnvelope[] observations = await audit.AuditEnvelopes.IgnoreQueryFilters()
+            .Where(x => x.ActionCode == "PlatformOrganization.ReadRolePermissions"
+                && (x.ActorAccountId == actor || x.ResourceId == role.RoleId))
+            .ToArrayAsync(Cancel);
+        Assert.Equal(3, observations.Length);
+        Assert.Equal(2, observations.Count(x => x.ResourceId == role.RoleId));
+        Assert.Single(observations, x => x.ResourceId == emptyRole.RoleId);
+        Assert.Equal(3, observations.Select(x => x.CorrelationId).Distinct().Count());
+        Assert.All(observations, x =>
+        {
+            Assert.Equal(actor, x.ActorAccountId);
+            Assert.Equal(target.TenantId, x.OwnerTenantId);
+            Assert.Equal("OrganizationRole", x.ResourceKind);
+            Assert.Equal("B", x.EvidenceClass);
+            Assert.Equal("SensitiveAccess", x.AuditKind);
+            Assert.False(string.IsNullOrWhiteSpace(x.CorrelationId));
+        });
+    }
+
+    [Fact]
     public async Task MembershipDirectoryScopesCurrentRolesAndAccountsAndAuditsEachPage()
     {
         string connection = schema.RequireConnectionString();

@@ -19,6 +19,58 @@ public sealed class PlatformOrganizationPolicyTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void RolePermissionCatalogScopesTheRoleAndPolicyVersionInSqlServer()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        string sql = PlatformOrganizationEndpoints.RolePermissionPage(database, Guid.NewGuid(), Guid.NewGuid(), 2, 2)
+            .ToQueryString();
+
+        Assert.Contains("[Org_RolePermission]", sql, StringComparison.Ordinal);
+        Assert.Contains("[Org_Permission]", sql, StringComparison.Ordinal);
+        Assert.Matches(@"WHERE \[\w+\]\.\[OrganizationId\] = \S+ AND \[\w+\]\.\[RoleId\] = \S+ AND \[\w+\]\.\[RoleVersion\] =", sql);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[OperationCode\], \[\w+\]\.\[PermittedResourceKind\], \[\w+\]\.\[PermissionPolicyVersion\], \[\w+\]\.\[PermissionId\]", sql);
+        Assert.Contains("OFFSET", sql, StringComparison.Ordinal);
+        Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RolePermissionCatalogChecksPlatformMfaAndInputBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ConfigureServices = services => services.AddScoped(_ => new OrgDbContext(new DbContextOptions<OrgDbContext>())),
+        });
+        Guid organization = Guid.NewGuid();
+        Guid role = Guid.NewGuid();
+        string root = PlatformOrganizationAccess.Route;
+        string path = $"{root}/{organization}/roles/{role}/permissions";
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        using HttpClient password = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid(), platformAuthLevel: AuthLevels.Password);
+        using HttpClient platform = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid());
+
+        using HttpResponseMessage challenge = await anonymous.GetAsync(path, Cancel);
+        await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+        using HttpResponseMessage denied = await member.GetAsync(path, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        using HttpResponseMessage missingMfa = await password.GetAsync(path, Cancel);
+        await AssertProblemAsync(missingMfa, HttpStatusCode.Forbidden, "access_denied");
+
+        foreach (string page in new[] { "0", "-1", "42949673", "invalid" })
+        {
+            using HttpResponseMessage invalid = await platform.GetAsync(path + "?page=" + page, Cancel);
+            await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, "invalid_request");
+        }
+        using HttpResponseMessage invalidOrganization = await platform.GetAsync($"{root}/invalid/roles/{role}/permissions", Cancel);
+        await AssertProblemAsync(invalidOrganization, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage invalidRole = await platform.GetAsync($"{root}/{organization}/roles/{Guid.Empty}/permissions", Cancel);
+        await AssertProblemAsync(invalidRole, HttpStatusCode.NotFound, "resource_unavailable");
+    }
+
+    [Fact]
     public void RoleGrantHistoryScopesBothIdentifiersAndPagesStoredGrantsInSqlServer()
     {
         using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");

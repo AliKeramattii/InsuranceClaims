@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -97,6 +97,39 @@
             "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
             "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
               "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformMembershipRoleGrant"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
+    "/api/platform/organizations/{organizationId}/roles/{roleId}/permissions": {
+      "get": {
+        "operationId": "ListPlatformOrganizationRolePermissions",
+        "summary": "List permission definitions linked to the current policy version of an organization role",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. The catalog includes recorded links for the role's current policy version, including links with a past effectiveUntil. It describes the stored role definition and has no effect on authorization. Results are ordered by operation code, resource kind, permission policy version, then permission ID, all ascending. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"$ref":"#/components/parameters/AccessOrganizationId"},
+          {"name":"roleId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
+          {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The role definition and up to 50 permission links. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["organizationId","roleId","roleTypeCode","roleState","rolePolicyVersion","items","nextPage"],"properties":{
+              "organizationId":{"type":"string","format":"uuid"},
+              "roleId":{"type":"string","format":"uuid"},
+              "roleTypeCode":{"type":"string"},
+              "roleState":{"enum":["Active","Retired"]},
+              "rolePolicyVersion":{"type":"integer","format":"int32"},
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformRolePermission"}},
               "nextPage":{"type":["integer","null"],"minimum":2}
             }}}}
           },
@@ -602,6 +635,18 @@
       }
     },
     "schemas": {
+      "PlatformRolePermission": {
+        "type": "object",
+        "required": ["permissionId","operationCode","permittedResourceKind","permissionPolicyVersion","delegationEligible","effectiveUntil"],
+        "properties": {
+          "permissionId":{"type":"string","format":"uuid"},
+          "operationCode":{"type":"string"},
+          "permittedResourceKind":{"type":"string"},
+          "permissionPolicyVersion":{"type":"integer","format":"int32"},
+          "delegationEligible":{"type":"boolean","description":"Eligibility recorded on the permission definition. Delegation still requires its own authorization."},
+          "effectiveUntil":{"type":["string","null"],"format":"date-time","description":"Recorded expiry of this role-permission link."}
+        }
+      },
       "PlatformMembershipRoleGrant": {
         "type": "object",
         "required": ["membershipId","roleGrantId","roleId","roleTypeCode","grantState","effectiveFrom","effectiveUntil","grantEvidence","revocationEvidence"],
