@@ -1,6 +1,8 @@
 using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Aud.Reading;
 using InsuranceClaims.Modules.Aud.Writing;
 using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -23,6 +25,7 @@ public static class AudModule
         services.AddScoped<IAuditHistory, AuditTrail>();
         services.AddScoped<IResourceActivity, AuditTrail>();
         services.AddScoped<IDisclosureAudit, AuditTrail>();
+        services.AddScoped<IMembershipRoleGrantAudit, MembershipRoleGrantAudit>();
         return services;
     }
 

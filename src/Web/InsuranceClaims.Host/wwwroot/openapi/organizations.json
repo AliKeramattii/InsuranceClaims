@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -69,6 +69,34 @@
             "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
             "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
               "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformOrganizationMembership"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
+    "/api/platform/organizations/{organizationId}/memberships/{membershipId}/role-grants": {
+      "get": {
+        "operationId": "ListPlatformMembershipRoleGrants",
+        "summary": "List recorded role grants for a membership of the specified organization",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. Includes inactive grant records in descending effectiveFrom order, with null last and roleGrantId descending as the tie-breaker. Grant and revocation evidence comes from matching committed audit entries and is null where the evidence is absent. Effective dates are the recorded validity period. Each successful read is audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"$ref":"#/components/parameters/AccessOrganizationId"},
+          {"name":"membershipId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
+          {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 recorded grants. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformMembershipRoleGrant"}},
               "nextPage":{"type":["integer","null"],"minimum":2}
             }}}}
           },
@@ -574,6 +602,30 @@
       }
     },
     "schemas": {
+      "PlatformMembershipRoleGrant": {
+        "type": "object",
+        "required": ["membershipId","roleGrantId","roleId","roleTypeCode","grantState","effectiveFrom","effectiveUntil","grantEvidence","revocationEvidence"],
+        "properties": {
+          "membershipId":{"type":"string","format":"uuid"},
+          "roleGrantId":{"type":"string","format":"uuid"},
+          "roleId":{"type":"string","format":"uuid"},
+          "roleTypeCode":{"type":"string","description":"Recorded organization role name code."},
+          "grantState":{"enum":["Active","Suspended","Revoked","Expired"],"description":"Stored grant state."},
+          "effectiveFrom":{"type":["string","null"],"format":"date-time"},
+          "effectiveUntil":{"type":["string","null"],"format":"date-time"},
+          "grantEvidence":{"$ref":"#/components/schemas/RoleGrantAuditEvent"},
+          "revocationEvidence":{"$ref":"#/components/schemas/RoleGrantAuditEvent"}
+        }
+      },
+      "RoleGrantAuditEvent": {
+        "type": ["object","null"],
+        "required": ["occurredAt","actorAccountId","serviceActor"],
+        "properties": {
+          "occurredAt":{"type":"string","format":"date-time","description":"UTC event timestamp from the audit record."},
+          "actorAccountId":{"type":["string","null"],"format":"uuid"},
+          "serviceActor":{"type":["string","null"]}
+        }
+      },
       "PlatformOrganizationMembership": {
         "type": "object",
         "required": ["membershipId","accountId","loginIdentifier","state","roles","effectiveFrom","effectiveUntil"],

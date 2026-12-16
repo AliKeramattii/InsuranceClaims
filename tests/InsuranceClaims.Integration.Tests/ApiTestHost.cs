@@ -223,10 +223,11 @@ internal sealed class ApiTestHost : IAsyncDisposable
     /// <summary>
     /// A principal without any session record, for refusals that must happen before data access.
     /// </summary>
-    internal async Task<HttpClient> SignedInWithoutDatabaseAsync(Guid accountId, Guid? membershipId, Guid? platformGrantId = null)
+    internal async Task<HttpClient> SignedInWithoutDatabaseAsync(Guid accountId, Guid? membershipId, Guid? platformGrantId = null,
+        string platformAuthLevel = AuthLevels.Mfa)
     {
         string reference = Guid.NewGuid().ToString("N");
-        app.Services.GetRequiredService<TestSessions>().Items[reference] = (accountId, membershipId, platformGrantId);
+        app.Services.GetRequiredService<TestSessions>().Items[reference] = (accountId, membershipId, platformGrantId, platformAuthLevel);
         HttpClient client = Anonymous();
         client.DefaultRequestHeaders.Add(TestHeader, reference);
         await AddCsrfTokenAsync(client);
@@ -312,7 +313,8 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     private sealed class TestSessions
     {
-        public ConcurrentDictionary<string, (Guid AccountId, Guid? MembershipId, Guid? PlatformGrantId)> Items { get; } = new();
+        public ConcurrentDictionary<string, (Guid AccountId, Guid? MembershipId, Guid? PlatformGrantId, string PlatformAuthLevel)>
+            Items { get; } = new();
     }
 
     private sealed class TestSignInHandler(
@@ -339,7 +341,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
             {
                 claims.Add(new(SessionClaimTypes.PlatformGrantId, platformGrantId.ToString()));
                 claims.Add(new(SessionClaimTypes.SessionId, reference));
-                claims.Add(new(SessionClaimTypes.AuthLevel, AuthLevels.Mfa));
+                claims.Add(new(SessionClaimTypes.AuthLevel, session.PlatformAuthLevel));
             }
 
             ClaimsPrincipal principal = new(new ClaimsIdentity(claims, Scheme.Name));

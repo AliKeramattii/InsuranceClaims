@@ -525,6 +525,14 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         JsonElement insurerMember = Assert.Single((await ReadBodyAsync(insurerMembers)).GetProperty("items").EnumerateArray());
         Assert.Equal(candidate.AccountId, insurerMember.GetProperty("accountId").GetGuid());
         Assert.Equal(RoleTypes.InsuranceCompanyAdmin, Assert.Single(insurerMember.GetProperty("roles").EnumerateArray()).GetString());
+        Guid insurerMembershipId = insurerMember.GetProperty("membershipId").GetGuid();
+        using HttpResponseMessage roleHistory = await browser.GetAsync(
+            PathOf(insurerId) + $"/memberships/{insurerMembershipId}/role-grants", Cancel);
+        Assert.Equal(HttpStatusCode.OK, roleHistory.StatusCode);
+        JsonElement initialGrant = Assert.Single((await ReadBodyAsync(roleHistory)).GetProperty("items").EnumerateArray());
+        Assert.Equal(grantId, initialGrant.GetProperty("roleGrantId").GetGuid());
+        Assert.Equal(actor, initialGrant.GetProperty("grantEvidence").GetProperty("actorAccountId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, initialGrant.GetProperty("revocationEvidence").ValueKind);
 
         Guid first = tenants.A.Broker.OrganizationId;
         Guid second = tenants.B.Broker.OrganizationId;

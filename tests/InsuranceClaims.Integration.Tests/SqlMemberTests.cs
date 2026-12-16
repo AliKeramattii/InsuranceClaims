@@ -1,3 +1,4 @@
+using System.Data.SqlTypes;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,10 +6,12 @@ using InsuranceClaims.Host.Bootstrap;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
+using InsuranceClaims.Modules.Org.Api;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
@@ -26,6 +29,117 @@ public sealed class SqlMemberTests(SqlSchemaFixture schema)
     private const string Members = "/api/members";
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task PlatformRoleGrantHistoryPagesStoredGrantsAndUsesOnlyMatchingAuditEvidence()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Broker target = s.Data.A.Broker;
+        Broker other = s.Data.B.Broker;
+        using HttpClient admin = await s.AdministratorAsync(s.Data.A);
+        (_, Guid membershipId) = await s.AddedAsync(admin, RoleTypes.Broker);
+        string version = await ETagAsync(admin, membershipId);
+        using HttpResponseMessage change = await admin.PutIfMatchAsync(
+            $"{Members}/{membershipId}/roles", new { roles = new[] { RoleTypes.Assessor } }, version);
+        Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+
+        await using OrgDbContext org = OrgDbContext.Create(s.ConnectionString);
+        MembershipRoleGrant[] written = await org.MembershipRoleGrants.AsNoTracking()
+            .Where(x => x.OrganizationId == target.OrganizationId && x.MembershipId == membershipId).ToArrayAsync(Cancel);
+        MembershipRoleGrant revoked = Assert.Single(written, x => x.GrantState == "Revoked");
+        MembershipRoleGrant active = Assert.Single(written, x => x.GrantState == "Active");
+        MembershipRoleGrant[] older = Enumerable.Range(0, 49).Select(index => new MembershipRoleGrant
+        {
+            OrganizationId = target.OrganizationId, MembershipId = membershipId, RoleGrantId = Guid.NewGuid(),
+            RoleId = active.RoleId, GrantState = index == 0 ? "Suspended" : "Expired",
+            EffectiveFrom = index == 0 ? null : Now,
+            EffectiveUntil = index == 0 ? null : Now.AddDays(1),
+        }).ToArray();
+        org.AddRange(older);
+        await using (var transaction = await org.Database.BeginTransactionAsync(Cancel))
+        {
+            await org.SaveChangesAsync(Cancel);
+            await using var services = s.Host.Services.CreateAsyncScope();
+            IAuditTrail audit = services.ServiceProvider.GetRequiredService<IAuditTrail>();
+            await audit.AppendAsync(transaction.GetDbTransaction(),
+                new AuditEffect("RoleGrant.Grant", other.AccountId, other.TenantId, other.OrganizationId, "RoleGrant", older[0].RoleGrantId)
+                { AuditKind = "SecurityAdministration" }, Cancel);
+            await audit.AppendAsync(transaction.GetDbTransaction(),
+                new AuditEffect("Admin.GrantMemberAdministration", null, target.TenantId, target.OrganizationId, "RoleGrant", older[1].RoleGrantId)
+                { AuditKind = "SecurityAdministration", ServiceActor = "MemberAdministrationCommand" }, Cancel);
+            await transaction.CommitAsync(Cancel);
+        }
+
+        string path = $"{PlatformOrganizationAccess.Route}/{target.OrganizationId}/memberships/{membershipId}/role-grants";
+        using HttpResponseMessage denied = await admin.GetAsync(path, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+        (Guid actor, _, HttpClient browser) = await SqlPlatformOrganizationTests.PlatformSignInAsync(s.Host, s.ConnectionString);
+        using var platform = browser;
+        using HttpResponseMessage mismatch = await platform.GetAsync(
+            $"{PlatformOrganizationAccess.Route}/{other.OrganizationId}/memberships/{membershipId}/role-grants", Cancel);
+        await AssertProblemAsync(mismatch, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage missing = await platform.GetAsync(
+            $"{PlatformOrganizationAccess.Route}/{target.OrganizationId}/memberships/{Guid.NewGuid()}/role-grants", Cancel);
+        await AssertProblemAsync(missing, HttpStatusCode.NotFound, "resource_unavailable");
+
+        using HttpResponseMessage first = await platform.GetAsync(path, Cancel);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.True(first.Headers.CacheControl?.NoStore);
+        JsonElement firstPage = await ReadBodyAsync(first);
+        Assert.Equal(2, firstPage.GetProperty("nextPage").GetInt32());
+        Assert.Equal(50, firstPage.GetProperty("items").GetArrayLength());
+        using HttpResponseMessage second = await platform.GetAsync(path + "?page=2", Cancel);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        JsonElement secondPage = await ReadBodyAsync(second);
+        Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextPage").ValueKind);
+        Assert.Single(secondPage.GetProperty("items").EnumerateArray());
+        using HttpResponseMessage empty = await platform.GetAsync(path + "?page=3", Cancel);
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        Assert.Empty((await ReadBodyAsync(empty)).GetProperty("items").EnumerateArray());
+
+        PlatformMembershipRoleGrant[] returned = firstPage.GetProperty("items").EnumerateArray()
+            .Concat(secondPage.GetProperty("items").EnumerateArray())
+            .Select(x => x.Deserialize<PlatformMembershipRoleGrant>(JsonSerializerOptions.Web)!).ToArray();
+        MembershipRoleGrant[] expected = written.Concat(older)
+            .OrderByDescending(x => x.EffectiveFrom).ThenByDescending(x => new SqlGuid(x.RoleGrantId)).ToArray();
+        Assert.Equal(expected.Select(x => x.RoleGrantId), returned.Select(x => x.RoleGrantId));
+        foreach ((MembershipRoleGrant recorded, PlatformMembershipRoleGrant item) in expected.Zip(returned))
+        {
+            Assert.Equal(membershipId, item.MembershipId);
+            Assert.Equal(recorded.RoleId, item.RoleId);
+            Assert.Equal(recorded.RoleId == active.RoleId ? RoleTypes.Assessor : RoleTypes.Broker, item.RoleTypeCode);
+            Assert.Equal(recorded.GrantState, item.GrantState);
+            Assert.Equal(recorded.EffectiveFrom, item.EffectiveFrom);
+            Assert.Equal(recorded.EffectiveUntil, item.EffectiveUntil);
+        }
+
+        List<AuditEnvelope> changes = await s.Data.AuditAsync(s.Data.A);
+        foreach (PlatformMembershipRoleGrant item in returned)
+        {
+            AuditEnvelope? grant = changes.SingleOrDefault(x => x.ResourceId == item.RoleGrantId && x.ActionCode == "RoleGrant.Grant");
+            AuditEnvelope? revocation = changes.SingleOrDefault(x => x.ResourceId == item.RoleGrantId && x.ActionCode == "RoleGrant.Revoke");
+            Assert.Equal(grant is null ? null : new RoleGrantAuditEvent(grant.OccurredAt, target.AccountId, null), item.GrantEvidence);
+            Assert.Equal(revocation is null ? null : new RoleGrantAuditEvent(revocation.OccurredAt, target.AccountId, null), item.RevocationEvidence);
+        }
+        Assert.NotNull(Assert.Single(returned, x => x.RoleGrantId == revoked.RoleGrantId).RevocationEvidence);
+        Assert.NotNull(Assert.Single(returned, x => x.RoleGrantId == active.RoleGrantId).GrantEvidence);
+
+        await using AudDbContext observations = AudDbContext.Create(s.ConnectionString);
+        AuditEnvelope[] reads = await observations.AuditEnvelopes.IgnoreQueryFilters()
+            .Where(x => x.ActionCode == "PlatformOrganization.ListMembershipRoleGrants"
+                && (x.ActorAccountId == actor || x.ResourceId == membershipId)).ToArrayAsync(Cancel);
+        Assert.Equal(3, reads.Length);
+        Assert.Equal(3, reads.Select(x => x.CorrelationId).Distinct().Count());
+        Assert.All(reads, x =>
+        {
+            Assert.Equal(actor, x.ActorAccountId);
+            Assert.Equal(target.TenantId, x.OwnerTenantId);
+            Assert.Equal(membershipId, x.ResourceId);
+            Assert.Equal("Membership", x.ResourceKind);
+            Assert.Equal("B", x.EvidenceClass);
+            Assert.Equal("SensitiveAccess", x.AuditKind);
+        });
+    }
 
     [Fact]
     public async Task AnAddedMember_HasTheRoles_CanWork_AndEveryGrantIsAudited()
