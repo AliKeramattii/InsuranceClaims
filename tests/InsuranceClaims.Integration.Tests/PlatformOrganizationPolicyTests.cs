@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Org.Api;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.AspNetCore.Http;
@@ -17,6 +18,74 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class PlatformOrganizationPolicyTests
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void StaffAccountDirectoryProjectsOnlyAccountMetadataWithAStaffCredential()
+    {
+        using IamDbContext database = IamDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        var directory = StaffAccountDirectory.StaffAccountSummaries(database);
+        string page = directory.OrderBy(x => x.AccountId).Skip(50).Take(51).ToQueryString();
+        Guid accountId = Guid.NewGuid();
+        string detail = directory.Where(x => x.AccountId == accountId).ToQueryString();
+
+        Assert.Contains("[Iam_StaffCredential]", page, StringComparison.Ordinal);
+        Assert.Contains("EXISTS", page, StringComparison.Ordinal);
+        Assert.Contains("[AccountStatus]", page, StringComparison.Ordinal);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[AccountId\]", page);
+        Assert.Contains("FETCH NEXT", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("PasswordVerifier", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("SecurityGeneration", page, StringComparison.Ordinal);
+        Assert.Matches(@"\[\w+\]\.\[AccountId\] =", detail);
+    }
+
+    [Fact]
+    public void AccountMembershipDirectoryScopesTheAccountAndPagesItsOrganizationRecords()
+    {
+        using OrgDbContext database = OrgDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True");
+        string sql = PlatformOrganizationEndpoints.AccountMembershipPage(database, Guid.NewGuid(), 2).ToQueryString();
+
+        Assert.Contains("[Org_Membership]", sql, StringComparison.Ordinal);
+        Assert.Contains("[Org_Organization]", sql, StringComparison.Ordinal);
+        Assert.Matches(@"WHERE \[\w+\]\.\[AccountId\] =", sql);
+        Assert.Matches(@"ORDER BY \[\w+\]\.\[EffectiveFrom\], \[\w+\]\.\[MembershipId\]", sql);
+        Assert.Contains("FETCH NEXT", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AccountDirectoriesRequirePlatformMfaAndValidateInputBeforeLookup()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            ConfigureServices = services => services.AddScoped(_ => new OrgDbContext(new DbContextOptions<OrgDbContext>())),
+        });
+        const string root = "/api/platform/accounts";
+        string detail = $"{root}/{Guid.NewGuid()}/memberships";
+        using HttpClient anonymous = host.Anonymous();
+        using HttpClient member = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), Guid.NewGuid());
+        using HttpClient password = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid(), platformAuthLevel: AuthLevels.Password);
+        using HttpClient platform = await host.SignedInWithoutDatabaseAsync(
+            Guid.NewGuid(), membershipId: null, platformGrantId: Guid.NewGuid());
+
+        foreach (string path in new[] { root, detail })
+        {
+            using HttpResponseMessage challenge = await anonymous.GetAsync(path, Cancel);
+            await AssertProblemAsync(challenge, HttpStatusCode.Unauthorized, "authentication_required");
+            using HttpResponseMessage denied = await member.GetAsync(path, Cancel);
+            await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+            using HttpResponseMessage missingMfa = await password.GetAsync(path, Cancel);
+            await AssertProblemAsync(missingMfa, HttpStatusCode.Forbidden, "access_denied");
+            foreach (string page in new[] { "0", "-1", "42949673", "invalid" })
+            {
+                using HttpResponseMessage invalid = await platform.GetAsync(path + "?page=" + page, Cancel);
+                await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, "invalid_request");
+            }
+        }
+
+        using HttpResponseMessage invalidAccount = await platform.GetAsync($"{root}/invalid/memberships", Cancel);
+        await AssertProblemAsync(invalidAccount, HttpStatusCode.NotFound, "resource_unavailable");
+    }
 
     [Fact]
     public void RolePermissionCatalogScopesTheRoleAndPolicyVersionInSqlServer()

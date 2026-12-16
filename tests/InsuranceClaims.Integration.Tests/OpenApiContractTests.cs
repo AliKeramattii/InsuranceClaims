@@ -95,6 +95,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/organization", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/organizations", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/platform/accounts", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/organization-relationships", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/brand", StringComparison.Ordinal))
             {
@@ -173,6 +174,7 @@ public sealed class OpenApiContractTests
                     .Replace("{domainId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{attachmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{membershipId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                    .Replace("{accountId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{organizationId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{delegationId}", Guid.NewGuid().ToString(), StringComparison.Ordinal));
 

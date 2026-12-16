@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace InsuranceClaims.Modules.Iam.Authentication;
 
 /// <remarks>The database is taken from <c>services</c> only when used, as in <see cref="StaffPasswordReset"/>.</remarks>
-internal sealed class StaffAccountDirectory(IServiceProvider services) : IStaffAccountDirectory
+internal sealed class StaffAccountDirectory(IServiceProvider services) : IStaffAccountDirectory, IPlatformStaffAccountDirectory
 {
     private const string Active = "Active";
 
@@ -69,4 +69,39 @@ internal sealed class StaffAccountDirectory(IServiceProvider services) : IStaffA
             .GroupBy(x => x.AccountId)
             .ToDictionary(x => x.Key, x => x.Select(c => c.LoginIdentifierKey).Order(StringComparer.Ordinal).First());
     }
+
+    public async Task<IReadOnlyList<PlatformStaffAccount>> ListAsync(int offset, int limit, CancellationToken cancellationToken)
+    {
+        PlatformStaffAccount[] accounts = await StaffAccountSummaries(Accounts)
+            .OrderBy(x => x.AccountId).Skip(offset).Take(limit).ToArrayAsync(cancellationToken);
+        if (accounts.Length == 0)
+        {
+            return accounts;
+        }
+
+        var logins = await FindLoginsAsync([.. accounts.Select(x => x.AccountId)], cancellationToken);
+        return [.. accounts.Select(x => x with { LoginIdentifier = logins.GetValueOrDefault(x.AccountId) })];
+    }
+
+    public async Task<PlatformStaffAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        PlatformStaffAccount? account = await StaffAccountSummaries(Accounts)
+            .SingleOrDefaultAsync(x => x.AccountId == accountId, cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var logins = await FindLoginsAsync([accountId], cancellationToken);
+        return account with { LoginIdentifier = logins.GetValueOrDefault(accountId) };
+    }
+
+    internal static IQueryable<PlatformStaffAccount> StaffAccountSummaries(IamDbContext database) =>
+        database.Accounts.AsNoTracking()
+            .Where(account => database.StaffCredentials.Any(credential => credential.AccountId == account.AccountId))
+            .Select(account => new PlatformStaffAccount
+            {
+                AccountId = account.AccountId,
+                AccountStatus = account.AccountStatus,
+            });
 }

@@ -25,6 +25,12 @@ internal static partial class PlatformOrganizationEndpoints
 
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
+        var accounts = endpoints.MapGroup("/api/platform/accounts")
+            .RequireAuthorization(PlatformOrganizationAccess.Policy)
+            .WithMetadata(new RequiresSessionMetadata());
+        accounts.MapGet("", ListStaffAccountsAsync).WithName("ListPlatformStaffAccounts");
+        accounts.MapGet("{accountId}/memberships", ListAccountMembershipsAsync).WithName("ListPlatformStaffAccountMemberships");
+
         var relationships = endpoints.MapGroup("/api/platform/organization-relationships")
             .RequireAuthorization(PlatformOrganizationAccess.Policy)
             .WithMetadata(new RequiresSessionMetadata());

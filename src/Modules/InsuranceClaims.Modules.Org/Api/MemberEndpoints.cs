@@ -568,15 +568,16 @@ internal static class MemberEndpoints
 
     internal static async Task<ILookup<Guid, string>> RolesOfAsync(
         OrgDbContext database,
-        Guid organizationId,
+        Guid? organizationId,
         Guid[] membershipIds,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var rows = await (
             from grant in database.MembershipRoleGrants
-            join role in database.OrganizationRoles on grant.RoleId equals role.RoleId
-            where grant.OrganizationId == organizationId
+            join role in database.OrganizationRoles on new { grant.OrganizationId, grant.RoleId }
+                equals new { role.OrganizationId, role.RoleId }
+            where (organizationId == null || grant.OrganizationId == organizationId)
                 && membershipIds.Contains(grant.MembershipId)
                 && grant.GrantState == Active
                 && grant.EffectiveFrom != null && grant.EffectiveFrom <= now

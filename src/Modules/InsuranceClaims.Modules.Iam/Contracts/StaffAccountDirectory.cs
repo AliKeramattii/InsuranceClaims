@@ -19,3 +19,18 @@ public interface IStaffAccountDirectory
     Task<IReadOnlyDictionary<Guid, string>> FindLoginsAsync(
         IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken);
 }
+
+/// <summary>Account summaries for the authorized platform directory.</summary>
+public interface IPlatformStaffAccountDirectory
+{
+    Task<IReadOnlyList<PlatformStaffAccount>> ListAsync(int offset, int limit, CancellationToken cancellationToken);
+
+    Task<PlatformStaffAccount?> FindAsync(Guid accountId, CancellationToken cancellationToken);
+}
+
+public sealed record PlatformStaffAccount
+{
+    public required Guid AccountId { get; init; }
+    public required string AccountStatus { get; init; }
+    public string? LoginIdentifier { get; init; }
+}

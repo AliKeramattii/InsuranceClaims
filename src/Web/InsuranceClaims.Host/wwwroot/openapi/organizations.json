@@ -2,10 +2,61 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
+    "/api/platform/accounts": {
+      "get": {
+        "operationId": "ListPlatformStaffAccounts",
+        "summary": "List staff accounts for platform administration",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. Lists each account with a recorded staff credential once, including accounts whose staff credentials have been revoked. A login is shown only when an unrevoked staff credential exists. Results are ordered by accountId ascending. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"$ref":"#/components/parameters/PlatformDirectoryPage"}],
+        "responses": {
+          "200": {
+            "description": "Up to 50 staff accounts. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformStaffAccount"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
+    "/api/platform/accounts/{accountId}/memberships": {
+      "get": {
+        "operationId": "ListPlatformStaffAccountMemberships",
+        "summary": "List the organization memberships of one staff account",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. Shows stored memberships of the requested staff account across organizations, with currently effective organization role grants. Memberships are ordered by effectiveFrom ascending with null first, then by membershipId ascending. An ID without a staff account record returns 404. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [
+          {"name":"accountId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
+          {"$ref":"#/components/parameters/PlatformDirectoryPage"}
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested staff account and up to 50 of its memberships. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["account","items","nextPage"],"properties":{
+              "account":{"$ref":"#/components/schemas/PlatformStaffAccount"},
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformAccountMembership"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
     "/api/platform/organizations": {
       "get": {
         "operationId": "ListPlatformOrganizations",
@@ -597,6 +648,7 @@
   },
   "components": {
     "parameters": {
+      "PlatformDirectoryPage": {"name":"page","in":"query","schema":{"type":"integer","format":"int32","minimum":1,"maximum":42949672,"default":1}},
       "AccessOrganizationId": {"name":"organizationId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},
       "AccessCsrf": {"name":"X-CSRF-TOKEN","in":"header","required":true,"schema":{"type":"string"}},
       "AccessIfMatch": {"name":"If-Match","in":"header","required":true,"description":"Current strong organization ETag.","schema":{"type":"string"}},
@@ -635,6 +687,29 @@
       }
     },
     "schemas": {
+      "PlatformStaffAccount": {
+        "type": "object",
+        "required": ["accountId","accountStatus","loginIdentifier"],
+        "properties": {
+          "accountId":{"type":"string","format":"uuid"},
+          "accountStatus":{"enum":["Active","Suspended","Inactive"]},
+          "loginIdentifier":{"type":["string","null"],"description":"The first unrevoked staff sign-in identifier in ordinal order."}
+        }
+      },
+      "PlatformAccountMembership": {
+        "type": "object",
+        "required": ["membershipId","organizationId","organizationType","organizationName","state","roles","effectiveFrom","effectiveUntil"],
+        "properties": {
+          "membershipId":{"type":"string","format":"uuid"},
+          "organizationId":{"type":"string","format":"uuid"},
+          "organizationType":{"enum":["Brokerage","InsuranceCompany"]},
+          "organizationName":{"type":"string"},
+          "state":{"enum":["Active","Suspended","Inactive"]},
+          "roles":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+          "effectiveFrom":{"type":["string","null"],"format":"date-time"},
+          "effectiveUntil":{"type":["string","null"],"format":"date-time"}
+        }
+      },
       "PlatformRolePermission": {
         "type": "object",
         "required": ["permissionId","operationCode","permittedResourceKind","permissionPolicyVersion","delegationEligible","effectiveUntil"],
