@@ -63,4 +63,8 @@ internal sealed class CaseDirectory(CaseDbContext database, ICurrentTenant tenan
         return await database.CaseParties.CountAsync(
             x => x.CaseId == caseId && wanted.Contains(x.PartyId), cancellationToken) == wanted.Length;
     }
+
+    public Task<bool> HasPolicySlotAsync(Guid caseId, CasePolicySlot slot, CancellationToken cancellationToken) =>
+        database.CaseInsurancePolicies.AnyAsync(x => x.CaseId == caseId
+            && x.Side == slot.Side && x.Coverage == slot.Coverage, cancellationToken);
 }

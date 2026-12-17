@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Assessment API",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session; nothing in a request selects a tenant. Session, antiforgery token, ETag/If-Match and Idempotency-Key work as in cases.json. An assessor reaches a case only through an open offer or an own active assignment. The ETag of an assignment also covers its report. Every change is committed with its audit record. Nothing here has a financial or payment effect, and there is no bodily-injury estimate. Examples are invented."
   },
   "paths": {
@@ -1102,7 +1102,7 @@
             }
           },
           "409": {
-            "description": "code assignment_not_active, case_not_open or bodily_assessment_unavailable",
+            "description": "code assignment_not_active, case_not_open, bodily_assessment_unavailable or assessor_ineligible",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1165,7 +1165,7 @@
           "Assessor"
         ],
         "summary": "Submit the draft; the assignment ends",
-        "description": "Send {}. The amount is required. Afterwards the assessor no longer sees the case or its files.",
+        "description": "Send {}. Requires an estimate and current assessor eligibility. The submitted report records the exact scanned versions of the assessor's own assignment attachments. Submission ends active case and file access.",
         "parameters": [
           {
             "$ref": "#/components/parameters/AssignmentId"
@@ -1218,7 +1218,7 @@
             }
           },
           "409": {
-            "description": "code assignment_not_active, case_not_open, bodily_assessment_unavailable, assessment_waiting_for_documents, report_not_draft, report_incomplete or attachment_not_available",
+            "description": "code assignment_not_active, case_not_open, bodily_assessment_unavailable, assessor_ineligible, assessment_waiting_for_documents, report_not_draft, report_incomplete or attachment_not_available",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1281,7 +1281,7 @@
           "Broker"
         ],
         "summary": "Approve the submitted version",
-        "description": "Send {}. Approval has no payment or claim effect.",
+        "description": "Send {}. Approval checks that the pinned evidence is still available and only changes the assessment. A historical submission with attachments that predate version pinning can be returned for correction and resubmission.",
         "parameters": [
           {
             "$ref": "#/components/parameters/AssignmentId"
@@ -1338,7 +1338,7 @@
             }
           },
           "409": {
-            "description": "code report_version_not_submitted, case_not_open or bodily_assessment_unavailable",
+            "description": "code report_version_not_submitted, case_not_open, bodily_assessment_unavailable or attachment_not_available",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2215,6 +2215,20 @@
               "format": "uuid"
             }
           },
+          "attachmentVersions": {
+            "type": "array",
+            "description": "Exact file version identifiers captured on submission. Draft and historical unpinned links are represented by attachmentIds.",
+            "items": {
+              "type": "object",
+              "required": ["documentId", "documentVersionId"],
+              "properties": {
+                "documentId": { "type": "string", "format": "uuid" },
+                "documentVersionId": { "type": "string", "format": "uuid" }
+              }
+            }
+          },
+          "submittedByAccountId": { "type": "string", "format": "uuid", "description": "Recorded submitter in the brokerage review view." },
+          "reviewedByAccountId": { "type": "string", "format": "uuid", "description": "Recorded reviewer in the brokerage review view." },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -2235,6 +2249,7 @@
           "versionNumber",
           "state",
           "attachmentIds",
+          "attachmentVersions",
           "createdAt"
         ]
       },

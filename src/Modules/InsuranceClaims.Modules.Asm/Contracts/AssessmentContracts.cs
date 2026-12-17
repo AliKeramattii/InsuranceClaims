@@ -26,7 +26,7 @@ public interface IAssessmentFiles
     Task<bool> AreAllUploadedByAsync(
         Guid caseId, Guid assignmentId, IReadOnlyCollection<Guid> attachmentIds, Guid accountId, CancellationToken cancellationToken);
 
-    /// <summary>True if every attachment belongs to the assignment and its current version has passed the scan.</summary>
-    Task<bool> AreAllAvailableAsync(
-        Guid caseId, Guid assignmentId, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken);
+    /// <summary>Current scanned versions uploaded by this assessor through this assignment, stable until commit.</summary>
+    Task<Dictionary<Guid, Guid>> ResolveAvailableVersionsAsync(Guid caseId, Guid assignmentId,
+        Guid accountId, Guid[] attachmentIds, DbTransaction transaction, CancellationToken cancellationToken);
 }

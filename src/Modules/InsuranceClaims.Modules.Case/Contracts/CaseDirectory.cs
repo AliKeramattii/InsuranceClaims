@@ -25,6 +25,13 @@ public sealed record AssessmentCaseView(
     string? Address,
     IReadOnlyList<string> VehicleModels);
 
+/// <summary>Identifies one of the policy positions on a case. This is a selection, independent of coverage verification.</summary>
+public sealed record CasePolicySlot(string Side, string Coverage)
+{
+    public static bool IsKnown(string? side, string? coverage) =>
+        side is "InjuredParty" or "AtFaultParty" && coverage is "ThirdParty" or "Body";
+}
+
 /// <summary>What other modules may ask about a case. Only cases of the current tenant exist here.</summary>
 public interface ICaseDirectory
 {
@@ -44,4 +51,7 @@ public interface ICaseDirectory
     /// <summary>True if every one of these is a party of that case of the current tenant.</summary>
     Task<bool> AreAllPartiesAsync(
         Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken);
+
+    /// <summary>Checks presence in the current tenant. Mutations must hold the case lock while using this fact.</summary>
+    Task<bool> HasPolicySlotAsync(Guid caseId, CasePolicySlot slot, CancellationToken cancellationToken);
 }

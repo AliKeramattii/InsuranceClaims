@@ -93,6 +93,10 @@ internal static partial class ClaimDraftEndpoints
         {
             blockers.Add("claim_item_party_not_in_case");
         }
+        if (await PolicySlotBlockerAsync(cases, draft.Version, cancellationToken) is { } policyBlocker)
+        {
+            blockers.Add(policyBlocker);
+        }
         blockers.Add("coverage_evidence_unavailable");
         blockers.Add("eligible_claim_items_unavailable");
         http.Response.Headers.CacheControl = "no-store";

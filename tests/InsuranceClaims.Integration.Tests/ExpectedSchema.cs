@@ -78,7 +78,7 @@ internal static class ExpectedSchema
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment",
-                "AddAssignmentProgress", "AddAssessmentRoundResolution"],
+                "AddAssignmentProgress", "AddAssessmentRoundResolution", "PinReportAttachmentVersions"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies",
                 "AddCaseReview", "AddCaseDuplicate", "AddCaseReopenHistory", "AddPersonalCaseGrants"],
@@ -87,7 +87,7 @@ internal static class ExpectedSchema
                 "AddClaimFinancialVersions", "AddClaimPaymentDiscrepancies", "AddInsurerClaimReferrals", "AddClaimDraftItems",
                 "AddClaimReviewWorkflow", "AddClaimObjections", "AddClaimRevisions", "BindApprovedAmountEvidence",
                 "AddClaimObjectionReviews", "AddClaimDispositions", "AddPaymentDiscrepancyResolutions",
-                "BindPaymentVersionChangesToEvidence", "LinkClaimReplacements"],
+                "BindPaymentVersionChangesToEvidence", "LinkClaimReplacements", "AddClaimPolicySlot"],
             ["Doc_"] = ["InitialDocSchema", "AddDocumentRequests", "AddDocumentRequirementFlag", "AddDocumentRequestItemReviews",
                 "BindDocumentsToAssessmentAssignment", "AddDocumentRequestSubmissions"],
             ["Iam_"] = ["InitialIamSchema", "StaffSignInProtection", "PersonalOtpChallenges",

@@ -660,6 +660,16 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.Property<Guid?>("InsurerOrganizationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PolicyCoverage")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("PolicySide")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
                     b.Property<Guid?>("RecipientPartyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -676,6 +686,8 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                             t.HasCheckConstraint("CK_Clm_ClaimVersion_Kind", "[ClaimKind] IN ('Financial','Bodily')");
 
                             t.HasCheckConstraint("CK_Clm_ClaimVersion_Number", "[VersionNumber] > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimVersion_PolicySlot", "([PolicySide] IS NULL AND [PolicyCoverage] IS NULL)\nOR ([PolicySide] IS NOT NULL AND [PolicySide] IN ('InjuredParty','AtFaultParty')\n    AND [PolicyCoverage] IS NOT NULL AND [PolicyCoverage] IN ('ThirdParty','Body'))");
 
                             t.HasCheckConstraint("CK_Clm_ClaimVersion_ReportReference", "([AssessmentAssignmentId] IS NULL AND [AssessmentReportVersion] IS NULL)\nOR ([AssessmentAssignmentId] IS NOT NULL AND [AssessmentReportVersion] IS NOT NULL\n    AND [AssessmentReportVersion] > 0 AND [ClaimKind] IS NOT NULL AND [ClaimKind] = 'Financial')");
 

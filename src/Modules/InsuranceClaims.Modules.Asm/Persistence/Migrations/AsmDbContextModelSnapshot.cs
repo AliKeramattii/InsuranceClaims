@@ -264,6 +264,9 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                     b.Property<Guid>("DocumentId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("DocumentVersionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("OwnerTenantId", "CaseId", "AssignmentId", "VersionNumber", "DocumentId");
 
                     b.ToTable("Asm_ReportAttachment", "dbo");

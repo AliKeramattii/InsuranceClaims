@@ -66,6 +66,7 @@ internal static partial class ClaimDraftEndpoints
             VersionNumber = previous.VersionNumber + 1, RevisionReason = reason,
             ClaimKind = previous.ClaimKind, RecipientPartyId = previous.RecipientPartyId,
             InsurerOrganizationId = outcome.InsurerOrganizationId,
+            PolicySide = previous.PolicySide, PolicyCoverage = previous.PolicyCoverage,
             AssessmentAssignmentId = outcome.Outcome == "AwaitingReassessment" ? null : previous.AssessmentAssignmentId,
             AssessmentReportVersion = outcome.Outcome == "AwaitingReassessment" ? null : previous.AssessmentReportVersion,
         };

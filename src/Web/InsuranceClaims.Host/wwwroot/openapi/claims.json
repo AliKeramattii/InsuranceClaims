@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Claim Request Drafts",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
   },
   "paths": {
@@ -1414,7 +1414,7 @@
           "Broker"
         ],
         "summary": "Freeze a verified financial claim version and refer it to its selected or previously fixed insurer",
-        "description": "The claim transaction checks the approved assessment, active relationship, current draft and case parties, then requires approved coverage and item evidence linked to an available scanned document version. A linked replacement also requires a different destination and disposition of the original.",
+        "description": "The claim transaction checks the approved assessment, active relationship, current draft, case parties and selected case policy slot, then requires approved coverage and item evidence linked to an available scanned document version. An absent or removed slot yields policy_slot_required or policy_slot_unavailable. A linked replacement also requires a different destination and disposition of the original.",
         "parameters": [
           {
             "$ref": "#/components/parameters/CaseId"
@@ -1474,7 +1474,7 @@
         "x-permission": "ClaimDraft.Read",
         "x-roles": ["Broker"],
         "summary": "Check the current draft and list barriers to referring it to the insurer",
-        "description": "Rechecks the selected organization relationship, claimant reference and approved report. The coverage and eligible-item evidence gates remain closed until the approved sources are available.",
+        "description": "Rechecks the selected organization relationship, claimant reference, approved report and policy slot. The coverage and eligible-item evidence gates require approved sources.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" }
@@ -1491,7 +1491,7 @@
                   "case_not_open", "claim_not_draft", "claim_kind_required", "insurer_required",
                   "insurer_relationship_unavailable", "recipient_required", "recipient_not_in_case",
                   "approved_report_required", "bodily_report_evidence_unavailable", "claim_items_required",
-                  "claim_item_party_not_in_case",
+                  "claim_item_party_not_in_case", "policy_slot_required", "policy_slot_unavailable",
                   "coverage_evidence_unavailable", "eligible_claim_items_unavailable",
                   "replacement_destination_unchanged", "replacement_paid_original_review_required",
                   "replacement_original_disposition_pending"
@@ -1502,6 +1502,43 @@
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/policy-slot": {
+      "put": {
+        "operationId": "SetClaimPolicySlot",
+        "x-permission": "ClaimDraft.Manage",
+        "x-roles": ["Broker"],
+        "summary": "Select or clear the case policy slot for the current claim draft or revision",
+        "description": "Select one of the case's four recorded policy slots. The selection is stored on the claim version under the case lock. Actual coverage, insurer and overlap require separate verification. A linked replacement begins with no selection.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["policySlot"],
+              "properties": { "policySlot": { "oneOf": [{ "$ref": "#/components/schemas/PolicySlot" }, { "type": "null" }] } }
+            },
+            "example": { "policySlot": { "side": "AtFaultParty", "coverage": "ThirdParty" } }
+          } }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Draft" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "code claim_not_editable or policy_slot_unavailable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/WorkflowConflict" },
+          "428": { "$ref": "#/components/responses/WorkflowConflict" },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -1958,6 +1995,14 @@
           "updatedAt": { "type": "string", "format": "date-time" }
         }
       },
+      "PolicySlot": {
+        "type": "object",
+        "required": ["side", "coverage"],
+        "properties": {
+          "side": { "type": "string", "enum": ["InjuredParty", "AtFaultParty"] },
+          "coverage": { "type": "string", "enum": ["ThirdParty", "Body"] }
+        }
+      },
       "Detail": {
         "allOf": [
           { "$ref": "#/components/schemas/Summary" },
@@ -1972,7 +2017,8 @@
               "replacesRequestId": { "type": "string", "format": "uuid" },
               "replacementReason": { "type": "string", "minLength": 1, "maxLength": 500 },
               "cancellationReason": { "type": "string", "minLength": 1, "maxLength": 500 },
-              "insurerOrganizationId": { "type": "string", "format": "uuid" }
+              "insurerOrganizationId": { "type": "string", "format": "uuid" },
+              "policySlot": { "$ref": "#/components/schemas/PolicySlot" }
             }
           }
         ]

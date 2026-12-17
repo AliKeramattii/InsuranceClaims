@@ -141,6 +141,7 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/items -> ClaimDraft.Read",
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/items -> ClaimDraft.Manage",
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/referral-destination -> ClaimDraft.Manage",
+            "PUT /api/cases/{caseId:guid}/claims/{requestId:guid}/policy-slot -> ClaimDraft.Manage",
             "GET /api/platform/organizations/ -> platform-organization-administration",
             "GET /api/platform/accounts/ -> platform-organization-administration",
             "GET /api/platform/accounts/{accountId}/memberships -> platform-organization-administration",

@@ -8,6 +8,7 @@ using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Doc.Contracts;
 using InsuranceClaims.Modules.Doc.Files;
+using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
@@ -331,6 +332,13 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
         using HttpResponseMessage submitted = await client.PostIfMatchAsync(
             Report(id) + "/submit", saved.Headers.ETag!.Tag);
         Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+        await using var doc = DocDbContext.Create(schema.RequireConnectionString(), TestTenant.For(s.Data.A.Broker.TenantId));
+        Guid uploadedVersion = await doc.DocumentVersions.Where(x => x.CaseId == caseId && x.DocumentId == photo)
+            .Select(x => x.VersionId).SingleAsync(Cancel);
+        JsonElement submittedVersion = Assert.Single((await ReadBodyAsync(submitted)).GetProperty("versions").EnumerateArray());
+        Assert.False(submittedVersion.TryGetProperty("reviewedByAccountId", out _));
+        Assert.Equal(uploadedVersion, Assert.Single(submittedVersion.GetProperty("attachmentVersions").EnumerateArray())
+            .GetProperty("documentVersionId").GetGuid());
 
         // Submitting ends the assessor's access to the case and its files.
         using HttpResponseMessage report = await client.GetAsync(Report(id), Cancel);
@@ -353,6 +361,21 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
         using HttpResponseMessage old = await broker.PostIfMatchAsync(
             Report(id) + "/versions/1/approve", again.Headers.ETag!.Tag);
         await AssertProblemAsync(old, HttpStatusCode.Conflict, "report_version_not_submitted");
+        await s.Data.ExecuteAsync("""
+            UPDATE f SET AvailabilityState = 'Quarantined'
+            FROM dbo.Doc_FileObject f JOIN dbo.Doc_DocumentVersion v
+              ON v.OwnerTenantId = f.OwnerTenantId AND v.CaseId = f.CaseId AND v.FileId = f.FileId
+            WHERE v.VersionId = @id
+            """, uploadedVersion);
+        using HttpResponseMessage invalidEvidence = await broker.PostIfMatchAsync(
+            Report(id) + "/versions/2/approve", again.Headers.ETag!.Tag);
+        await AssertProblemAsync(invalidEvidence, HttpStatusCode.Conflict, "attachment_not_available");
+        await s.Data.ExecuteAsync("""
+            UPDATE f SET AvailabilityState = 'Available'
+            FROM dbo.Doc_FileObject f JOIN dbo.Doc_DocumentVersion v
+              ON v.OwnerTenantId = f.OwnerTenantId AND v.CaseId = f.CaseId AND v.FileId = f.FileId
+            WHERE v.VersionId = @id
+            """, uploadedVersion);
         using HttpResponseMessage approved = await broker.PostIfMatchAsync(
             Report(id) + "/versions/2/approve", again.Headers.ETag.Tag);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
@@ -365,6 +388,27 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
             ["CorrectionRequested", "Approved"], versions.Select(x => x.GetProperty("state").GetString()));
         Assert.Equal(1000, versions[0].GetProperty("estimatedFinancialAmountRials").GetInt64());
         Assert.Equal(photo, Assert.Single(versions[0].GetProperty("attachmentIds").EnumerateArray().ToArray()).GetGuid());
+        Assert.All(versions, version =>
+        {
+            Assert.Equal(assessor.AccountId, version.GetProperty("submittedByAccountId").GetGuid());
+            Assert.Equal(s.Data.A.Broker.AccountId, version.GetProperty("reviewedByAccountId").GetGuid());
+            JsonElement pinned = Assert.Single(version.GetProperty("attachmentVersions").EnumerateArray());
+            Assert.Equal(photo, pinned.GetProperty("documentId").GetGuid());
+            Assert.Equal(uploadedVersion, pinned.GetProperty("documentVersionId").GetGuid());
+        });
+
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker, TenantOperations.ManageClaimDrafts);
+        using HttpResponseMessage claim = await broker.PostWithKeyAsync($"/api/cases/{caseId}/claims", new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, claim.StatusCode);
+        string claimPath = claim.Headers.Location!.OriginalString;
+        string claimTag = claim.Headers.ETag!.Tag;
+        using HttpResponseMessage notApproved = await broker.PutIfMatchAsync(claimPath,
+            new { claimKind = "Financial", assessmentAssignmentId = id, assessmentReportVersion = 1 }, claimTag);
+        await AssertProblemAsync(notApproved, HttpStatusCode.BadRequest, "invalid_request");
+        using HttpResponseMessage linked = await broker.PutIfMatchAsync(claimPath,
+            new { claimKind = "Financial", assessmentAssignmentId = id, assessmentReportVersion = 2 }, claimTag);
+        Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
+        Assert.Equal(2, (await ReadBodyAsync(linked)).GetProperty("assessmentReportVersion").GetInt32());
 
         using HttpResponseMessage nextRound = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
         await AssertProblemAsync(nextRound, HttpStatusCode.Conflict, "assessment_already_exists");
@@ -374,6 +418,7 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
         Assert.Contains("AssessmentOffer.Create", byBroker);
         Assert.Contains("Report.RequestCorrection", byBroker);
         Assert.Contains("Report.Approve", byBroker);
+        Assert.Contains("Assessment.ReadReportHistory", byBroker);
         Assert.Contains("AssessmentOffer.Accept", byAssessor);
         Assert.Contains("Report.SaveDraft", byAssessor);
         Assert.Contains("Report.Submit", byAssessor);

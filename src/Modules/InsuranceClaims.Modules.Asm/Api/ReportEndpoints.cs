@@ -1,3 +1,4 @@
+using System.Data.Common;
 using InsuranceClaims.Modules.Asm.Contracts;
 using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Case.Contracts;
@@ -74,6 +75,7 @@ internal static partial class AssessmentEndpoints
         ICurrentTenant tenant,
         IOperationLedger ledger,
         IAuditTrail audit,
+        IAssessorEligibility eligibility,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -143,7 +145,7 @@ internal static partial class AssessmentEndpoints
 
         return await CommitReportAsync(
             assignment, "Report.SaveDraft", "Report.DraftSaved", http, cases, database, actor, ledger, audit, now,
-            forAssessor: true, cancellationToken);
+            forAssessor: true, cancellationToken, eligibility);
     }
 
     private static async Task<IResult> SubmitAsync(
@@ -155,6 +157,7 @@ internal static partial class AssessmentEndpoints
         ICurrentTenant tenant,
         IOperationLedger ledger,
         IAuditTrail audit,
+        IAssessorEligibility eligibility,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -185,15 +188,6 @@ internal static partial class AssessmentEndpoints
             return Conflict("report_incomplete");
         }
 
-        Guid[] attachments = await database.ReportAttachments.AsNoTracking()
-            .Where(x => x.AssignmentId == assignmentId && x.VersionNumber == latest.VersionNumber)
-            .Select(x => x.DocumentId)
-            .ToArrayAsync(cancellationToken);
-        if (!await files.AreAllAvailableAsync(assignment.CaseId, assignmentId, attachments, cancellationToken))
-        {
-            return Conflict("attachment_not_available");
-        }
-
         TenantContext actor = Required(tenant);
         DateTimeOffset now = clock.GetUtcNow();
         latest.State = Submitted;
@@ -203,7 +197,8 @@ internal static partial class AssessmentEndpoints
 
         return await CommitReportAsync(
             assignment, "Report.Submit", "Report.Submitted", http, cases, database, actor, ledger, audit, now,
-            forAssessor: true, cancellationToken);
+            forAssessor: true, cancellationToken, eligibility,
+            shared => CheckEvidenceAsync(database, files, assignment, latest.VersionNumber, shared, pin: true, cancellationToken));
     }
 
     private static async Task<IResult> ApproveAsync(
@@ -211,6 +206,7 @@ internal static partial class AssessmentEndpoints
         int v,
         HttpContext http,
         ICaseDirectory cases,
+        IAssessmentFiles files,
         AsmDbContext database,
         ICurrentTenant tenant,
         IOperationLedger ledger,
@@ -251,7 +247,8 @@ internal static partial class AssessmentEndpoints
 
         return await CommitReportAsync(
             assignment, "Report.Approve", "Report.Approved", http, cases, database, actor, ledger, audit, now,
-            forAssessor: false, cancellationToken);
+            forAssessor: false, cancellationToken,
+            checkEvidence: shared => CheckEvidenceAsync(database, files, assignment, v, shared, pin: false, cancellationToken));
     }
 
     private static async Task<IResult> RequestCorrectionAsync(
@@ -320,7 +317,8 @@ internal static partial class AssessmentEndpoints
         DateTimeOffset now,
         bool forAssessor,
         CancellationToken cancellationToken,
-        IAssessorEligibility? assessorEligibility = null)
+        IAssessorEligibility? assessorEligibility = null,
+        Func<DbTransaction, Task<ApiProblem?>>? checkEvidence = null)
     {
         assignment.UpdatedAt = now;
         database.Entry(assignment).Property(x => x.UpdatedAt).IsModified = true;
@@ -341,6 +339,11 @@ internal static partial class AssessmentEndpoints
                     actor.TenantId, assignment.AcceptedByAccountId, shared, cancellationToken))
             {
                 return Conflict("assessor_ineligible");
+            }
+
+            if (checkEvidence is not null && await checkEvidence(shared) is { } evidenceRefusal)
+            {
+                return evidenceRefusal;
             }
 
             try
@@ -367,7 +370,34 @@ internal static partial class AssessmentEndpoints
             forAssessor
                 ? await ForAssessorAsync(assignment, cases, database, cancellationToken)
                 : ToResponse(assignment),
-            await VersionsAsync(database, assignment.AssignmentId, cancellationToken)));
+            await VersionsAsync(database, assignment.AssignmentId, cancellationToken, includeActors: !forAssessor)));
+    }
+
+    private static async Task<ApiProblem?> CheckEvidenceAsync(AsmDbContext database, IAssessmentFiles files,
+        Assignment assignment, int versionNumber, DbTransaction transaction, bool pin, CancellationToken cancellationToken)
+    {
+        List<ReportAttachment> attachments = await database.ReportAttachments
+            .Where(x => x.CaseId == assignment.CaseId && x.AssignmentId == assignment.AssignmentId
+                && x.VersionNumber == versionNumber).ToListAsync(cancellationToken);
+        if (attachments.Count == 0)
+        {
+            return null;
+        }
+
+        var versions = await files.ResolveAvailableVersionsAsync(assignment.CaseId, assignment.AssignmentId,
+            assignment.AcceptedByAccountId, [.. attachments.Select(x => x.DocumentId)], transaction, cancellationToken);
+        if (versions.Count != attachments.Count || (!pin && attachments.Any(x => x.DocumentVersionId != versions[x.DocumentId])))
+        {
+            return Conflict("attachment_not_available");
+        }
+        if (pin)
+        {
+            foreach (ReportAttachment attachment in attachments)
+            {
+                attachment.DocumentVersionId = versions[attachment.DocumentId];
+            }
+        }
+        return null;
     }
 
     /// <summary>The assignment only if the caller is its assessor; another's is as missing as none.</summary>
@@ -405,23 +435,26 @@ internal static partial class AssessmentEndpoints
             .FirstOrDefaultAsync(cancellationToken);
 
     private static async Task<IReadOnlyList<ReportVersionResponse>> VersionsAsync(
-        AsmDbContext database, Guid assignmentId, CancellationToken cancellationToken)
+        AsmDbContext database, Guid assignmentId, CancellationToken cancellationToken, bool includeActors = false)
     {
         List<ReportVersion> versions = await database.ReportVersions.AsNoTracking()
             .Where(x => x.AssignmentId == assignmentId)
             .OrderBy(x => x.VersionNumber)
             .ToListAsync(cancellationToken);
-        ILookup<int, Guid> attachments = (await database.ReportAttachments.AsNoTracking()
+        ILookup<int, ReportAttachment> attachments = (await database.ReportAttachments.AsNoTracking()
             .Where(x => x.AssignmentId == assignmentId)
+            .OrderBy(x => x.DocumentId)
             .ToListAsync(cancellationToken))
-            .ToLookup(x => x.VersionNumber, x => x.DocumentId);
+            .ToLookup(x => x.VersionNumber);
 
         return
         [
             .. versions.Select(x => new ReportVersionResponse(
                 x.VersionNumber, x.State, x.EstimatedFinancialAmountRials, x.Notes,
-                [.. attachments[x.VersionNumber].Order()], x.CreatedAt, x.SubmittedAt, x.ReviewedAt,
-                x.CorrectionReason)),
+                [.. attachments[x.VersionNumber].Select(a => a.DocumentId).Order()], x.CreatedAt, x.SubmittedAt, x.ReviewedAt,
+                x.CorrectionReason, includeActors ? x.SubmittedByAccountId : null, includeActors ? x.ReviewedByAccountId : null,
+                [.. attachments[x.VersionNumber].Where(a => a.DocumentVersionId.HasValue)
+                    .Select(a => new ReportAttachmentVersion(a.DocumentId, a.DocumentVersionId!.Value))])),
         ];
     }
 

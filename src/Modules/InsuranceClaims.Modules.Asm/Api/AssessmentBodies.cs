@@ -70,7 +70,12 @@ internal sealed record ReportVersionResponse(
     DateTimeOffset CreatedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? SubmittedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ReviewedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CorrectionReason);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CorrectionReason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SubmittedByAccountId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReviewedByAccountId,
+    IReadOnlyList<ReportAttachmentVersion> AttachmentVersions);
+
+internal sealed record ReportAttachmentVersion(Guid DocumentId, Guid DocumentVersionId);
 
 internal sealed record ReportResponse(AssignmentResponse Assignment, IReadOnlyList<ReportVersionResponse> Versions);
 

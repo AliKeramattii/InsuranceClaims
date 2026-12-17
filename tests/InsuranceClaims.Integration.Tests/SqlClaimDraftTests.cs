@@ -223,6 +223,65 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task ClaimPolicySlot_TracksSelectionAndRejectsRemovedSlotsWithoutVerifyingCoverage()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connection));
+        foreach (SeededTenant tenant in new[] { data.A, data.B })
+        {
+            await data.GrantRoleAsync(tenant.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
+                TenantOperations.ManageClaimDrafts, TenantOperations.UpdateCaseDetails);
+        }
+        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open' WHERE CaseId = @id", data.A.CaseId);
+        using HttpClient broker = await SignInAsync(host, data.A);
+        using HttpClient outsider = await SignInAsync(host, data.B);
+        string root = $"/api/cases/{data.A.CaseId}";
+        var first = new { side = "AtFaultParty", coverage = "ThirdParty" };
+        var next = new { side = "InjuredParty", coverage = "Body" };
+
+        using HttpResponseMessage policies = await broker.PutIfMatchAsync(root + "/insurance-policies",
+            new { policies = new[] { first } }, await data.ETagAsync(data.A));
+        Assert.Equal(HttpStatusCode.OK, policies.StatusCode);
+        using HttpResponseMessage created = await broker.PostWithKeyAsync(root + "/claims", new { }, "synthetic-policy-slot");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        string path = created.Headers.Location!.OriginalString;
+        string original = created.Headers.ETag!.Tag;
+
+        using HttpResponseMessage foreign = await outsider.PutIfMatchAsync(path + "/policy-slot", new { policySlot = first }, original);
+        await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage absent = await broker.PutIfMatchAsync(path + "/policy-slot", new { policySlot = next }, original);
+        await AssertProblemAsync(absent, HttpStatusCode.Conflict, "policy_slot_unavailable");
+        using HttpResponseMessage selected = await broker.PutIfMatchAsync(path + "/policy-slot", new { policySlot = first }, original);
+        Assert.Equal(HttpStatusCode.OK, selected.StatusCode);
+        Assert.Equal(first.side, (await ReadBodyAsync(selected)).GetProperty("policySlot").GetProperty("side").GetString());
+
+        using HttpResponseMessage stale = await broker.PutIfMatchAsync(path + "/policy-slot", new { policySlot = first }, original);
+        await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
+        using HttpResponseMessage replaced = await broker.PutIfMatchAsync(root + "/insurance-policies",
+            new { policies = new[] { next } }, policies.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        using HttpResponseMessage readiness = await broker.GetAsync(path + "/submission-readiness", Cancel);
+        var blockers = (await ReadBodyAsync(readiness)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString()).ToArray();
+        Assert.Contains("policy_slot_unavailable", blockers);
+        Assert.Contains("coverage_evidence_unavailable", blockers);
+        Assert.Equal(selected.Headers.ETag, readiness.Headers.ETag);
+
+        using HttpResponseMessage reselected = await broker.PutIfMatchAsync(path + "/policy-slot",
+            new { policySlot = next }, selected.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, reselected.StatusCode);
+        using HttpResponseMessage edited = await broker.PutIfMatchAsync(path, new { claimKind = "Financial" },
+            reselected.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        Assert.Equal(next.coverage, (await ReadBodyAsync(edited)).GetProperty("policySlot").GetProperty("coverage").GetString());
+        using HttpResponseMessage cleared = await broker.PutIfMatchAsync(path + "/policy-slot",
+            new { policySlot = (object?)null }, edited.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.False((await ReadBodyAsync(cleared)).TryGetProperty("policySlot", out _));
+        Assert.Equal(3, (await data.AuditAsync(data.A)).Count(x => x.ActionCode == "ClaimDraft.SetPolicySlot"));
+    }
+
+    [Fact]
     public async Task BrokerCanKeepMultipleDrafts_WithTenantIsolationVersionChecksAndAtomicAudit()
     {
         string connectionString = schema.RequireConnectionString();
@@ -272,7 +331,7 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(updated.Headers.ETag, readiness.Headers.ETag);
         Assert.Equal(
             ["insurer_required", "recipient_required", "approved_report_required", "claim_items_required",
-                "coverage_evidence_unavailable", "eligible_claim_items_unavailable"],
+                "policy_slot_required", "coverage_evidence_unavailable", "eligible_claim_items_unavailable"],
             (await ReadBodyAsync(readiness)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString()));
         using HttpResponseMessage foreignReadiness = await outsider.GetAsync(path + "/submission-readiness", Cancel);
         await AssertProblemAsync(foreignReadiness, HttpStatusCode.NotFound, "resource_unavailable");

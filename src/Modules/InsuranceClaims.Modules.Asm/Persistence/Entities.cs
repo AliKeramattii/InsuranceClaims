@@ -104,4 +104,5 @@ internal sealed class ReportAttachment
     public Guid AssignmentId { get; set; }
     public int VersionNumber { get; set; }
     public Guid DocumentId { get; set; }
+    public Guid? DocumentVersionId { get; set; }
 }

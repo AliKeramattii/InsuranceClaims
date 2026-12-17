@@ -66,7 +66,9 @@ public sealed class SchemaModelTests
     [InlineData("Iam_", "AddPlatformOrganizationSessions", "IndexOrganizationSessions", "CREATE INDEX", "DROP INDEX")]
     [InlineData("Org_", "AddOrganizationAuthorityDelegations", "AddOrganizationAccessHistory", "CREATE TABLE", "DROP TABLE")]
     [InlineData("Org_", "AddOrganizationAccessHistory", "AddBrokerageSubscriptionRecords", "CREATE TABLE [dbo].[Org_SubscriptionRecord]", "DROP TABLE [dbo].[Org_SubscriptionRecord]")]
-    public void OrganizationLifecycleMigrations_GenerateForwardAndRollbackSql(
+    [InlineData("Asm_", "AddAssessmentRoundResolution", "PinReportAttachmentVersions", "ADD [DocumentVersionId] uniqueidentifier NULL", "DROP COLUMN [DocumentVersionId]")]
+    [InlineData("Clm_", "LinkClaimReplacements", "AddClaimPolicySlot", "ADD CONSTRAINT [CK_Clm_ClaimVersion_PolicySlot]", "DROP CONSTRAINT [CK_Clm_ClaimVersion_PolicySlot]")]
+    public void SelectedMigrations_GenerateForwardAndRollbackSql(
         string prefix, string previous, string current, string create, string drop)
     {
         using DbContext context = Create(prefix);

@@ -491,3 +491,17 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlPersonalAuthenticationTests' --filter-class '*SqlCasePartiesTests'
 ```
+
+- روی SHA `4d05224f478b619964d9d6578797a6512a827c47`، علی اجرای `SqlPersonalAuthenticationTests` و `SqlCasePartiesTests` را با **۲۷ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. پیاده‌سازی ممیزی مشاهده و قفل مشترک ابطال در همین SHA بررسی شد و HEAD با شاخهٔ مقصد در GitHub یکسان بود.
+
+## تسک ۲۶ — شواهد ارزیابی و جایگاه بیمه‌نامهٔ درخواست خسارت
+
+- مبنا `4d05224f478b619964d9d6578797a6512a827c47`. `assessments.json` نسخهٔ `0.2.0` شناسهٔ نسخهٔ دقیق پیوست پاکِ همان ارزیاب و تخصیص را در زمان ارسال ثبت می‌کند. ذخیره و ارسال صلاحیت جاری را بازسنجی می‌کنند و تأیید با پیوست فاقد نسخهٔ معتبر رد می‌شود. سابقهٔ خواندنی کارگزاری منشأ ارسال و بررسی و شاهد کلاس B دارد. برای گزارش ارسالی قدیمی با پیوست بدون نسخهٔ قطعی، بازگشت برای اصلاح و ارسال تازه لازم است. FR-015/026/049/050، AC-051 تا AC-054 و ADR-036/038/039.
+- `claims.json` نسخهٔ `0.2.0` مسیر `PUT /api/cases/{caseId}/claims/{requestId}/policy-slot` را با `ClaimDraft.Manage`، CSRF و If-Match اضافه می‌کند. انتخاب به نسخهٔ پیش‌نویس یا اصلاح تعلق دارد و جایگاه حذف‌شده در آمادگی و ارسال رد می‌شود. تغییر بیمه‌نامه اعتبار پوشش ایجاد نمی‌کند. نسخهٔ قبل محفوظ است و جایگزین مستقل از انتخاب تازه شروع می‌کند. FR-011/017/051، AC-007/056/057 و ADR-018/041/042/063.
+- `PinReportAttachmentVersions` و `AddClaimPolicySlot` ستون‌های nullable و قید شکل انتخاب را اضافه می‌کنند. Locked Restore و Release Build با هشدار دسترسی NuGet (`NU1900/NU1905`) PASS بودند. آزمون‌های هدفمند شامل مجوز، OpenAPI، انطباق مدل و تولید SQL رفت‌وبرگشت **۱۱۷ PASS / ۰ FAIL / ۳۲ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند.
+- علی برای Q-028 مرجع تأیید پوشش و نمونهٔ معتبر انتخاب بیمه‌نامه، قلم و دریافت‌کننده، قواعد هم‌پوشانی و اثبات منع مطالبهٔ تکراری را از متخصص پوشش بگیرد تا `IClaimReferralEvidence` متصل شود. Q-037 رویه، مرجع و شاهد مصوب برای اصلاح مؤثر بر تصمیم مالی قبلی یا اصلِ دارای پرداخت می‌خواهد. Q-063 نمونهٔ گزارش مصوب مالی/جانی، فیلدهای لازم، قواعد پیوست و معیار و مرجع احراز صلاحیت جانی می‌خواهد. عملیات وابسته تا دریافت شواهد بسته‌اند.
+
+```powershell
+$env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
+& 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlAssessmentTests' --filter-class '*SqlCasePartiesTests' --filter-class '*SqlClaimDraftTests'
+```

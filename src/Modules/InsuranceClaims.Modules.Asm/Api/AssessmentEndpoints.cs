@@ -647,8 +647,11 @@ internal static partial class AssessmentEndpoints
 
     private static async Task<IResult> GetCaseAssessmentAsync(
         Guid caseId,
+        HttpContext http,
         ICaseDirectory cases,
         AsmDbContext database,
+        ICurrentTenant tenant,
+        IDisclosureAudit audit,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -674,9 +677,16 @@ internal static partial class AssessmentEndpoints
         {
             reports.Add(new ReportResponse(
                 ToResponse(assignment),
-                await VersionsAsync(database, assignment.AssignmentId, cancellationToken)));
+                await VersionsAsync(database, assignment.AssignmentId, cancellationToken, includeActors: true)));
         }
 
+        if (reports.Any(report => report.Versions.Count > 0))
+        {
+            TenantContext actor = Required(tenant);
+            await audit.RecordDisclosureAsync(new AuditEffect("Assessment.ReadReportHistory", actor.AccountId,
+                actor.TenantId, actor.OrganizationId, "Case", caseId) { AuditKind = "SensitiveAccess" }, cancellationToken);
+        }
+        http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new CaseAssessmentResponse([.. offers.Select(x => ToResponse(x, now, includePreviousReport: true))], reports));
     }
 

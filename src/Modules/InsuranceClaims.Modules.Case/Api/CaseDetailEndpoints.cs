@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text.Json;
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -376,8 +377,7 @@ internal static partial class CaseEndpoints
             errors["policies"] = ["At most four policies."];
         }
         else if (policies.Any(x => x is null
-            || !Sides.Contains(x.Side, StringComparer.Ordinal)
-            || !Coverages.Contains(x.Coverage, StringComparer.Ordinal)))
+            || !CasePolicySlot.IsKnown(x.Side, x.Coverage)))
         {
             errors["policies"] = ["Each policy needs a known side and coverage."];
         }

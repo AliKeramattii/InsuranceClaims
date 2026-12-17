@@ -82,6 +82,8 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
             version.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.VersionNumber });
             version.Property(x => x.VersionNumber).ValueGeneratedNever();
             version.Property(x => x.ClaimKind).IsCode();
+            version.Property(x => x.PolicySide).IsCode();
+            version.Property(x => x.PolicyCoverage).IsCode();
             version.Property(x => x.RevisionReason).HasMaxLength(500);
             version.HasIndex(x => x.InsurerOrganizationId);
             version.HasOne<ClaimRequest>().WithMany()
@@ -95,6 +97,11 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
                     OR ([VersionNumber] > 1 AND [RevisionReason] IS NOT NULL AND LEN([RevisionReason]) > 0)
                     """);
                 t.HasCheckConstraint("CK_Clm_ClaimVersion_Kind", "[ClaimKind] IN ('Financial','Bodily')");
+                t.HasCheckConstraint("CK_Clm_ClaimVersion_PolicySlot", """
+                    ([PolicySide] IS NULL AND [PolicyCoverage] IS NULL)
+                    OR ([PolicySide] IS NOT NULL AND [PolicySide] IN ('InjuredParty','AtFaultParty')
+                        AND [PolicyCoverage] IS NOT NULL AND [PolicyCoverage] IN ('ThirdParty','Body'))
+                    """);
                 t.HasCheckConstraint("CK_Clm_ClaimVersion_ReportReference", """
                     ([AssessmentAssignmentId] IS NULL AND [AssessmentReportVersion] IS NULL)
                     OR ([AssessmentAssignmentId] IS NOT NULL AND [AssessmentReportVersion] IS NOT NULL

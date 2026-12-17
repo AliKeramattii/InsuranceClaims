@@ -76,6 +76,11 @@ internal static partial class ClaimDraftEndpoints
             }
         }
 
+        if (await PolicySlotBlockerAsync(cases, version, cancellationToken) is { } policyBlocker)
+        {
+            return Conflict(policyBlocker);
+        }
+
         TenantContext actor = Tenant(tenant);
         var relationship = await relationships.LockActiveAsync(actor.TenantId, insurer, shared, cancellationToken);
         if (relationship is null)

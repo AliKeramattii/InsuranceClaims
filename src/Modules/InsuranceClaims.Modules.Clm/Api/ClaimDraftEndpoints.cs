@@ -76,6 +76,8 @@ internal static partial class ClaimDraftEndpoints
             .WithName("ReplaceClaimDraftItems").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapPut("{requestId:guid}/referral-destination", SetReferralDestinationAsync)
             .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
+        claims.MapPut("{requestId:guid}/policy-slot", SetPolicySlotAsync)
+            .WithName("SetClaimPolicySlot").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
             .WithName("GetClaimFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapGet("{requestId:guid}/payments", ListPaymentsAsync)
@@ -408,7 +410,8 @@ internal static partial class ClaimDraftEndpoints
     private static ClaimDraftDetail Detail(ClaimRequest request, ClaimVersion version) => new(
         request.CaseId, request.RequestId, request.State, request.CreatedAt, request.UpdatedAt, version.VersionNumber,
         version.ClaimKind, version.RecipientPartyId, version.AssessmentAssignmentId, version.AssessmentReportVersion,
-        request.CancellationReason, version.InsurerOrganizationId, version.RevisionReason, request.ReplacesRequestId, request.ReplacementReason);
+        request.CancellationReason, version.InsurerOrganizationId, version.RevisionReason, request.ReplacesRequestId, request.ReplacementReason,
+        SelectedPolicySlot(version));
 
     private static IResult Created(HttpContext http, ClaimDraftDetail body, string version)
     {
@@ -472,6 +475,7 @@ internal sealed record ClaimDraftDetail(Guid CaseId, Guid RequestId, string Stat
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? InsurerOrganizationId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionReason = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReplacesRequestId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReplacementReason = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReplacementReason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CasePolicySlot? PolicySlot = null);
 internal sealed record ClaimCancellationInput(string? Reason);
 internal sealed record ClaimHistory(IReadOnlyList<ResourceActivity> Items, int? NextOffset);
