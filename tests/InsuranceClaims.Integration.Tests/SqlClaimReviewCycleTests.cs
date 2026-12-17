@@ -1,6 +1,7 @@
 using System.Net;
 using System.Data.Common;
 using System.Buffers.Text;
+using System.Net.Http.Json;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
@@ -156,16 +157,16 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
 
             var receipt = await MarkReceiptAvailableAsync(connectionString, data.A);
             string reportPath = claim + "/payments/unverified";
-            broker.DefaultRequestHeaders.Add("If-Match", revised.Headers.ETag!.Tag);
+            string reportTag = revised.Headers.ETag!.Tag;
             var payment = new
             {
                 amountRials = "1000", paymentDate = "2026-01-01", payerOrganizationId = insurerId,
                 receiptDocumentId = data.A.DocumentId, receiptVersionId = receipt, reason = "Synthetic payment assertion",
             };
             const string ReportKey = "synthetic-unverified-payment";
-            using HttpResponseMessage reported = await broker.PostWithKeyAsync(reportPath, payment, ReportKey);
+            using HttpResponseMessage reported = await PostPaymentAsync(broker, reportPath, payment, reportTag, ReportKey);
             Assert.Equal(HttpStatusCode.Created, reported.StatusCode);
-            using HttpResponseMessage replay = await broker.PostWithKeyAsync(reportPath, payment, ReportKey);
+            using HttpResponseMessage replay = await PostPaymentAsync(broker, reportPath, payment, reportTag, ReportKey);
             Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
             Assert.Equal((await ReadBodyAsync(reported)).GetProperty("paymentId").GetGuid(),
                 (await ReadBodyAsync(replay)).GetProperty("paymentId").GetGuid());
@@ -222,15 +223,21 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 amountRials = "40", paymentDate = "2026-01-01",
                 receiptDocumentId = data.A.DocumentId, receiptVersionId = receipt,
             };
-            broker.DefaultRequestHeaders.Add("If-Match", firstTag);
+            string firstPaymentPath = firstPath + "/payments/verified";
+            using HttpResponseMessage wrongClaimVersion = await PostPaymentAsync(
+                broker, firstPaymentPath, verifiedInput, reportTag, "synthetic-stale-payment");
+            await AssertProblemAsync(wrongClaimVersion, HttpStatusCode.PreconditionFailed, "stale_version");
+
             var attempts = await Task.WhenAll(
-                broker.PostWithKeyAsync(firstPath + "/payments/verified", verifiedInput, "synthetic-held-receipt"),
-                broker.PostWithKeyAsync(firstPath + "/payments/verified", verifiedInput, "synthetic-held-receipt"));
+                PostPaymentAsync(broker, firstPaymentPath, verifiedInput, firstTag, "synthetic-held-receipt"),
+                PostPaymentAsync(broker, firstPaymentPath, verifiedInput, firstTag, "synthetic-held-receipt"));
             using HttpResponseMessage heldFirst = attempts[0];
             using HttpResponseMessage heldSecond = attempts[1];
-            broker.DefaultRequestHeaders.Remove("If-Match");
-            Assert.Equal(HttpStatusCode.Created, heldFirst.StatusCode);
-            Assert.Equal(HttpStatusCode.Created, heldSecond.StatusCode);
+            foreach (HttpResponseMessage attempt in attempts)
+            {
+                Assert.True(attempt.StatusCode == HttpStatusCode.Created,
+                    $"Expected HTTP 201 from verified payment, got {(int)attempt.StatusCode}: {await attempt.Content.ReadAsStringAsync(Cancel)}");
+            }
             Assert.Single(attempts, attempt => attempt.Headers.Contains("Idempotency-Replayed"));
             var firstBody = await ReadBodyAsync(heldFirst);
             Assert.Equal("Discrepancy", firstBody.GetProperty("state").GetString());
@@ -238,10 +245,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 (await ReadBodyAsync(heldSecond)).GetProperty("paymentId").GetGuid());
 
             // The second claim could otherwise absorb 40 rials, but this receipt already has a recorded identity.
-            broker.DefaultRequestHeaders.Add("If-Match", secondTag);
-            using HttpResponseMessage duplicateReceipt = await broker.PostWithKeyAsync(secondPath + "/payments/verified",
-                verifiedInput, "synthetic-second-claim-receipt");
-            broker.DefaultRequestHeaders.Remove("If-Match");
+            using HttpResponseMessage duplicateReceipt = await PostPaymentAsync(broker, secondPath + "/payments/verified",
+                verifiedInput, secondTag, "synthetic-second-claim-receipt");
             Assert.Equal(HttpStatusCode.Created, duplicateReceipt.StatusCode);
             Assert.Equal("Discrepancy", (await ReadBodyAsync(duplicateReceipt)).GetProperty("state").GetString());
             foreach (string payableClaim in new[] { firstPath, secondPath })
@@ -333,6 +338,15 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             command.Parameters.AddWithValue("@insurer", insurerId);
             await command.ExecuteNonQueryAsync(CancellationToken.None);
         }
+    }
+
+    private static async Task<HttpResponseMessage> PostPaymentAsync(
+        HttpClient client, string path, object body, string etag, string key)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        request.Headers.IfMatch.ParseAdd(etag);
+        request.Headers.Add("Idempotency-Key", key);
+        return await client.SendAsync(request, Cancel);
     }
 
     private static async Task<Guid> MarkReceiptAvailableAsync(string connectionString, SeededTenant owner)

@@ -519,3 +519,9 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlClaimDraftTests' --filter-class '*SqlClaimReviewCycleTests' --filter-class '*SqlCaseReopenTests'
 ```
+
+## تسک ۲۷‑R01 — اصلاح آزمون نسخهٔ پرداخت
+
+- علی روی `4dc338934ae8c026471317967468fe0d8da055af` نتیجهٔ **۸ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. در خط ۲۳۲ آزمون `ResponseObjectionAndRevisionStayBoundToTheOriginalInsurerAndVersion`، ETag گزارش پرداخت تأییدنشده در هدر پیش‌فرض مانده بود و ETag درخواست دیگر به آن اضافه می‌شد. بازتولید مستقل HttpClient ارسال دو مقدار را تأیید کرد. ثبت پرداخت طبق قرارداد فقط یک If-Match معتبر می‌پذیرد.
+- آزمون اکنون برای هر پرداخت If-Match و Idempotency-Key را روی خود درخواست می‌گذارد و رد ETag درخواست دیگر با `412 stale_version` را جداگانه می‌سنجد. انتظار `201` و بررسی بازپخش هم‌زمان حفظ شدند. کد اجرایی، OpenAPI و Migration تغییری ندارند.
+- Locked Restore و Release Build با هشدار `NU1900/NU1905` پاس شدند. آزمون‌های هدفمند شامل مالی، مجوز و OpenAPI **۷۶ PASS / ۰ FAIL / ۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. اجرای هدفمند SQL با همان فرمان بالا و حساب `IC_Developer` در انتظار علی است.
