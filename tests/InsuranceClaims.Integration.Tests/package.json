@@ -1,0 +1,14 @@
+{
+  "name": "insuranceclaims-browser-integration",
+  "private": true,
+  "engines": {
+    "node": "22.x || 24.x || 26.x"
+  },
+  "scripts": {
+    "browser:install": "playwright install --only-shell chromium",
+    "browser:check": "node Browser/ui-real.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "1.61.0"
+  }
+}

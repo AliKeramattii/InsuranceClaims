@@ -3,13 +3,48 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+const require = createRequire(import.meta.url);
+const chromium = loadChromium();
+
+if (process.argv[2] === '--check') {
+    const probe = await launchChromium();
+    try {
+        const page = await probe.newPage();
+        await page.goto('about:blank');
+        console.log(`Playwright ${require('playwright/package.json').version}, Chromium ${probe.version()}, Node.js ${process.version}`);
+    } finally {
+        await probe.close();
+    }
+    process.exit(0);
+}
+
 const input = createInterface({ input: process.stdin });
 const lines = input[Symbol.asyncIterator]();
 const fixture = JSON.parse((await lines.next()).value);
 const { origin, login, password, captcha, memberA, memberB, ownCaseB } = fixture;
 const secretValues = [login, password];
 const pdf = Buffer.from('%PDF-1.4\n% Synthetic browser attachment\n%%EOF\n');
+
+function loadChromium() {
+    try {
+        return require('playwright').chromium;
+    } catch (error) {
+        if (error.code !== 'MODULE_NOT_FOUND') throw error;
+        throw new Error('Playwright dependencies are missing or incomplete. From the repository root run: npm.cmd --prefix tests/InsuranceClaims.Integration.Tests ci', { cause: error });
+    }
+}
+
+async function launchChromium(args = []) {
+    const executablePath = process.env.IC_TEST_CHROME || undefined;
+    try {
+        return await chromium.launch({ executablePath, headless: true, args });
+    } catch (error) {
+        const advice = executablePath
+            ? 'Check that IC_TEST_CHROME is an executable Chrome path accessible to this Windows account.'
+            : 'From the repository root run: npm.cmd --prefix tests/InsuranceClaims.Integration.Tests run browser:install under the same Windows account and with the same PLAYWRIGHT_BROWSERS_PATH.';
+        throw new Error(`Playwright could not launch Chromium. ${advice} ${error.message}`);
+    }
+}
 
 async function ask(command) {
     console.log(command);
@@ -149,11 +184,7 @@ async function assertProblem(page, path, status, code, method = 'GET') {
 
 let browser;
 try {
-    browser = await chromium.launch({
-        executablePath: process.env.IC_TEST_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
-        headless: true,
-        args: ['--ignore-certificate-errors-spki-list=' + fixture.pin],
-    });
+    browser = await launchChromium(['--ignore-certificate-errors-spki-list=' + fixture.pin]);
     for (const width of [1280, 360]) {
         console.log('Viewport ' + width);
         const options = { viewport: { width, height: 900 }, acceptDownloads: true };

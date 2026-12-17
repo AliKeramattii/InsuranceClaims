@@ -35,6 +35,16 @@ if ($DotnetRoot) {
     $env:PATH = "$DotnetRoot;$env:PATH"
 }
 
+$repoRoot = Split-Path $PSScriptRoot -Parent
+if ($Browser) {
+    $node = Get-Command 'node' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $node) {
+        throw 'Node.js is required on PATH for IC_Developer. Use a current Node.js 22.x, 24.x or 26.x release.'
+    }
+    & $node.Source (Join-Path $repoRoot 'tests/InsuranceClaims.Integration.Tests/Browser/ui-real.mjs') --check
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
 # Do not create a development certificate in the IC_Developer profile as a side effect.
 $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
 $connectionString = "Data Source=$Server;Initial Catalog=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5"
@@ -70,7 +80,7 @@ $env:IC_TEST_SQL = $connectionString
 $project = 'tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj'
 $previousBrowserSetting = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER', 'Process')
 
-Push-Location (Split-Path $PSScriptRoot -Parent)
+Push-Location $repoRoot
 try {
     dotnet restore $project --locked-mode
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

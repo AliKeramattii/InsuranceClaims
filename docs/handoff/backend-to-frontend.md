@@ -1,6 +1,6 @@
 # تحویل Backend به Frontend — تسک ۳۱
 
-**وضعیت `Backend Freeze Candidate`** روی شاخهٔ `dev/atefeh-backend-continuation`. SHA نهایی کد و آزمون‌های Backend ‏`83ff5f7ae22adb9a23421dcd93ccb135435331e7` است. Commit بعدی این سند و ثبت شواهد تحویل را اضافه می‌کند. نتیجهٔ اجرای SQL، بازبینی گیت‌های باز و تصمیم علی دربارهٔ دامنهٔ Freeze در [Backend handoff](backend.md) ثبت می‌شوند.
+**وضعیت `Backend Freeze Candidate`** روی شاخهٔ `dev/atefeh-backend-continuation`. مبنای کد و آزمون‌های Backend ‏`83ff5f7ae22adb9a23421dcd93ccb135435331e7` است. پذیرش SQL روی SHA تحویل `83e56e874cdaa70b579d94ef337dc9f953c7b7d9` ثبت شد. اجرای SQL-backed مرورگر و تصمیم علی دربارهٔ گیت‌های باز در انتظارند. [Backend handoff](backend.md)
 
 ## معماری و قرارداد مشترک
 
@@ -97,13 +97,33 @@ SDK ‏`.NET 10.0.403`، ASP.NET Core، EF Core 10 و قابلیت مشترک SQ
 - ارجاع فقط به مقصد دارای رابطه و شاهد معتبر، محدودیت دید بیمه‌گر و پنج پاسخ مصوب. مبلغ/ریال، ثبت دوبارهٔ درخواست شبکه، ابطال/مغایرت، اعتراض، موانع خاتمه و بازگشایی با اثر نسخه و Audit بررسی شوند. هر گیت بی‌شاهد باید در مسیر واقعی به‌شکل اعلام‌شده بسته بماند.
 - بازیابی ایزوله در مقصد با تطبیق Audit، نسخهٔ سند و کلید، نشست لغوشده و اثر مالی/Outbox، هشدار صف و عدم ارسال مجدد بدون شاهد. تولید واقعی OTP/SMS، اسکن و نگهداری، TLS/Proxy، ظرفیت، RTO/RPO و M7 به تأیید بهره‌بردار نیاز دارند. [راهنمای استقرار و Restore](../deployment-configuration.md)
 
-## اجرای نهایی توسط علی
+## نتیجهٔ پذیرش SQL
 
-از checkout شاخهٔ تحویل، SHA را ثبت کنید. در حساب `IC_Developer` و بدون Watcher هم‌زمان روی `InsuranceClaims_Test`، فرمان زیر کل مجموعه را همراه با آزمون rollback/reapply اجرا می‌کند. این آزمون جدول‌های Migration را در DB آزمایشی برمی‌گرداند و دوباره می‌سازد. اجرای SQL و مرورگر را جدا ثبت کنید.
+علی اجرای کامل روی `83e56e874cdaa70b579d94ef337dc9f953c7b7d9` را در حساب `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` تأیید کرد. **۹۸۶ PASS / ۰ FAIL / ۱ SKIP مورد انتظار Playwright** از ۹۸۷ آزمون، در ۱۳ دقیقه و ۴۴ ثانیه. آزمون rollback/reapply در اجرای کامل حضور داشت و HTTP `500` گذرا تکرار نشد. تسک ۳۱‑R01 فقط وابستگی‌ها و راه‌اندازی آزمون مرورگر را اصلاح کرد. شاهد SQL معتبر است و اجرای دوبارهٔ مجموعهٔ کامل برای این اصلاح لازم نیست.
+
+## آماده‌سازی و اجرای مرورگر توسط علی
+
+از ریشهٔ checkout قابل‌نوشتن در نشست PowerShell حساب `IC_Developer` اجرا کنید. Node.js و npm باید روی `PATH` همان حساب باشند. Playwright `1.61.0` همراه Chromium headless متناظر نصب می‌شود. در این دستورها `PLAYWRIGHT_BROWSERS_PATH='0'` باینری را داخل `node_modules` همان پروژه می‌گذارد و به Cache پروفایل دیگر وابسته نیست. با تنظیم پیش‌فرض Playwright، Cache مرورگر در پروفایل همان حساب ویندوز قرار دارد. مرحلهٔ نصب و اجرا باید مقدار یکسانی برای `PLAYWRIGHT_BROWSERS_PATH` داشته باشند. [راهنمای نصب باینری Playwright](https://playwright.dev/docs/browsers#managing-browser-binaries)
 
 ```powershell
+whoami
+node --version
+npm.cmd --version
+$browserProject = 'tests/InsuranceClaims.Integration.Tests'
+$env:PLAYWRIGHT_BROWSERS_PATH = '0'
+npm.cmd --prefix $browserProject ci
+npm.cmd --prefix $browserProject run browser:install
+npm.cmd --prefix $browserProject run browser:check
 git rev-parse HEAD
-.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Browser
 ```
 
-پذیرش SQL مستلزم صفر شکست غیرمنتظره، اجرای آزمون رفت‌وبرگشت Migration و صفر Skip بی‌توضیح است. Playwright در اجرای پیش‌فرض جداگانه است. برای E2E در محیط دارای Playwright و مرورگر آماده از همین فرمان با `-Browser` استفاده کنید. سابقهٔ HTTP 500 گذرا در اجرای کامل SQL دوباره بررسی شود. گزارش را با SHA، نام آزمون، شمار نتایج و در صورت شکست با Trace ID پاک‌سازی‌شده و زمان بدهید. تأیید نهایی Freeze به همین شواهد و تصمیم صریح مالک دربارهٔ گیت‌های مؤثر وابسته است.
+اگر CDN برای Chromium ثابت پاسخ `403` منطقه‌ای داد، Chrome نصب‌شده و در دسترس همان حساب را صریحاً انتخاب کنید و نسخهٔ گزارش‌شده در `browser:check` را همراه شاهد ثبت کنید. نمونهٔ زیر از مسیر نصب شناخته‌شدهٔ Chrome استفاده می‌کند.
+
+```powershell
+$env:IC_TEST_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+npm.cmd --prefix 'tests/InsuranceClaims.Integration.Tests' run browser:check
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Browser
+```
+
+`browser:check` قبل از SQL یک مرورگر headless باز می‌کند و نسخهٔ Node، Playwright و مرورگر را می‌نویسد. `-Browser` فقط `BrowserCompletesTheCaseJourneyAcrossTwoMemberships` را انتخاب می‌کند. پذیرش E2E با نتیجهٔ واقعی همان آزمون، SHA و نسخهٔ مرورگر ثبت شود. تأیید Freeze علاوه بر این شاهد به تصمیم صریح مالک دربارهٔ گیت‌های مؤثر وابسته است.
