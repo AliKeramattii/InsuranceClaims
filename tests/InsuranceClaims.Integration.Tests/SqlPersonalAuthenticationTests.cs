@@ -361,6 +361,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         var scanner = new ScriptedScanner();
         var evidence = new TestPersonalEvidence(data.B.Broker.AccountId);
         var reviewEvidence = new PersonalResponseReviewEvidence();
+        bool failDisclosure = false;
         await using ApiTestHost host = await HostAsync(connection, data, configure: services =>
         {
             services.AddSingleton<IPersonalCaseEvidence>(evidence);
@@ -368,6 +369,8 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
             services.AddSingleton<IPrivateFileStore>(new DevLocalFileStore(folder.Path, AppContext.BaseDirectory));
             services.AddSingleton<IFileScanner>(scanner);
             services.AddSingleton<IDocumentRequestReviewEvidence>(reviewEvidence);
+            services.AddScoped<IDisclosureAudit>(provider => new PersonalDisclosureAudit(
+                (IDisclosureAudit)provider.GetRequiredService<IAuditTrail>(), () => failDisclosure));
         });
         Guid owner = data.A.Broker.TenantId;
         Guid caseId = data.A.CaseId;
@@ -433,6 +436,17 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
             data.A.Broker.AccountId, data.A.Broker.MembershipId, evidenceId);
         using HttpResponseMessage approved = await PostVersionedJsonAsync(approval, new { evidenceId }, caseTag);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        string personalCases = ScopeA + "/api/personal/cases";
+        failDisclosure = true;
+        foreach (string path in new[] { personalCases, $"{personalCases}/{caseId}", personalRequests, detail })
+        {
+            using HttpResponseMessage blocked = await personal.GetAsync(path, Cancel);
+            await AssertProblemAsync(blocked, HttpStatusCode.InternalServerError, "unexpected_failure");
+            string body = await blocked.Content.ReadAsStringAsync(Cancel);
+            Assert.DoesNotContain(caseId.ToString(), body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(requestId.ToString(), body, StringComparison.OrdinalIgnoreCase);
+        }
+        failDisclosure = false;
         using (HttpResponseMessage listed = await personal.GetAsync(personalRequests, Cancel))
         {
             Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
@@ -517,6 +531,11 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
         using HttpResponseMessage revokedPost = await SubmitAsync(itemId, accepted.Headers.ETag!.Tag);
         await AssertProblemAsync(revokedPost, HttpStatusCode.NotFound, "resource_unavailable");
+        foreach (string path in new[] { personalRequests, detail })
+        {
+            using HttpResponseMessage blocked = await personal.GetAsync(path, Cancel);
+            await AssertProblemAsync(blocked, HttpStatusCode.NotFound, "resource_unavailable");
+        }
         Assert.Equal(2, folder.Files.Length);
         await using AudDbContext audit = AudDbContext.Create(connection);
         Assert.Equal(2, await audit.AuditEnvelopes.IgnoreQueryFilters().CountAsync(x => x.OwnerTenantId == owner
@@ -723,10 +742,48 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
             renewed.Headers.ETag!.Tag);
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
         await AssertNoCasesAsync(personalA, ScopeA);
+
+        // The same session can see a newly verified responsible party until its exact expiry.
+        using HttpResponseMessage corrected = await reviewer.PutIfMatchAsync(staffCase + "/parties",
+            new { parties = new[] { new { partyId, side = "AtFaultParty", roles = new[] { "Driver" } } } },
+            edited.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
+        Guid timeLimitedEvidence = Guid.NewGuid();
+        string correctedVersion = corrected.Headers.ETag!.Tag;
+        verifier.Review = ReviewFor(timeLimitedEvidence, correctedVersion);
+        verifier.ExpiresAt = host.Clock.GetUtcNow().AddMinutes(1);
+        using HttpResponseMessage limited = await PostAsync(reviewer, command, new { evidenceId = timeLimitedEvidence }, correctedVersion);
+        Assert.Equal(HttpStatusCode.OK, limited.StatusCode);
+        using (HttpResponseMessage visible = await personalA.GetAsync(detailA, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
+            JsonElement party = Assert.Single((await ReadBodyAsync(visible)).GetProperty("parties").EnumerateArray());
+            Assert.Equal("AtFaultParty", party.GetProperty("side").GetString());
+        }
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await AssertNoCasesAsync(personalA, ScopeA);
+        using (HttpResponseMessage expired = await personalA.GetAsync(detailA, Cancel))
+        {
+            await AssertProblemAsync(expired, HttpStatusCode.NotFound, "resource_unavailable");
+        }
+
         var audit = await data.AuditAsync(data.A);
         Assert.Single(audit, x => x.ResourceId == grantId && x.ActionCode == "Case.PersonalGrant.Approve");
         Assert.Single(audit, x => x.ResourceId == grantId && x.ActionCode == "Case.PersonalGrant.Revoke");
         Assert.Single(audit, x => x.ActionCode == "Case.PersonalGrant.Revoke" && x.OutcomeCode == "PartyChanged");
+        var personalAudit = await data.AuditAsync(data.B);
+        AuditEnvelope listDisclosure = Assert.Single(personalAudit, x => x.ActionCode == "Case.ListPersonal");
+        Assert.Equal(data.A.Broker.TenantId, listDisclosure.ResourceId);
+        AuditEnvelope[] detailDisclosures = [.. personalAudit.Where(x => x.ActionCode == "Case.ReadPersonal")];
+        Assert.Equal(2, detailDisclosures.Length);
+        Assert.All(detailDisclosures, disclosure => Assert.Equal(data.A.CaseId, disclosure.ResourceId));
+        Assert.All(detailDisclosures.Append(listDisclosure), disclosure =>
+        {
+            Assert.Equal("B", disclosure.EvidenceClass);
+            Assert.Equal("SensitiveAccess", disclosure.AuditKind);
+            Assert.Equal(data.B.Broker.AccountId, disclosure.ActorAccountId);
+            Assert.Equal(data.A.Broker.TenantId, disclosure.OwnerTenantId);
+        });
 
         PersonalCaseReview ReviewFor(Guid id, string etag) =>
             new(data.A.Broker.TenantId, data.A.CaseId, partyId, EntityTagHeaderValue.Parse(etag).Tag[1..^1],
@@ -800,10 +857,18 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     private sealed class TestPersonalEvidence(Guid accountId) : IPersonalCaseEvidence
     {
         internal PersonalCaseReview? Review { get; set; }
+        internal DateTimeOffset? ExpiresAt { get; set; }
 
         public Task<VerifiedPersonalCaseEvidence?> ResolveAsync(PersonalCaseReview review, DbTransaction transaction,
             CancellationToken cancellationToken) =>
-            Task.FromResult<VerifiedPersonalCaseEvidence?>(review == Review ? new(accountId, Guid.NewGuid(), null) : null);
+            Task.FromResult<VerifiedPersonalCaseEvidence?>(review == Review ? new(accountId, Guid.NewGuid(), ExpiresAt) : null);
+    }
+
+    private sealed class PersonalDisclosureAudit(IDisclosureAudit inner, Func<bool> fail) : IDisclosureAudit
+    {
+        public Task RecordDisclosureAsync(AuditEffect disclosure, CancellationToken cancellationToken) =>
+            fail() ? throw new InvalidOperationException("Synthetic audit failure.")
+                : inner.RecordDisclosureAsync(disclosure, cancellationToken);
     }
 
     private sealed class TestGrantMfa : IFreshMfaEvidence

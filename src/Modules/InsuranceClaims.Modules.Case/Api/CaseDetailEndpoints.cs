@@ -89,7 +89,9 @@ internal static partial class CaseEndpoints
             return ApiProblem.InvalidFields(errors);
         }
 
-        (CaseRecord? record, IResult? refusal) = await EditableAsync(caseId, http, database, cancellationToken);
+        TenantContext actor = Required(tenant);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        (CaseRecord? record, IResult? refusal) = await EditableAsync(caseId, actor.TenantId, http, database, cancellationToken);
         if (record is null)
         {
             return refusal!;
@@ -139,12 +141,11 @@ internal static partial class CaseEndpoints
             })));
         }
 
-        TenantContext actor = Required(tenant);
         return await CommitDetailsAsync(
             record, "PartiesReplaced", "Case.ReplaceParties", "Case.PartiesReplaced",
             JsonSerializer.Serialize(before), JsonSerializer.Serialize(after), Add, new PartyListResponse(after),
-            http, database, actor, ledger, audit, clock, cancellationToken,
-            transaction => RevokeChangedPartyGrantsAsync(database, record, before, after, actor, transaction,
+            http, database, transaction, actor, ledger, audit, clock, cancellationToken,
+            shared => RevokeChangedPartyGrantsAsync(database, record, before, after, actor, shared,
                 audit, clock, cancellationToken));
     }
 
@@ -165,7 +166,9 @@ internal static partial class CaseEndpoints
             return ApiProblem.InvalidFields(errors);
         }
 
-        (CaseRecord? record, IResult? refusal) = await EditableAsync(caseId, http, database, cancellationToken);
+        TenantContext actor = Required(tenant);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        (CaseRecord? record, IResult? refusal) = await EditableAsync(caseId, actor.TenantId, http, database, cancellationToken);
         if (record is null)
         {
             return refusal!;
@@ -192,39 +195,28 @@ internal static partial class CaseEndpoints
         return await CommitDetailsAsync(
             record, "InsurancePoliciesReplaced", "Case.ReplaceInsurancePolicies", "Case.InsurancePoliciesReplaced",
             JsonSerializer.Serialize(before), JsonSerializer.Serialize(after), Add, new PolicyListResponse(after),
-            http, database, Required(tenant), ledger, audit, clock, cancellationToken);
+            http, database, transaction, actor, ledger, audit, clock, cancellationToken);
     }
 
     /// <summary>The case, if it exists, the caller holds its current version and it can still change.</summary>
     private static async Task<(CaseRecord? Record, IResult? Refusal)> EditableAsync(
-        Guid caseId, HttpContext http, CaseDbContext database, CancellationToken cancellationToken)
+        Guid caseId, Guid tenantId, HttpContext http, CaseDbContext database, CancellationToken cancellationToken)
     {
-        CaseRecord? record = await database.CaseRecords
-            .SingleOrDefaultAsync(x => x.CaseId == caseId, cancellationToken);
-        if (record is null)
+        // Share the case guard with personal grant changes and addressed document operations.
+        CaseRecord? record = await LockOwnedCaseAsync(database, tenantId, caseId, cancellationToken);
+        if (Precondition(record, http) is { } refusal)
         {
-            return (null, Unavailable());
+            return (null, refusal);
         }
 
-        var ifMatch = http.Request.Headers.IfMatch;
-        if (ifMatch.Count == 0)
-        {
-            return (null, new ApiProblem(StatusCodes.Status428PreconditionRequired));
-        }
-
-        if (ifMatch.Count != 1 || !string.Equals(ifMatch[0], Quoted(VersionOf(record)), StringComparison.Ordinal))
-        {
-            return (null, Stale());
-        }
-
-        return record.State is Draft or Open
+        return record!.State is Draft or Open
             ? (record, null)
             : (null, new ApiProblem(StatusCodes.Status409Conflict, "case_not_editable"));
     }
 
     /// <summary>
     /// The removal, the new rows, the history, the audit record and the outbox event in one
-    /// transaction. The case row is written first: it refuses a concurrent change.
+    /// transaction entered before taking the case lock and reading the old details.
     /// </summary>
     private static async Task<IResult> CommitDetailsAsync<TBody>(
         CaseRecord record,
@@ -237,6 +229,7 @@ internal static partial class CaseEndpoints
         TBody body,
         HttpContext http,
         CaseDbContext database,
+        IDbContextTransaction transaction,
         TenantContext actor,
         IOperationLedger ledger,
         IAuditTrail audit,
@@ -260,8 +253,6 @@ internal static partial class CaseEndpoints
             OccurredAt = clock.GetUtcNow(),
         });
 
-        await using IDbContextTransaction transaction =
-            await database.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             // The old rows go first, so that new ones may reuse their keys.

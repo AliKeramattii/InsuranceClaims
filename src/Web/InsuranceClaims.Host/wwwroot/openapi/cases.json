@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
@@ -10,7 +10,7 @@
       "get": {
         "operationId": "ListPersonalDocumentRequests",
         "summary": "List requests containing an item addressed to a current, directly authorized party",
-        "description": "Use the verified brokerage domain or add /b/{key} on the shared host. Only requests addressed to the account's current direct case parties are included. Pages contain up to 100 requests.",
+        "description": "Use the verified brokerage domain or add /b/{key} on the shared host. Only requests addressed to the account's current direct case parties are included. Pages contain up to 100 requests. Disclosure requires a durable audit record while the case authority is held.",
         "parameters": [{ "$ref": "#/components/parameters/CaseId" }, { "$ref": "#/components/parameters/PageOffset" }],
         "responses": {
           "200": { "description": "The account's addressed requests", "content": { "application/json": { "schema": {
@@ -30,7 +30,7 @@
       "get": {
         "operationId": "GetPersonalDocumentRequest",
         "summary": "Read only the items addressed to the personal account",
-        "description": "Use the same destination as the personal session. Includes the account's response status. Save the ETag for a submission.",
+        "description": "Use the same destination as the personal session. Includes the account's response status. Save the ETag for a submission. Disclosure requires a durable audit record while the case authority is held.",
         "parameters": [{ "$ref": "#/components/parameters/CaseId" }, { "$ref": "#/components/parameters/RequestId" }],
         "responses": {
           "200": { "description": "The addressed items and their current response status",
@@ -99,7 +99,7 @@
       "get": {
         "operationId": "ListPersonalCases",
         "summary": "List cases with a current direct grant for the personal OTP session",
-        "description": "On a shared host add /b/{key} before /api/personal/cases. Use the verified destination of the personal session. Pages contain up to 50 registered cases and only the caller's directly authorized party roles.",
+        "description": "On a shared host add /b/{key} before /api/personal/cases. Use the verified destination of the personal session. Pages contain up to 50 registered cases and only the caller's directly authorized party roles. Disclosure of a nonempty page requires a durable audit record.",
         "parameters": [{ "$ref": "#/components/parameters/PageOffset" }],
         "responses": {
           "200": {
@@ -123,7 +123,7 @@
       "get": {
         "operationId": "GetPersonalCase",
         "summary": "Get a limited tracking summary for one authorized case",
-        "description": "Use the registered brokerage domain or add /b/{key} on the shared host. The case must have a current direct grant for the account in that destination.",
+        "description": "Use the registered brokerage domain or add /b/{key} on the shared host. The case must have a current direct grant for the account in that destination. Disclosure requires a durable audit record.",
         "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
         "responses": {
           "200": { "description": "The personal tracking summary", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonalCase" } } } },

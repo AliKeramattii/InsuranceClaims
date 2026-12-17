@@ -1,3 +1,4 @@
+using System.Data;
 using InsuranceClaims.Modules.Case.Cases;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -25,7 +26,7 @@ internal static class PersonalCaseEndpoints
     }
 
     private static async Task<IResult> ListAsync(int? offset, HttpContext http, CaseDbContext database,
-        TimeProvider clock, CancellationToken token)
+        IDisclosureAudit audit, TimeProvider clock, CancellationToken token)
     {
         if (PersonalSessionScope.From(http) is not { } scope)
         {
@@ -37,6 +38,8 @@ internal static class PersonalCaseEndpoints
         }
 
         int start = offset ?? 0;
+        // Keep the authorized rows stable until the disclosure evidence has been committed.
+        await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         List<PersonalCaseResponse> items = await VisibleCases(database, scope.TenantId, scope.AccountId, clock.GetUtcNow())
             .Skip(start).Take(PageSize + 1).ToListAsync(token);
         int? nextOffset = items.Count > PageSize ? start + PageSize : null;
@@ -44,23 +47,43 @@ internal static class PersonalCaseEndpoints
         {
             items.RemoveAt(PageSize);
         }
+        if (items.Count > 0)
+        {
+            await AuditReadAsync(audit, scope, "Case.ListPersonal", "CaseCollection", scope.TenantId, token);
+        }
+        await transaction.CommitAsync(token);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new { items, nextOffset });
     }
 
     private static async Task<IResult> GetAsync(Guid caseId, HttpContext http, CaseDbContext database,
-        TimeProvider clock, CancellationToken token)
+        IDisclosureAudit audit, TimeProvider clock, CancellationToken token)
     {
         if (PersonalSessionScope.From(http) is not { } scope)
         {
             return new ApiProblem(StatusCodes.Status401Unauthorized);
         }
 
+        await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
         PersonalCaseResponse? item = await VisibleCases(database, scope.TenantId, scope.AccountId, clock.GetUtcNow(), caseId)
             .SingleOrDefaultAsync(token);
         http.Response.Headers.CacheControl = "no-store";
-        return item is null ? new ApiProblem(StatusCodes.Status404NotFound) : Results.Ok(item);
+        if (item is null)
+        {
+            return new ApiProblem(StatusCodes.Status404NotFound);
+        }
+
+        await AuditReadAsync(audit, scope, "Case.ReadPersonal", "Case", caseId, token);
+        await transaction.CommitAsync(token);
+        return Results.Ok(item);
     }
+
+    private static Task AuditReadAsync(IDisclosureAudit audit, PersonalSessionScope scope, string action,
+        string resourceKind, Guid resourceId, CancellationToken token) =>
+        audit.RecordDisclosureAsync(new AuditEffect(action, scope.AccountId, scope.TenantId, null, resourceKind, resourceId)
+        {
+            AuditKind = "SensitiveAccess",
+        }, token);
 
     internal static IQueryable<PersonalCaseResponse> VisibleCases(CaseDbContext database, Guid tenantId, Guid accountId,
         DateTimeOffset now, Guid? caseId = null)

@@ -41,7 +41,7 @@ internal static partial class CaseEndpoints
 
         TenantContext actor = Required(tenant);
         await using var transaction = await database.Database.BeginTransactionAsync(token);
-        CaseRecord? record = await LockGrantCaseAsync(database, actor.TenantId, caseId, token);
+        CaseRecord? record = await LockOwnedCaseAsync(database, actor.TenantId, caseId, token);
         if (Precondition(record, http) is { } refusal)
         {
             return refusal;
@@ -127,7 +127,7 @@ internal static partial class CaseEndpoints
 
         TenantContext actor = Required(tenant);
         await using var transaction = await database.Database.BeginTransactionAsync(token);
-        CaseRecord? record = await LockGrantCaseAsync(database, actor.TenantId, caseId, token);
+        CaseRecord? record = await LockOwnedCaseAsync(database, actor.TenantId, caseId, token);
         if (Precondition(record, http) is { } refusal)
         {
             return refusal;
@@ -155,7 +155,7 @@ internal static partial class CaseEndpoints
         return Results.NoContent();
     }
 
-    private static Task<CaseRecord?> LockGrantCaseAsync(CaseDbContext database, Guid tenantId, Guid caseId,
+    private static Task<CaseRecord?> LockOwnedCaseAsync(CaseDbContext database, Guid tenantId, Guid caseId,
         CancellationToken token) => database.CaseRecords.FromSql($"""
             SELECT * FROM dbo.Case_CaseRecord WITH (UPDLOCK)
             WHERE OwnerTenantId = {tenantId} AND CaseId = {caseId}

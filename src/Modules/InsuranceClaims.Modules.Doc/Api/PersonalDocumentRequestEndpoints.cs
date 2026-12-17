@@ -55,8 +55,8 @@ internal static partial class DocumentRequestEndpoints
             .OrderByDescending(request => request.CreatedAt).ThenBy(request => request.RequestId)
             .Select(request => new PersonalDocumentRequestSummary(request.RequestId, request.State, request.CreatedAt))
             .Skip(start).Take(ListLimit + 1).ToListAsync(token);
-        await transaction.CommitAsync(token);
         await AuditPersonalReadAsync(audit, scope, "DocumentRequest.ListPersonal", "Case", caseId, token);
+        await transaction.CommitAsync(token);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new { items = items.Take(ListLimit), nextOffset = items.Count > ListLimit ? (int?)(start + ListLimit) : null });
     }
@@ -87,8 +87,8 @@ internal static partial class DocumentRequestEndpoints
         var responses = await SubmissionViews(database, caseId, requestId)
             .Where(row => itemIds.Contains(row.Submission.ItemId) && row.AccountId == scope.AccountId)
             .ToDictionaryAsync(row => row.Submission.ItemId, token);
-        await transaction.CommitAsync(token);
         await AuditPersonalReadAsync(audit, scope, "DocumentRequest.ReadPersonal", ResourceKind, requestId, token);
+        await transaction.CommitAsync(token);
         http.Response.Headers.CacheControl = "no-store";
         SetETag(http, VersionOf(request));
         return Results.Ok(new
