@@ -13,7 +13,7 @@ public sealed partial class SqlAuthenticationTests
     public async Task BrowserCompletesTheCaseJourneyAcrossTwoMemberships()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("IC_TEST_BROWSER") == "1",
-            "Run the opt-in Playwright test through scripts/Test-BrowserIntegration.ps1.");
+            "Run the opt-in Playwright test through scripts/Test-SqlIntegration.ps1 -Browser.");
         string connection = schema.RequireConnectionString();
         DirectoryInfo files = Directory.CreateTempSubdirectory("ic-browser-");
         try

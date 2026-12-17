@@ -68,14 +68,15 @@ finally { $connection.Dispose() }
 Write-Host "Verified: $Server / InsuranceClaims_Test / $account"
 $env:IC_TEST_SQL = $connectionString
 $project = 'tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj'
+$previousBrowserSetting = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER', 'Process')
 
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     dotnet restore $project --locked-mode
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $testArgs = @('test', '--project', $project, '-c', 'Release', '--no-restore')
+    $env:IC_TEST_BROWSER = if ($Browser) { '1' } else { '0' }
     if ($Browser) {
-        $env:IC_TEST_BROWSER = '1'
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
             '--filter-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
             '--output', 'Detailed')
@@ -86,5 +87,5 @@ try {
 finally {
     Pop-Location
     Remove-Item Env:IC_TEST_SQL -ErrorAction SilentlyContinue
-    if ($Browser) { Remove-Item Env:IC_TEST_BROWSER -ErrorAction SilentlyContinue }
+    [Environment]::SetEnvironmentVariable('IC_TEST_BROWSER', $previousBrowserSetting, 'Process')
 }

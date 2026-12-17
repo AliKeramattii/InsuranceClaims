@@ -69,6 +69,25 @@ public sealed class SchemaModelTests
 
     [Theory]
     [MemberData(nameof(Owners))]
+    public void FullOwnerHistory_GeneratesUpAndDownSql(string prefix)
+    {
+        using DbContext context = Create(prefix);
+        IMigrator migrator = context.GetService<IMigrator>();
+        string[] migrations = [.. context.Database.GetMigrations()];
+        string history = $"[dbo].[{prefix}MigrationsHistory]";
+        string up = migrator.GenerateScript();
+        string down = migrator.GenerateScript(migrations[^1], Migration.InitialDatabase);
+
+        Assert.All(migrations, id =>
+        {
+            Assert.Contains($"INSERT INTO {history} ([MigrationId], [ProductVersion])", up, StringComparison.Ordinal);
+            Assert.Contains($"VALUES (N'{id}',", up, StringComparison.Ordinal);
+            Assert.Contains($"DELETE FROM {history}{Environment.NewLine}WHERE [MigrationId] = N'{id}';", down, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [MemberData(nameof(Owners))]
     public void Tables_AreInDboWithTheOwnerPrefix(string prefix)
     {
         using DbContext context = Create(prefix);
