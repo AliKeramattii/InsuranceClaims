@@ -38,9 +38,12 @@ internal sealed partial class OutboxDispatcher(
     TimeProvider clock,
     ILogger<OutboxDispatcher> logger)
 {
+    private static readonly TimeSpan PublishTimeout = TimeSpan.FromSeconds(15);
     private const string Pending = "Pending";
     private const string Unknown = "Unknown";
     private const string Dispatched = "Dispatched";
+
+    internal bool HasDeliveryRoute => publisher.IsConfigured || inbox.EventTypes.Count != 0;
 
     internal async Task<DispatchResult> DispatchPendingAsync(int limit, CancellationToken cancellationToken)
     {
@@ -88,17 +91,21 @@ internal sealed partial class OutboxDispatcher(
 
             try
             {
-                await publisher.PublishAsync(message, cancellationToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(PublishTimeout);
+                await publisher.PublishAsync(message, timeout.Token);
             }
-            catch (Exception failure) when (failure is not OperationCanceledException)
+            catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
             {
                 LogFailed(logger, message.EventId, failure.GetType().Name);
                 unknown++;
                 continue;
             }
 
-            await MoveAsync(database, message.EventId, Unknown, Dispatched, cancellationToken);
-            dispatched++;
+            if (await MoveAsync(database, message.EventId, Unknown, Dispatched, cancellationToken))
+            {
+                dispatched++;
+            }
         }
 
         return new(Available: true, dispatched, unknown);

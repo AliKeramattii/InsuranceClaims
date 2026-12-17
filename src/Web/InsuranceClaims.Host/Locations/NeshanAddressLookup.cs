@@ -10,24 +10,32 @@ namespace InsuranceClaims.Host.Locations;
 internal sealed class NeshanAddressLookup(HttpClient client, IConfiguration configuration, NeshanRequestBudget budget)
     : ICaseAddressLookup
 {
+    internal const string SearchKey = "Neshan:SearchApiKey";
+    internal const string ReverseKey = "Neshan:ReverseApiKey";
+
+    internal static bool IsEnabled(IConfiguration configuration) =>
+        bool.TryParse(configuration["Neshan:Enabled"], out bool enabled) && enabled;
+
+    internal static string? ReadKey(IConfiguration configuration, string setting) =>
+        configuration[setting] is { Length: > 0 and <= 512 } key && !key.Any(c => c is < '!' or > '~') ? key : null;
+
     public Task<AddressLookupResult<IReadOnlyList<CaseAddressSuggestion>>> SearchAsync(string term, CaseMapPoint center,
         CancellationToken cancellationToken)
     {
         string payload = JsonSerializer.Serialize(new { term, center = new { latitude = center.Latitude, longitude = center.Longitude } });
-        return QueryAsync("SearchApiKey", $"/v3/search?q={Uri.EscapeDataString(payload)}", ParseSearch, cancellationToken);
+        return QueryAsync(SearchKey, $"/v3/search?q={Uri.EscapeDataString(payload)}", ParseSearch, cancellationToken);
     }
 
     public Task<AddressLookupResult<CaseReverseAddress>> ReverseAsync(CaseMapPoint point, CancellationToken cancellationToken)
     {
         string path = FormattableString.Invariant($"/v5/reverse?lat={point.Latitude}&lng={point.Longitude}");
-        return QueryAsync("ReverseApiKey", path, ParseReverse, cancellationToken);
+        return QueryAsync(ReverseKey, path, ParseReverse, cancellationToken);
     }
 
     private async Task<AddressLookupResult<T>> QueryAsync<T>(string setting, string path,
         Func<JsonElement, AddressLookupResult<T>> parse, CancellationToken token) where T : class
     {
-        string? key = configuration[$"Neshan:{setting}"];
-        if (!budget.IsConfigured || key is not { Length: > 0 and <= 512 } || key.Any(c => c is < '!' or > '~'))
+        if (!IsEnabled(configuration) || !budget.IsConfigured || ReadKey(configuration, setting) is not string key)
         {
             return new(AddressLookupOutcome.NotConfigured);
         }

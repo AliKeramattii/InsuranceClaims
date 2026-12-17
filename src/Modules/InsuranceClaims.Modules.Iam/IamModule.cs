@@ -26,6 +26,7 @@ public static class IamModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<IamDbContext>(IamDbContext.TablePrefix);
+        services.AddHealthChecks().AddCheck<SessionReadinessCheck>("session-database", timeout: TimeSpan.FromSeconds(3));
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddAuthentication(SessionCookie.Selector)

@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace InsuranceClaims.Integration.Tests;
@@ -23,6 +24,26 @@ public sealed class SchemaModelTests
     private const string Offline = "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True";
 
     public static TheoryData<string> Owners => [.. ExpectedSchema.Prefixes];
+
+    [Fact]
+    public async Task DeploymentScriptIncludesIdempotentMigrationsInDependencyOrder()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(Offline));
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        string script = DatabaseSchema.GenerateIdempotentScript(scope.ServiceProvider);
+        string[] orderedPrefixes = ["Iam_", "Org_", "Cfg_", "Case_", "Asm_", "Doc_", "Clm_", "Aud_", "Ops_", "Ntf_"];
+
+        int previous = -1;
+        foreach (string prefix in orderedPrefixes)
+        {
+            int current = script.IndexOf($"[{prefix}MigrationsHistory]", StringComparison.Ordinal);
+            Assert.True(current > previous, $"Missing or out of order migration history for {prefix}.");
+            previous = current;
+        }
+
+        Assert.Contains("IF NOT EXISTS", script, StringComparison.Ordinal);
+        Assert.DoesNotContain(Offline, script, StringComparison.Ordinal);
+    }
 
     [Theory]
     [MemberData(nameof(Owners))]

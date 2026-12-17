@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "insurer-claims", "members", "notifications", "organizations", "reporting", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "health", "insurer-claims", "members", "notifications", "organizations", "reporting", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -133,6 +133,13 @@ public sealed class OpenApiContractTests
                     {
                         if (response.Name != "default" && int.Parse(response.Name) < 400)
                         {
+                            continue;
+                        }
+
+                        if (name == "health" && response.Name == "503")
+                        {
+                            Assert.Equal("Unhealthy", response.Value.GetProperty("content").GetProperty("text/plain")
+                                .GetProperty("schema").GetProperty("const").GetString());
                             continue;
                         }
 
@@ -266,7 +273,8 @@ public sealed class OpenApiContractTests
     private static List<(string Method, string Path, string Name, bool Anonymous)> ApiEndpoints(ApiTestHost host) =>
         [.. host.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .Cast<RouteEndpoint>()
-            .Where(x => x.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal))
+            .Where(x => x.RoutePattern.RawText!.StartsWith("/api/", StringComparison.Ordinal)
+                || x.RoutePattern.RawText.StartsWith("/health/", StringComparison.Ordinal))
             .Select(x => (
                 x.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single(),
                 x.RoutePattern.RawText!.Replace(":guid", string.Empty, StringComparison.Ordinal)

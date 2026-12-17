@@ -37,8 +37,8 @@ public sealed class ProblemDetailsTests
         string body = await response.Content.ReadAsStringAsync(Cancel);
         Assert.DoesNotContain(Secret, body, StringComparison.Ordinal);
         Assert.DoesNotContain("InvalidOperation", body, StringComparison.Ordinal);
-        // The detail is for the operator, who finds it in the log.
-        Assert.Contains(Secret, host.Logs.All, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, host.Logs.All, StringComparison.Ordinal);
+        Assert.Contains("Request failed with 500 (InvalidOperationException)", host.Logs.All, StringComparison.Ordinal);
     }
 
     /// <summary>In Development the framework throws on a bad body; it must still be a plain 400.</summary>
@@ -105,6 +105,7 @@ public sealed class ProblemDetailsTests
 
         JsonElement body = await ReadBodyAsync(response);
         Assert.Equal(Trace, body.GetProperty("traceId").GetString());
+        Assert.Contains(Trace, host.Logs.All, StringComparison.Ordinal);
     }
 
     /// <summary>

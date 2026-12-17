@@ -22,7 +22,7 @@ using InsuranceClaims.Modules.Org;
 using InsuranceClaims.Modules.Rpt;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
-using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace InsuranceClaims.Host;
@@ -48,6 +48,8 @@ internal static class ApplicationComposition
         services.TryAddSingleton<IOutboxPublisher, UnconfiguredOutboxPublisher>();
         services.AddScoped<OutboxDispatcher>();
         services.AddHostedService<OutboxDispatchWorker>();
+        services.AddHealthChecks().AddCheck<ProviderReadinessCheck>("provider-configuration");
+        services.AddSingleton<SafeApiExceptionHandler>();
         services.AddScoped<FirstAdminBootstrap>();
         services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
@@ -101,15 +103,11 @@ internal static class ApplicationComposition
     internal static void UseInsuranceClaimsApi(this WebApplication app)
     {
         app.UseInsuranceClaimsSecurityHeaders();
-        // The exception goes to the log only; the answer carries the status, a code and the trace id.
-        // A request the framework could not read keeps its own 4xx status.
-        app.UseExceptionHandler(errorApp => errorApp.Run(context =>
+        app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            int status = context.Features.Get<IExceptionHandlerFeature>()?.Error is BadHttpRequestException bad
-                ? bad.StatusCode
-                : StatusCodes.Status500InternalServerError;
-            return new ApiProblem(status).ExecuteAsync(context);
-        }));
+            ExceptionHandler = app.Services.GetRequiredService<SafeApiExceptionHandler>().HandleAsync,
+            SuppressDiagnosticsCallback = _ => true,
+        });
         var pathBase = app.Services.GetRequiredService<DeploymentPathBase>();
         app.Use(pathBase.InvokeAsync);
         var tenantRouting = app.Services.GetRequiredService<TenantRequestRouting>();
@@ -122,6 +120,10 @@ internal static class ApplicationComposition
         app.UseAuthorization();
         app.UseAntiforgery();
 
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
+            .WithMetadata(new HttpMethodMetadata([HttpMethods.Get])).WithName("CheckLiveness").AllowAnonymous();
+        app.MapHealthChecks("/health/ready")
+            .WithMetadata(new HttpMethodMetadata([HttpMethods.Get])).WithName("CheckReadiness").AllowAnonymous();
         app.MapSetupEndpoints();
         app.MapIamEndpoints();
         app.MapOrgEndpoints();

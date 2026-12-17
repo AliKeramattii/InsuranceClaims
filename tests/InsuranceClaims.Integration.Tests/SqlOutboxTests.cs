@@ -44,18 +44,21 @@ public sealed class SqlOutboxTests(SqlSchemaFixture schema)
         Assert.Equal("Dispatched", Assert.Single(await data.OutboxAsync(data.A)).DispatchState);
     }
 
-    [Fact]
-    public async Task AFailedPublication_IsLeftUnknown_AndNotSentAgain()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFailedPublication_IsLeftUnknown_AndNotSentAgain(bool providerTimedOut)
     {
         await using TwoTenants data = await TwoTenants.SeedAsync(schema.RequireConnectionString());
-        RecordingPublisher publisher = new(fails: true);
+        RecordingPublisher publisher = new(fails: true, providerTimedOut);
         await using ApiTestHost host = await HostAsync(publisher);
         await CreateEventAsync(host, data);
         Guid eventId = Assert.Single(await data.OutboxAsync(data.A)).EventId;
 
-        await DispatchAsync(host);
+        DispatchResult first = await DispatchAsync(host);
         await DispatchAsync(host);
 
+        Assert.Equal(1, first.Unknown);
         Assert.Single(publisher.Sent, eventId);
         Assert.Equal("Unknown", Assert.Single(await data.OutboxAsync(data.A)).DispatchState);
     }
@@ -83,7 +86,7 @@ public sealed class SqlOutboxTests(SqlSchemaFixture schema)
             .DispatchPendingAsync(1000, Cancel);
     }
 
-    private sealed class RecordingPublisher(bool fails) : IOutboxPublisher
+    private sealed class RecordingPublisher(bool fails, bool providerTimedOut = false) : IOutboxPublisher
     {
         public ConcurrentBag<Guid> Sent { get; } = [];
 
@@ -92,6 +95,10 @@ public sealed class SqlOutboxTests(SqlSchemaFixture schema)
         public Task PublishAsync(OutboxEvent message, CancellationToken cancellationToken)
         {
             Sent.Add(message.EventId);
+            if (providerTimedOut)
+            {
+                throw new OperationCanceledException("Synthetic provider deadline.", cancellationToken);
+            }
             return fails
                 ? throw new InvalidOperationException("Synthetic publisher failure.")
                 : Task.CompletedTask;

@@ -74,6 +74,8 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/attachments/{attachmentId:guid}/content -> Case.Read",
             "POST /api/cases/{caseId:guid}/attachments/ -> Case.UpdateDraft",
             $"GET /api/setup/status -> {Anonymous}",
+            $"GET /health/live -> {Anonymous}",
+            $"GET /health/ready -> {Anonymous}",
             "GET /api/members/ -> Member.Read",
             "GET /api/members/{membershipId:guid} -> Member.Read",
             "POST /api/members/ -> Member.Manage+Role.Assign",

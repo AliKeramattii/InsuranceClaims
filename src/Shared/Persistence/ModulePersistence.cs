@@ -49,7 +49,8 @@ internal static class ModulePersistence
     /// </summary>
     internal static IServiceCollection AddModuleDbContext<TContext>(this IServiceCollection services, string tablePrefix)
         where TContext : DbContext =>
-        services.AddDbContext<TContext>((provider, options) =>
+        services.AddKeyedSingleton<Func<IServiceProvider, DbContext>>(tablePrefix, scope => scope.GetRequiredService<TContext>())
+        .AddDbContext<TContext>((provider, options) =>
         {
             string? connectionString = provider.GetRequiredService<IConfiguration>()
                 .GetConnectionString(ConnectionStringName);

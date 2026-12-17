@@ -1,0 +1,53 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "InsuranceClaims Health", "version": "1.0.0" },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "CheckLiveness",
+        "summary": "Process liveness at the configured installation path and host",
+        "security": [],
+        "responses": {
+          "200": { "description": "Process responds", "content": { "text/plain": { "schema": { "const": "Healthy" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "CheckReadiness",
+        "summary": "Session database access and provider configuration",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Database reachable. Degraded indicates missing dependency configuration. Provider connectivity requires separate verification.",
+            "content": { "text/plain": { "schema": { "enum": ["Healthy", "Degraded"] } } }
+          },
+          "503": { "description": "Core readiness failed", "content": { "text/plain": { "schema": { "const": "Unhealthy" } } } },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Problem": {
+        "description": "Request refused",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "traceId"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string" },
+          "traceId": { "type": "string" }
+        }
+      }
+    }
+  }
+}

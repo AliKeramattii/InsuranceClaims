@@ -2,6 +2,7 @@ using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Doc;
 using InsuranceClaims.Modules.Iam;
 using InsuranceClaims.Modules.Org;
+using InsuranceClaims.Shared.Persistence;
 using Microsoft.Data.SqlClient;
 
 namespace InsuranceClaims.Host.Bootstrap;
@@ -13,6 +14,7 @@ namespace InsuranceClaims.Host.Bootstrap;
 internal static class OperatorCommands
 {
     internal const string MigrateVerb = "migrate-database";
+    internal const string ScriptVerb = "script-database";
     internal const string BootstrapVerb = "bootstrap-first-admin";
     internal const string ResetPasswordVerb = "reset-staff-password";
     internal const string CreateStaffAccountVerb = "create-staff-account";
@@ -24,14 +26,14 @@ internal static class OperatorCommands
 
     internal static async Task<int> RunAsync(string[] args, IOperatorConsole console)
     {
-        bool known = args[0] is MigrateVerb or BootstrapVerb or ResetPasswordVerb
+        bool known = args[0] is MigrateVerb or ScriptVerb or BootstrapVerb or ResetPasswordVerb
             or CreateStaffAccountVerb or GrantMemberAdministrationVerb or ManageTenantDomainVerb;
         bool onlyEnvironment = args.Length == 1 || (args.Length == 3 && args[1] == "--environment");
         if (!known || !onlyEnvironment)
         {
             // The arguments are not repeated: someone may have typed a secret there.
             console.WriteLine(
-                $"Usage: {MigrateVerb} | {BootstrapVerb} | {ResetPasswordVerb} | {CreateStaffAccountVerb} | "
+                $"Usage: {MigrateVerb} | {ScriptVerb} | {BootstrapVerb} | {ResetPasswordVerb} | {CreateStaffAccountVerb} | "
                 + $"{GrantMemberAdministrationVerb} | {ManageTenantDomainVerb}  [--environment Development]");
             return 2;
         }
@@ -40,6 +42,14 @@ internal static class OperatorCommands
         // The commands report on the console themselves; no log provider receives anything.
         builder.Logging.ClearProviders();
         builder.Services.AddInsuranceClaimsModules();
+        if (args[0] == ScriptVerb)
+        {
+            builder.Configuration[$"ConnectionStrings:{ModulePersistence.ConnectionStringName}"] = ModulePersistence.DesignTimeConnectionString;
+            await using WebApplication scriptApp = builder.Build();
+            await using var scriptScope = scriptApp.Services.CreateAsyncScope();
+            console.WriteLine(DatabaseSchema.GenerateIdempotentScript(scriptScope.ServiceProvider));
+            return 0;
+        }
         if (args[0] == ManageTenantDomainVerb)
         {
             builder.Services.AddTenantDomainDeployment();

@@ -20,6 +20,7 @@ internal sealed partial class OutboxDispatchWorker(
         {
             try
             {
+                long started = clock.GetTimestamp();
                 await using AsyncServiceScope scope = scopes.CreateAsyncScope();
                 OutboxDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
                 DispatchResult result = await dispatcher.DispatchPendingAsync(BatchSize, stoppingToken);
@@ -27,6 +28,10 @@ internal sealed partial class OutboxDispatchWorker(
                 {
                     // Await a configured delivery route and a host restart.
                     return;
+                }
+                if (result.Dispatched > 0 || result.Unknown > 0)
+                {
+                    LogBatch(logger, result.Dispatched, result.Unknown, clock.GetElapsedTime(started).TotalMilliseconds);
                 }
             }
             catch (Exception failure) when (!stoppingToken.IsCancellationRequested)
@@ -39,4 +44,8 @@ internal sealed partial class OutboxDispatchWorker(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox polling failed with {FailureType}.")]
     private static partial void LogRunFailed(ILogger logger, string failureType);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Outbox batch recorded {Dispatched} deliveries and {Unknown} unknown outcomes in {ElapsedMilliseconds} ms.")]
+    private static partial void LogBatch(ILogger logger, int dispatched, int unknown, double elapsedMilliseconds);
 }
