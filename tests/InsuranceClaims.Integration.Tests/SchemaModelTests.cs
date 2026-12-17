@@ -59,6 +59,16 @@ public sealed class SchemaModelTests
 
     [Theory]
     [MemberData(nameof(Owners))]
+    public void Migrations_MatchTheApprovedInventory(string prefix)
+    {
+        using DbContext context = Create(prefix);
+        var names = context.Database.GetMigrations().Select(id => id[(id.IndexOf('_') + 1)..]);
+
+        Assert.Equal(ExpectedSchema.Migrations[prefix], names);
+    }
+
+    [Theory]
+    [MemberData(nameof(Owners))]
     public void Tables_AreInDboWithTheOwnerPrefix(string prefix)
     {
         using DbContext context = Create(prefix);
