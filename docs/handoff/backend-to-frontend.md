@@ -106,7 +106,7 @@ SDK ‏`.NET 10.0.403`، ASP.NET Core، EF Core 10 و قابلیت مشترک SQ
 از ریشهٔ checkout قابل‌نوشتن در نشست PowerShell حساب `IC_Developer` اجرا کنید. Node.js و npm باید روی `PATH` همان حساب باشند. Playwright `1.61.0` همراه Chromium headless متناظر نصب می‌شود. در این دستورها `PLAYWRIGHT_BROWSERS_PATH='0'` باینری را داخل `node_modules` همان پروژه می‌گذارد و به Cache پروفایل دیگر وابسته نیست. با تنظیم پیش‌فرض Playwright، Cache مرورگر در پروفایل همان حساب ویندوز قرار دارد. مرحلهٔ نصب و اجرا باید مقدار یکسانی برای `PLAYWRIGHT_BROWSERS_PATH` داشته باشند. [راهنمای نصب باینری Playwright](https://playwright.dev/docs/browsers#managing-browser-binaries)
 
 ```powershell
-whoami
+[Security.Principal.WindowsIdentity]::GetCurrent().Name
 node --version
 npm.cmd --version
 $browserProject = 'tests/InsuranceClaims.Integration.Tests'
@@ -118,12 +118,13 @@ git rev-parse HEAD
 .\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Browser
 ```
 
-اگر CDN برای Chromium ثابت پاسخ `403` منطقه‌ای داد، Chrome نصب‌شده و در دسترس همان حساب را صریحاً انتخاب کنید و نسخهٔ گزارش‌شده در `browser:check` را همراه شاهد ثبت کنید. نمونهٔ زیر از مسیر نصب شناخته‌شدهٔ Chrome استفاده می‌کند.
+برای مرورگر نصب‌شده، در همان حساب ابتدا `browser:check` را اجرا کنید. اگر موفق شد، دانلود دوباره لازم نیست. در اجرای گزارش‌شدهٔ علی، `browser:check` با Playwright `1.61.0`، Node.js `26.13.0` و مرورگر `Chromium 158.0.8127.108` موفق شد. مسیر زیر Chrome نصب‌شده را صریحاً انتخاب می‌کند.
 
 ```powershell
+[Security.Principal.WindowsIdentity]::GetCurrent().Name
 $env:IC_TEST_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 npm.cmd --prefix 'tests/InsuranceClaims.Integration.Tests' run browser:check
 .\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Browser
 ```
 
-`browser:check` قبل از SQL یک مرورگر headless باز می‌کند و نسخهٔ Node، Playwright و مرورگر را می‌نویسد. `-Browser` فقط `BrowserCompletesTheCaseJourneyAcrossTwoMemberships` را انتخاب می‌کند. پذیرش E2E با نتیجهٔ واقعی همان آزمون، SHA و نسخهٔ مرورگر ثبت شود. تأیید Freeze علاوه بر این شاهد به تصمیم صریح مالک دربارهٔ گیت‌های مؤثر وابسته است.
+`browser:check` قبل از SQL یک مرورگر headless باز می‌کند و نسخه‌ها را می‌نویسد. `-Browser` فقط `BrowserCompletesTheCaseJourneyAcrossTwoMemberships` را انتخاب می‌کند. در اجرای واقعی پیش از ۳۱‑R02، کل سفر عرض ۱۲۸۰ گذشت. در عرض ۳۶۰، نخستین OTP اشتباه عضویت A به‌جای `401 otp_rejected` به محدودیت `429 rate_limited` خورد. هر عرض اکنون کل سفر را روی میزبان و دادهٔ آزمون مستقل اجرا می‌کند. پذیرش E2E با نتیجهٔ واقعی هر دو عرض، SHA و نسخهٔ مرورگر ثبت شود. تأیید Freeze علاوه بر این شاهد به تصمیم صریح مالک دربارهٔ گیت‌های مؤثر وابسته است.

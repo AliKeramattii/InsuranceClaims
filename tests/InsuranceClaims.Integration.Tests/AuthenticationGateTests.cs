@@ -217,6 +217,51 @@ public sealed class AuthenticationGateTests
         await AssertProblemAsync(challenged, HttpStatusCode.Unauthorized, "authentication_required");
     }
 
+    [Fact]
+    public async Task BrowserViewportJourneysNeedSeparateHostsForTheSameLoopbackAddress()
+    {
+        await using ApiTestHost desktop = await OfflineHostAsync(withProviders: true);
+        await CompleteAuthenticationRequestsAsync(desktop);
+
+        using HttpClient sameHostMobile = desktop.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(sameHostMobile);
+        await SendSignInRequestsAsync(sameHostMobile);
+        using HttpResponseMessage blockedOtp = await sameHostMobile.PostAsJsonAsync(Otp, new { code = "123456" }, Cancel);
+        await AssertProblemAsync(blockedOtp, HttpStatusCode.TooManyRequests, "rate_limited");
+        using HttpResponseMessage anonymousCases = await sameHostMobile.GetAsync("/api/cases", Cancel);
+        await AssertProblemAsync(anonymousCases, HttpStatusCode.Unauthorized, "authentication_required");
+
+        await using ApiTestHost mobile = await OfflineHostAsync(withProviders: true);
+        await CompleteAuthenticationRequestsAsync(mobile);
+
+        static async Task CompleteAuthenticationRequestsAsync(ApiTestHost host)
+        {
+            for (int membership = 0; membership < 2; membership++)
+            {
+                using HttpClient client = host.Anonymous();
+                await ApiTestHost.AddCsrfTokenAsync(client);
+                await SendSignInRequestsAsync(client);
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    using HttpResponseMessage otp = await client.PostAsJsonAsync(Otp, new { code = "123456" }, Cancel);
+                    await AssertProblemAsync(otp, HttpStatusCode.Unauthorized, "otp_rejected");
+                }
+
+                host.Clock.Advance(TimeSpan.FromMinutes(2));
+            }
+        }
+
+        static async Task SendSignInRequestsAsync(HttpClient client)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                using HttpResponseMessage signIn = await client.PostAsJsonAsync(
+                    SignIn, SyntheticSignIn() with { CaptchaResponse = "synthetic-captcha-fail" }, Cancel);
+                await AssertProblemAsync(signIn, HttpStatusCode.BadRequest, "captcha_rejected");
+            }
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("not-a-challenge")]

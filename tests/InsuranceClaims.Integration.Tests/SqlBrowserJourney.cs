@@ -14,6 +14,15 @@ public sealed partial class SqlAuthenticationTests
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("IC_TEST_BROWSER") == "1",
             "Run the opt-in Playwright test through scripts/Test-SqlIntegration.ps1 -Browser.");
+        foreach (int width in new[] { 1280, 360 })
+        {
+            await RunViewportAsync(schema, width);
+        }
+    }
+
+    private static async Task RunViewportAsync(SqlSchemaFixture schema, int width)
+    {
+        // Browser contexts isolate cookies. Separate hosts and fixtures also isolate the IP budget and OTP state.
         string connection = schema.RequireConnectionString();
         DirectoryInfo files = Directory.CreateTempSubdirectory("ic-browser-");
         try
@@ -50,7 +59,7 @@ public sealed partial class SqlAuthenticationTests
             await s.Data.GrantRoleAsync(other, RoleTypes.BrokerageAdmin);
             await s.Data.GrantRoleAsync(other, RoleTypes.Operator, TenantOperations.ReadCase);
 
-            await RunBrowserAsync(s, otherMembership);
+            await RunBrowserAsync(s, otherMembership, width);
         }
         finally
         {
@@ -72,7 +81,7 @@ public sealed partial class SqlAuthenticationTests
         ["Branding:Brokerages:test-b:AccentColor"] = "#FBBF24",
     };
 
-    private static async Task RunBrowserAsync(Scenario s, Guid otherMembership)
+    private static async Task RunBrowserAsync(Scenario s, Guid otherMembership, int width)
     {
         ProcessStartInfo start = new("node")
         {
@@ -88,6 +97,7 @@ public sealed partial class SqlAuthenticationTests
         {
             string input = JsonSerializer.Serialize(new
             {
+                width,
                 origin = s.Host.Address.GetLeftPart(UriPartial.Authority),
                 pin = s.Host.CertificatePin,
                 login = s.Login,
@@ -104,7 +114,7 @@ public sealed partial class SqlAuthenticationTests
             {
                 if (line == "otp")
                 {
-                    Assert.True(s.Host.Codes.Count > sentCodes, "The synthetic SMS provider did not deliver a new code.");
+                    Assert.True(s.Host.Codes.Count > sentCodes, $"Viewport {width}: the synthetic SMS provider did not deliver a new code.");
                     sentCodes = s.Host.Codes.Count;
                     await browser.StandardInput.WriteLineAsync(s.Host.Codes.Latest.AsMemory(), Cancel);
                 }
@@ -120,8 +130,8 @@ public sealed partial class SqlAuthenticationTests
             }
 
             await browser.WaitForExitAsync(Cancel);
-            Assert.Equal(0, browser.ExitCode);
-            Assert.Equal(4, sentCodes);
+            Assert.True(browser.ExitCode == 0, $"Viewport {width}: expected browser exit 0, got {browser.ExitCode}.");
+            Assert.True(sentCodes == 2, $"Viewport {width}: expected two delivered OTPs, got {sentCodes}.");
         }
         finally
         {
