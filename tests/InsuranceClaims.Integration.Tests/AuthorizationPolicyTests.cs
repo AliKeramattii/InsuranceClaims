@@ -144,6 +144,8 @@ public sealed class AuthorizationPolicyTests
             "GET /api/platform/organizations/ -> platform-organization-administration",
             "GET /api/platform/accounts/ -> platform-organization-administration",
             "GET /api/platform/accounts/{accountId}/memberships -> platform-organization-administration",
+            "GET /api/platform/role-grants/ -> platform-organization-administration",
+            "GET /api/platform/role-grants/{grantId} -> platform-organization-administration",
             "GET /api/platform/organization-relationships/ -> platform-organization-administration",
             "GET /api/platform/organization-relationships/{relationshipId}/history -> platform-organization-administration",
             "GET /api/reports/cases -> Case.Read",

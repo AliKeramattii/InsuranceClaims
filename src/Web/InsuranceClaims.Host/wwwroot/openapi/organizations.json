@@ -2,10 +2,53 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
+    "/api/platform/role-grants": {
+      "get": {
+        "operationId": "ListPlatformRoleGrants",
+        "summary": "List stored global role grants",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. All stored grant states are included, ordered by effectiveFrom descending, then grantId descending. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"$ref":"#/components/parameters/PlatformDirectoryPage"}],
+        "responses": {
+          "200": {
+            "description": "Up to 50 grants. An empty page has no items. nextPage is null when no further page exists.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"type":"object","required":["items","nextPage"],"properties":{
+              "items":{"type":"array","maxItems":50,"items":{"$ref":"#/components/schemas/PlatformRoleGrant"}},
+              "nextPage":{"type":["integer","null"],"minimum":2}
+            }}}}
+          },
+          "400": {"$ref":"#/components/responses/Failure"},
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
+    "/api/platform/role-grants/{grantId}": {
+      "get": {
+        "operationId": "GetPlatformRoleGrant",
+        "summary": "Read one stored global role grant",
+        "description": "Requires a current Platform Super Admin grant and MFA session on the shared host. A malformed, empty or unknown grant ID returns 404. Successful reads are audited before disclosure.",
+        "x-roles": ["PlatformSuperAdmin"],
+        "parameters": [{"name":"grantId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {
+          "200": {
+            "description": "The stored grant.",
+            "headers": {"Cache-Control":{"schema":{"type":"string","const":"no-store"}}},
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/PlatformRoleGrant"}}}
+          },
+          "401": {"$ref":"#/components/responses/Failure"},
+          "403": {"$ref":"#/components/responses/Failure"},
+          "404": {"$ref":"#/components/responses/Failure"},
+          "default": {"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
     "/api/platform/accounts": {
       "get": {
         "operationId": "ListPlatformStaffAccounts",
@@ -687,6 +730,23 @@
       }
     },
     "schemas": {
+      "PlatformRoleGrant": {
+        "type":"object",
+        "additionalProperties":false,
+        "required":["grantId","accountId","roleCode","grantState","effectiveFrom","effectiveUntil","grantedByAccountId","grantedAt","revokedByAccountId","revokedAt"],
+        "properties":{
+          "grantId":{"type":"string","format":"uuid"},
+          "accountId":{"type":"string","format":"uuid"},
+          "roleCode":{"type":"string","const":"PlatformSuperAdmin"},
+          "grantState":{"type":"string","enum":["Active","Suspended","Revoked"],"description":"Persisted state, independent of whether the effective dates include the current instant."},
+          "effectiveFrom":{"type":"string","format":"date-time"},
+          "effectiveUntil":{"type":["string","null"],"format":"date-time","description":"Stored end of the effective period, if present."},
+          "grantedByAccountId":{"type":["string","null"],"format":"uuid","description":"Null when authoritative actor evidence is unavailable."},
+          "grantedAt":{"type":["string","null"],"format":"date-time","description":"Grant decision time. Null when authoritative decision evidence is unavailable."},
+          "revokedByAccountId":{"type":["string","null"],"format":"uuid","description":"Null when authoritative actor evidence is unavailable."},
+          "revokedAt":{"type":["string","null"],"format":"date-time","description":"Revocation decision time. Null when authoritative decision evidence is unavailable."}
+        }
+      },
       "PlatformStaffAccount": {
         "type": "object",
         "required": ["accountId","accountStatus","loginIdentifier"],

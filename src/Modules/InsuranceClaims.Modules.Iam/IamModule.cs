@@ -111,6 +111,7 @@ public static class IamModule
         _ = app.ServiceProvider.GetRequiredService<IOtpDelivery>();
         _ = app.ServiceProvider.GetRequiredService<ICaptchaVerifier>();
         AuthEndpoints.Map(app);
+        PlatformRoleGrantDirectory.Map(app);
         return app;
     }
 
