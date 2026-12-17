@@ -416,6 +416,7 @@ internal static class MemberEndpoints
         HttpContext http,
         OrgDbContext database,
         IStaffAccountDirectory accounts,
+        IOrganizationSessions sessions,
         IAuditTrail audit,
         TimeProvider clock,
         CancellationToken cancellationToken)
@@ -461,6 +462,10 @@ internal static class MemberEndpoints
         }
 
         DbTransaction shared = transaction.GetDbTransaction();
+        if (actor.IsInsurer)
+        {
+            await sessions.RevokeMembershipAsync(actor.OrganizationId, membershipId, now, shared, cancellationToken);
+        }
         string version = VersionOf(membership);
         await AppendAsync(
             audit, shared, actor, DeactivateOperation, MembershipKind, membershipId, version, cancellationToken);

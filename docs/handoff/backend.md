@@ -569,3 +569,10 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
   --filter-method '*AdditionRepeatedWithItsKey_AddsOnce_AndTheKeyWithOtherContentIsAConflict' `
   --filter-method '*OnlyAnExplicitCeilingAllowsDelegationAndItsRevocationTakesEffectInAnExistingSession'
 ```
+
+## تسک ۲۹‑R01 — ابطال نشست هنگام غیرفعال‌سازی عضو بیمه‌گر
+
+- علی روی SHA ‏`b88a52243fa5492cf0c0682a9eb43c4057d965d2` در چهار سناریوی هدفمند SQL نتیجهٔ **۳ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. در خط ۷۴۷ `SqlPlatformOrganizationTests`، درخواست `GET /api/auth/session` از نشست عضو غیرفعال‌شده به‌جای `401 authentication_required` پاسخ ۴۰۳ داد.
+- غیرفعال‌سازی، عضویت و اعطای نقش را ثبت می‌کرد ولی نشست سازمانی روی میزبان مشترک فعال می‌ماند. احراز Cookie نشست را معتبر می‌دید و بازسنجی عضویت داخل `GET /api/auth/session` به `403 access_denied` می‌رسید. اصلاح، فقط نشست‌های فعال همان عضویت و سازمان بیمه‌گر را با دلیل `MembershipChanged` در تراکنش غیرفعال‌سازی و Audit عضو ابطال می‌کند. از آن پس Cookie نشست لغوشده در مرحلهٔ احراز رد می‌شود. نقش یا اختیار لغوشده با نشست معتبر همچنان در مرحلهٔ مجوز رد می‌شود. FR-035/045، AC-028/033/044 و ADR-059/082.
+- `members.json` نسخهٔ `0.2.1` این رفتار را ثبت می‌کند. Migration لازم نیست. سناریوی SQL همان ۴ آزمون بالا است و بررسی می‌کند لغو نقش به‌تنهایی نشست را باطل نمی‌کند، هر دو نشست عضویت پیش از درخواست بعدی باطل‌اند، و تلاش تغییر با Cookie پیشین اثر و Audit موفق اضافه ایجاد نمی‌کند.
+- Locked Restore و Release Build با هشدارهای ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. آزمون‌های هدفمند احراز، مجوز، تفویض و OpenAPI **۲۵۴ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL **۴ SKIP** شدند و اجرای واقعی اصلاح در انتظار علی است.

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Member API",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "The members of the brokerage of the authenticated session. No parameter, header or body field selects a tenant. Only a brokerage administrator holding the right of the operation may call it, with a session made with the one-time code: Member.Read for the two reads, Member.Manage and Role.Assign together to add, Role.Assign to change roles, Member.Manage to deactivate. Nobody changes their own membership, and a membership holding the administrator role cannot be changed here. Changing requests also need the antiforgery token (auth.json). A single member carries a strong ETag, which a change must send back in If-Match. An addition needs an Idempotency-Key. Every change is committed together with its audit records and takes effect on the next request of the member."
   },
   "paths": {
@@ -108,7 +108,7 @@
       "post": {
         "operationId": "DeactivateInsurerMember",
         "summary": "Deactivate a member of the current insurer",
-        "description": "Requires fresh MFA for InsurerMember.Deactivate. Prior grants remain in history and access ends on the next request.",
+        "description": "Requires fresh MFA for InsurerMember.Deactivate. Prior grants remain in history. The deactivation transaction revokes the affected membership's insurer sessions, and requests using those sessions receive 401 authentication_required.",
         "x-permission": "Member.Manage",
         "parameters": [
           { "$ref": "#/components/parameters/MembershipId" }, { "$ref": "#/components/parameters/CsrfToken" },

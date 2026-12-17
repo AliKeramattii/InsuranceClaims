@@ -721,6 +721,7 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
             Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
             Assert.Equal(membershipId, (await ReadBodyAsync(replay)).GetProperty("membershipId").GetGuid());
             using HttpClient operatorSession = await host.SignedInAsync(newStaff.AccountId, membershipId, insurerId);
+            using HttpClient secondOperatorSession = await host.SignedInAsync(newStaff.AccountId, membershipId, insurerId);
             using HttpResponseMessage noOperationalPermission = await operatorSession.GetAsync("/api/insurer/reports/referrals", Cancel);
             await AssertProblemAsync(noOperationalPermission, HttpStatusCode.Forbidden, "permission_denied");
             await ExpectAsync(HttpStatusCode.Forbidden, insurerStaff, HttpMethod.Put, memberPath + "/roles",
@@ -737,17 +738,41 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
                 new { roles = Array.Empty<string>() }, memberVersion, await MemberCodeAsync("InsurerMember.ChangeRoles", memberVersion));
             string nextMemberVersion = await RequireVersionAsync(removedRole, HttpStatusCode.OK);
             Assert.Empty((await ReadBodyAsync(removedRole)).GetProperty("roles").EnumerateArray());
+            using HttpResponseMessage sessionAfterRoleRemoval = await operatorSession.GetAsync("/api/auth/session", Cancel);
+            Assert.Equal(HttpStatusCode.OK, sessionAfterRoleRemoval.StatusCode);
             await ExpectAsync(HttpStatusCode.PreconditionFailed, insurerStaff, HttpMethod.Post, memberPath + "/deactivate",
                 new { }, memberVersion);
+            await using var iam = IamDbContext.Create(connection);
+            var operatorSessions = iam.ReferenceSessions.AsNoTracking().Where(x =>
+                x.AccountId == newStaff.AccountId && x.MembershipId == membershipId && x.ActingOrganizationId == insurerId);
+            var before = await operatorSessions.ToListAsync(Cancel);
+            Assert.Equal(2, before.Count);
+            Assert.All(before, x => Assert.Equal("Active", x.SessionState));
+
             using HttpResponseMessage deactivated = await SendAsync(insurerStaff, HttpMethod.Post, memberPath + "/deactivate",
                 new { }, nextMemberVersion, await MemberCodeAsync("InsurerMember.Deactivate", nextMemberVersion));
-            Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+            string inactiveVersion = await RequireVersionAsync(deactivated, HttpStatusCode.OK);
             Assert.Equal("Inactive", (await ReadBodyAsync(deactivated)).GetProperty("state").GetString());
+            var after = await operatorSessions.ToListAsync(Cancel);
+            Assert.Equal(2, after.Count);
+            Assert.All(after, x =>
+            {
+                Assert.Equal("Revoked", x.SessionState);
+                Assert.NotNull(x.RevokedAt);
+                Assert.Equal("MembershipChanged", x.RevocationReasonCode);
+            });
             using HttpResponseMessage inactiveSession = await operatorSession.GetAsync("/api/auth/session", Cancel);
             await AssertProblemAsync(inactiveSession, HttpStatusCode.Unauthorized, "authentication_required");
+            await ExpectAsync(HttpStatusCode.Unauthorized, secondOperatorSession, HttpMethod.Post, memberPath + "/deactivate",
+                new { }, inactiveVersion, problem: "authentication_required");
+            using HttpResponseMessage persisted = await insurerStaff.GetAsync(memberPath, Cancel);
+            Assert.Equal(inactiveVersion, await RequireVersionAsync(persisted, HttpStatusCode.OK));
             await using AudDbContext memberAudit = AudDbContext.Create(connection);
             Assert.Single(await memberAudit.AuditEnvelopes.IgnoreQueryFilters().Where(x => x.ActionCode == "Member.Add"
                 && x.ResourceId == membershipId && x.ActingOrganizationId == insurerId && x.OwnerTenantId == null).ToListAsync(Cancel));
+            Assert.Single(await memberAudit.AuditEnvelopes.IgnoreQueryFilters().Where(x => x.ActionCode == "Member.Deactivate"
+                && x.ResourceId == membershipId && x.ActingOrganizationId == insurerId && x.OwnerTenantId == null
+                && x.EvidenceClass == "A").ToListAsync(Cancel));
         }
 
         string suspendOtp = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Suspend, insurerId, insurerVersion);
