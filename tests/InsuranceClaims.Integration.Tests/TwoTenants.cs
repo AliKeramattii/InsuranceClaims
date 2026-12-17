@@ -256,6 +256,7 @@ internal sealed class TwoTenants : IAsyncDisposable
         const string Delete =
             """
             DELETE dbo.Clm_ClaimPaymentDiscrepancyResolution WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Clm_ClaimPaymentDiscrepancyInvestigation WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimPaymentDiscrepancy WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimPaymentVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Clm_ClaimPayment WHERE OwnerTenantId = @tenant;

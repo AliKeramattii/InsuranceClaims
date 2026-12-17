@@ -37,6 +37,10 @@ internal static partial class ClaimDraftEndpoints
         {
             blockers.Add(replacementBlocker);
         }
+        if (draft.Request.State == "Revising" && await RevisionNeedsFinancialReviewAsync(database, caseId, requestId, cancellationToken))
+        {
+            blockers.Add("claim_revision_financial_review_required");
+        }
 
         if (draft.Version.InsurerOrganizationId is not { } insurer)
         {

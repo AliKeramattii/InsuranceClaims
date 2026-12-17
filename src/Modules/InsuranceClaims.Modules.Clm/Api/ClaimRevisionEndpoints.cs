@@ -59,6 +59,10 @@ internal static partial class ClaimDraftEndpoints
         {
             return Conflict("claim_not_revisable");
         }
+        if (await RevisionNeedsFinancialReviewAsync(database, caseId, requestId, cancellationToken))
+        {
+            return Conflict("claim_revision_financial_review_required");
+        }
 
         ClaimVersion revision = new()
         {
@@ -82,6 +86,11 @@ internal static partial class ClaimDraftEndpoints
         return await SaveDraftChangeAsync(transaction, database, claim, revision, http, Tenant(tenant),
             TenantOperations.ReviseClaimRequests.Code, "ClaimRevisionCreated", audit, ledger, clock, cancellationToken);
     }
+
+    private static async Task<bool> RevisionNeedsFinancialReviewAsync(ClmDbContext database, Guid caseId, Guid requestId,
+        CancellationToken token) =>
+        await database.AmountDecisions.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId, token)
+        || await database.PaymentVersions.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId && x.State == "Valid", token);
 
     private static Task<ReferralResponse?> ResponseForVersionAsync(ClmDbContext database, Guid caseId, Guid requestId,
         int version, CancellationToken cancellationToken) =>

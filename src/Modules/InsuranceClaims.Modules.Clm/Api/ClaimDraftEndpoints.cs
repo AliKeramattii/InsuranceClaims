@@ -103,6 +103,9 @@ internal static partial class ClaimDraftEndpoints
             .RequirePermission(TenantOperations.ReportPaymentDiscrepancies);
         claims.MapGet("{requestId:guid}/payments/{paymentId:guid}/discrepancies", ListPaymentDiscrepanciesAsync)
             .WithName("ListClaimPaymentDiscrepancies").RequirePermission(TenantOperations.ReadClaimFinancials);
+        claims.MapPost("{requestId:guid}/payments/{paymentId:guid}/discrepancies/{discrepancyId:guid}/investigation", StartDiscrepancyInvestigationAsync)
+            .WithName("StartClaimPaymentDiscrepancyInvestigation").RequirePermission(TenantOperations.ReadClaimFinancials)
+            .RequirePermission(TenantOperations.ReportPaymentDiscrepancies);
         claims.MapPost("{requestId:guid}/payments/{paymentId:guid}/discrepancies/{discrepancyId:guid}/resolution", ResolvePaymentDiscrepancyAsync)
             .WithName("ResolveClaimPaymentDiscrepancy").RequirePermission(TenantOperations.ReadClaimFinancials)
             .RequirePermission(TenantOperations.ResolvePaymentDiscrepancies);

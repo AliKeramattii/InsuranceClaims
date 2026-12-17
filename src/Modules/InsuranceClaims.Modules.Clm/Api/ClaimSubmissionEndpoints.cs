@@ -57,6 +57,10 @@ internal static partial class ClaimDraftEndpoints
         }
         if (claim.State == "Revising")
         {
+            if (await RevisionNeedsFinancialReviewAsync(database, caseId, requestId, cancellationToken))
+            {
+                return Conflict("claim_revision_financial_review_required");
+            }
             ReferralResponse? previous = await ResponseForVersionAsync(database, caseId, requestId,
                 version.VersionNumber - 1, cancellationToken);
             if (previous is null || insurer != previous.InsurerOrganizationId)

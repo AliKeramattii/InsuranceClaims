@@ -67,7 +67,7 @@ public sealed class OpenApiContractTests
                 or "ReportUnverifiedExternalPayment" or "ApproveInitialClaimAmount" or "ReviewClaimObjection" or "RecordClaimDisposition"
                 or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship" or "ReviewDocumentRequestItem"
                 or "DeactivateTenantDomain" or "ApprovePersonalCaseGrant" or "RevokePersonalCaseGrant" or "SubmitPersonalDocumentResponse"
-                or "ResolveClaimPaymentDiscrepancy" or "RecordVerifiedExternalPayment"
+                or "ResolveClaimPaymentDiscrepancy" or "StartClaimPaymentDiscrepancyInvestigation" or "RecordVerifiedExternalPayment"
                 or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement"
                 or "CreatePlatformOrganization" or "AssignInitialOrganizationAdmin" or "PreviewPlatformOrganizationBrand"
                 or "SuspendPlatformOrganization" or "ReactivatePlatformOrganization" or "RecordBrokerageSubscription"

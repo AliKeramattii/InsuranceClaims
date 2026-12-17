@@ -39,6 +39,7 @@ internal sealed partial class ClmDbContext(DbContextOptions<ClmDbContext> option
         TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
         if (ChangeTracker.Entries().Any(entry => (entry.State is EntityState.Modified or EntityState.Deleted)
             && (entry.Entity is ClaimAmountDecision or ClaimPaymentVersion or ClaimPaymentDiscrepancy or ClaimPaymentDiscrepancyResolution
+                or ClaimPaymentDiscrepancyInvestigation
                 or ClaimReferral or ClaimReviewEvent or ClaimObjection or ClaimObjectionReview or ClaimDisposition)))
         {
             throw new InvalidOperationException("Claim referrals and financial history are append-only.");

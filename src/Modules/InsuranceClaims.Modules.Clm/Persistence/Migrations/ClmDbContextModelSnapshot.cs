@@ -121,7 +121,7 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
 
                     b.ToTable("Clm_ClaimDisposition", "dbo", t =>
                         {
-                            t.HasCheckConstraint("CK_Clm_ClaimDisposition_Outcome", "[Outcome] IN ('Settled', 'ZeroApproved', 'FinalRejectionResolved')");
+                            t.HasCheckConstraint("CK_Clm_ClaimDisposition_Outcome", "[Outcome] IN ('Settled', 'ZeroApproved', 'FinalRejectionResolved', 'Cancelled')");
 
                             t.HasCheckConstraint("CK_Clm_ClaimDisposition_Reason", "LEN([Reason]) > 0");
 
@@ -356,6 +356,44 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                             t.HasCheckConstraint("CK_Clm_ClaimPaymentDiscrepancy_ReportedAt_Utc", "DATEPART(tzoffset, [ReportedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Clm_ClaimPaymentDiscrepancy_State", "[State] = 'Open'");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPaymentDiscrepancyInvestigation", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiscrepancyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("StartedByAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId", "DiscrepancyId");
+
+                    b.ToTable("Clm_ClaimPaymentDiscrepancyInvestigation", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentDiscrepancyInvestigation_Reason", "LEN([Reason]) > 0");
+
+                            t.HasCheckConstraint("CK_Clm_ClaimPaymentDiscrepancyInvestigation_StartedAt_Utc", "DATEPART(tzoffset, [StartedAt]) = 0");
                         });
                 });
 
@@ -759,6 +797,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimPaymentVersion", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId", "PaymentVersionNumber")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimPaymentDiscrepancyInvestigation", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimPaymentDiscrepancy", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "PaymentId", "DiscrepancyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

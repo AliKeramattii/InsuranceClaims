@@ -38,6 +38,11 @@ internal static partial class ClaimDraftEndpoints
                 equals new { resolution.OwnerTenantId, resolution.CaseId, resolution.RequestId, resolution.PaymentId, resolution.DiscrepancyId }
                 into decisions
             from decision in decisions.DefaultIfEmpty()
+            join investigation in database.DiscrepancyInvestigations.AsNoTracking()
+                on new { report.OwnerTenantId, report.CaseId, report.RequestId, report.PaymentId, report.DiscrepancyId }
+                equals new { investigation.OwnerTenantId, investigation.CaseId, investigation.RequestId, investigation.PaymentId, investigation.DiscrepancyId }
+                into investigations
+            from investigation in investigations.DefaultIfEmpty()
             orderby report.ReportedAt descending, report.DiscrepancyId
             select new
             {
@@ -45,12 +50,85 @@ internal static partial class ClaimDraftEndpoints
                 State = decision == null ? "Open" : "ResolvedWithoutAdjustment",
                 ResolvedAt = (DateTimeOffset?)decision!.ResolvedAt,
                 ResolutionReason = decision!.Reason,
+                ResolutionEvidenceDocumentId = (Guid?)decision!.EvidenceDocumentId,
+                ResolutionEvidenceVersionId = (Guid?)decision!.EvidenceVersionId,
+                ResolvedByAccountId = (Guid?)decision!.ResolvedByAccountId,
+                InvestigationStartedAt = (DateTimeOffset?)investigation!.StartedAt,
+                InvestigationStartedByAccountId = (Guid?)investigation!.StartedByAccountId,
+                InvestigationReason = investigation!.Reason,
             }).Skip(skip).Take(ListLimit + 1).ToListAsync(token);
 
         await AuditFinancialReadAsync(audit, Tenant(tenant), requestId, token);
         http.Response.Headers.CacheControl = "no-store";
         SetETag(http, VersionOf(claim));
         return Results.Ok(new { items = page.Take(ListLimit), nextOffset = page.Count > ListLimit ? (int?)(skip + ListLimit) : null });
+    }
+
+    private static async Task<IResult> StartDiscrepancyInvestigationAsync(Guid caseId, Guid requestId, Guid paymentId,
+        Guid discrepancyId, StartDiscrepancyInvestigationInput body, HttpContext http, ClmDbContext database,
+        ICaseDirectory cases, ICurrentTenant tenant, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock,
+        CancellationToken token)
+    {
+        string? reason = body.Reason?.Trim();
+        if (reason is not { Length: > 0 and <= 500 } || reason.Any(char.IsControl))
+        {
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["reason"] = ["Required, maximum 500 characters."] });
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        var shared = transaction.GetDbTransaction();
+        CaseStatus? parent = await cases.LockAsync(caseId, shared, token);
+        var claim = await database.Requests.SingleOrDefaultAsync(x => x.CaseId == caseId && x.RequestId == requestId, token);
+        var report = await database.PaymentDiscrepancies.AsNoTracking().SingleOrDefaultAsync(x =>
+            x.CaseId == caseId && x.RequestId == requestId && x.PaymentId == paymentId && x.DiscrepancyId == discrepancyId, token);
+        if (parent is null || claim is null || report is null)
+        {
+            return Unavailable();
+        }
+        if (Precondition(http, claim) is { } refusal)
+        {
+            return refusal;
+        }
+        if (parent.State != "Open")
+        {
+            return Conflict("case_not_open");
+        }
+        if (!await database.OpenDiscrepancies(caseId).AnyAsync(x => x.RequestId == requestId && x.PaymentId == paymentId
+            && x.DiscrepancyId == discrepancyId, token))
+        {
+            return Conflict("discrepancy_already_resolved");
+        }
+        if (await database.DiscrepancyInvestigations.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
+            && x.PaymentId == paymentId && x.DiscrepancyId == discrepancyId, token))
+        {
+            return Conflict("discrepancy_investigation_already_started");
+        }
+
+        TenantContext actor = Tenant(tenant);
+        ClaimPaymentDiscrepancyInvestigation investigation = new()
+        {
+            OwnerTenantId = actor.TenantId, CaseId = caseId, RequestId = requestId, PaymentId = paymentId,
+            DiscrepancyId = discrepancyId, Reason = reason, StartedAt = clock.GetUtcNow(), StartedByAccountId = actor.AccountId,
+        };
+        database.DiscrepancyInvestigations.Add(investigation);
+        claim.UpdatedAt = investigation.StartedAt;
+        database.Entry(claim).Property(x => x.UpdatedAt).IsModified = true;
+        try
+        {
+            await database.SaveChangesAsync(token);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Stale();
+        }
+
+        await RecordAsync(shared, claim, actor, "PaymentDiscrepancy.StartInvestigation",
+            "PaymentDiscrepancyInvestigationStarted", audit, ledger, token);
+        await transaction.CommitAsync(token);
+        http.Response.Headers.CacheControl = "no-store";
+        SetETag(http, VersionOf(claim));
+        return Results.Ok(new { discrepancyId, report.PaymentVersionNumber, investigation.StartedAt,
+            investigation.StartedByAccountId, investigation.Reason });
     }
 
     private static async Task<IResult> ResolvePaymentDiscrepancyAsync(Guid caseId, Guid requestId, Guid paymentId, Guid discrepancyId,
@@ -144,3 +222,4 @@ internal static partial class ClaimDraftEndpoints
 }
 
 internal sealed record ResolvePaymentDiscrepancyInput(string? Reason, Guid EvidenceDocumentId, Guid EvidenceVersionId);
+internal sealed record StartDiscrepancyInvestigationInput(string? Reason);

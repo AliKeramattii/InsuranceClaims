@@ -156,6 +156,31 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal("RequiresCorrection", (await ReadBodyAsync(old)).GetProperty("state").GetString());
 
             var receipt = await MarkReceiptAvailableAsync(connectionString, data.A);
+            var cancellation = new { outcome = "Cancelled", reason = "Synthetic cancellation",
+                evidenceDocumentId = data.A.DocumentId, evidenceVersionId = receipt };
+            using HttpResponseMessage blockedByObjection = await broker.PostWithHeaderIfMatchAsync(claim + "/disposition",
+                cancellation, revised.Headers.ETag!.Tag);
+            await AssertProblemAsync(blockedByObjection, HttpStatusCode.Conflict, "claim_disposition_blocked");
+
+            Guid withdrawnId = Guid.NewGuid();
+            Guid withdrawnReferral = await SeedClaimAsync(connectionString, data.A, insurerId,
+                await FindRelationshipAsync(connectionString, insurerId), withdrawnId);
+            string withdrawnPath = $"/api/cases/{data.A.CaseId}/claims/{withdrawnId}";
+            using HttpResponseMessage withdrawnBefore = await carrier.GetAsync($"/api/insurer/claim-referrals/{withdrawnReferral}", Cancel);
+            withdrawnBefore.EnsureSuccessStatusCode();
+            using HttpResponseMessage invalidEvidence = await broker.PostWithHeaderIfMatchAsync(withdrawnPath + "/disposition",
+                cancellation with { evidenceVersionId = Guid.NewGuid() }, withdrawnBefore.Headers.ETag!.Tag);
+            await AssertProblemAsync(invalidEvidence, HttpStatusCode.Conflict, "claim_disposition_evidence_unavailable");
+            using HttpResponseMessage withdrawn = await broker.PostWithHeaderIfMatchAsync(withdrawnPath + "/disposition",
+                cancellation, withdrawnBefore.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
+            Assert.Equal("Cancelled", (await ReadBodyAsync(withdrawn)).GetProperty("outcome").GetString());
+            using HttpResponseMessage latestWithdrawn = await broker.GetAsync(withdrawnPath, Cancel);
+            Assert.Equal("Cancelled", (await ReadBodyAsync(latestWithdrawn)).GetProperty("state").GetString());
+            using HttpResponseMessage lateReview = await carrier.PostWithHeaderIfMatchAsync(
+                $"/api/insurer/claim-referrals/{withdrawnReferral}/review", new { claimVersionNumber = 1 }, withdrawn.Headers.ETag!.Tag);
+            Assert.Equal(HttpStatusCode.Conflict, lateReview.StatusCode);
+
             string reportPath = claim + "/payments/unverified";
             string reportTag = revised.Headers.ETag!.Tag;
             var payment = new
@@ -389,7 +414,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
     {
         public Task<bool> IsVerifiedAsync(TenantContext actor, Guid caseId, Guid requestId, int versionNumber, string outcome,
             Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
-            Task.FromResult(outcome == "ZeroApproved" && versionNumber == 1);
+            Task.FromResult(outcome is "ZeroApproved" or "Cancelled" && versionNumber == 1);
     }
 
     private sealed class TestRelationshipEvidence(Guid onlyRelationshipId) : IRelationshipApprovalEvidence

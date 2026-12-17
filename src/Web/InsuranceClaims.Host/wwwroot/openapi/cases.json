@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
@@ -427,6 +427,7 @@
         "x-permission": "Case.Close",
         "x-roles": ["Broker"],
         "summary": "Close the case after a fresh MFA proof and verified closure evidence",
+        "description": "Checks mandatory blockers under the case lock. The recorded decision retains the evidence and a snapshot of claim, disposition, approval and payment versions.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/CsrfToken" },
@@ -462,7 +463,7 @@
         "x-permission": "Case.Read+ClaimFinance.Read",
         "x-roles": ["Broker"],
         "summary": "Read the current case-closure blockers",
-        "description": "Audited advisory check. A closure needs its own authorized decision and evidence.",
+        "description": "Audited advisory checklist read under the case lock. Closure rechecks the checklist and verifies its own decision evidence.",
         "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
         "responses": {
           "200": {

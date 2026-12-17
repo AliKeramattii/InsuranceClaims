@@ -15,7 +15,7 @@ internal static partial class CaseEndpoints
 {
     private static async Task<IResult> CloseAsync(Guid caseId, CloseCaseInput body, HttpContext http, CaseDbContext database,
         ICaseDirectory cases, IEnumerable<ICaseClosureCheck> checks, ICurrentTenant tenant, IAuditTrail audit,
-        IOperationLedger ledger, TimeProvider clock, CancellationToken cancellationToken)
+        ICaseClosureFinancialSnapshot financialSnapshot, IOperationLedger ledger, TimeProvider clock, CancellationToken cancellationToken)
     {
         string? reason = body.Reason?.Trim();
         if (reason is not { Length: > 0 and <= 500 } || reason.Any(char.IsControl)
@@ -66,13 +66,17 @@ internal static partial class CaseEndpoints
             return new ApiProblem(StatusCodes.Status409Conflict, "closure_evidence_unavailable");
         }
 
+        CaseClosureFinancialSnapshot snapshot = await financialSnapshot.ReadAsync(caseId, shared, cancellationToken);
         record.State = "Closed";
         database.CaseHistory.Add(new CaseHistory
         {
             OwnerTenantId = actor.TenantId, CaseId = caseId, ChangeId = Guid.NewGuid(), ChangeKind = "CaseClosed",
             BeforeState = Open, AfterState = "Closed", DecisionReason = reason, ActorAccountId = actor.AccountId,
             ActingOrganizationId = actor.OrganizationId, OccurredAt = clock.GetUtcNow(),
-            BeforeAfterFacts = JsonSerializer.Serialize(new { body.EvidenceDocumentId, body.EvidenceVersionId }),
+            BeforeAfterFacts = JsonSerializer.Serialize(new
+            {
+                body.EvidenceDocumentId, body.EvidenceVersionId, CaseVersion = VersionOf(record), snapshot.Claims, snapshot.Payments,
+            }),
         });
         try
         {
@@ -88,24 +92,28 @@ internal static partial class CaseEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> GetClosureReadinessAsync(Guid caseId, HttpContext http, ICaseDirectory cases,
+    private static async Task<IResult> GetClosureReadinessAsync(Guid caseId, HttpContext http, CaseDbContext database, ICaseDirectory cases,
         IEnumerable<ICaseClosureCheck> checks, ICurrentTenant tenant, IDisclosureAudit audit,
         CancellationToken cancellationToken)
     {
-        CaseStatus? parent = await cases.FindAsync(caseId, cancellationToken);
-        if (parent is null)
-        {
-            return Unavailable();
-        }
-
         List<string> blockers = [];
-        if (parent.State != Open)
+        await using (var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken))
         {
-            blockers.Add("case_not_open");
-        }
-        foreach (ICaseClosureCheck check in checks)
-        {
-            blockers.AddRange(await check.ListBlockersAsync(caseId, cancellationToken));
+            var shared = transaction.GetDbTransaction();
+            CaseStatus? parent = await cases.LockAsync(caseId, shared, cancellationToken);
+            if (parent is null)
+            {
+                return Unavailable();
+            }
+            if (parent.State != Open)
+            {
+                blockers.Add("case_not_open");
+            }
+            foreach (ICaseClosureCheck check in checks)
+            {
+                blockers.AddRange(await check.ListBlockersAsync(caseId, cancellationToken, shared));
+            }
+            await transaction.CommitAsync(cancellationToken);
         }
 
         if (http.RequestServices.GetService<ICaseClosureEvidence>() is null)

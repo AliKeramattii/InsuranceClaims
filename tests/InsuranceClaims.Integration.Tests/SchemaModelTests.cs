@@ -68,6 +68,7 @@ public sealed class SchemaModelTests
     [InlineData("Org_", "AddOrganizationAccessHistory", "AddBrokerageSubscriptionRecords", "CREATE TABLE [dbo].[Org_SubscriptionRecord]", "DROP TABLE [dbo].[Org_SubscriptionRecord]")]
     [InlineData("Asm_", "AddAssessmentRoundResolution", "PinReportAttachmentVersions", "ADD [DocumentVersionId] uniqueidentifier NULL", "DROP COLUMN [DocumentVersionId]")]
     [InlineData("Clm_", "LinkClaimReplacements", "AddClaimPolicySlot", "ADD CONSTRAINT [CK_Clm_ClaimVersion_PolicySlot]", "DROP CONSTRAINT [CK_Clm_ClaimVersion_PolicySlot]")]
+    [InlineData("Clm_", "AddClaimPolicySlot", "AddClaimDiscrepancyInvestigationsAndCancellation", "CREATE TABLE [dbo].[Clm_ClaimPaymentDiscrepancyInvestigation]", "DROP TABLE [dbo].[Clm_ClaimPaymentDiscrepancyInvestigation]")]
     public void SelectedMigrations_GenerateForwardAndRollbackSql(
         string prefix, string previous, string current, string create, string drop)
     {

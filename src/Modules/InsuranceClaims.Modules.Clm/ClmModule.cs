@@ -19,6 +19,7 @@ public static class ClmModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<ClmDbContext>(ClmDbContext.TablePrefix);
         services.AddScoped<ICaseClosureCheck, ClaimClosureCheck>();
+        services.AddScoped<ICaseClosureFinancialSnapshot, ClaimClosureCheck>();
         services.AddKeyedScoped<ICaseDuplicateCheck, ClaimClosureCheck>(CaseDuplicateDependency.Claim);
         services.AddKeyedScoped<IOperationalReportSource, ReferralOperationalReport>(OperationalReportKind.Referrals);
         services.AddKeyedScoped<IOperationalReportSource, PaymentOperationalReport>(OperationalReportKind.Payments);

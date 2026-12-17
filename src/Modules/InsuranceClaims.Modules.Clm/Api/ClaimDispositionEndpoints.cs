@@ -20,11 +20,12 @@ internal static partial class ClaimDraftEndpoints
     {
         string? reason = body.Reason?.Trim();
         if (reason is not { Length: > 0 and <= 500 } || reason.Any(char.IsControl)
-            || body.EvidenceDocumentId == Guid.Empty || body.EvidenceVersionId == Guid.Empty)
+            || body.EvidenceDocumentId == Guid.Empty || body.EvidenceVersionId == Guid.Empty
+            || body.Outcome is not (null or Cancelled))
         {
             return ApiProblem.InvalidFields(new Dictionary<string, string[]>
             {
-                ["disposition"] = ["A reason and the exact evidence document version are required."],
+                ["disposition"] = ["A reason and exact evidence version are required. The only explicit outcome is Cancelled."],
             });
         }
 
@@ -59,8 +60,24 @@ internal static partial class ClaimDraftEndpoints
             return Conflict("claim_already_disposed");
         }
 
-        ClaimSettlementReadiness readiness = ClaimSettlementReadiness.Evaluate(facts);
-        if (readiness.ProposedOutcome is not { } outcome)
+        string? outcome;
+        if (body.Outcome == Cancelled)
+        {
+            if (claim.State is not ("Submitted" or "UnderReview" or "RequiresCorrection" or "AwaitingReassessment"
+                    or "CorrectableRejection" or "Revising" or "FinalRejection" or "Accepted")
+                || facts.OpenObjection || facts.OpenDiscrepancy || facts.Paid != 0 || facts.Approval?.AmountRials > 0
+                || await database.PaymentVersions.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
+                    && x.State == "Valid", cancellationToken))
+            {
+                return Conflict("claim_disposition_blocked");
+            }
+            outcome = Cancelled;
+        }
+        else
+        {
+            outcome = ClaimSettlementReadiness.Evaluate(facts).ProposedOutcome;
+        }
+        if (outcome is null)
         {
             return Conflict("claim_disposition_blocked");
         }
@@ -81,6 +98,11 @@ internal static partial class ClaimDraftEndpoints
             ActorAccountId = actor.AccountId, RecordedAt = clock.GetUtcNow(),
         };
         database.Dispositions.Add(decision);
+        if (outcome == Cancelled)
+        {
+            claim.State = Cancelled;
+            claim.CancellationReason = reason;
+        }
         claim.UpdatedAt = decision.RecordedAt;
         database.Entry(claim).Property(x => x.UpdatedAt).IsModified = true;
         try
@@ -91,7 +113,8 @@ internal static partial class ClaimDraftEndpoints
         {
             return Stale();
         }
-        await RecordAsync(shared, claim, actor, operation, "ClaimDispositionRecorded", audit, ledger, cancellationToken);
+        await RecordAsync(shared, claim, actor, operation, outcome == Cancelled ? DraftCancelled : "ClaimDispositionRecorded",
+            audit, ledger, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         SetETag(http, VersionOf(claim));
         http.Response.Headers.CacheControl = "no-store";
@@ -122,4 +145,4 @@ internal static partial class ClaimDraftEndpoints
     };
 }
 
-internal sealed record ClaimDispositionInput(string? Reason, Guid EvidenceDocumentId, Guid EvidenceVersionId);
+internal sealed record ClaimDispositionInput(string? Reason, Guid EvidenceDocumentId, Guid EvidenceVersionId, string? Outcome);

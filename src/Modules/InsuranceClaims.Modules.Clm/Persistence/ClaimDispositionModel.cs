@@ -19,7 +19,7 @@ internal sealed partial class ClmDbContext
             disposition.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
             disposition.ToTable(t =>
             {
-                t.HasCheckConstraint("CK_Clm_ClaimDisposition_Outcome", "[Outcome] IN ('Settled', 'ZeroApproved', 'FinalRejectionResolved')");
+                t.HasCheckConstraint("CK_Clm_ClaimDisposition_Outcome", "[Outcome] IN ('Settled', 'ZeroApproved', 'FinalRejectionResolved', 'Cancelled')");
                 t.HasCheckConstraint("CK_Clm_ClaimDisposition_Reason", "LEN([Reason]) > 0");
             });
         });

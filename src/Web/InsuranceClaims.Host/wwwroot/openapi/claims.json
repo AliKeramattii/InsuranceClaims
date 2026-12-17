@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Claim Request Drafts",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
   },
   "paths": {
@@ -387,6 +387,51 @@
           "404": { "$ref": "#/components/responses/Unavailable" },
           "409": { "description": "code case_not_open, payment_version_changed, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "415": { "description": "Unsupported media type", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/{requestId}/payments/{paymentId}/discrepancies/{discrepancyId}/investigation": {
+      "post": {
+        "operationId": "StartClaimPaymentDiscrepancyInvestigation",
+        "x-permission": "ClaimFinance.Read+PaymentDiscrepancy.Report",
+        "x-roles": ["Broker"],
+        "summary": "Record internal investigation of an open discrepancy",
+        "description": "Records the start, actor and reason once for the reported payment version. The discrepancy remains open and continues to block case closure and claim disposition.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "paymentId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "discrepancyId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["reason"],
+          "properties": { "reason": { "type": "string", "minLength": 1, "maxLength": 500 } }
+        } } } },
+        "responses": {
+          "200": {
+            "description": "Investigation recorded",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": {
+              "type": "object", "required": ["discrepancyId", "paymentVersionNumber", "startedAt", "startedByAccountId", "reason"],
+              "properties": {
+                "discrepancyId": { "type": "string", "format": "uuid" },
+                "paymentVersionNumber": { "type": "integer", "minimum": 1 },
+                "startedAt": { "type": "string", "format": "date-time" },
+                "startedByAccountId": { "type": "string", "format": "uuid" },
+                "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+              }
+            } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "409": { "description": "case_not_open, discrepancy_already_resolved or discrepancy_investigation_already_started", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "description": "stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "428": { "description": "If-Match required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -833,8 +878,8 @@
         "operationId": "RecordClaimDisposition",
         "x-roles": ["Broker"],
         "x-permission": "ClaimFinance.Read+ClaimDisposition.Record",
-        "summary": "Record evidenced disposition of a final claim version",
-        "description": "Requires settled finances or a final rejection, no open objections or discrepancies, and verified evidence for the exact version. An unresolved approval or recipient basis blocks settlement even when totals match.",
+        "summary": "Record an evidenced disposition or cancel a referred claim",
+        "description": "Omit outcome to derive the disposition from the current response and finances. Explicit Cancelled requires a referred claim with no open objection, discrepancy, current positive approved amount or valid payment history. Both paths require verified evidence for the exact version and outcome.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" },
@@ -848,7 +893,8 @@
           "properties": {
             "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
             "evidenceDocumentId": { "type": "string", "format": "uuid" },
-            "evidenceVersionId": { "type": "string", "format": "uuid" }
+            "evidenceVersionId": { "type": "string", "format": "uuid" },
+            "outcome": { "enum": ["Cancelled", null] }
           }
         } } } },
         "responses": {
@@ -1397,7 +1443,7 @@
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/Unavailable" },
-          "409": { "description": "code claim_not_revisable", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "409": { "description": "claim_not_revisable or claim_revision_financial_review_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "415": { "$ref": "#/components/responses/WorkflowConflict" },
           "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
@@ -1453,7 +1499,7 @@
           "Broker"
         ],
         "summary": "Freeze a verified financial claim version and refer it to its selected or previously fixed insurer",
-        "description": "The claim transaction checks the approved assessment, active relationship, current draft, case parties and selected case policy slot, then requires approved coverage and item evidence linked to an available scanned document version. An absent or removed slot yields policy_slot_required or policy_slot_unavailable. A linked replacement also requires a different destination and disposition of the original.",
+        "description": "The claim transaction checks the approved assessment, active relationship, current draft, case parties and selected case policy slot, then requires approved coverage and item evidence linked to an available scanned document version. An absent or removed slot yields policy_slot_required or policy_slot_unavailable. A linked replacement also requires a different destination and disposition of the original. A revision with prior approved compensation or valid payment history yields claim_revision_financial_review_required.",
         "parameters": [
           {
             "$ref": "#/components/parameters/CaseId"
@@ -1533,7 +1579,7 @@
                   "claim_item_party_not_in_case", "policy_slot_required", "policy_slot_unavailable",
                   "coverage_evidence_unavailable", "eligible_claim_items_unavailable",
                   "replacement_destination_unchanged", "replacement_paid_original_review_required",
-                  "replacement_original_disposition_pending"
+                  "replacement_original_disposition_pending", "claim_revision_financial_review_required"
                 ] } }
               }
             } } }
@@ -1791,7 +1837,13 @@
           "reason": { "type": "string", "maxLength": 500 },
           "state": { "enum": ["Open", "ResolvedWithoutAdjustment"] },
           "resolvedAt": { "type": ["string", "null"], "format": "date-time" },
-          "resolutionReason": { "type": ["string", "null"], "maxLength": 500 }
+          "resolutionReason": { "type": ["string", "null"], "maxLength": 500 },
+          "resolutionEvidenceDocumentId": { "type": ["string", "null"], "format": "uuid" },
+          "resolutionEvidenceVersionId": { "type": ["string", "null"], "format": "uuid" },
+          "resolvedByAccountId": { "type": ["string", "null"], "format": "uuid" },
+          "investigationStartedAt": { "type": ["string", "null"], "format": "date-time" },
+          "investigationStartedByAccountId": { "type": ["string", "null"], "format": "uuid" },
+          "investigationReason": { "type": ["string", "null"], "maxLength": 500 }
         }
       },
       "PaymentDiscrepancyReceipt": {
@@ -1810,7 +1862,7 @@
         "required": ["claimVersionNumber", "outcome", "reason", "evidenceDocumentId", "evidenceVersionId", "actorAccountId", "recordedAt"],
         "properties": {
           "claimVersionNumber": { "type": "integer", "minimum": 1 },
-          "outcome": { "enum": ["Settled", "ZeroApproved", "FinalRejectionResolved"] },
+          "outcome": { "enum": ["Settled", "ZeroApproved", "FinalRejectionResolved", "Cancelled"] },
           "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
           "evidenceDocumentId": { "type": "string", "format": "uuid" },
           "evidenceVersionId": { "type": "string", "format": "uuid" },

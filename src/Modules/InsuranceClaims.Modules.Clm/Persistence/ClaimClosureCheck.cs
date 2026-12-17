@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InsuranceClaims.Modules.Clm.Persistence;
 
 internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTenant tenant)
-    : ICaseClosureCheck, ICaseDuplicateCheck
+    : ICaseClosureCheck, ICaseDuplicateCheck, ICaseClosureFinancialSnapshot
 {
     public async Task<bool> HasHistoryAsync(Guid caseId, DbTransaction transaction, CancellationToken cancellationToken)
     {
@@ -66,5 +66,30 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
             blockers.Add("payment_basis_review_required");
         }
         return blockers;
+    }
+
+    public async Task<CaseClosureFinancialSnapshot> ReadAsync(Guid caseId, DbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        await using ClmDbContext database = ClmDbContext.Create(transaction.Connection!, tenant);
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+        var approvals = database.CurrentAmountDecisions(caseId);
+        var claims = await (
+            from request in database.Requests
+            join version in database.Versions
+                on new { request.OwnerTenantId, request.CaseId, request.RequestId }
+                equals new { version.OwnerTenantId, version.CaseId, version.RequestId }
+            where request.CaseId == caseId && !database.Versions.Any(later => later.CaseId == caseId
+                && later.RequestId == version.RequestId && later.VersionNumber > version.VersionNumber)
+            orderby request.RequestId
+            select new CaseClosureClaimVersion(request.RequestId, version.VersionNumber, request.State,
+                database.Dispositions.Where(x => x.CaseId == caseId && x.RequestId == request.RequestId
+                    && x.ClaimVersionNumber == version.VersionNumber).Select(x => x.Outcome).FirstOrDefault(),
+                approvals.Where(x => x.RequestId == request.RequestId).Select(x => (int?)x.VersionNumber).FirstOrDefault()))
+            .ToListAsync(cancellationToken);
+        var payments = await database.CurrentPaymentVersions(caseId).OrderBy(x => x.RequestId).ThenBy(x => x.PaymentId)
+            .Select(x => new CaseClosurePaymentVersion(x.RequestId, x.PaymentId, x.VersionNumber, x.State))
+            .ToListAsync(cancellationToken);
+        return new(claims, payments);
     }
 }

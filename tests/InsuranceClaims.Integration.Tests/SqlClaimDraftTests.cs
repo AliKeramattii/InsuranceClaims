@@ -170,15 +170,37 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.OK, unrelatedQueue.StatusCode);
         Assert.Empty((await ReadBodyAsync(unrelatedQueue)).GetProperty("items").EnumerateArray());
 
+        string investigationPath = $"{reportPath}/{discrepancyId}/investigation";
+        var investigation = new { reason = "Synthetic receipt review" };
+        string originalTag = reports.Headers.ETag!.Tag;
+        await data.GrantRoleAsync(data.B.Broker, RoleTypes.Broker, TenantOperations.ReportPaymentDiscrepancies);
+        using HttpResponseMessage foreignInvestigation = await outsider.PostWithHeaderIfMatchAsync(investigationPath, investigation, originalTag);
+        await AssertProblemAsync(foreignInvestigation, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage started = await broker.PostWithHeaderIfMatchAsync(investigationPath, investigation, originalTag);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        string revisedTag = started.Headers.ETag!.Tag;
+        Assert.NotEqual(originalTag, revisedTag);
+        using HttpResponseMessage staleInvestigation = await broker.PostWithHeaderIfMatchAsync(investigationPath, investigation, originalTag);
+        await AssertProblemAsync(staleInvestigation, HttpStatusCode.PreconditionFailed, "stale_version");
+        using HttpResponseMessage duplicateInvestigation = await broker.PostWithHeaderIfMatchAsync(investigationPath, investigation, revisedTag);
+        await AssertProblemAsync(duplicateInvestigation, HttpStatusCode.Conflict, "discrepancy_investigation_already_started");
+        using HttpResponseMessage investigated = await broker.GetAsync(reportPath, Cancel);
+        var active = Assert.Single((await ReadBodyAsync(investigated)).GetProperty("items").EnumerateArray());
+        Assert.Equal("Open", active.GetProperty("state").GetString());
+        Assert.Equal(owner.AccountId, active.GetProperty("investigationStartedByAccountId").GetGuid());
+        Assert.Equal(investigation.reason, active.GetProperty("investigationReason").GetString());
+        Assert.Single(await data.AuditAsync(data.A), x => x.ActionCode == "PaymentDiscrepancy.StartInvestigation");
+        Assert.Single(await data.OutboxAsync(data.A), x => x.EventType == "PaymentDiscrepancyInvestigationStarted");
+
         var decision = new { reason = "Synthetic request to resolve", evidenceDocumentId = data.A.DocumentId,
             evidenceVersionId = Guid.NewGuid() };
         string resolution = $"{reportPath}/{discrepancyId}/resolution";
-        using HttpResponseMessage deniedResolution = await broker.PostWithHeaderIfMatchAsync(resolution, decision, reports.Headers.ETag!.Tag);
+        using HttpResponseMessage deniedResolution = await broker.PostWithHeaderIfMatchAsync(resolution, decision, revisedTag);
         await AssertProblemAsync(deniedResolution, HttpStatusCode.Forbidden, "permission_denied");
         await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ResolvePaymentDiscrepancies);
-        using HttpResponseMessage needsFresh = await broker.PostWithHeaderIfMatchAsync(resolution, decision, reports.Headers.ETag!.Tag);
+        using HttpResponseMessage needsFresh = await broker.PostWithHeaderIfMatchAsync(resolution, decision, revisedTag);
         await AssertProblemAsync(needsFresh, HttpStatusCode.Forbidden, "fresh_mfa_required");
-        broker.DefaultRequestHeaders.Add("If-Match", reports.Headers.ETag!.Tag);
+        broker.DefaultRequestHeaders.Add("If-Match", revisedTag);
         using HttpResponseMessage blocked = await broker.PostWithKeyAsync(voidPath, voidInput, "synthetic-void");
         await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "payment_change_blocked");
         broker.DefaultRequestHeaders.Remove("If-Match");
