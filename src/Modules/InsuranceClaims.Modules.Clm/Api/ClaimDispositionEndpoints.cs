@@ -53,35 +53,14 @@ internal static partial class ClaimDraftEndpoints
             return new ApiProblem(StatusCodes.Status403Forbidden, "fresh_mfa_required");
         }
 
-        var version = await CurrentVersionAsync(database, caseId, requestId, cancellationToken);
-        if (await database.Dispositions.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
-            && x.ClaimVersionNumber == version.VersionNumber, cancellationToken))
+        ClaimSettlementFacts facts = await ReadSettlementFactsAsync(database, claim, caseOpen: true, cancellationToken);
+        if (facts.Disposed)
         {
             return Conflict("claim_already_disposed");
         }
 
-        if (await database.OpenObjections(caseId).AnyAsync(objection => database.Referrals.Any(referral =>
-                referral.CaseId == caseId && referral.ReferralId == objection.ReferralId && referral.RequestId == requestId),
-                cancellationToken)
-            || await database.OpenDiscrepancies(caseId).AnyAsync(x => x.RequestId == requestId, cancellationToken))
-        {
-            return Conflict("claim_disposition_blocked");
-        }
-
-        var approved = await database.AmountDecisions.Where(x => x.CaseId == caseId && x.RequestId == requestId)
-            .OrderByDescending(x => x.VersionNumber).FirstOrDefaultAsync(cancellationToken);
-        var payments = CurrentPaymentVersions(database, caseId, requestId).Where(x => x.State == "Valid");
-        string outcome;
-        if (claim.State == "Accepted" && approved is not null && approved.ClaimVersionNumber == version.VersionNumber
-            && await payments.SumAsync(x => x.AmountRials, cancellationToken) == approved.AmountRials)
-        {
-            outcome = approved.AmountRials == 0 ? "ZeroApproved" : "Settled";
-        }
-        else if (claim.State == "FinalRejection" && approved is null && !await payments.AnyAsync(cancellationToken))
-        {
-            outcome = "FinalRejectionResolved";
-        }
-        else
+        ClaimSettlementReadiness readiness = ClaimSettlementReadiness.Evaluate(facts);
+        if (readiness.ProposedOutcome is not { } outcome)
         {
             return Conflict("claim_disposition_blocked");
         }
@@ -89,7 +68,7 @@ internal static partial class ClaimDraftEndpoints
         TenantContext actor = Tenant(tenant);
         if (http.RequestServices.GetService<IClaimDispositionEvidence>() is not { } evidence
             || !await documents.IsAvailableAsync(caseId, body.EvidenceDocumentId, body.EvidenceVersionId, cancellationToken)
-            || !await evidence.IsVerifiedAsync(actor, caseId, requestId, version.VersionNumber, outcome,
+            || !await evidence.IsVerifiedAsync(actor, caseId, requestId, facts.ClaimVersionNumber, outcome,
                 body.EvidenceDocumentId, body.EvidenceVersionId, shared, cancellationToken))
         {
             return Conflict("claim_disposition_evidence_unavailable");
@@ -97,7 +76,7 @@ internal static partial class ClaimDraftEndpoints
 
         ClaimDisposition decision = new()
         {
-            OwnerTenantId = actor.TenantId, CaseId = caseId, RequestId = requestId, ClaimVersionNumber = version.VersionNumber,
+            OwnerTenantId = actor.TenantId, CaseId = caseId, RequestId = requestId, ClaimVersionNumber = facts.ClaimVersionNumber,
             Outcome = outcome, Reason = reason, EvidenceDocumentId = body.EvidenceDocumentId, EvidenceVersionId = body.EvidenceVersionId,
             ActorAccountId = actor.AccountId, RecordedAt = clock.GetUtcNow(),
         };

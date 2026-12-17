@@ -41,9 +41,7 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
             blockers.Add("claim_objection_pending");
         }
 
-        var decisions = database.AmountDecisions.Where(x => x.CaseId == caseId);
-        var latestDecisions = decisions.Where(decision => !decisions.Any(later =>
-            later.RequestId == decision.RequestId && later.VersionNumber > decision.VersionNumber));
+        var latestDecisions = database.CurrentAmountDecisions(caseId);
         var currentPayments = database.CurrentPaymentVersions(caseId).Where(x => x.State == "Valid");
         var balances = latestDecisions.Select(decision => new
         {
@@ -58,10 +56,14 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         {
             blockers.Add("payment_excess");
         }
-        if (await currentPayments.AnyAsync(payment => !decisions.Any(decision => decision.RequestId == payment.RequestId),
+        if (await currentPayments.AnyAsync(payment => !latestDecisions.Any(decision => decision.RequestId == payment.RequestId),
             cancellationToken))
         {
             blockers.Add("payment_basis_missing");
+        }
+        if (await database.PaymentsNeedingBasisReview(caseId).AnyAsync(cancellationToken))
+        {
+            blockers.Add("payment_basis_review_required");
         }
         return blockers;
     }

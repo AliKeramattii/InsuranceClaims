@@ -4,7 +4,9 @@ using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
 
@@ -30,19 +32,27 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         Guid requestId = (await ReadBodyAsync(created)).GetProperty("requestId").GetGuid();
-        string path = created.Headers.Location!.OriginalString + "/financial-summary";
+        string claimPath = created.Headers.Location!.OriginalString;
+        string path = claimPath + "/financial-summary";
+        string amountHistory = claimPath + "/approved-amount/history";
         using HttpResponseMessage denied = await broker.GetAsync(path, Cancel);
         await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "permission_denied");
+        using HttpResponseMessage deniedHistory = await broker.GetAsync(amountHistory, Cancel);
+        await AssertProblemAsync(deniedHistory, HttpStatusCode.Forbidden, "permission_denied");
 
         await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ReadClaimFinancials);
         using HttpClient passwordOnly = await host.SignedInAsync(owner.AccountId, owner.MembershipId,
             owner.OrganizationId, AuthLevels.Password);
         using HttpResponseMessage needsMfa = await passwordOnly.GetAsync(path, Cancel);
         await AssertProblemAsync(needsMfa, HttpStatusCode.Forbidden, "mfa_required");
+        using HttpResponseMessage historyNeedsMfa = await passwordOnly.GetAsync(amountHistory, Cancel);
+        await AssertProblemAsync(historyNeedsMfa, HttpStatusCode.Forbidden, "mfa_required");
         await data.GrantRoleAsync(data.B.Broker, RoleTypes.Broker, TenantOperations.ReadClaimFinancials);
         using HttpClient outsider = await SignInAsync(host, data.B);
         using HttpResponseMessage foreign = await outsider.GetAsync(path, Cancel);
         await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
+        using HttpResponseMessage foreignHistory = await outsider.GetAsync(amountHistory, Cancel);
+        await AssertProblemAsync(foreignHistory, HttpStatusCode.NotFound, "resource_unavailable");
 
         using HttpResponseMessage unknown = await broker.GetAsync(path, Cancel);
         Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
@@ -64,7 +74,21 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal("125", summary.GetProperty("paidAmountRials").GetString());
         Assert.Equal("-25", summary.GetProperty("balanceRials").GetString());
         Assert.Equal("25", summary.GetProperty("overpaymentRials").GetString());
+        Assert.Equal(2, summary.GetProperty("settlement").GetProperty("approvedAmountVersion").GetInt32());
         Assert.Contains(await data.AuditAsync(data.A), x => x.ActionCode == "ClaimFinance.Read");
+
+        using HttpResponseMessage history = await broker.GetAsync(amountHistory, Cancel);
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        Assert.True(history.Headers.CacheControl?.NoStore);
+        var decisions = (await ReadBodyAsync(history)).GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(["100", "90"], decisions.Select(item => item.GetProperty("amountRials").GetString()));
+        Assert.All(decisions, item => Assert.Equal(owner.AccountId, item.GetProperty("recordedByAccountId").GetGuid()));
+        using HttpResponseMessage earlier = await broker.GetAsync(amountHistory + "?beforeVersion=2", Cancel);
+        Assert.Equal(1, Assert.Single((await ReadBodyAsync(earlier)).GetProperty("items").EnumerateArray())
+            .GetProperty("versionNumber").GetInt32());
+        using HttpResponseMessage invalidCursor = await broker.GetAsync(amountHistory + "?beforeVersion=0", Cancel);
+        await AssertProblemAsync(invalidCursor, HttpStatusCode.BadRequest, "invalid_request");
+        Assert.Equal(2, (await data.AuditAsync(data.A)).Count(x => x.ActionCode == "ClaimAmount.ReadHistory"));
 
         using HttpResponseMessage reportPage = await broker.GetAsync("/api/reports/payments?state=Valid&limit=1", Cancel);
         Assert.Equal(HttpStatusCode.OK, reportPage.StatusCode);
@@ -170,7 +194,58 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.DoesNotContain("payment_outstanding", blockers);
     }
 
-    private static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId)
+    [Fact]
+    public async Task AZeroAggregateBalanceDoesNotSettlePaymentsFromAnUnresolvedFinancialBasis()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
+        {
+            ConfigureServices = services => services.AddSingleton<IFreshMfaEvidence, SettlementActionProof>(),
+        });
+        var owner = data.A.Broker;
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ManageClaimDrafts,
+            TenantOperations.ReadClaimFinancials, TenantOperations.RecordClaimDisposition);
+        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open' WHERE CaseId = @id", data.A.CaseId);
+        using HttpClient broker = await SignInAsync(host, data.A);
+        string casePath = $"/api/cases/{data.A.CaseId}";
+        using HttpResponseMessage created = await broker.PostWithKeyAsync(casePath + "/claims", new { }, "synthetic-settlement-basis");
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        string path = created.Headers.Location!.OriginalString;
+        Guid requestId = (await ReadBodyAsync(created)).GetProperty("requestId").GetGuid();
+        await SeedFinancialVersionsAsync(connection, data.A, requestId, approvedAmount: 125);
+        await data.ExecuteAsync("UPDATE dbo.Clm_ClaimRequest SET State = 'Accepted' WHERE RequestId = @id", requestId);
+        await using var claims = ClmDbContext.Create(connection, TestTenant.For(owner.TenantId));
+        var version = await claims.Versions.SingleAsync(x => x.RequestId == requestId, Cancel);
+        var payment = await claims.PaymentVersions.FirstAsync(x => x.RequestId == requestId && x.State == "Valid", Cancel);
+        version.RecipientPartyId = payment.RecipientPartyId;
+        await claims.SaveChangesAsync(Cancel);
+
+        using HttpResponseMessage summary = await broker.GetAsync(path + "/financial-summary", Cancel);
+        Assert.Equal(HttpStatusCode.OK, summary.StatusCode);
+        var result = await ReadBodyAsync(summary);
+        Assert.Equal("0", result.GetProperty("balanceRials").GetString());
+        var readiness = result.GetProperty("settlement");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, readiness.GetProperty("proposedOutcome").ValueKind);
+        Assert.Equal("payment_basis_review_required", Assert.Single(readiness.GetProperty("blockers").EnumerateArray()).GetString());
+        using HttpResponseMessage closure = await broker.GetAsync(casePath + "/closure-readiness", Cancel);
+        Assert.Contains("payment_basis_review_required",
+            (await ReadBodyAsync(closure)).GetProperty("blockers").EnumerateArray().Select(x => x.GetString()));
+        var rowVersion = await claims.Requests.Where(x => x.RequestId == requestId).Select(x => x.RowVersion).SingleAsync(Cancel);
+        using HttpResponseMessage blocked = await broker.PostWithHeaderIfMatchAsync(path + "/disposition",
+            new { reason = "Synthetic settlement", evidenceDocumentId = data.A.DocumentId, evidenceVersionId = Guid.NewGuid() },
+            $"\"{System.Buffers.Text.Base64Url.EncodeToString(rowVersion)}\"");
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "claim_disposition_blocked");
+        Assert.False(await claims.Dispositions.AnyAsync(x => x.RequestId == requestId, Cancel));
+    }
+
+    private sealed class SettlementActionProof : IFreshMfaEvidence
+    {
+        public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
+            Task.FromResult(operationCode == "ClaimDisposition.Record");
+    }
+
+    private static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId, decimal approvedAmount = 100)
     {
         Guid tenantId = owner.Broker.TenantId;
         Guid caseId = owner.CaseId;
@@ -185,10 +260,15 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
             .Select(x => x.VersionId).SingleAsync(Cancel);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         await using ClmDbContext claims = ClmDbContext.Create(connectionString, tenant);
-        claims.AmountDecisions.Add(new ClaimAmountDecision
+        claims.AmountDecisions.AddRange(new ClaimAmountDecision
         {
             OwnerTenantId = tenantId, CaseId = caseId, RequestId = requestId,
-            ClaimVersionNumber = 1, VersionNumber = 1, AmountRials = 100,
+            ClaimVersionNumber = 1, VersionNumber = 1, AmountRials = 90,
+            RecordedAt = now, RecordedByAccountId = owner.Broker.AccountId,
+        }, new ClaimAmountDecision
+        {
+            OwnerTenantId = tenantId, CaseId = caseId, RequestId = requestId,
+            ClaimVersionNumber = 1, VersionNumber = 2, AmountRials = approvedAmount,
             RecordedAt = now, RecordedByAccountId = owner.Broker.AccountId,
         });
 

@@ -80,6 +80,8 @@ internal static partial class ClaimDraftEndpoints
             .WithName("SetClaimPolicySlot").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
             .WithName("GetClaimFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
+        claims.MapGet("{requestId:guid}/approved-amount/history", GetApprovedAmountHistoryAsync)
+            .WithName("GetApprovedAmountHistory").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapGet("{requestId:guid}/payments", ListPaymentsAsync)
             .WithName("ListClaimPayments").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapPost("{requestId:guid}/payments/verified", RecordVerifiedPaymentAsync)

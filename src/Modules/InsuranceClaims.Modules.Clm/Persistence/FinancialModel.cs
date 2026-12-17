@@ -18,6 +18,30 @@ internal sealed partial class ClmDbContext
             && later.CaseId == version.CaseId && later.RequestId == version.RequestId
             && later.PaymentId == version.PaymentId && later.VersionNumber > version.VersionNumber));
 
+    internal IQueryable<ClaimAmountDecision> CurrentAmountDecisions(Guid caseId)
+    {
+        var decisions = AmountDecisions.Where(x => x.CaseId == caseId);
+        return decisions.Where(decision => !decisions.Any(later =>
+            later.RequestId == decision.RequestId && later.VersionNumber > decision.VersionNumber));
+    }
+
+    // A previously counted payment remains in the ledger totals. Without approved continuity
+    // evidence, a different decision or recipient is a blocker for a new settlement.
+    internal IQueryable<ClaimPaymentVersion> PaymentsNeedingBasisReview(Guid caseId)
+    {
+        var approvals = CurrentAmountDecisions(caseId);
+        var versions = Versions.Where(x => x.CaseId == caseId);
+        return CurrentPaymentVersions(caseId).Where(payment => payment.State == "Valid"
+            && approvals.Any(approval => approval.RequestId == payment.RequestId)
+            && !approvals.Any(approval => approval.RequestId == payment.RequestId
+                && approval.VersionNumber == payment.AmountDecisionVersionNumber
+                && versions.Any(version => version.RequestId == approval.RequestId
+                    && version.VersionNumber == approval.ClaimVersionNumber
+                    && version.RecipientPartyId != null && version.RecipientPartyId == payment.RecipientPartyId
+                    && !versions.Any(later => later.RequestId == version.RequestId
+                        && later.VersionNumber > version.VersionNumber))));
+    }
+
     private void ConfigureFinancialModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ClaimAmountDecision>(decision =>

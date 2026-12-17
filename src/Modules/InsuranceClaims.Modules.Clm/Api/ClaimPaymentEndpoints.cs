@@ -24,8 +24,10 @@ internal static partial class ClaimDraftEndpoints
             });
         }
 
-        if (!await database.Payments.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
-            && x.PaymentId == paymentId, cancellationToken))
+        var payment = await database.Payments.AsNoTracking().Where(x => x.CaseId == caseId && x.RequestId == requestId
+            && x.PaymentId == paymentId).Select(x => new { x.PayerOrganizationId, x.RecordingOrganizationId })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (payment is null)
         {
             return Unavailable();
         }
@@ -34,15 +36,24 @@ internal static partial class ClaimDraftEndpoints
                 && x.RequestId == requestId && x.PaymentId == paymentId
                 && (beforeVersion == null || x.VersionNumber < beforeVersion))
             .OrderByDescending(x => x.VersionNumber).Take(ListLimit + 1)
-            .Select(x => new { x.VersionNumber, x.State, x.PaymentDate, x.AmountRials, x.RecordedAt })
+            .Select(x => new
+            {
+                x.VersionNumber, x.State, x.PaymentDate, x.AmountRials, x.RecordedAt, x.AmountDecisionVersionNumber,
+                x.RecipientPartyId, x.ReceiptDocumentId, x.ReceiptVersionId, x.ChangeEvidenceDocumentId,
+                x.ChangeEvidenceVersionId, x.RecordedByAccountId, x.Reason,
+            })
             .ToListAsync(cancellationToken);
 
         await AuditFinancialReadAsync(audit, Tenant(tenant), requestId, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new
         {
-            items = page.Take(ListLimit).Select(x => new PaymentHistoryEntry(x.VersionNumber, x.State, x.PaymentDate,
-                ClaimFinancialSummary.Rials(x.AmountRials), x.RecordedAt)),
+            items = page.Take(ListLimit).Select(x => new
+            {
+                x.VersionNumber, x.State, x.PaymentDate, amountRials = ClaimFinancialSummary.Rials(x.AmountRials), x.RecordedAt,
+                x.AmountDecisionVersionNumber, x.RecipientPartyId, x.ReceiptDocumentId, x.ReceiptVersionId, x.ChangeEvidenceDocumentId,
+                x.ChangeEvidenceVersionId, x.RecordedByAccountId, x.Reason, payment.PayerOrganizationId, payment.RecordingOrganizationId,
+            }),
             nextBeforeVersion = page.Count > ListLimit ? (int?)page[ListLimit - 1].VersionNumber : null,
         });
     }
@@ -192,6 +203,4 @@ internal static partial class ClaimDraftEndpoints
 
 internal sealed record ReportPaymentDiscrepancyInput(int? PaymentVersionNumber, string? Reason);
 internal sealed record PaymentSummary(Guid PaymentId, int VersionNumber, string State, DateOnly PaymentDate, string AmountRials);
-internal sealed record PaymentHistoryEntry(int VersionNumber, string State, DateOnly PaymentDate, string AmountRials,
-    DateTimeOffset RecordedAt);
 internal sealed record ClaimPaymentList(IReadOnlyList<PaymentSummary> Items, int? NextOffset);

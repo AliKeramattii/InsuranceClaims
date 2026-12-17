@@ -39,6 +39,55 @@ public sealed class ClaimFinancialSummaryTests
     }
 
     [Theory]
+    [InlineData("Accepted", 1, 100, 100, false, "Settled", null)]
+    [InlineData("Accepted", 1, 0, 0, false, "ZeroApproved", null)]
+    [InlineData("FinalRejection", null, null, 0, false, "FinalRejectionResolved", null)]
+    [InlineData("Accepted", 1, 100, 100, true, null, "payment_basis_review_required")]
+    [InlineData("Accepted", 2, 100, 100, false, null, "approved_payment_basis_required")]
+    [InlineData("Accepted", 1, 100, 70, false, null, "payment_outstanding")]
+    [InlineData("Accepted", 1, 100, 120, false, null, "payment_excess")]
+    public void ReadinessRequiresCurrentApprovalAndUnambiguousBasisEvenWhenTotalsMatch(
+        string state, int? decisionClaimVersion, int? approved, int paid, bool unresolvedBasis, string? outcome, string? blocker)
+    {
+        var decision = approved is { } amount
+            ? new ClaimAmountDecision { VersionNumber = 3, ClaimVersionNumber = decisionClaimVersion!.Value, AmountRials = amount }
+            : null;
+        var result = ClaimSettlementReadiness.Evaluate(new(state, true, 1, decision, paid, false, false, false, unresolvedBasis));
+        Assert.Equal(outcome, result.ProposedOutcome);
+        Assert.Equal(decision?.VersionNumber, result.ApprovedAmountVersion);
+        if (blocker is null)
+        {
+            Assert.Empty(result.Blockers);
+        }
+        else
+        {
+            Assert.Equal(blocker, Assert.Single(result.Blockers));
+        }
+    }
+
+    [Fact]
+    public void ReadinessPreservesIndependentObjectionDiscrepancyAndDispositionBlockers()
+    {
+        var result = ClaimSettlementReadiness.Evaluate(new("FinalRejection", false, 1, null, 0, true, true, true, false));
+        Assert.Null(result.ProposedOutcome);
+        Assert.Equal(["case_not_open", "claim_already_disposed", "claim_objection_pending", "financial_discrepancy_open"], result.Blockers);
+    }
+
+    [Fact]
+    public void UnresolvedBasisUsesTenantScopedCurrentPaymentsAndExactApprovalAndRecipientInSql()
+    {
+        using var database = ClmDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True",
+            TestTenant.For(Guid.NewGuid()));
+        string sql = database.PaymentsNeedingBasisReview(Guid.NewGuid()).ToQueryString();
+        Assert.Contains("[OwnerTenantId]", sql, StringComparison.Ordinal);
+        Assert.Contains("NOT EXISTS", sql, StringComparison.Ordinal);
+        Assert.Contains("[AmountDecisionVersionNumber]", sql, StringComparison.Ordinal);
+        Assert.Contains("[ClaimVersionNumber]", sql, StringComparison.Ordinal);
+        Assert.Contains("[RecipientPartyId]", sql, StringComparison.Ordinal);
+        Assert.Contains("'Valid'", sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(EntityState.Modified)]
     [InlineData(EntityState.Deleted)]
     public async Task ARecordedPaymentVersionCannotBeRewritten(EntityState change)

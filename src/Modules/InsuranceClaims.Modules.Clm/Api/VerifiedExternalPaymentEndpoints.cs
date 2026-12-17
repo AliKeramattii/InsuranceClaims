@@ -123,7 +123,8 @@ internal static partial class ClaimDraftEndpoints
         {
             OwnerTenantId = actor.TenantId, CaseId = caseId, RequestId = requestId, PaymentId = paymentId,
             PayerOrganizationId = referral.InsurerOrganizationId, RecordingOrganizationId = actor.OrganizationId,
-            VerifiedExternalReferenceKey = held ? null : reference,
+            // A verified identity is reserved once even when its financial application is held for review.
+            VerifiedExternalReferenceKey = referenceAlreadyRecorded ? null : reference,
         }, recorded);
         if (held)
         {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Claim Request Drafts",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
   },
   "paths": {
@@ -189,7 +189,7 @@
           "Broker"
         ],
         "x-permission": "ClaimFinance.Read",
-        "summary": "Read audited payment versions, newest first",
+        "summary": "Read audited payment versions and their recorded financial provenance, newest first",
         "parameters": [
           {
             "$ref": "#/components/parameters/CaseId"
@@ -263,7 +263,17 @@
                           "recordedAt": {
                             "type": "string",
                             "format": "date-time"
-                          }
+                          },
+                          "amountDecisionVersionNumber": { "type": ["integer", "null"], "minimum": 1 },
+                          "recipientPartyId": { "type": ["string", "null"], "format": "uuid" },
+                          "receiptDocumentId": { "type": ["string", "null"], "format": "uuid" },
+                          "receiptVersionId": { "type": ["string", "null"], "format": "uuid" },
+                          "changeEvidenceDocumentId": { "type": ["string", "null"], "format": "uuid" },
+                          "changeEvidenceVersionId": { "type": ["string", "null"], "format": "uuid" },
+                          "recordedByAccountId": { "type": "string", "format": "uuid" },
+                          "payerOrganizationId": { "type": "string", "format": "uuid" },
+                          "recordingOrganizationId": { "type": "string", "format": "uuid" },
+                          "reason": { "type": ["string", "null"], "maxLength": 500 }
                         }
                       }
                     },
@@ -715,7 +725,7 @@
         "x-permission": "ClaimFinance.Read+ClaimFinance.RecordVerifiedPayment",
         "x-roles": ["Broker"],
         "summary": "Record a verified external payment allocated to one authorized claim recipient",
-        "description": "Requires the current accepted claim, approved amount, active relationship, exact scanned receipt and independently verified payer-specific receipt identity and recipient entitlement. A payment awaiting discrepancy review is excluded from paid totals.",
+        "description": "Requires the current accepted claim, approved amount, active relationship, exact scanned receipt and independently verified payer-specific receipt identity and recipient entitlement. A payment awaiting discrepancy review is excluded from paid totals. Its verified identity stays reserved to prevent application of the same receipt on another claim.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" },
@@ -824,7 +834,7 @@
         "x-roles": ["Broker"],
         "x-permission": "ClaimFinance.Read+ClaimDisposition.Record",
         "summary": "Record evidenced disposition of a final claim version",
-        "description": "Requires settled finances or a final rejection, no open objections or discrepancies, and verified evidence for the exact version.",
+        "description": "Requires settled finances or a final rejection, no open objections or discrepancies, and verified evidence for the exact version. An unresolved approval or recipient basis blocks settlement even when totals match.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" },
@@ -858,13 +868,42 @@
         }
       }
     },
+    "/api/cases/{caseId}/claims/{requestId}/approved-amount/history": {
+      "get": {
+        "operationId": "GetApprovedAmountHistory",
+        "x-permission": "ClaimFinance.Read",
+        "x-roles": ["Broker"],
+        "summary": "Read recorded insurer compensation decisions by approval version",
+        "description": "Requires the independent financial permission and an MFA-backed session. Records are newest first. Evidence identifiers describe the recorded decision and file access uses its own authorization.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/RequestId" },
+          { "name": "beforeVersion", "in": "query", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Audited decision history page", "content": { "application/json": { "schema": {
+            "type": "object",
+            "required": ["items", "nextBeforeVersion"],
+            "properties": {
+              "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/ApprovedAmountHistoryEntry" } },
+              "nextBeforeVersion": { "type": ["integer", "null"], "minimum": 1 }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/cases/{caseId}/claims/{requestId}/financial-summary": {
       "get": {
         "operationId": "GetClaimFinancialSummary",
         "x-permission": "ClaimFinance.Read",
         "x-roles": ["Broker"],
         "summary": "Read the recorded financial position of an authorized claim",
-        "description": "Requires the independent financial permission and an MFA-backed session. Sums each current Valid payment version once. A missing approved amount leaves balance, outstanding and overpayment unknown. Amounts are exact integer rial strings.",
+        "description": "Requires the independent financial permission and an MFA-backed session. Reads totals, the current claim and approval versions, and settlement blockers together. Sums each current Valid payment version once. A missing approved amount leaves balance, outstanding and overpayment unknown. Amounts are exact integer rial strings.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/RequestId" }
@@ -1947,15 +1986,45 @@
           "amountRials": { "type": "string", "pattern": "^[0-9]+$" }
         }
       },
+      "ApprovedAmountHistoryEntry": {
+        "type": "object",
+        "required": ["versionNumber", "claimVersionNumber", "amountRials", "recordedByAccountId", "recordedAt"],
+        "properties": {
+          "versionNumber": { "type": "integer", "minimum": 1 },
+          "claimVersionNumber": { "type": "integer", "minimum": 1 },
+          "amountRials": { "type": "string", "pattern": "^[0-9]+$" },
+          "referralId": { "type": ["string", "null"], "format": "uuid" },
+          "responseSequence": { "type": ["integer", "null"], "minimum": 1 },
+          "evidenceDocumentId": { "type": ["string", "null"], "format": "uuid" },
+          "evidenceVersionId": { "type": ["string", "null"], "format": "uuid" },
+          "recordedByAccountId": { "type": "string", "format": "uuid" },
+          "recordedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SettlementReadiness": {
+        "type": "object",
+        "required": ["claimVersionNumber", "approvedAmountVersion", "proposedOutcome", "blockers"],
+        "properties": {
+          "claimVersionNumber": { "type": "integer", "minimum": 1 },
+          "approvedAmountVersion": { "type": ["integer", "null"], "minimum": 1 },
+          "proposedOutcome": { "enum": ["Settled", "ZeroApproved", "FinalRejectionResolved", null] },
+          "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
+            "case_not_open", "claim_already_disposed", "claim_objection_pending", "financial_discrepancy_open",
+            "payment_basis_review_required", "approved_payment_basis_required", "payment_outstanding",
+            "payment_excess", "claim_not_disposable", "claim_disposition_evidence_unavailable"
+          ] } }
+        }
+      },
       "FinancialSummary": {
         "type": "object",
-        "required": ["approvedAmountRials", "paidAmountRials", "balanceRials", "outstandingRials", "overpaymentRials"],
+        "required": ["approvedAmountRials", "paidAmountRials", "balanceRials", "outstandingRials", "overpaymentRials", "settlement"],
         "properties": {
           "approvedAmountRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
           "paidAmountRials": { "type": "string", "pattern": "^[0-9]+$" },
           "balanceRials": { "type": ["string", "null"], "pattern": "^-?[0-9]+$" },
           "outstandingRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
-          "overpaymentRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" }
+          "overpaymentRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+          "settlement": { "$ref": "#/components/schemas/SettlementReadiness" }
         }
       },
       "ReferralDestination": {

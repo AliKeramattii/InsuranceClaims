@@ -1,6 +1,7 @@
 using System.Net;
 using System.Data.Common;
 using System.Buffers.Text;
+using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
@@ -46,7 +47,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ReadClaimDrafts,
                 TenantOperations.ReviseClaimRequests, TenantOperations.RegisterClaimObjections, TenantOperations.ReadClaimFinancials,
                 TenantOperations.ReportUnverifiedExternalPayments, TenantOperations.ReviewClaimObjections,
-                TenantOperations.RecordClaimDisposition, TenantOperations.CreateClaimReplacements, TenantOperations.SubmitClaimRequests);
+                TenantOperations.RecordClaimDisposition, TenantOperations.CreateClaimReplacements, TenantOperations.SubmitClaimRequests,
+                TenantOperations.RecordVerifiedExternalPayment);
 
             await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
             {
@@ -54,6 +56,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 {
                     services.AddSingleton<IFreshMfaEvidence, TestActionProof>();
                     services.AddSingleton<IApprovedAmountEvidence, TestAmountEvidence>();
+                    services.AddSingleton<IVerifiedExternalPaymentEvidence, TestVerifiedReceiptEvidence>();
                     services.AddSingleton<IClaimDispositionEvidence, TestDispositionEvidence>();
                     services.AddSingleton<IRelationshipApprovalEvidence>(new TestRelationshipEvidence(pendingRelationId));
                 },
@@ -202,6 +205,58 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage read = await broker.GetAsync(dispositionPath, Cancel);
             Assert.Equal(receipt, (await ReadBodyAsync(read)).GetProperty("evidenceVersionId").GetGuid());
 
+            Guid recipient = Guid.NewGuid();
+            await using (var cases = CaseDbContext.Create(connectionString, TestTenant.For(owner.TenantId)))
+            {
+                cases.CaseParties.Add(new CaseParty
+                {
+                    OwnerTenantId = owner.TenantId, CaseId = data.A.CaseId, PartyId = recipient, Position = 1,
+                });
+                await cases.SaveChangesAsync(Cancel);
+            }
+            var activeRelation = await FindRelationshipAsync(connectionString, insurerId);
+            (string firstPath, string firstTag) = await OpenPayableClaimAsync("25");
+            (string secondPath, string secondTag) = await OpenPayableClaimAsync("50");
+            var verifiedInput = new
+            {
+                amountRials = "40", paymentDate = "2026-01-01",
+                receiptDocumentId = data.A.DocumentId, receiptVersionId = receipt,
+            };
+            broker.DefaultRequestHeaders.Add("If-Match", firstTag);
+            var attempts = await Task.WhenAll(
+                broker.PostWithKeyAsync(firstPath + "/payments/verified", verifiedInput, "synthetic-held-receipt"),
+                broker.PostWithKeyAsync(firstPath + "/payments/verified", verifiedInput, "synthetic-held-receipt"));
+            using HttpResponseMessage heldFirst = attempts[0];
+            using HttpResponseMessage heldSecond = attempts[1];
+            broker.DefaultRequestHeaders.Remove("If-Match");
+            Assert.Equal(HttpStatusCode.Created, heldFirst.StatusCode);
+            Assert.Equal(HttpStatusCode.Created, heldSecond.StatusCode);
+            Assert.Single(attempts, attempt => attempt.Headers.Contains("Idempotency-Replayed"));
+            var firstBody = await ReadBodyAsync(heldFirst);
+            Assert.Equal("Discrepancy", firstBody.GetProperty("state").GetString());
+            Assert.Equal(firstBody.GetProperty("paymentId").GetGuid(),
+                (await ReadBodyAsync(heldSecond)).GetProperty("paymentId").GetGuid());
+
+            // The second claim could otherwise absorb 40 rials, but this receipt already has a recorded identity.
+            broker.DefaultRequestHeaders.Add("If-Match", secondTag);
+            using HttpResponseMessage duplicateReceipt = await broker.PostWithKeyAsync(secondPath + "/payments/verified",
+                verifiedInput, "synthetic-second-claim-receipt");
+            broker.DefaultRequestHeaders.Remove("If-Match");
+            Assert.Equal(HttpStatusCode.Created, duplicateReceipt.StatusCode);
+            Assert.Equal("Discrepancy", (await ReadBodyAsync(duplicateReceipt)).GetProperty("state").GetString());
+            foreach (string payableClaim in new[] { firstPath, secondPath })
+            {
+                using HttpResponseMessage position = await broker.GetAsync(payableClaim + "/financial-summary", Cancel);
+                Assert.Equal(HttpStatusCode.OK, position.StatusCode);
+                Assert.Equal("0", (await ReadBodyAsync(position)).GetProperty("paidAmountRials").GetString());
+            }
+            await using (var payments = ClmDbContext.Create(connectionString, TestTenant.For(owner.TenantId)))
+            {
+                var identity = Assert.Single(await payments.Payments.Where(x => x.PayerOrganizationId == insurerId
+                    && x.VerifiedExternalReferenceKey != null).ToListAsync(Cancel));
+                Assert.Equal(firstBody.GetProperty("paymentId").GetGuid(), identity.PaymentId);
+            }
+
             var proposal = new OrganizationRelationship
             {
                 OrganizationRelationshipId = pendingRelationId, BrokerageOrganizationId = otherBroker.OrganizationId,
@@ -225,6 +280,25 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage secondApproval = await carrier.PostIfMatchAsync(forInsurer, firstApproval.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.OK, secondApproval.StatusCode);
             Assert.Equal("Active", (await ReadBodyAsync(secondApproval)).GetProperty("recordedState").GetString());
+
+            async Task<(string Path, string Version)> OpenPayableClaimAsync(string approvedRials)
+            {
+                Guid payableId = Guid.NewGuid();
+                Guid coveredReferral = await SeedClaimAsync(connectionString, data.A, insurerId, activeRelation, payableId, recipient);
+                string carrierPath = $"/api/insurer/claim-referrals/{coveredReferral}";
+                using HttpResponseMessage details = await carrier.GetAsync(carrierPath, Cancel);
+                Assert.Equal(HttpStatusCode.OK, details.StatusCode);
+                using HttpResponseMessage started = await carrier.PostWithHeaderIfMatchAsync(carrierPath + "/review",
+                    new { claimVersionNumber = 1 }, details.Headers.ETag!.Tag);
+                Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+                using HttpResponseMessage responded = await carrier.PostWithHeaderIfMatchAsync(carrierPath + "/response",
+                    new { claimVersionNumber = 1, outcome = "Accepted" }, started.Headers.ETag!.Tag);
+                Assert.Equal(HttpStatusCode.OK, responded.StatusCode);
+                using HttpResponseMessage amount = await carrier.PostWithHeaderIfMatchAsync(carrierPath + "/approved-amount",
+                    decision with { amountRials = approvedRials }, responded.Headers.ETag!.Tag);
+                Assert.Equal(HttpStatusCode.OK, amount.StatusCode);
+                return ($"/api/cases/{data.A.CaseId}/claims/{payableId}", amount.Headers.ETag!.Tag);
+            }
         }
         finally
         {
@@ -279,14 +353,22 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
     {
         public Task<bool> IsValidAsync(HttpContext request, string operationCode, CancellationToken cancellationToken) =>
             Task.FromResult(operationCode is "ClaimFinance.ReportExternalPayment" or "ClaimFinance.ApproveInitialAmount"
-                or "ClaimDisposition.Record" or "Relationship.Approve");
+                or "ClaimDisposition.Record" or "Relationship.Approve" or "ClaimFinance.RecordVerifiedPayment");
     }
 
     private sealed class TestAmountEvidence : IApprovedAmountEvidence
     {
         public Task<bool> IsVerifiedAsync(InsurerContext actor, Guid referralId, int claimVersionNumber, decimal amountRials,
             Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
-            Task.FromResult(amountRials == 0 && claimVersionNumber == 1);
+            Task.FromResult(amountRials is 0 or 25 or 50 && claimVersionNumber == 1);
+    }
+
+    private sealed class TestVerifiedReceiptEvidence : IVerifiedExternalPaymentEvidence
+    {
+        public Task<byte[]?> VerifyAsync(TenantContext actor, ExternalPaymentEvidenceScope scope, DbTransaction transaction,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<byte[]?>(scope.AmountRials == 40m && scope.ClaimVersionNumber == 1
+                ? System.Security.Cryptography.SHA256.HashData(scope.ReceiptVersionId.ToByteArray()) : null);
     }
 
     private sealed class TestDispositionEvidence : IClaimDispositionEvidence
@@ -343,7 +425,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
     }
 
     private static async Task<Guid> SeedClaimAsync(string connectionString, SeededTenant tenantCase, Guid insurerId,
-        OrganizationRelationship relation, Guid requestId)
+        OrganizationRelationship relation, Guid requestId, Guid? recipientPartyId = null)
     {
         var owner = tenantCase.Broker;
         Guid caseId = tenantCase.CaseId;
@@ -360,7 +442,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         }, new ClaimVersion
         {
             OwnerTenantId = owner.TenantId, CaseId = caseId, RequestId = requestId, VersionNumber = 1,
-            ClaimKind = "Financial", InsurerOrganizationId = insurerId,
+            ClaimKind = "Financial", InsurerOrganizationId = insurerId, RecipientPartyId = recipientPartyId,
         }, new ClaimReferral
         {
             OwnerTenantId = owner.TenantId, CaseId = caseId, RequestId = requestId, ReferralId = referralId,

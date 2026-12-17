@@ -505,3 +505,17 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlAssessmentTests' --filter-class '*SqlCasePartiesTests' --filter-class '*SqlClaimDraftTests'
 ```
+
+- علی اجرای سه مجموعهٔ SQL همین تحویل را روی `InsuranceClaims_Test` با **۳۲ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. SHA محلی و شاخهٔ مقصد GitHub هر دو `a51c972735f0891424a7aa90a7fd0239d34c60af` بودند.
+
+## تسک ۲۷ — سابقهٔ مالی، یکتایی رسید و آمادگی تسویه
+
+- مبنا `a51c972735f0891424a7aa90a7fd0239d34c60af`. `claims.json` نسخهٔ `0.3.0` مسیر خواندنی نسخه‌های مبلغ در `GET /api/cases/{caseId}/claims/{requestId}/approved-amount/history` را با مجوز مستقل مالی، نشست MFA، صفحه‌بندی نسخه‌ای و شاهد کلاس B ارائه می‌کند. سابقهٔ پرداخت نیز نسخهٔ مبنا، گیرنده، عامل و مراجع دقیق رسید و تغییر را برمی‌گرداند. FR-020/026/052/053، AC-058 تا AC-060 و ADR-043/063/067.
+- خلاصهٔ مالی نسخهٔ جاری و موانع تعیین تکلیف را از همان ارزیابی فرمان تعیین تکلیف می‌گیرد. مبنای مبلغ یا گیرندهٔ ناسازگار حتی با ماندهٔ کل صفر، مانع تسویه و خاتمه است (`cases.json` نسخهٔ `0.10.0`). شناسهٔ تجاری اولین رسیدِ راستی‌آزمایی‌شده حتی در انتظار بررسی رزرو می‌شود و پرداخت معوق وارد جمع معتبر نمی‌شود. FR-021/053/054، AC-059/061/066/088 و ADR-063/067/133. Migration لازم نبود.
+- Q-016/Q-051 به تصمیم مستقل بیمه‌گر دربارهٔ تخصیص قلم و سهم، شاهد اختیار تغییر پس از پرداخت، قواعد استمرار سهم، و رویهٔ هویت و استحقاق گیرنده و استثناها نیاز دارند. Q-017/Q-024 شواهد پاک‌سازی‌شدهٔ رفع کسری، مازاد و گیرندهٔ اشتباه، مرجع رسید و بدیل، دامنهٔ پرداخت‌کننده، برخورد شناسه، اختیار اصلاح/ابطال و تطبیق معوقه‌های قدیمی را می‌خواهند. Q-028 مرجع پوشش و قواعد هم‌پوشانی و Q-037 شاهد تصمیم دربارهٔ اصلاح مؤثر یا اصلِ دارای پرداخت را می‌خواهند. فعال‌سازی وابسته تا تأمین شاهد مصوب بسته است.
+- Locked Restore و Release Build با هشدار `NU1900/NU1905` PASS بودند. مجموعهٔ هدفمند شامل سازگاری مالی، مجوز، OpenAPI و مدل EF **۱۲۰ PASS / ۰ FAIL / ۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. اجرای واقعی هدفمند با علی در `IC_Developer` است.
+
+```powershell
+$env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
+& 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlClaimDraftTests' --filter-class '*SqlClaimReviewCycleTests' --filter-class '*SqlCaseReopenTests'
+```
