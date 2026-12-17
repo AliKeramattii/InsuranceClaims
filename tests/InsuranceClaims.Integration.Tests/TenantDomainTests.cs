@@ -26,7 +26,12 @@ public sealed class TenantDomainTests
         string? screenshots = Environment.GetEnvironmentVariable("IC_FE_SCREENSHOTS");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(screenshots), "Set IC_FE_SCREENSHOTS to an absolute artifact directory.");
         await using ApiTestHost host = await HostAsync(prefix: mount);
-        ProcessStartInfo start = new("node") { UseShellExecute = false, CreateNoWindow = true };
+        ProcessStartInfo start = new("node")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+        };
         foreach (string argument in new[] { Path.Combine(AppContext.BaseDirectory, "Browser", "ui-foundation.mjs"),
             host.Address.GetLeftPart(UriPartial.Authority), host.CertificatePin, DomainA, mount, screenshots! })
         {
@@ -36,8 +41,9 @@ public sealed class TenantDomainTests
         using Process browser = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
         try
         {
+            Task<string> errors = browser.StandardError.ReadToEndAsync(Cancel);
             await browser.WaitForExitAsync(Cancel);
-            Assert.Equal(0, browser.ExitCode);
+            Assert.True(browser.ExitCode == 0, await errors);
         }
         finally
         {

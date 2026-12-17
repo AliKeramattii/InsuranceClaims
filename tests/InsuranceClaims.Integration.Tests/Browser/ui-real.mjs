@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { observeJourney } from './journey-observation.mjs';
 
 const require = createRequire(import.meta.url);
 const chromium = loadChromium();
@@ -23,7 +24,7 @@ const lines = input[Symbol.asyncIterator]();
 const fixture = JSON.parse((await lines.next()).value);
 const { width, origin, mount = '', login, password, captcha, memberA, memberB, ownCaseB } = fixture;
 const app = origin + mount;
-const secretValues = [login, password];
+const journey = observeJourney({ origin, mount, width });
 const pdf = Buffer.from('%PDF-1.4\n% Synthetic browser attachment\n%%EOF\n');
 
 function loadChromium() {
@@ -75,58 +76,73 @@ async function brand(page, letter, surface) {
 }
 
 function response(page, path, method) {
-    return page.waitForResponse(item =>
-        new URL(item.url()).pathname === mount + path && item.request().method() === method);
+    return page.waitForResponse(item => {
+        const url = new URL(item.url());
+        return url.origin === origin && url.pathname === mount + path && item.request().method() === method;
+    });
 }
 
 function assertHttp(result, expectedStatus, operation, expectedCode) {
-    const code = typeof result.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(result.code)
+    const code = ['authentication_required', 'permission_denied', 'access_denied', 'resource_unavailable',
+        'csrf_required', 'csrf_rejected', 'otp_rejected', 'rate_limited', 'dependency_unavailable',
+        'deployment_path_unavailable', 'tenant_host_unavailable', 'unexpected_failure'].includes(result.code)
         ? result.code : '(unavailable)';
     const message = `Viewport ${width} | ${operation} | HTTP ${result.status} | code ${code}`;
+    journey.checkHttp({ operation, status: result.status, expectedStatus, code, expectedCode });
     assert.equal(result.status, expectedStatus, message);
-    if (expectedCode !== undefined) assert.equal(code, expectedCode, message);
+    if (expectedCode !== undefined) assert.equal(result.code, expectedCode, message);
 }
 
 async function expectStatus(pending, expectedStatus, operation) {
     const result = await pending;
-    if (result.status() !== expectedStatus) {
-        const problem = await result.json().catch(() => null);
-        assertHttp({ status: result.status(), code: problem?.code }, expectedStatus, operation);
-    }
+    const problem = result.status() !== expectedStatus ? await result.json().catch(() => null) : null;
+    assertHttp({ status: result.status(), code: problem?.code }, expectedStatus, operation);
     return result;
 }
 
 async function signIn(page, target, entry) {
     const membership = `membership ${target.toUpperCase()}`;
-    await page.goto(app + '/b/test-' + entry + '/sign-in');
+    const entryUrl = app + '/b/test-' + entry + '/sign-in';
+    journey.at(membership + ': render branded sign-in', entryUrl);
+    await page.goto(entryUrl, { waitUntil: 'commit' });
+    await visible(page, '#credentials-form');
     await brand(page, entry, '.signin[data-brand]');
     await withinViewport(page);
     await page.fill('#login', login);
     await page.fill('#password', password);
     await page.fill('#captcha', captcha);
-    const selection = response(page, '/api/auth/staff/sign-in', 'POST');
-    await page.click('#credentials-form button[type=submit]');
-    await expectStatus(selection, 409, `${membership}: POST /api/auth/staff/sign-in (choose membership)`);
+    journey.at(membership + ': submit credentials and list memberships');
+    await Promise.all([
+        expectStatus(response(page, '/api/auth/staff/sign-in', 'POST'), 409, `${membership}: choose membership`),
+        page.locator('#credentials-form button[type=submit]').click(),
+    ]);
     await visible(page, 'input[name=membership]');
     assert.equal(await page.locator('input[name=membership]').count(), 2);
     await page.check('input[value="' + (target === 'a' ? memberA : memberB) + '"]');
-    const challenge = response(page, '/api/auth/staff/sign-in', 'POST');
-    await page.click('#credentials-form button[type=submit]');
-    await expectStatus(challenge, 202, `${membership}: POST /api/auth/staff/sign-in (issue OTP)`);
+    journey.at(membership + ': request OTP');
+    await Promise.all([
+        expectStatus(response(page, '/api/auth/staff/sign-in', 'POST'), 202, `${membership}: issue OTP`),
+        page.locator('#credentials-form button[type=submit]').click(),
+    ]);
     await visible(page, '#code');
     await withinViewport(page);
     const code = await ask('otp');
-    secretValues.push(code);
     const wrongCode = code === '000000' ? '000001' : '000000';
     await page.fill('#code', wrongCode);
-    const rejected = response(page, '/api/auth/staff/otp', 'POST');
-    await page.click('#code-form button[type=submit]');
-    await expectStatus(rejected, 401, `${membership}: POST /api/auth/staff/otp (reject wrong OTP)`);
+    journey.at(membership + ': reject wrong OTP');
+    await Promise.all([
+        expectStatus(response(page, '/api/auth/staff/otp', 'POST'), 401, `${membership}: reject wrong OTP`),
+        page.locator('#code-form button[type=submit]').click(),
+    ]);
     await page.fill('#code', code.replace(/[0-9]/g, digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]));
-    const accepted = response(page, '/api/auth/staff/otp', 'POST');
-    await page.click('#code-form button[type=submit]');
-    await expectStatus(accepted, 204, `${membership}: POST /api/auth/staff/otp (accept correct OTP)`);
-    await page.waitForURL(app + '/');
+    journey.at(membership + ': accept correct OTP and confirm session', app + '/');
+    await Promise.all([
+        expectStatus(response(page, '/api/auth/staff/otp', 'POST'), 204, `${membership}: accept correct OTP`),
+        page.locator('#code-form button[type=submit]').click(),
+    ]);
+    journey.at(membership + ': redirect to Home after OTP', app + '/');
+    await journey.waitForURL(app + '/');
+    journey.at(membership + ': render authenticated Home', app + '/');
     await visible(page, '#sign-out');
     await visible(page, '.home-results dl');
     await brand(page, target, '.shell[data-brand]');
@@ -134,6 +150,7 @@ async function signIn(page, target, entry) {
 }
 
 async function makeCase(page) {
+    journey.at('membership A: render and fill new case', app + '/cases/new');
     await page.goto(app + '/cases/new');
     await visible(page, '#case-form');
     await page.fill('#registrant-mobile', '۰۹۱۲۳۴۵۶۷۸۹');
@@ -144,45 +161,54 @@ async function makeCase(page) {
     await page.click('#add-vehicle');
     await page.fill('#vehicle-0', 'خودروی نمونه');
 
-    const created = response(page, '/api/cases', 'POST');
-    await page.click('#case-form button[type=submit]');
-    const draft = await expectStatus(created, 201, 'POST /api/cases (create draft)');
+    journey.at('membership A: submit new case draft');
+    const [draft] = await Promise.all([
+        expectStatus(response(page, '/api/cases', 'POST'), 201, 'POST /api/cases (create draft)'),
+        page.locator('#case-form button[type=submit]').click(),
+    ]);
     const { caseId } = await draft.json();
     const uiPath = '/cases/' + caseId;
     const apiPath = '/api' + uiPath;
-    await page.waitForURL(app + uiPath);
+    journey.at('membership A: navigate to newly created draft', app + uiPath);
+    await journey.waitForURL(app + uiPath);
+    journey.at('membership A: render and edit draft', app + uiPath);
     await visible(page, '#register');
 
     await page.fill('#manual-address', 'نشانی ویرایش‌شدهٔ مرورگر');
-    const saved = response(page, apiPath + '/accident-facts', 'PUT');
-    await page.click('#case-form button[type=submit]');
-    const edited = await expectStatus(saved, 200, 'PUT /api/cases/{caseId}/accident-facts');
+    const [edited] = await Promise.all([
+        expectStatus(response(page, apiPath + '/accident-facts', 'PUT'), 200, 'PUT /api/cases/{caseId}/accident-facts'),
+        page.locator('#case-form button[type=submit]').click(),
+    ]);
     assert.equal((await edited.json()).manualAddress, 'نشانی ویرایش‌شدهٔ مرورگر');
-    const submitted = response(page, apiPath + '/register', 'POST');
-    await page.click('#register');
-    const registered = await expectStatus(submitted, 200, 'POST /api/cases/{caseId}/register');
+    journey.at('membership A: register draft');
+    const [registered] = await Promise.all([
+        expectStatus(response(page, apiPath + '/register', 'POST'), 200, 'POST /api/cases/{caseId}/register'),
+        page.locator('#register').click(),
+    ]);
     assert.equal((await registered.json()).state, 'Open');
     await page.waitForFunction(() => document.querySelector('#manual-address')?.disabled);
     console.log('PASS create, edit, register');
 
+    journey.at('membership A: upload attachment');
     await visible(page, '#docs-empty');
     await page.locator('#file-input').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: pdf });
-    const uploaded = response(page, apiPath + '/attachments', 'POST');
-    await page.click('#upload-form button');
-    await expectStatus(uploaded, 201, 'POST /api/cases/{caseId}/attachments');
+    await Promise.all([
+        expectStatus(response(page, apiPath + '/attachments', 'POST'), 201, 'POST /api/cases/{caseId}/attachments'),
+        page.locator('#upload-form button').click(),
+    ]);
     await visible(page, '.documents a[download]');
     assert.equal(await page.inputValue('#file-input'), '');
-    const pendingDownload = page.waitForEvent('download');
+    journey.at('membership A: download attachment');
     const link = page.locator('.documents a[download]').first();
     const content = new URL(await link.getAttribute('href'), app + '/').pathname;
     assert.ok(content.startsWith(mount + '/api/'));
-    await link.click();
-    const download = await pendingDownload;
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
     assert.equal(await download.failure(), null);
     assert.equal(download.suggestedFilename(), 'synthetic.pdf');
     assert.deepEqual(await readFile(await download.path()), pdf);
     await withinViewport(page);
     console.log('PASS upload, input reset, matching HTTPS download');
+    journey.at('membership A: refresh registered case', app + uiPath);
     await page.reload();
     await visible(page, '#case-form');
     await visible(page, '.documents a[download]');
@@ -212,39 +238,56 @@ try {
     const options = { viewport: { width, height: 900 }, acceptDownloads: true };
     const a = await browser.newContext(options);
     const pageA = await a.newPage();
-    await pageA.goto(app + '/cases');
-    await pageA.waitForURL(url => url.pathname.endsWith('/sign-in'));
+    journey.attach(pageA);
+    journey.at('anonymous: open protected cases', app + '/cases');
+    await pageA.goto(app + '/cases', { waitUntil: 'commit' });
+    const anonymousSignIn = app + '/sign-in?returnUrl=%2Fcases';
+    journey.at('anonymous: redirect to sign-in', anonymousSignIn);
+    await journey.waitForURL(anonymousSignIn);
+    journey.at('anonymous: render sign-in and verify API refusal', anonymousSignIn);
+    await visible(pageA, '#credentials-form');
     await assertProblem(pageA, '/api/cases', 401, 'authentication_required', 'GET /api/cases (anonymous)');
     await signIn(pageA, 'a', 'b');
     console.log('PASS membership A, OTP, public and session brand, Home');
     const created = await makeCase(pageA);
+    journey.at('membership A: close browser context');
     await a.close();
 
+    journey.at('fixture: advance OTP clock');
     assert.equal(await ask('advance'), 'advanced');
     const b = await browser.newContext(options);
     const pageB = await b.newPage();
+    journey.attach(pageB);
     await signIn(pageB, 'b', 'a');
     console.log('PASS membership B, OTP, public and session brand, Home');
+    journey.at('membership B: verify Tenant isolation and write permission');
     await assertProblem(pageB, created.apiPath, 404, 'resource_unavailable', 'membership B: GET case belonging to A');
     await assertProblem(pageB, created.content, 404, 'resource_unavailable', 'membership B: GET attachment belonging to A');
     await assertProblem(pageB, '/api/cases', 403, 'permission_denied', 'membership B: POST /api/cases without permission', 'POST');
+    journey.at('membership B: open case belonging to A', app + created.uiPath);
     await pageB.goto(app + created.uiPath);
     await visible(pageB, '#content .state');
+    journey.at('membership B: open own case', app + '/cases/' + ownCaseB);
     await pageB.goto(app + '/cases/' + ownCaseB);
     await visible(pageB, '#case-form');
     await withinViewport(pageB);
+    journey.at('membership B: open missing route', app + '/not-found');
     await pageB.goto(app + '/not-found');
     await visible(pageB, '#content .state');
-    const signedOut = response(pageB, '/api/auth/sign-out', 'POST');
-    await pageB.click('#sign-out');
-    await expectStatus(signedOut, 204, 'membership B: POST /api/auth/sign-out');
-    await pageB.waitForURL(url => url.pathname === mount + '/b/test-b/sign-in');
+    const brandedSignIn = app + '/b/test-b/sign-in';
+    journey.at('membership B: submit sign-out', brandedSignIn);
+    await Promise.all([
+        expectStatus(response(pageB, '/api/auth/sign-out', 'POST'), 204, 'membership B: POST /api/auth/sign-out'),
+        pageB.locator('#sign-out').click(),
+    ]);
+    journey.at('membership B: redirect to branded sign-in after sign-out', brandedSignIn);
+    await journey.waitForURL(brandedSignIn);
+    journey.at('membership B: render branded sign-in after sign-out', brandedSignIn);
+    await visible(pageB, '#credentials-form');
     await b.close();
     console.log('PASS protected and missing routes, permissions, tenant isolation, responsive RTL and sign-out');
 } catch (error) {
-    let message = String(error).split('\n').slice(0, 5).join('\n');
-    for (const value of secretValues) message = message.replaceAll(value, '[synthetic credential]');
-    console.log(`FAIL viewport ${width} | ${message}`);
+    console.log('JOURNEY_FAILURE ' + JSON.stringify(journey.failure(error)));
     process.exitCode = 1;
 } finally {
     await browser?.close();

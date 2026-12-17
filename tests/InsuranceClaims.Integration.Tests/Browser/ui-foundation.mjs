@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { observeJourney } from './journey-observation.mjs';
 
 const [origin, pin, domain, mount, output] = process.argv.slice(2);
 const shared = new URL(origin);
@@ -18,6 +19,7 @@ const browser = await chromium.launch({
 
 try {
     await mkdir(output, { recursive: true });
+    await verifyInteractiveRedirectBeforeLoad();
     for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1440, 1024]]) {
         const page = await browser.newPage({ viewport: { width, height } });
         const failures = [];
@@ -74,4 +76,57 @@ try {
     console.log(`PASS ${mount || '/'} on Chromium ${browser.version()} at 360×800, 390×844, 768×1024 and 1440×1024`);
 } finally {
     await browser.close();
+}
+
+async function verifyInteractiveRedirectBeforeLoad() {
+    const width = 1280;
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const journey = observeJourney({ origin: shared.origin, mount, width });
+    journey.attach(page);
+    const image = shared.origin + mount + '/load-probe.svg';
+    const signIn = shared.origin + mount + '/sign-in?returnUrl=%2Fcases';
+    let releaseImage;
+    const gate = new Promise(resolve => { releaseImage = resolve; });
+    await page.route(image, async route => {
+        await gate;
+        await route.fulfill({ contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" />' });
+    });
+    await page.addInitScript(src => {
+        document.addEventListener('DOMContentLoaded', () => {
+            const image = document.createElement('img');
+            image.src = src;
+            image.hidden = true;
+            document.body.append(image);
+        }, { once: true });
+    }, image);
+
+    try {
+        journey.at('load probe: open protected cases', shared.origin + mount + '/cases');
+        const document = await page.goto(shared.origin + mount + '/cases', { waitUntil: 'commit' });
+        assert.equal(document.status(), 200);
+        journey.at('load probe: redirect and render sign-in', signIn);
+        await journey.waitForURL(signIn);
+        await page.locator('#credentials-form').waitFor({ state: 'visible' });
+        assert.equal(await page.evaluate(() => window.document.readyState), 'interactive');
+
+        // The diagnostic path must record the category without copying browser message text.
+        const sample = 'synthetic-private-value';
+        const consoleEvent = page.waitForEvent('console', message =>
+            message.type() === 'error' && message.text().includes(sample));
+        await page.evaluate(value => console.error('Failed to fetch ' + value), sample);
+        await consoleEvent;
+        const report = journey.failure(new Error(sample));
+        assert.equal(report.expectedUrl, signIn);
+        assert.equal(report.actualUrl, signIn);
+        assert.ok(report.http.some(entry => entry.status === 401 && entry.url.endsWith('/api/auth/session')));
+        assert.ok(report.errors.some(entry => entry.kind === 'console.error' && entry.category === 'resource-or-network'));
+        assert.ok(!JSON.stringify(report).includes(sample));
+    } catch (error) {
+        throw new Error(JSON.stringify(journey.failure(error)), { cause: error });
+    } finally {
+        releaseImage();
+        await page.unrouteAll({ behavior: 'wait' });
+        await page.close();
+    }
 }

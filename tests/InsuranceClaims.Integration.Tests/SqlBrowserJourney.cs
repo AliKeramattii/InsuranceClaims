@@ -113,6 +113,8 @@ public sealed partial class SqlAuthenticationTests
             browser.StandardInput.AutoFlush = true;
             await browser.StandardInput.WriteLineAsync(input.AsMemory(), Cancel);
             int sentCodes = 0;
+            string? browserFailure = null;
+            const string failurePrefix = "JOURNEY_FAILURE ";
             while (await browser.StandardOutput.ReadLineAsync(Cancel) is string line)
             {
                 if (line == "otp")
@@ -126,6 +128,10 @@ public sealed partial class SqlAuthenticationTests
                     s.Host.Clock.Advance(TimeSpan.FromMinutes(2));
                     await browser.StandardInput.WriteLineAsync("advanced".AsMemory(), Cancel);
                 }
+                else if (line.StartsWith(failurePrefix, StringComparison.Ordinal))
+                {
+                    browserFailure = line[failurePrefix.Length..];
+                }
                 else
                 {
                     TestContext.Current.TestOutputHelper?.WriteLine(line);
@@ -133,7 +139,9 @@ public sealed partial class SqlAuthenticationTests
             }
 
             await browser.WaitForExitAsync(Cancel);
-            Assert.True(browser.ExitCode == 0, $"Viewport {width}: expected browser exit 0, got {browser.ExitCode}.");
+            Assert.True(browser.ExitCode == 0,
+                $"Viewport {width}, mount '{(mount.Length == 0 ? "/" : mount)}': browser exit {browser.ExitCode}. "
+                + (browserFailure ?? "No browser diagnostics were emitted."));
             Assert.True(sentCodes == 2, $"Viewport {width}: expected two delivered OTPs, got {sentCodes}.");
         }
         finally
