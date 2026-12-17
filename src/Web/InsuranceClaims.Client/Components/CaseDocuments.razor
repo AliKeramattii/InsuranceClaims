@@ -12,15 +12,15 @@
     <ProblemAlert Error="error" />
     @if (notice is not null)
     {
-        <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@notice</p></div>
+        <StatusNotice Text="@notice" Dismiss="() => notice = null" />
     }
 
     @if (CanUpload)
     {
         <form id="upload-form" class="vehicle-row" @onsubmit="UploadAsync" @onsubmit:preventDefault novalidate>
-            <label class="visually-hidden" for="file-input">@UiText.DocsPick</label>
-            <InputFile @key="fileInputVersion" id="file-input" class="input" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                       OnChange="OnPicked" disabled="@busy" />
+            <FileUploadField @key="fileInputVersion" Id="file-input" Label="@UiText.DocsPick"
+                             Accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                             Changed="OnPicked" Disabled="busy" />
             <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
                 @if (busy)
                 {
@@ -50,7 +50,7 @@
     }
     else
     {
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="@UiText.DocsCaption" tabindex="0">
             <table class="table">
                 <caption class="visually-hidden">@UiText.DocsCaption</caption>
                 <thead>
@@ -67,7 +67,8 @@
                         <tr>
                             <td><bdi>@(item.FileName ?? UiText.ValueUnset)</bdi></td>
                             <td>@SizeOf(item.SizeBytes)</td>
-                            <td>@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)</td>
+                            <td><StatusBadge Text="@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)"
+                                             Tone="@(item.State == "Available" ? "success" : "warning")" /></td>
                             <td>
                                 @if (item.State == "Available")
                                 {

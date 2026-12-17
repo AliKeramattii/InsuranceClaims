@@ -1,0 +1,14 @@
+@typeparam TItem
+
+<ol class="timeline" aria-label="@Label">
+    @foreach (TItem item in Items)
+    {
+        <li>@ItemContent(item)</li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem> ItemContent { get; set; } = default!;
+}

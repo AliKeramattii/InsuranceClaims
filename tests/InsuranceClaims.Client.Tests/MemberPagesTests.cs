@@ -19,7 +19,7 @@ public sealed class MemberPagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open("/members");
 
         page.WaitForAssertion(() => Assert.Contains("صفحهٔ ۱ از ۲", page.Markup));
-        Assert.Equal($"/members/{Id}", page.Find("tbody a").GetAttribute("href"));
+        Assert.Equal($"members/{Id}", page.Find("tbody a").GetAttribute("href"));
         Assert.Contains("کارگزار", page.Find("tbody").TextContent);
         Assert.Empty(page.FindAll("#open-add-member"));
         page.Find("#next-members").Click();

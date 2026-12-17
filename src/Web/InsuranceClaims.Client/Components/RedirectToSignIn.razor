@@ -1,10 +1,13 @@
 @inject NavigationManager Navigation
 
 @code {
+    [CascadingParameter]
+    public BrandSettings? Brand { get; set; }
+
     protected override void OnInitialized()
     {
         string wanted = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
         Navigation.NavigateTo(
-            "sign-in?returnUrl=" + Uri.EscapeDataString(ReturnPath.Safe(wanted)), replace: true);
+            $"{Brand?.SignInPath ?? "sign-in"}?returnUrl=" + Uri.EscapeDataString(ReturnPath.Safe(wanted)), replace: true);
     }
 }

@@ -1,0 +1,72 @@
+@implements IDisposable
+@inject HttpClient Http
+
+<nav class="nav" aria-label="@UiText.NavigationLabel">
+    <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="IconName.Home" />@UiText.NavHome</NavLink>
+    @if (canReadCases)
+    {
+        <NavLink class="nav-link" href="cases"><Icon Name="IconName.Folder" />@UiText.NavCases</NavLink>
+        <NavLink class="nav-link" href="reports"><Icon Name="IconName.Chart" />@UiText.NavReports</NavLink>
+    }
+    @if (canReadMembers)
+    {
+        <NavLink class="nav-link" href="members"><Icon Name="IconName.Settings" />@InsuranceClaims.Client.Members.MemberText.Get("Members")</NavLink>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public ClaimsPrincipal User { get; set; } = default!;
+
+    private ClaimsPrincipal? checkedUser;
+    private CancellationTokenSource? pending;
+    private bool canReadCases;
+    private bool canReadMembers;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(checkedUser, User))
+        {
+            return;
+        }
+
+        checkedUser = User;
+        Dispose();
+        canReadCases = canReadMembers = false;
+        if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is not ("Password" or "Mfa"))
+        {
+            return;
+        }
+
+        pending = new CancellationTokenSource();
+        CancellationToken token = pending.Token;
+        Task<bool> cases = CanReadAsync("api/cases?limit=1", token);
+        Task<bool> members = CanReadAsync("api/members?pageSize=1", token);
+        await Task.WhenAll(cases, members);
+        if (!token.IsCancellationRequested)
+        {
+            canReadCases = await cases;
+            canReadMembers = await members;
+        }
+    }
+
+    private async Task<bool> CanReadAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            using HttpResponseMessage response = await Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, token);
+            return response.StatusCode == System.Net.HttpStatusCode.OK;
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        pending?.Cancel();
+        pending?.Dispose();
+        pending = null;
+    }
+}

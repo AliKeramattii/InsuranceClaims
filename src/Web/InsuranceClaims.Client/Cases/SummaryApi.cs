@@ -24,8 +24,8 @@ public sealed class SummaryApi(HttpClient http)
             using HttpResponseMessage response = await http.GetAsync("api/cases/summary", cancellationToken);
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                JsonElement? problem = await AuthApi.ReadProblemAsync(response, cancellationToken);
-                return new CaseResult<CaseSummary>(default, null, AuthApi.ErrorOf(problem), null, response.StatusCode);
+                ApiError error = await AuthApi.ReadErrorAsync(response, cancellationToken);
+                return new CaseResult<CaseSummary>(default, null, error, null, response.StatusCode);
             }
 
             CaseSummary? summary = await response.Content.ReadFromJsonAsync<CaseSummary>(Web, cancellationToken);

@@ -45,6 +45,14 @@
         if (event.target.closest?.('[data-drawer] a')) {
             close();
         }
+        const trigger = event.target.closest?.('[data-open-dialog]');
+        if (trigger) {
+            const dialog = document.getElementById(trigger.dataset.openDialog);
+            if (dialog instanceof HTMLDialogElement && !dialog.open) dialog.showModal();
+        }
+        if (event.target.closest?.('[data-close-dialog]')) {
+            event.target.closest('dialog')?.close();
+        }
     });
 
     // The same width as the desktop layout in app.css.

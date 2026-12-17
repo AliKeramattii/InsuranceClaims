@@ -56,13 +56,13 @@ public sealed class CaseReviewTests : ClientTestContext
         Server.Answer("/api/cases", HttpStatusCode.OK, Items(Case(), Case(readiness: "Ready", id: OriginalId)));
         IRenderedComponent<Routes> page = Open("/cases/review");
 
-        page.WaitForElement($"tbody a[href='{DetailRoute}']");
+        page.WaitForElement($"tbody a[href='{DetailRoute[1..]}']");
         Assert.Single(page.FindAll("tbody tr"));
         Assert.Contains("وضعیت بررسی در دسترس نیست", page.Find("tbody").TextContent);
 
         page.Find("#review-readiness").Change("Ready");
         page.Find("form").Submit();
-        page.WaitForElement($"tbody a[href='/cases/review/{OriginalId}']");
+        page.WaitForElement($"tbody a[href='cases/review/{OriginalId}']");
         Assert.Single(page.FindAll("tbody tr"));
         Assert.Contains("آمادهٔ ارزیابی", page.Find("tbody").TextContent);
         Assert.Contains("وضعیت آمادگی از سرور دریافت نشد", page.Markup);
@@ -105,8 +105,8 @@ public sealed class CaseReviewTests : ClientTestContext
         Server.Answer("/api/cases", HttpStatusCode.OK, EmptyItems);
         IRenderedComponent<Routes> page = Open("/cases", role);
 
-        page.WaitForElement(".toolbar a[href='/cases/new']");
-        Assert.Equal(visible, page.FindAll(".toolbar a[href='/cases/review']").Count > 0);
+        page.WaitForElement(".toolbar a[href='cases/new']");
+        Assert.Equal(visible, page.FindAll(".toolbar a[href='cases/review']").Count > 0);
     }
 
     [Theory]

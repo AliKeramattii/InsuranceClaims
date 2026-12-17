@@ -7,10 +7,15 @@ param(
     [string]$Server,
     # Folder of a .NET SDK that is not on PATH, for example E:\dotnet403
     [string]$DotnetRoot,
-    [switch]$Browser
+    [switch]$Browser,
+    [switch]$BrowserMount
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($BrowserMount -and -not $Browser) {
+    throw '-BrowserMount requires -Browser.'
+}
 
 if (-not $Server) {
     $installed = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue
@@ -79,6 +84,7 @@ Write-Host "Verified: $Server / InsuranceClaims_Test / $account"
 $env:IC_TEST_SQL = $connectionString
 $project = 'tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj'
 $previousBrowserSetting = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER', 'Process')
+$previousBrowserMount = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER_MOUNT', 'Process')
 
 Push-Location $repoRoot
 try {
@@ -86,6 +92,7 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $testArgs = @('test', '--project', $project, '-c', 'Release', '--no-restore')
     $env:IC_TEST_BROWSER = if ($Browser) { '1' } else { '0' }
+    $env:IC_TEST_BROWSER_MOUNT = if ($BrowserMount) { '/insuranceclaims' } else { '' }
     if ($Browser) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
             '--filter-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
@@ -98,4 +105,5 @@ finally {
     Pop-Location
     Remove-Item Env:IC_TEST_SQL -ErrorAction SilentlyContinue
     [Environment]::SetEnvironmentVariable('IC_TEST_BROWSER', $previousBrowserSetting, 'Process')
+    [Environment]::SetEnvironmentVariable('IC_TEST_BROWSER_MOUNT', $previousBrowserMount, 'Process')
 }

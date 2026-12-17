@@ -1,0 +1,6 @@
+<span class="status-badge" data-tone="@Tone">@Text</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string? Tone { get; set; }
+}

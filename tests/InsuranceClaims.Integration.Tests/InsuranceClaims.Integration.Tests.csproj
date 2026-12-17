@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="Browser/ui-real.mjs" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Browser/ui-foundation.mjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

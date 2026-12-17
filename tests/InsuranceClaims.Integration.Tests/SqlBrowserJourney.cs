@@ -14,13 +14,14 @@ public sealed partial class SqlAuthenticationTests
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("IC_TEST_BROWSER") == "1",
             "Run the opt-in Playwright test through scripts/Test-SqlIntegration.ps1 -Browser.");
+        string mount = Environment.GetEnvironmentVariable("IC_TEST_BROWSER_MOUNT") ?? "";
         foreach (int width in new[] { 1280, 360 })
         {
-            await RunViewportAsync(schema, width);
+            await RunViewportAsync(schema, width, mount);
         }
     }
 
-    private static async Task RunViewportAsync(SqlSchemaFixture schema, int width)
+    private static async Task RunViewportAsync(SqlSchemaFixture schema, int width, string mount)
     {
         // Browser contexts isolate cookies. Separate hosts and fixtures also isolate the IP budget and OTP state.
         string connection = schema.RequireConnectionString();
@@ -35,7 +36,7 @@ public sealed partial class SqlAuthenticationTests
                 UseDevFileStore = true,
                 UseDevScanner = true,
                 DevStorePath = files.FullName,
-                Configuration = BrandConfiguration(data),
+                Configuration = BrandConfiguration(data, mount),
             });
             Guid otherMembership = Guid.NewGuid();
             await using (OrgDbContext org = OrgDbContext.Create(connection))
@@ -59,7 +60,7 @@ public sealed partial class SqlAuthenticationTests
             await s.Data.GrantRoleAsync(other, RoleTypes.BrokerageAdmin);
             await s.Data.GrantRoleAsync(other, RoleTypes.Operator, TenantOperations.ReadCase);
 
-            await RunBrowserAsync(s, otherMembership, width);
+            await RunBrowserAsync(s, otherMembership, width, mount);
         }
         finally
         {
@@ -67,8 +68,9 @@ public sealed partial class SqlAuthenticationTests
         }
     }
 
-    private static Dictionary<string, string> BrandConfiguration(TwoTenants data) => new()
+    private static Dictionary<string, string> BrandConfiguration(TwoTenants data, string mount) => new()
     {
+        ["TenantRouting:PathBase"] = mount,
         ["Branding:Brokerages:test-a:OrganizationId"] = data.A.Broker.OrganizationId.ToString(),
         ["Branding:Brokerages:test-a:ProductName"] = "کارگزاری آزمایشی الف",
         ["Branding:Brokerages:test-a:LogoPath"] = "/brands/test-a.svg",
@@ -81,7 +83,7 @@ public sealed partial class SqlAuthenticationTests
         ["Branding:Brokerages:test-b:AccentColor"] = "#FBBF24",
     };
 
-    private static async Task RunBrowserAsync(Scenario s, Guid otherMembership, int width)
+    private static async Task RunBrowserAsync(Scenario s, Guid otherMembership, int width, string mount)
     {
         ProcessStartInfo start = new("node")
         {
@@ -98,6 +100,7 @@ public sealed partial class SqlAuthenticationTests
             string input = JsonSerializer.Serialize(new
             {
                 width,
+                mount,
                 origin = s.Host.Address.GetLeftPart(UriPartial.Authority),
                 pin = s.Host.CertificatePin,
                 login = s.Login,

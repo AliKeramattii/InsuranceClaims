@@ -106,6 +106,39 @@ public sealed class UiHostTests
         Assert.Single(policy.Split(';', StringSplitOptions.TrimEntries),
             x => x.StartsWith(name + " ", StringComparison.Ordinal));
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
+    public async Task NestedPageUsesTheDeploymentBaseForFrameworkAndBrandAssets(string mount)
+    {
+        await using ApiTestHost host = await HostAsync(new()
+        {
+            ["TenantRouting:PathBase"] = mount,
+            ["Branding:Brokerages:test-a:LogoPath"] = "/brands/test-a.svg",
+        });
+        using HttpClient browser = host.Anonymous();
+        string html = await browser.GetStringAsync(mount + "/b/test-a/sign-in", Cancel);
+        Assert.Contains($"<base href=\"{mount}/\" />", html);
+        Assert.Contains($"href=\"{mount}/brands/test-a.svg\"", html);
+
+        Uri app = new(browser.BaseAddress!, mount + "/");
+        foreach (string asset in new[] { "_framework/blazor.web.js", "_framework/dotnet.js",
+            "fonts/Vazirmatn.woff2", "app.css", "brands/test-a.svg" })
+        {
+            using HttpResponseMessage response = await browser.GetAsync(new Uri(app, asset), Cancel);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        using HttpResponseMessage session = await browser.GetAsync(new Uri(app, "api/auth/session"), Cancel);
+        Assert.Equal(HttpStatusCode.Unauthorized, session.StatusCode);
+
+        if (mount.Length != 0)
+        {
+            using HttpResponseMessage unmounted = await browser.GetAsync("/_framework/blazor.web.js", Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, unmounted.StatusCode);
+        }
+    }
+
     [Fact]
     public async Task TheScriptAndStyleThePageNames_AreServedByTheSameHost()
     {

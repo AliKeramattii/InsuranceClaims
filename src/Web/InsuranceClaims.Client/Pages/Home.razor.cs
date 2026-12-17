@@ -74,7 +74,7 @@ public partial class Home
 
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                error = AuthApi.ErrorOf(await AuthApi.ReadProblemAsync(response, cancellationToken));
+                error = await AuthApi.ReadErrorAsync(response, cancellationToken);
                 state = response.StatusCode == HttpStatusCode.Forbidden ? LoadState.Denied : LoadState.Failed;
                 return;
             }

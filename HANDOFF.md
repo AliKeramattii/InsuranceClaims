@@ -1,5 +1,7 @@
 # HANDOFF — آغاز همکاری موازی
 
+از ۲۰۲۶-۱۲-۱۸ علی تنها توسعه‌دهنده و مالک محصول است. تمرکز جاری روی [هشت بستهٔ Frontend](FRONTEND_COMPLETION_PLAN.md) است. وضعیت تحقق و شواهد جاری در [تحویل Frontend](docs/handoff/frontend.md) و گیت‌های باز Backend در [تحویل Backend به Frontend](docs/handoff/backend-to-frontend.md) ثبت شده‌اند. تقسیم کار زیر سابقهٔ مرحلهٔ همکاری است.
+
 1. هر دو نفر روی سیستم خود `git status --short --branch`، `git worktree list` و `git fetch origin` را اجرا کنند. تغییرات Commit‌نشده را قبل از جابه‌جایی حفظ کنند. ZIP جای GitHub نیست.
 2. علی طبق `docs/GIT_COLLABORATION.md` کد موجود، UI و Track B را از Worktreeهای واقعی حفظ می‌کند، `develop` مشترک را آماده و بسته Markdown را یک‌بار Push می‌کند. عاطفه SHA آخرین کار خود را می‌دهد تا چیزی جا نماند.
 3. عاطفه `docs/handoff/backend.md` و `PROMPT-ATEFEH.md` را بخواند و ابتدا قرارداد CASE/DOC/ASM را اعلام کند. علی `docs/handoff/frontend.md` و `PROMPT-ALI.md` را بخواند و UI اعضا و پرونده را ادامه دهد.

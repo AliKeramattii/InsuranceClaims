@@ -53,6 +53,9 @@ internal sealed class ScriptedServer : HttpMessageHandler
 
     internal bool Unreachable { get; set; }
 
+    internal bool CanReadCaseNav { get; set; } = true;
+    internal bool CanReadMemberNav { get; set; } = true;
+
     internal Task? WaitForPostResponse { get; set; }
     internal Task? WaitForCaseListResponse { get; set; }
 
@@ -88,6 +91,21 @@ internal sealed class ScriptedServer : HttpMessageHandler
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
         string path = request.RequestUri!.AbsolutePath;
+        if (request.Method == HttpMethod.Get)
+        {
+            bool? allowed = (path, request.RequestUri.Query) switch
+            {
+                ("/api/cases", "?limit=1") => CanReadCaseNav,
+                ("/api/members", "?pageSize=1") => CanReadMemberNav,
+                _ => null,
+            };
+            if (allowed is bool capability)
+            {
+                return Response(!SignedIn ? HttpStatusCode.Unauthorized
+                    : capability ? HttpStatusCode.OK : HttpStatusCode.Forbidden, null);
+            }
+        }
+
         Requests.Add(new Sent(
             request.Method,
             path,

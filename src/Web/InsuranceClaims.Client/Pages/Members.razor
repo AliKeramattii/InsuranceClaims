@@ -80,7 +80,7 @@ else if (members is not null)
                             <td><bdi>@(member.LoginIdentifier ?? UiText.ValueUnset)</bdi></td>
                             <td>@MemberText.State(member.State)</td>
                             <td>@MemberText.Roles(member.Roles)</td>
-                            <td><a href="/members/@member.MembershipId">@MemberText.Get("Detail")</a></td>
+                            <td><a href="members/@member.MembershipId">@MemberText.Get("Detail")</a></td>
                         </tr>
                     }
                 </tbody>
@@ -88,20 +88,9 @@ else if (members is not null)
         </div>
     }
 
-    @if (members.Page > 1 || members.HasNext)
-    {
-        <nav class="toolbar" aria-label="@MemberText.Get("Members")">
-            <button id="previous-members" type="button" class="button button-secondary"
-                    disabled="@(members.Page <= 1 || saving)" @onclick="() => LoadAsync(members.Page - 1)">
-                @MemberText.Get("Previous")
-            </button>
-            <span role="status">@PageLabel(members)</span>
-            <button id="next-members" type="button" class="button button-secondary"
-                    disabled="@(!members.HasNext || saving)" @onclick="() => LoadAsync(members.Page + 1)">
-                @MemberText.Get("Next")
-            </button>
-        </nav>
-    }
+    <Pagination Label="@MemberText.Get("Members")" Position="@PageLabel(members)" Page="members.Page"
+                HasNext="members.HasNext" Busy="saving" PreviousId="previous-members" NextId="next-members"
+                PageChanged="LoadAsync" />
 }
 
 @code {
@@ -173,7 +162,7 @@ else if (members is not null)
         addError = result.Error;
         if (result.Value is MemberDetail member)
         {
-            Navigation.NavigateTo($"/members/{member.MembershipId}");
+            Navigation.NavigateTo($"members/{member.MembershipId}");
         }
     }
 

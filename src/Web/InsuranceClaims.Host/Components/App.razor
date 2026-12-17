@@ -4,9 +4,8 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="/" />
-    @* The brand's logo as the tab icon. Without one, an empty icon: no request for a file that is not there. *@
-    <link rel="icon" href="@(settings.LogoPath ?? "data:,")" />
+    <base href="@(Http.Request.PathBase.ToUriComponent() + "/")" />
+    <link rel="icon" href="@(settings.LogoPath is { } logo ? Http.Request.PathBase.ToUriComponent() + logo : Assets["favicon.svg"])" />
     <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="@Assets["tokens.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
@@ -23,7 +22,8 @@
             LogoPath="@brand.LogoPath"
             PrimaryColor="@brand.PrimaryColor"
             AccentColor="@brand.AccentColor"
-            BrandKey="@brand.Key" />
+            BrandKey="@(Http.Features.Get<InsuranceClaims.Modules.Iam.Contracts.TenantRequestContext>() is null ? brand.Key : null)"
+            DedicatedTenant="@(Http.Features.Get<InsuranceClaims.Modules.Iam.Contracts.TenantRequestContext>() is not null)" />
     <div id="blazor-error-ui" class="alert" role="alert">
         <span>@UiText.FatalError</span>
         <a class="reload" href="">@UiText.Reload</a>

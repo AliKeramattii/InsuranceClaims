@@ -14,6 +14,9 @@ public sealed record BrandInfo(
 /// <summary>A refusal: the stable code of the problem document and the id that finds it in the log.</summary>
 public sealed record ApiError(string Code, string? TraceId = null)
 {
+    public IReadOnlyList<string>? InvalidFields { get; init; }
+    public TimeSpan? RetryAfter { get; init; }
+
     public const string Network = "network";
 
     public const string Unknown = "unknown";
@@ -61,7 +64,7 @@ public sealed class AuthApi(HttpClient http)
                 return (null, null);
             }
 
-            ApiError problem = ErrorOf(await ReadProblemAsync(response, cancellationToken));
+            ApiError problem = await ReadErrorAsync(response, cancellationToken);
             return (null, response.StatusCode == HttpStatusCode.Forbidden
                 ? new ApiError("access_denied", problem.TraceId)
                 : problem);
@@ -96,7 +99,7 @@ public sealed class AuthApi(HttpClient http)
             }
 
             JsonElement? problem = await ReadProblemAsync(response, cancellationToken);
-            ApiError error = ErrorOf(problem);
+            ApiError error = ErrorOf(response, problem);
             return error.Code == MembershipSelectionCode && MembershipsOf(problem!.Value) is { Count: > 0 } choices
                 ? new SignInResult(SignInStep.MembershipRequired, Memberships: choices)
                 : new SignInResult(SignInStep.Failed, error);
@@ -110,6 +113,28 @@ public sealed class AuthApi(HttpClient http)
     /// <summary>Null when the code was accepted and the session has begun.</summary>
     public Task<ApiError?> CompleteSignInAsync(string code, CancellationToken cancellationToken = default) =>
         ExpectNoContentAsync("api/auth/staff/otp", JsonContent.Create(new { code }), cancellationToken);
+
+    /// <summary>Starts the challenge for one operation, target and quoted version.</summary>
+    public async Task<(DateTimeOffset? ExpiresAt, ApiError? Error)> StartFreshActionAsync(
+        FreshAction action, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var content = JsonContent.Create(action);
+            using HttpResponseMessage response = await PostAsync("api/auth/fresh-action", content, cancellationToken);
+            if (response.StatusCode != HttpStatusCode.Accepted)
+            {
+                return (null, await ReadErrorAsync(response, cancellationToken));
+            }
+
+            FreshActionExpiry? expiry = await response.Content.ReadFromJsonAsync<FreshActionExpiry>(cancellationToken);
+            return expiry is { ExpiresAt: var at } && at != default ? (at, null) : (null, new(ApiError.Unknown));
+        }
+        catch (Exception error) when (IsTransportFailure(error, cancellationToken))
+        {
+            return (null, new(ApiError.Network));
+        }
+    }
 
     /// <summary>Null when the session has ended.</summary>
     public async Task<ApiError?> SignOutAsync(CancellationToken cancellationToken = default)
@@ -128,7 +153,7 @@ public sealed class AuthApi(HttpClient http)
             using HttpResponseMessage response = await PostAsync(path, content, cancellationToken);
             return response.StatusCode == HttpStatusCode.NoContent
                 ? null
-                : ErrorOf(await ReadProblemAsync(response, cancellationToken));
+                : await ReadErrorAsync(response, cancellationToken);
         }
         catch (Exception error) when (IsTransportFailure(error, cancellationToken))
         {
@@ -152,7 +177,16 @@ public sealed class AuthApi(HttpClient http)
         Action<HttpRequestMessage>? configure,
         CancellationToken cancellationToken)
     {
-        HttpResponseMessage issued = await http.GetAsync("api/auth/antiforgery", cancellationToken);
+        // Each path-scoped API uses a token for that same destination.
+        string tokenPath = "api/auth/antiforgery";
+        if (path.StartsWith("b/", StringComparison.Ordinal) && path.IndexOf("/api/", StringComparison.Ordinal) is > 2 and var end
+            && Branding.BrandSettings.IsKey(path[2..end]))
+        {
+            tokenPath = path[..(end + 1)] + tokenPath;
+        }
+
+        using HttpRequestMessage request = new(method, path) { Content = content };
+        HttpResponseMessage issued = await http.GetAsync(tokenPath, cancellationToken);
         if (issued.StatusCode != HttpStatusCode.OK)
         {
             return issued;
@@ -161,15 +195,18 @@ public sealed class AuthApi(HttpClient http)
         using (issued)
         {
             JsonElement token = await issued.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-            using HttpRequestMessage request = new(method, path) { Content = content };
-            request.Headers.Add(
-                token.GetProperty("headerName").GetString()!, token.GetProperty("token").GetString());
+            if (token.GetProperty("headerName").GetString() != "X-CSRF-TOKEN")
+            {
+                throw new JsonException("Unexpected antiforgery header.");
+            }
+
+            request.Headers.Add("X-CSRF-TOKEN", token.GetProperty("token").GetString());
             configure?.Invoke(request);
             return await http.SendAsync(request, cancellationToken);
         }
     }
 
-    internal static async Task<JsonElement?> ReadProblemAsync(
+    private static async Task<JsonElement?> ReadProblemAsync(
         HttpResponseMessage response, CancellationToken cancellationToken)
     {
         if (response.Content.Headers.ContentType?.MediaType != "application/problem+json")
@@ -188,10 +225,39 @@ public sealed class AuthApi(HttpClient http)
         }
     }
 
-    internal static ApiError ErrorOf(JsonElement? problem) =>
+    private static ApiError ErrorOf(JsonElement? problem) =>
         problem is { ValueKind: JsonValueKind.Object } body && Text(body, "code") is string code
             ? new ApiError(code, Text(body, "traceId"))
             : new ApiError(ApiError.Unknown);
+
+    internal static async Task<ApiError> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken) =>
+        ErrorOf(response, await ReadProblemAsync(response, cancellationToken));
+
+    private static ApiError ErrorOf(HttpResponseMessage response, JsonElement? problem)
+    {
+        ApiError error = ErrorOf(problem);
+        return error with
+        {
+            Code = error.Code != ApiError.Unknown ? error.Code : response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "authentication_required",
+                HttpStatusCode.Forbidden => "access_denied",
+                HttpStatusCode.PreconditionFailed => "stale_version",
+                HttpStatusCode.TooManyRequests => "rate_limited",
+                HttpStatusCode.ServiceUnavailable => "dependency_unavailable",
+                _ => ApiError.Unknown,
+            },
+            InvalidFields = problem is { ValueKind: JsonValueKind.Object } body
+                && body.TryGetProperty("errors", out JsonElement fields) && fields.ValueKind == JsonValueKind.Object
+                    ? [.. fields.EnumerateObject().Select(field => field.Name)]
+                    : null,
+            RetryAfter = response.Headers.RetryAfter is { } retry
+                ? retry.Delta ?? retry.Date - DateTimeOffset.UtcNow
+                : null,
+        };
+    }
+
+    private sealed record FreshActionExpiry(DateTimeOffset ExpiresAt);
 
     private static List<MembershipChoice> MembershipsOf(JsonElement problem) =>
         problem.TryGetProperty("memberships", out JsonElement list) && list.ValueKind == JsonValueKind.Array
@@ -206,6 +272,6 @@ public sealed class AuthApi(HttpClient http)
 
     /// <summary>No answer, a timeout, or an answer that is not what the contract says.</summary>
     internal static bool IsTransportFailure(Exception error, CancellationToken cancellationToken) =>
-        error is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException
+        error is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException
         || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 }

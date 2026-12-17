@@ -922,6 +922,101 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     background: var(--color-surface);
 }
 
+.pager {
+    align-items: center;
+}
+
+.toast {
+    position: fixed;
+    inset-block-end: var(--space-4);
+    inset-inline-end: var(--space-4);
+    z-index: 2;
+    max-inline-size: min(var(--size-prose), calc(100% - var(--space-6)));
+    color: var(--color-success);
+    box-shadow: var(--elevation-2);
+}
+
+.status-badge {
+    display: inline-block;
+    border-radius: var(--radius-pill);
+    padding: var(--space-1) var(--space-3);
+    background: var(--color-page);
+    color: var(--color-text);
+    font-size: var(--font-caption);
+    font-weight: var(--weight-medium);
+}
+
+.status-badge[data-tone="success"] {
+    background: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+.status-badge[data-tone="warning"] {
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+}
+
+.status-badge[data-tone="info"] {
+    background: var(--color-info-bg);
+    color: var(--color-info);
+}
+
+.card,
+.ui-dialog {
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--elevation-1);
+}
+
+.ui-dialog {
+    max-inline-size: min(var(--size-prose), calc(100% - var(--space-6)));
+    max-block-size: calc(100dvh - var(--space-6));
+    box-shadow: var(--elevation-2);
+}
+
+.ui-dialog header {
+    align-items: center;
+    justify-content: space-between;
+    margin-block-start: 0;
+}
+
+.ui-dialog::backdrop {
+    background: var(--color-backdrop);
+}
+
+.route-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    border-block-end: var(--border-width) solid var(--color-divider);
+}
+
+.route-tabs a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--size-control);
+    padding-inline: var(--space-3);
+}
+
+.route-tabs a.active {
+    background: var(--color-page);
+    font-weight: var(--weight-bold);
+}
+
+.timeline {
+    padding-inline-start: var(--space-5);
+}
+
+.timeline li {
+    padding-block: var(--space-2);
+    padding-inline-start: var(--space-2);
+    border-inline-start: var(--border-width) solid var(--color-divider);
+    overflow-wrap: anywhere;
+}
+
 .vehicles {
     border: 0;
     display: grid;

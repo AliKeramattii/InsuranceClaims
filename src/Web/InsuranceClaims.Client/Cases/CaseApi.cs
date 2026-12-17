@@ -120,7 +120,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
                 HttpMethod.Post,
                 "api/cases",
                 JsonContent.Create(facts),
-                request => request.Headers.Add("Idempotency-Key", idempotencyKey),
+                new CommandHeaders(IdempotencyKey: idempotencyKey).Apply,
                 cancellationToken);
             return await ReadAsync<CaseItem>(response, HttpStatusCode.Created, cancellationToken);
         }
@@ -140,7 +140,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
                 HttpMethod.Put,
                 $"api/cases/{caseId}/accident-facts",
                 JsonContent.Create(facts),
-                request => request.Headers.TryAddWithoutValidation("If-Match", eTag),
+                new CommandHeaders(Version: eTag).Apply,
                 cancellationToken);
             return await ReadAsync<CaseItem>(response, HttpStatusCode.OK, cancellationToken);
         }
@@ -160,7 +160,7 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
                 HttpMethod.Post,
                 $"api/cases/{caseId}/register",
                 null,
-                request => request.Headers.TryAddWithoutValidation("If-Match", eTag),
+                new CommandHeaders(Version: eTag).Apply,
                 cancellationToken);
             return await ReadAsync<CaseItem>(response, HttpStatusCode.OK, cancellationToken);
         }
@@ -183,19 +183,14 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
         T? item = await response.Content.ReadFromJsonAsync<T>(Web, cancellationToken);
         return item is null
             ? Offline<T>()
-            : new CaseResult<T>(item, response.Headers.ETag?.ToString(), Status: response.StatusCode);
+            : new CaseResult<T>(item, CommandHeaders.ReadVersion(response), Status: response.StatusCode);
     }
 
     private static async Task<CaseResult<T>> RefusedAsync<T>(
         HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        JsonElement? problem = await AuthApi.ReadProblemAsync(response, cancellationToken);
-        List<string>? fields = problem is { ValueKind: JsonValueKind.Object } body
-            && body.TryGetProperty("errors", out JsonElement errors)
-            && errors.ValueKind == JsonValueKind.Object
-                ? [.. errors.EnumerateObject().Select(x => x.Name)]
-                : null;
-        return new CaseResult<T>(default, null, AuthApi.ErrorOf(problem), fields, response.StatusCode);
+        ApiError error = await AuthApi.ReadErrorAsync(response, cancellationToken);
+        return new CaseResult<T>(default, null, error, error.InvalidFields, response.StatusCode);
     }
 
     internal static CaseResult<T> Offline<T>() =>

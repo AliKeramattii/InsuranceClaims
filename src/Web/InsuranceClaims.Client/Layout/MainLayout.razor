@@ -23,13 +23,7 @@
                             <Icon Name="IconName.Close" />
                         </button>
                     </div>
-                    <nav class="nav" aria-label="@UiText.NavigationLabel">
-                        <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="IconName.Home" />@UiText.NavHome</NavLink>
-                        <NavLink class="nav-link" href="cases"><Icon Name="IconName.Folder" />@UiText.NavCases</NavLink>
-                        <NavLink class="nav-link" href="reports"><Icon Name="IconName.Chart" />@UiText.NavReports</NavLink>
-                        <NavLink class="nav-link" href="members"><Icon Name="IconName.Settings" />@InsuranceClaims.Client.Members.MemberText.Get("Members")</NavLink>
-                        <NavLink class="nav-link" href="settings"><Icon Name="IconName.Settings" />@UiText.NavSettings</NavLink>
-                    </nav>
+                    <WorkspaceNavigation User="context.User" />
                     @if (organization is not null)
                     {
                         <p class="sidebar-organization">@UiText.Organization: <bdi>@organization</bdi></p>
@@ -94,7 +88,8 @@
     {
         signingOut = true;
         error = null;
-        string signInAddress = (Session.Brand ?? PlatformBrand).Key is string key ? $"b/{key}/sign-in" : "sign-in";
+        string signInAddress = PlatformBrand.DedicatedTenant ? PlatformBrand.SignInPath
+            : (Session.Brand ?? PlatformBrand).SignInPath;
         error = await Api.SignOutAsync();
         signingOut = false;
 

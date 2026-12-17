@@ -1,4 +1,6 @@
 # CHECKLIST — تحویل اولیه
+
+برنامهٔ جاری Frontend و مرور وابستگی هر بسته در [برنامهٔ تکمیل](FRONTEND_COMPLETION_PLAN.md) و نتیجهٔ FE-01 در [تحویل Frontend](docs/handoff/frontend.md) نگهداری می‌شوند. ردیف‌های P0/P1 زیر سابقهٔ تحویل اولیه‌اند.
 وضعیت شروع بر اساس شواهد ارسالی، نه بررسی زنده؛ این چک‌لیست درصد وزنی تاریخی را جایگزین محاسبات گذشته نمی‌کند. علی پس از ادغام آن را به‌روز کند.
 
 وضعیت‌ها: `TODO`، `IN PROGRESS`، `CONTRACT_READY`، `API_READY`، `UI_READY`، `INTEGRATED`، `VERIFIED`، `BLOCKED`، `NOT EVALUATED`، `DEFERRED FOR DELIVERY`. وضعیت هر ستون مستقل است؛ VERIFIED فقط بر اساس شاهد. P0 اولویت؛ P1 دامنه کامل V1 و بدهی تحویل اولیه.

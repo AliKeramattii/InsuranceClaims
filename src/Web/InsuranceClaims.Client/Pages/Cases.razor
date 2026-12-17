@@ -18,12 +18,12 @@ else
 {
     <p class="lead">@UiText.CasesLead</p>
     <div class="toolbar">
-        <a class="button" href="/cases/new">@UiText.CaseNew</a>
+        <a class="button" href="cases/new">@UiText.CaseNew</a>
         <AuthorizeView Context="access">
             @if (access.User.IsInRole(ReviewText.Operator) || access.User.IsInRole(ReviewText.Broker)
                 || !access.User.Identities.Any(identity => identity.HasClaim(claim => claim.Type == identity.RoleClaimType)))
             {
-                <a class="button button-secondary" href="/cases/review">@ReviewText.Queue</a>
+                <a class="button button-secondary" href="cases/review">@ReviewText.Queue</a>
             }
         </AuthorizeView>
     </div>
@@ -54,7 +54,7 @@ else
                             <td dir="ltr"><bdi>@(item.AccidentKind ?? UiText.ValueUnset)</bdi></td>
                             <td>@CaseLabels.Loss(item.LossKind)</td>
                             <td>@CaseLabels.State(item.State)</td>
-                            <td><a href="/cases/@item.CaseId" aria-label="@UiText.OpenCase">@UiText.OpenCase</a></td>
+                            <td><a href="cases/@item.CaseId" aria-label="@UiText.OpenCase">@UiText.OpenCase</a></td>
                         </tr>
                     }
                 </tbody>

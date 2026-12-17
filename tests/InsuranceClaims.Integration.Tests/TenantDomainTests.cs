@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -16,6 +17,37 @@ public sealed class TenantDomainTests
     private static readonly TenantDomainDestination TenantA = new(Guid.NewGuid(), Guid.NewGuid(), "Tenant A");
     private static readonly TenantDomainDestination TenantB = new(Guid.NewGuid(), Guid.NewGuid(), "Tenant B");
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
+    public async Task BrowserLoadsFoundationWithoutSql(string mount)
+    {
+        string? screenshots = Environment.GetEnvironmentVariable("IC_FE_SCREENSHOTS");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(screenshots), "Set IC_FE_SCREENSHOTS to an absolute artifact directory.");
+        await using ApiTestHost host = await HostAsync(prefix: mount);
+        ProcessStartInfo start = new("node") { UseShellExecute = false, CreateNoWindow = true };
+        foreach (string argument in new[] { Path.Combine(AppContext.BaseDirectory, "Browser", "ui-foundation.mjs"),
+            host.Address.GetLeftPart(UriPartial.Authority), host.CertificatePin, DomainA, mount, screenshots! })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process browser = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
+        try
+        {
+            await browser.WaitForExitAsync(Cancel);
+            Assert.Equal(0, browser.ExitCode);
+        }
+        finally
+        {
+            if (!browser.HasExited)
+            {
+                browser.Kill(entireProcessTree: true);
+                await browser.WaitForExitAsync(CancellationToken.None);
+            }
+        }
+    }
 
     [Theory]
     [InlineData("BROKER-A.Claims.Example.TEST.", DomainA)]
@@ -195,6 +227,26 @@ public sealed class TenantDomainTests
         return await client.SendAsync(request, Cancel);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
+    public async Task DedicatedHostServesItsPageAndAssetsUnderTheMount(string mount)
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", prefix: mount);
+        using HttpClient client = host.Anonymous();
+
+        using HttpResponseMessage page = await ForwardAsync(client, DomainA, mount + "/sign-in");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        string html = await page.Content.ReadAsStringAsync(Cancel);
+        Assert.Contains($"<base href=\"{mount}/\" />", html);
+        Assert.Contains($"href=\"{mount}/brands/test-a.svg\"", html);
+
+        using HttpResponseMessage runtime = await ForwardAsync(client, DomainA, mount + "/_framework/dotnet.js");
+        Assert.Equal(HttpStatusCode.OK, runtime.StatusCode);
+        using HttpResponseMessage foreignLogo = await ForwardAsync(client, DomainA, mount + "/brands/test-b.svg");
+        Assert.Equal(HttpStatusCode.NotFound, foreignLogo.StatusCode);
+    }
+
     private static Task<ApiTestHost> HostAsync(
         string? trustedProxy = null, bool plainHttp = false, bool withProviders = false, string prefix = "")
     {
@@ -203,7 +255,10 @@ public sealed class TenantDomainTests
             ["AllowedHosts"] = "*",
             ["TenantRouting:PathBase"] = prefix,
             ["Branding:Brokerages:test-a:OrganizationId"] = TenantA.OrganizationId.ToString(),
+            ["Branding:Brokerages:test-a:ProductName"] = "کارگزاری آزمایشی الف",
             ["Branding:Brokerages:test-a:LogoPath"] = "/brands/test-a.svg",
+            ["Branding:Brokerages:test-a:PrimaryColor"] = "#0B3D4A",
+            ["Branding:Brokerages:test-a:AccentColor"] = "#5EEAD4",
             ["Branding:Brokerages:test-b:OrganizationId"] = TenantB.OrganizationId.ToString(),
             ["Branding:Brokerages:test-b:LogoPath"] = "/brands/test-b.svg",
         };

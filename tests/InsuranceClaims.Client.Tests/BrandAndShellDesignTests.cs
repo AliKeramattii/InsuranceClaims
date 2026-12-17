@@ -113,6 +113,14 @@ public sealed class BrandAndShellDesignTests : ClientTestContext
     public void ABrokeragesSignInPage_IsNotAReturnAddress(string value) =>
         Assert.Equal("/", ReturnPath.Safe(value));
 
+    [Theory]
+    [InlineData("/cases/review?state=Open", "/insuranceclaims/cases/review?state=Open")]
+    [InlineData("/../sign-in", "/insuranceclaims/")]
+    [InlineData("/%2E%2e/api", "/insuranceclaims/")]
+    [InlineData("//external.example/", "/insuranceclaims/")]
+    public void ReturnAddressStaysInsideTheInstallation(string value, string expected) =>
+        Assert.Equal(expected, new Uri(new Uri("https://localhost/insuranceclaims/"), ReturnPath.ForNavigation(value)).PathAndQuery);
+
     [Fact]
     public void AMissingField_IsMarked_AndTiedToItsMessage()
     {
@@ -175,7 +183,7 @@ public sealed class BrandAndShellDesignTests : ClientTestContext
         Assert.Equal(UiText.OpenMenu, page.Find(".menu-button").GetAttribute("aria-label"));
         Assert.Equal("nav-drawer", page.Find(".menu-button").GetAttribute("popovertarget"));
         Assert.Equal(UiText.CloseMenu, page.Find(".drawer-close").GetAttribute("aria-label"));
-        Assert.Equal(5, page.FindAll("nav a svg[aria-hidden=true]").Count);
+        Assert.Equal(4, page.FindAll("nav a svg[aria-hidden=true]").Count);
         // The page that is open is said so, not only coloured.
         Assert.Equal("page", page.Find("nav a.active").GetAttribute("aria-current"));
         page.WaitForAssertion(() => Assert.Equal(UiText.CasesEmpty, page.Find(".state h2").TextContent));

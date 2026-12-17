@@ -1,5 +1,29 @@
 # Frontend handoff — علی
 
+## FE-01 · زیرساخت Frontend
+
+- مبنای پیاده‌سازی `e06a0c3f0cf45906ee83ee492be6388d8e2f91bf` است. SHA محلی و پاسخ زندهٔ origin پیش از تغییر تطبیق داشتند. تصمیم مالک دربارهٔ تثبیت Backend و هشت بسته در [برنامهٔ مصوب](../../FRONTEND_COMPLETION_PLAN.md) ثبت شد.
+- `App.razor` مسیر نصب را به‌عنوان base سند منتشر می‌کند. ناوبری، بازگشت ورود، لوگو و دریافت سند آن را رعایت می‌کنند. خروج دامنهٔ اختصاصی به `sign-in` همان دامنه می‌رسد. قراردادهای OpenAPI و سیاست‌های ADR-257 مبنای اتصال‌اند.
+- پوستهٔ مشترک، منوی متکی به مجوز خواندن، فرم بارگذاری، صفحه‌بندی، نشان وضعیت، اعلان نتیجه و اجزای گفت‌وگو/تبِ مسیر/خط زمانی آماده‌اند. فهرست اجزای مشترک و دارایی‌ها در [Design System](../31-UI_DESIGN_SYSTEM.md) و [فهرست دارایی](../FRONTEND_ASSETS.md) ثبت شده‌اند.
+- شاهد مرورگر بدون SQL برای `/` و `/insuranceclaims` در چهار اندازهٔ ۳۶۰×۸۰۰، ۳۹۰×۸۴۴، ۷۶۸×۱۰۲۴ و ۱۴۴۰×۱۰۲۴ در `artifacts/fe-01/` ثبت شد. دامنهٔ اختصاصی با DNS داخلی Chromium و دایرکتوری مصنوعی روی HTTPS آزموده شد. تصاویر ورود، RTL، استثنای LTR و فوکوس مرور شدند. پنل‌ها و فرم‌های احرازشده به اجرای مالک روی SQL نیاز دارند.
+- Locked Restore و Release Build بدون هشدار یا خطا گذشتند. Client/Component برابر ۱۴۹، Architecture برابر ۴۳ و Integration هدفمند بدون SQL برابر ۲۸۳ PASS بود. هر سه مجموعه صفر FAIL و SKIP داشتند. دو اجرای مرورگر ریشه و پیشوند در شمار Integration هستند و با Playwright 1.61.0 و Chromium 158.0.8127.108 انجام شدند. اجرای SQL و سفر مرورگر احرازشده برای این تغییر با مالک باز است.
+- پیش از پذیرش بخش وابستهٔ FE-02، مقصد آزمون اولیهٔ Tenant و مسئول DNS/TLS، ارائه‌دهنده و محیط آزمون OTP/CAPTCHA، و جدول Flag/کاتالوگ و دارایی مجاز برند تعیین شوند. صفحات مستقل می‌توانند روی OpenAPI فعلی شروع شوند. [ثبت وابستگی](../../FRONTEND_COMPLETION_PLAN.md#۵-قرارداد-مجوز-و-موانع-اتصال)
+
+اجرای سفر احرازشده توسط علی در حساب `IC_Developer`، با Playwright آمادهٔ کار و پایگاه `InsuranceClaims_Test`:
+
+```powershell
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Browser
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Browser -BrowserMount
+```
+
+## وضعیت برنامهٔ تکمیل — 2026-12-18
+
+- روی `dev/atefeh-backend-continuation`، HEAD و SHA زندهٔ GitHub برابر `e06a0c3f0cf45906ee83ee492be6388d8e2f91bf` هستند. قراردادهای جاری در [OpenAPI](../../src/Web/InsuranceClaims.Host/wwwroot/openapi) و برنامه در [گزارش تکمیل Frontend](../../FRONTEND_COMPLETION_PLAN.md) ثبت شده‌اند.
+- پذیرش Integration روی `83e56e874cdaa70b579d94ef337dc9f953c7b7d9`، **986 PASS / 0 FAIL / 1 Browser SKIP مورد انتظار**. علی اجرای جداگانهٔ مرورگر SQL-backed را **1 PASS / 0 FAIL / 0 SKIP** گزارش کرد. همهٔ assertionها در عرض ۱۲۸۰ و ۳۶۰ با Playwright 1.61.0، Chromium 158.0.8127.108 و Node.js 26.13.0 گذشتند. SHA اجرای مرورگر جداگانه در نتیجهٔ ارسالی ذکر نشده است.
+- smoke ناشناس ورود در ۳۶۰×۸۰۰، ۳۹۰×۸۴۴، ۷۶۸×۱۰۲۴ و ۱۴۴۰×۱۰۲۴ گذشت. زیر `/insuranceclaims`، `base href="/"` به درخواست ریشه‌ای فایل Blazor و ۴۰۴ منجر شد. اصلاح در FE-01 برنامه‌ریزی شد. گیت‌های کسب‌وکار، ارائه‌دهنده‌ها و پذیرش عملیاتی در گزارش و بستهٔ تسک ۳۰ بازند.
+
+## سابقهٔ تحویل
+
 - UI ورود/OTP، Home، CASE و فایل‌ها در feat/ui-polish از ea4f6a3 موجودند. fix محلی reset ورودی فایل در نسخه یکپارچه گزارش شد. 438 PASS، 0 FAIL، 240 SQL Skip؛ Chrome 1280/360 بخشی Host/API واقعی و بخشی mock؛ دو عضویت واقعی هنوز احراز نشده‌اند.
 - Track B در Worktree جدا آغاز شده؛ وضعیت نهایی و SHA نامعلوم. کار محلی را قبل از ساخت شاخه جدید حفظ و Push کن؛ از دوباره ساختن قابلیت موجود خودداری کن. قرارداد members.json مرجع است: صفحه فهرست، جزئیات، افزودن حساب موجود، تغییر نقش و غیرفعال‌سازی، خطای 412 و کنترل دسترسی. حساب ایجادشده توسط Backend، نه ساخت حساب جعلی در UI.
 - در سیستم علی SDK 10.0.403 در `C:\Program Files\dotnet` در حساب IC_Developer قابل دسترس است. E: وجود ندارد. سه log تجمیعی exit=1 هستند؛ Codex علت را از log محلی رفع کند. تست واقعی ناموفق را PASS ثبت نکن.

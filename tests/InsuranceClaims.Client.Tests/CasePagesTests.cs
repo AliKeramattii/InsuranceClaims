@@ -33,7 +33,7 @@ public sealed class CasePagesTests : ClientTestContext
         page.WaitForElement("table.table");
         Assert.Equal(UiText.CasesTableCaption, page.Find("caption").TextContent);
         Assert.Equal(UiText.StateDraft, page.Find("tbody tr td:nth-child(4)").TextContent.Trim());
-        Assert.Equal($"/cases/{CaseId}", page.Find("tbody a").GetAttribute("href"));
+        Assert.Equal($"cases/{CaseId}", page.Find("tbody a").GetAttribute("href"));
         Assert.DoesNotMatch("[0-9]", page.Find("tbody tr").TextContent.Replace("collision", string.Empty));
     }
 
@@ -45,7 +45,7 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open("/cases");
 
         page.WaitForAssertion(() => Assert.Equal(UiText.CasesEmpty, page.Find(".state h2").TextContent));
-        Assert.Equal("/cases/new", page.Find("a.button").GetAttribute("href"));
+        Assert.Equal("cases/new", page.Find("a.button").GetAttribute("href"));
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public sealed class CasePagesTests : ClientTestContext
         page.WaitForElement(".documents table");
         Assert.Equal(2, page.FindAll(".documents tbody tr").Count);
         Assert.Equal(
-            $"/api/cases/{CaseId}/attachments/aaaaaaaa-0000-0000-0000-000000000001/content",
+            $"api/cases/{CaseId}/attachments/aaaaaaaa-0000-0000-0000-000000000001/content",
             Assert.Single(page.FindAll(".documents tbody a")).GetAttribute("href"));
         Assert.Contains(UiText.DocsStateQuarantined, page.Find(".documents tbody tr:nth-child(2)").TextContent);
         Assert.DoesNotMatch("[0-9]", page.Find(".documents tbody tr").TextContent.Replace("report.pdf", string.Empty));
@@ -360,7 +360,7 @@ public sealed class CasePagesTests : ClientTestContext
 
         page.WaitForAssertion(() =>
         {
-            Assert.Equal(UiText.DocsUploaded, page.Find(".documents [role=status] p").TextContent);
+            Assert.Equal(UiText.DocsUploaded, page.Find(".documents p[role=status]").TextContent);
             Assert.NotSame(original, page.FindComponent<InputFile>().Instance);
         });
     }

@@ -1,0 +1,27 @@
+@using InsuranceClaims.Client.Members
+
+@if (Page > 1 || HasNext)
+{
+    <nav class="toolbar pager" aria-label="@Label">
+        <button id="@PreviousId" type="button" class="button button-secondary"
+                disabled="@(Page <= 1 || Busy)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">
+            @MemberText.Get("Previous")
+        </button>
+        <span role="status">@Position</span>
+        <button id="@NextId" type="button" class="button button-secondary"
+                disabled="@(!HasNext || Busy)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">
+            @MemberText.Get("Next")
+        </button>
+    </nav>
+}
+
+@code {
+    [Parameter] public int Page { get; set; }
+    [Parameter] public bool HasNext { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Position { get; set; } = "";
+    [Parameter] public string? PreviousId { get; set; }
+    [Parameter] public string? NextId { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+}

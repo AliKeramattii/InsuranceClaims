@@ -40,6 +40,10 @@ public sealed partial record BrandSettings(
             IsKey(key) ? key : null);
     }
 
+    public bool DedicatedTenant { get; init; }
+
+    public string SignInPath => !DedicatedTenant && Key is { } key ? $"b/{key}/sign-in" : "sign-in";
+
     /// <summary>Lower-case letters, digits and hyphens: safe as a part of an address.</summary>
     public static bool IsKey(string? value) => value is not null && BrandKey().IsMatch(value);
 

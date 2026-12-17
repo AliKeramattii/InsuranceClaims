@@ -17,9 +17,18 @@ public static partial class ReturnPath
         // Browsers read a backslash as a slash, and drop tabs and line breaks from addresses.
         && !value.Contains('\\')
         && !value.Any(char.IsControl)
+        && !value.Split(['?', '#'], 2)[0].Split('/').Any(IsUnsafeSegment)
         && !SignInAddress().IsMatch(value)
             ? value
             : Home;
+
+    // Treat the return address as relative to the installation, including at the root.
+    public static string ForNavigation(string? value) => "./" + Safe(value)[1..];
+
+    private static bool IsUnsafeSegment(string segment) =>
+        segment.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+        || segment.Contains("%5c", StringComparison.OrdinalIgnoreCase)
+        || segment.Replace("%2e", ".", StringComparison.OrdinalIgnoreCase) is "." or "..";
 
     /// <summary>The sign-in page, the platform's or a brokerage's: returning there would go nowhere.</summary>
     [GeneratedRegex(@"\A/(b/[^/?#]+/)?sign-in", RegexOptions.IgnoreCase)]

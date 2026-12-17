@@ -20,7 +20,7 @@ else if (caseResult.Error is { } problem)
 {
     <ProblemAlert Error="problem" Message="@CaseError(caseResult)" />
     <div class="toolbar">
-        <a class="button button-secondary" href="/cases/review">@ReviewText.Queue</a>
+        <a class="button button-secondary" href="cases/review">@ReviewText.Queue</a>
         @if (caseResult.Status is not (HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
         {
             <button type="button" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
@@ -30,7 +30,7 @@ else if (caseResult.Error is { } problem)
 else if (caseResult.Value is { } item)
 {
     <div class="toolbar">
-        <a class="button button-secondary" href="/cases/review">@ReviewText.Queue</a>
+        <a class="button button-secondary" href="cases/review">@ReviewText.Queue</a>
     </div>
     <section class="documents" aria-labelledby="review-case-facts">
         <h2 id="review-case-facts">اطلاعات پرونده و حادثه</h2>
@@ -62,7 +62,7 @@ else if (caseResult.Value is { } item)
         }
         @if (item.DuplicateOfCaseId is { } originalId)
         {
-            <p><a href="/cases/review/@originalId">مشاهدهٔ پروندهٔ اصلی</a></p>
+            <p><a href="cases/review/@originalId">مشاهدهٔ پروندهٔ اصلی</a></p>
         }
     </section>
 
@@ -131,7 +131,7 @@ else if (caseResult.Value is { } item)
                         @foreach (DuplicateCandidate candidate in duplicateData.Items)
                         {
                             <li @key="candidate.CaseId">
-                                <a href="/cases/review/@candidate.CaseId"><bdi dir="ltr">@candidate.CaseId</bdi></a>
+                                <a href="cases/review/@candidate.CaseId"><bdi dir="ltr">@candidate.CaseId</bdi></a>
                                 <span>، @CaseLabels.State(candidate.State) ، @Date(candidate.AccidentOccurredAt ?? candidate.CreatedAt)</span>
                                 @if (candidate.MatchedOn.Count > 0)
                                 {

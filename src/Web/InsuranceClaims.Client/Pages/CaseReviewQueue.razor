@@ -10,7 +10,7 @@
 
 <p class="lead">صف بررسی در محدودهٔ پرونده‌هایی است که سرور برمی‌گرداند. فهرست فعلی حداکثر ۱۰۰ پرونده دارد.</p>
 <div class="toolbar">
-    <a href="/cases" class="button button-secondary">@UiText.BackToCases</a>
+    <a href="cases" class="button button-secondary">@UiText.BackToCases</a>
 </div>
 
 <form class="toolbar" aria-label="فیلترهای صف بررسی" @onsubmit="LoadAsync" @onsubmit:preventDefault>
@@ -82,7 +82,7 @@ else
                             <td>@CaseLabels.Loss(item.LossKind)</td>
                             <td>@CaseLabels.State(item.State)</td>
                             <td>@ReviewText.Readiness(item.ReviewReadiness)</td>
-                            <td><a href="/cases/review/@item.CaseId">جزئیات بررسی</a></td>
+                            <td><a href="cases/review/@item.CaseId">جزئیات بررسی</a></td>
                         </tr>
                     }
                 </tbody>

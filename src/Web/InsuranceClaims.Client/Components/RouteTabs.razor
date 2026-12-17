@@ -1,0 +1,8 @@
+<nav class="route-tabs" aria-label="@Label">
+    @ChildContent
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+}

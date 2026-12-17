@@ -18,7 +18,7 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     public static string ContentPath(Guid caseId, Guid attachmentId) =>
-        $"/api/cases/{caseId}/attachments/{attachmentId}/content";
+        $"api/cases/{caseId}/attachments/{attachmentId}/content";
 
     public async Task<CaseResult<IReadOnlyList<AttachmentItem>>> ListAsync(
         Guid caseId, CancellationToken cancellationToken = default)
@@ -71,8 +71,8 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
     private static async Task<CaseResult<T>> RefusedAsync<T>(
         HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        JsonElement? problem = await AuthApi.ReadProblemAsync(response, cancellationToken);
-        return new CaseResult<T>(default, null, AuthApi.ErrorOf(problem), null, response.StatusCode);
+        ApiError error = await AuthApi.ReadErrorAsync(response, cancellationToken);
+        return new CaseResult<T>(default, null, error, null, response.StatusCode);
     }
 
     private static CaseResult<T> Offline<T>() =>

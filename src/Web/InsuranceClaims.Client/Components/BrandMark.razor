@@ -1,7 +1,9 @@
+@inject NavigationManager Navigation
+
 <span class="brand">
     @if (Brand.LogoPath is not null)
     {
-        <img class="brand-logo" src="@Brand.LogoPath" alt="" />
+        <img class="brand-logo" src="@Navigation.ToAbsoluteUri(Brand.LogoPath[1..]).AbsolutePath" alt="" />
     }
     else
     {

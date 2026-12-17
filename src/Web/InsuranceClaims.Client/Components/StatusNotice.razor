@@ -1,0 +1,12 @@
+<div class="notice toast">
+    <Icon Name="IconName.Check" />
+    <p role="status">@Text</p>
+    <button type="button" class="icon-button" aria-label="بستن پیام" @onclick="Dismiss">
+        <Icon Name="IconName.Close" />
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback Dismiss { get; set; }
+}

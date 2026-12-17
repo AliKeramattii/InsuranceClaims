@@ -390,7 +390,7 @@ else
         }
     }
 
-    private void Leave() => Navigation.NavigateTo(ReturnPath.Safe(ReturnUrl), replace: true);
+    private void Leave() => Navigation.NavigateTo(ReturnPath.ForNavigation(ReturnUrl), replace: true);
 
     private void ClearCodeFeedback()
     {

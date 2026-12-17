@@ -37,6 +37,12 @@
     --color-danger: #9F1239;
     --color-danger-bg: #FFF1F2;
     --color-danger-border: #FDA4AF;
+    --color-success: #166534;
+    --color-success-bg: #F0FDF4;
+    --color-warning: #854D0E;
+    --color-warning-bg: #FEFCE8;
+    --color-info: #1E40AF;
+    --color-info-bg: #EFF6FF;
 
     /* Space, base 4 */
     --space-1: .25rem;

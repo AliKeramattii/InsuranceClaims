@@ -44,6 +44,10 @@
     [Parameter]
     public string? BrandKey { get; set; }
 
+    [Parameter]
+    public bool DedicatedTenant { get; set; }
+
     protected override void OnInitialized() =>
-        brand = BrandSettings.From(ProductName, LogoPath, PrimaryColor, AccentColor, BrandKey);
+        brand = BrandSettings.From(ProductName, LogoPath, PrimaryColor, AccentColor, BrandKey)
+            with { DedicatedTenant = DedicatedTenant };
 }

@@ -41,27 +41,26 @@ public sealed class MemberApi(HttpClient http, AuthApi auth)
     public Task<MemberResult<MemberDetail>> AddAsync(
         string loginIdentifier, string[] roles, string key, CancellationToken cancellationToken) =>
         ChangeAsync(HttpMethod.Post, "api/members", JsonContent.Create(new { loginIdentifier, roles }),
-            "Idempotency-Key", key, HttpStatusCode.Created, cancellationToken);
+            new CommandHeaders(IdempotencyKey: key), HttpStatusCode.Created, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> ChangeRolesAsync(
         Guid id, string[] roles, string version, CancellationToken cancellationToken) =>
         ChangeAsync(HttpMethod.Put, $"api/members/{id}/roles", JsonContent.Create(new { roles }),
-            "If-Match", version, HttpStatusCode.OK, cancellationToken);
+            new CommandHeaders(Version: version), HttpStatusCode.OK, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> DeactivateAsync(
         Guid id, string version, CancellationToken cancellationToken) =>
         ChangeAsync(HttpMethod.Post, $"api/members/{id}/deactivate", null,
-            "If-Match", version, HttpStatusCode.OK, cancellationToken);
+            new CommandHeaders(Version: version), HttpStatusCode.OK, cancellationToken);
 
     private async Task<MemberResult<MemberDetail>> ChangeAsync(
-        HttpMethod method, string path, HttpContent? content, string header, string value,
+        HttpMethod method, string path, HttpContent? content, CommandHeaders headers,
         HttpStatusCode expected, CancellationToken cancellationToken)
     {
         using (content)
         {
             return await ReadAsync<MemberDetail>(
-                () => auth.SendProtectedAsync(method, path, content,
-                    request => request.Headers.Add(header, value), cancellationToken),
+                () => auth.SendProtectedAsync(method, path, content, headers.Apply, cancellationToken),
                 expected, requiresVersion: true, cancellationToken);
         }
     }
@@ -75,12 +74,12 @@ public sealed class MemberApi(HttpClient http, AuthApi auth)
             using HttpResponseMessage response = await send();
             if (response.StatusCode != expected)
             {
-                ApiError error = AuthApi.ErrorOf(await AuthApi.ReadProblemAsync(response, cancellationToken));
+                ApiError error = await AuthApi.ReadErrorAsync(response, cancellationToken);
                 return new(null, null, response.StatusCode, error);
             }
 
             T? body = await response.Content.ReadFromJsonAsync<T>(cancellationToken);
-            string? version = response.Headers.ETag is { IsWeak: false, Tag: not "*" } tag ? tag.ToString() : null;
+            string? version = CommandHeaders.ReadVersion(response);
             if (body is not null && (!requiresVersion || version is not null))
             {
                 return new(body, version, response.StatusCode);

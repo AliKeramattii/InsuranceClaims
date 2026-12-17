@@ -1,0 +1,17 @@
+<button type="button" class="button button-secondary" data-open-dialog="@Id">@Trigger</button>
+<dialog id="@Id" class="ui-dialog" aria-labelledby="@(Id + "-title")">
+    <header class="toolbar">
+        <h2 id="@(Id + "-title")">@Title</h2>
+        <button type="button" class="icon-button" aria-label="بستن پنجره" data-close-dialog>
+            <Icon Name="IconName.Close" />
+        </button>
+    </header>
+    @ChildContent
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Trigger { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+}

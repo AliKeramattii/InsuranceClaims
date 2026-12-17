@@ -16,13 +16,13 @@ else if (loadError is not null)
     @if (loadError.Code == "resource_unavailable")
     {
         <StatePanel Icon="IconName.Search" Heading="@UiText.NotFoundHeading" Text="@UiText.CaseNotFoundHelp">
-            <a class="button button-secondary" href="/cases">@UiText.BackToCases</a>
+            <a class="button button-secondary" href="cases">@UiText.BackToCases</a>
         </StatePanel>
     }
     else if (loadError.Code == "access_denied")
     {
         <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.ForProblem(loadError.Code)" Role="alert">
-            <a class="button button-secondary" href="/cases">@UiText.BackToCases</a>
+            <a class="button button-secondary" href="cases">@UiText.BackToCases</a>
         </StatePanel>
     }
     else
@@ -175,7 +175,7 @@ else
             {
                 <button type="button" id="register" class="button button-secondary" disabled="@busy" @onclick="RegisterAsync">@UiText.CaseRegister</button>
             }
-            <a class="button button-secondary" href="/cases">@UiText.BackToCases</a>
+            <a class="button button-secondary" href="cases">@UiText.BackToCases</a>
         </div>
         @if (!readOnly && !IsNew)
         {
@@ -347,7 +347,7 @@ else
             {
                 attemptKey = null;
                 attemptFingerprint = null;
-                Navigation.NavigateTo($"/cases/{result.Value!.CaseId}");
+                Navigation.NavigateTo($"cases/{result.Value!.CaseId}");
                 return;
             }
 
