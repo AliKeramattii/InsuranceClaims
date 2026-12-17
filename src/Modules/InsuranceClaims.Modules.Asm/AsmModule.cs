@@ -23,6 +23,7 @@ public static class AsmModule
         services.AddScoped<IAssignmentAccess, AssignmentAccess>();
         services.AddScoped<IApprovedAssessmentReports, ApprovedAssessmentReports>();
         services.AddScoped<ICaseClosureCheck, AssessmentClosureCheck>();
+        services.AddKeyedScoped<ICaseDuplicateCheck, AssessmentClosureCheck>(CaseDuplicateDependency.Assessment);
         services.AddKeyedScoped<IOperationalReportSource, AssessmentOperationalReport>(OperationalReportKind.Assessments);
         return services;
     }

@@ -467,3 +467,15 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 - وضعیت و بازه از `Iam_PlatformRoleGrant` خوانده می‌شوند. عامل و زمان تصمیم اعطا و لغو در دادهٔ فعلی شاهد قابل انتساب ندارند و `null` هستند. این برش Migration ندارد و گیت‌های عملیاتی ADR-083 برقرارند.
 - Locked Restore و Release Build موفق شدند. منبع ممیزی بسته‌های NuGet در دسترس نبود (`NU1900/NU1905`). نتیجهٔ نهایی ۱۰۴ PASS، صفر FAIL و ۸ SQL SKIP در مجموعهٔ هدفمند شامل آزمون‌های مجوز و OpenAPI، و ۴۳ PASS، صفر FAIL و صفر SKIP در معماری بود. سه سناریوی `SqlPlatformRoleGrantDirectoryTests` در انتظار اجرای علی‌اند.
 - فرمان مالک در ریشهٔ مخزن با حساب `IC_Developer` برای `InsuranceClaims_Test` ‏`.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
+
+## راستی‌آزمایی SQL پس از تسک ۲۳
+
+- SHA ‏`4f1218ff259ae031e182d539242cd07ee3643a2a` شامل دو GET خواندنی فهرست و جزئیات، فرافکنی وضعیت ذخیره‌شدهٔ IAM، فیلدهای تاریخی `null` و ممیزی کلاس B پیش از افشاست. قرارداد `organizations.json` نسخهٔ `0.14.0` است. سه سناریوی SQL تسک ۲۳ صفحه‌بندی و تاریخچه، دسترسی و ابطال، و شکست ممیزی را پوشش می‌دهند. گزارش مالک نتیجهٔ مجموعه را ارائه کرده و خروجی جداگانهٔ این سه آزمون در دسترس نیست.
+- اجرای کامل علی روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با `IC_Developer` در ۳۹ دقیقه و ۶ ثانیه، **۹۳۱ PASS، ۱ FAIL و ۱ Browser SKIP** از ۹۳۳ آزمون داشت. Restore و Build موفق بودند. تنها شکست گزارش‌شده `SqlAuthenticationTests.PasswordAndCode_StartASession_ThatReachesOnlyItsOwnTenant` با HTTP 500 در GET پروندهٔ خودی بود.
+- اجرای ایزولهٔ همان آزمون **۱ PASS و ۰ FAIL** و اجرای دوبارهٔ کل `SqlAuthenticationTests` **۴۱ PASS، ۰ FAIL و ۱ Browser SKIP** داشتند. علت HTTP 500 متناوب و زمان طولانی اجرای اولیه همچنان تأیید نشده است.
+
+## تسک ۲۴ — حفاظت از سابقه هنگام تشخیص تکراری
+
+- Checkpoint `4f1218ff259ae031e182d539242cd07ee3643a2a`. گردش مستقل ثبت مستقیم و تحویل بیمه‌گر در CASE پیاده نشده است. فعال‌سازی یک گردش قابل استفاده به اختیار مسئول مقصد برای پذیرش و رد، شاهد تصمیم پس از قطع رابطه و دامنهٔ جانشینی و رسید پس از خروج ثبت‌کننده (`Q-045/046/047`) وابسته است. برش جایگزین اجرایی P0-03 طبق FR-009/010، AC-006/077 و ADR-033/052/062 انجام شد.
+- `POST /api/cases/{caseId}/duplicate` در `cases.json` نسخهٔ `0.8.0`، سابقهٔ نوبت ارزیابی یا درخواست خسارت را برای پرونده‌ای که قرار است از صف فعال خارج شود در همان تراکنش و زیر قفل پرونده می‌سنجد. در صورت وجود سابقه، `409 duplicate_history_requires_review` می‌دهد و گذار، پیوند، Audit موفق یا Outbox نمی‌نویسد. پروندهٔ اصلی می‌تواند سابقهٔ خودش را داشته باشد. تعیین تکلیف تعارض تحت Q-013 باقی است. Migration لازم نبود.
+- Locked Restore و Release Build موفق شدند و هشدار دسترسی به ممیزی NuGet (`NU1900/NU1905`) ثبت شد. مجموعهٔ هدفمند شامل آزمون‌های مجوز، OpenAPI و مدل **۹۱ PASS / ۰ FAIL / ۱۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. فیلتر مالک پنج سناریوی `SqlReviewCommandTests` برای گذار عادی، جداسازی Tenant، سابقهٔ ارزیابی و خسارت، و رقابت با ساخت پیش‌نویس خسارت را روی `InsuranceClaims_Test` انتخاب می‌کند.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Case.Api;
 
@@ -180,6 +182,8 @@ internal static partial class CaseEndpoints
         ICurrentTenant tenant,
         IOperationLedger ledger,
         IAuditTrail audit,
+        [FromKeyedServices(CaseDuplicateDependency.Assessment)] ICaseDuplicateCheck assessments,
+        [FromKeyedServices(CaseDuplicateDependency.Claim)] ICaseDuplicateCheck claims,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -216,6 +220,15 @@ internal static partial class CaseEndpoints
             return new ApiProblem(StatusCodes.Status409Conflict, "duplicate_target_unavailable");
         }
 
+        // New assessment rounds and claim drafts lock the same case before writing.
+        // Keep the case active when existing work needs a human disposition under Q-013.
+        var shared = transaction.GetDbTransaction();
+        if (await assessments.HasHistoryAsync(caseId, shared, cancellationToken)
+            || await claims.HasHistoryAsync(caseId, shared, cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status409Conflict, "duplicate_history_requires_review");
+        }
+
         TenantContext actor = Required(tenant);
         DateTimeOffset now = clock.GetUtcNow();
         database.CaseDuplicates.Add(new CaseDuplicate
@@ -234,7 +247,7 @@ internal static partial class CaseEndpoints
             actor, now));
         await database.SaveChangesAsync(cancellationToken);
         await RecordEffectAsync(
-            transaction.GetDbTransaction(), record, "Case.MarkDuplicate", "Case.MarkedDuplicate", actor, audit,
+            shared, record, "Case.MarkDuplicate", "Case.MarkedDuplicate", actor, audit,
             ledger, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 

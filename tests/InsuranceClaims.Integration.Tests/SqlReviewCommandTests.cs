@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Doc.Persistence;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
@@ -94,6 +96,83 @@ public sealed class SqlReviewCommandTests(SqlSchemaFixture schema)
         using HttpResponseMessage reverse = await client.PostWithHeaderIfMatchAsync(
             Duplicate(original), Of(copy), await s.CaseETagAsync(client, original));
         await AssertProblemAsync(reverse, HttpStatusCode.Conflict, "duplicate_target_unavailable");
+    }
+
+    [Theory]
+    [InlineData("assessment")]
+    [InlineData("claim")]
+    public async Task ADuplicateWithPriorWorkStaysOpenWithoutRecordingADecision(string history)
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        Guid original = await s.AddOpenCaseAsync(s.Data.A);
+        Guid copy = await s.AddOpenCaseAsync(s.Data.A);
+        Broker owner = s.Data.A.Broker;
+        if (history == "assessment")
+        {
+            await using AsmDbContext assessments = AsmDbContext.Create(schema.RequireConnectionString(), TestTenant.For(owner.TenantId));
+            assessments.Offers.Add(new AssessmentOffer
+            {
+                OwnerTenantId = owner.TenantId, CaseId = copy, OfferId = Guid.NewGuid(), State = "Expired",
+                CreatedAt = Now.AddDays(-2), ExpiresAt = Now.AddDays(-1), CreatedByAccountId = owner.AccountId,
+            });
+            await assessments.SaveChangesAsync(Cancel);
+        }
+        else
+        {
+            await using ClmDbContext claims = ClmDbContext.Create(schema.RequireConnectionString(), TestTenant.For(owner.TenantId));
+            claims.Requests.Add(new ClaimRequest
+            {
+                OwnerTenantId = owner.TenantId, CaseId = copy, RequestId = Guid.NewGuid(), State = "Cancelled",
+                CreatedAt = Now.AddDays(-1), UpdatedAt = Now, CancellationReason = "Synthetic cancellation",
+            });
+            await claims.SaveChangesAsync(Cancel);
+        }
+
+        string version = await s.CaseETagAsync(client, copy);
+        using HttpResponseMessage refused = await client.PostWithHeaderIfMatchAsync(Duplicate(copy), Of(original), version);
+        await AssertProblemAsync(refused, HttpStatusCode.Conflict, "duplicate_history_requires_review");
+
+        Assert.Equal(version, await s.CaseETagAsync(client, copy));
+        Assert.Equal("Open", (await s.CaseAsync(client, copy)).GetProperty("state").GetString());
+        Assert.DoesNotContain(await s.Data.AuditAsync(s.Data.A), x => x.ActionCode == "Case.MarkDuplicate");
+        Assert.DoesNotContain(await s.Data.OutboxAsync(s.Data.A), x => x.EventType == "Case.MarkedDuplicate");
+
+        // Linking to this case as the original does not retire it or disturb its histories.
+        using HttpResponseMessage marked = await client.PostWithHeaderIfMatchAsync(
+            Duplicate(original), Of(copy), await s.CaseETagAsync(client, original));
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        Assert.Equal("Open", (await s.CaseAsync(client, copy)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task MarkingADuplicateAndCreatingItsClaimDraftCannotBothCommit()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker, TenantOperations.ManageClaimDrafts);
+        using HttpClient broker = await s.SignedInAsync(s.Data.A);
+        using HttpClient claimBroker = await s.SignedInAsync(s.Data.A);
+        Guid original = await s.AddOpenCaseAsync(s.Data.A);
+        Guid copy = await s.AddOpenCaseAsync(s.Data.A);
+        string version = await s.CaseETagAsync(broker, copy);
+
+        Task<HttpResponseMessage> mark = broker.PostWithHeaderIfMatchAsync(Duplicate(copy), Of(original), version);
+        Task<HttpResponseMessage> create = claimBroker.PostWithKeyAsync($"/api/cases/{copy}/claims", new { }, NewKey());
+        await Task.WhenAll(mark, create);
+        using HttpResponseMessage duplicate = await mark;
+        using HttpResponseMessage claim = await create;
+
+        if (claim.StatusCode == HttpStatusCode.Created)
+        {
+            await AssertProblemAsync(duplicate, HttpStatusCode.Conflict, "duplicate_history_requires_review");
+            Assert.Equal("Open", (await s.CaseAsync(broker, copy)).GetProperty("state").GetString());
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.OK, duplicate.StatusCode);
+            await AssertProblemAsync(claim, HttpStatusCode.Conflict, "case_not_open");
+            Assert.Equal("Duplicate", (await s.CaseAsync(broker, copy)).GetProperty("state").GetString());
+        }
     }
 
     [Fact]

@@ -5,8 +5,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Asm.Persistence;
 
-internal sealed class AssessmentClosureCheck(AsmDbContext currentDatabase, ICurrentTenant tenant) : ICaseClosureCheck
+internal sealed class AssessmentClosureCheck(AsmDbContext currentDatabase, ICurrentTenant tenant)
+    : ICaseClosureCheck, ICaseDuplicateCheck
 {
+    public async Task<bool> HasHistoryAsync(Guid caseId, DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        await using AsmDbContext database = AsmDbContext.Create(transaction.Connection!, tenant);
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+        return await database.Offers.AnyAsync(x => x.CaseId == caseId, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<string>> ListBlockersAsync(Guid caseId, CancellationToken cancellationToken,
         DbTransaction? transaction = null)
     {
