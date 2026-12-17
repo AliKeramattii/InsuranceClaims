@@ -663,9 +663,10 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.NotFound, noBrand.StatusCode);
 
         string insurerVersion = appointed.Headers.ETag!.Tag;
+        // Platform and insurer administrators use independent client addresses and real OTP limits.
         using HttpClient insurerStaff = await host.SignedInAsync(candidate.AccountId,
             await org.Memberships.Where(x => x.OrganizationId == insurerId).Select(x => x.MembershipId).SingleAsync(Cancel),
-            insurerId);
+            insurerId, sourceAddress: IPAddress.Parse("127.0.0.2"));
         const string membersPath = "/api/insurer/members";
         using HttpResponseMessage beforeGrant = await insurerStaff.GetAsync(membersPath, Cancel);
         await AssertProblemAsync(beforeGrant, HttpStatusCode.Forbidden, "permission_denied");
@@ -839,7 +840,14 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
     {
         using HttpResponseMessage response = await browser.PostAsJsonAsync("/api/auth/fresh-action",
             new { operation, organizationId = id, version, captchaResponse = ApiTestHost.SyntheticCaptcha }, Cancel);
-        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        if (response.StatusCode != HttpStatusCode.Accepted)
+        {
+            string? problemCode = response.Content.Headers.ContentType?.MediaType == "application/problem+json"
+                ? (await ReadBodyAsync(response)).GetProperty("code").GetString()
+                : null;
+            Assert.Fail($"Expected 202 for {operation}, got {(int)response.StatusCode} ({problemCode ?? "no problem code"}). "
+                + $"Retry-After: {response.Headers.RetryAfter?.ToString() ?? "absent"}.");
+        }
         return host.Codes.Latest;
     }
 

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -182,6 +183,41 @@ internal sealed class ApiTestHost : IAsyncDisposable
         BaseAddress = Address,
     };
 
+    /// <summary>A browser at a distinct loopback address, still subject to the real HTTP rate limiter.</summary>
+    internal HttpClient AnonymousFromLoopback(IPAddress sourceAddress, CookieContainer? cookies = null)
+    {
+        if (!IPAddress.IsLoopback(sourceAddress) || sourceAddress.AddressFamily != AddressFamily.InterNetwork)
+        {
+            throw new ArgumentException("The client source must be an IPv4 loopback address.", nameof(sourceAddress));
+        }
+
+        return new HttpClient(new SocketsHttpHandler
+        {
+            CookieContainer = cookies ?? new CookieContainer(),
+            AllowAutoRedirect = false,
+            SslOptions = new()
+            {
+                RemoteCertificateValidationCallback = (_, presented, _, _) =>
+                    presented?.GetCertHashString() == certificate.Thumbprint,
+            },
+            ConnectCallback = async (context, token) =>
+            {
+                Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                try
+                {
+                    socket.Bind(new IPEndPoint(sourceAddress, 0));
+                    await socket.ConnectAsync(context.DnsEndPoint, token);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            },
+        }) { BaseAddress = Address };
+    }
+
     /// <summary>Fetches the antiforgery token for whoever the client currently is and sends it from now on.</summary>
     internal static async Task AddCsrfTokenAsync(HttpClient client, string path = "/api/auth/antiforgery")
     {
@@ -196,7 +232,8 @@ internal sealed class ApiTestHost : IAsyncDisposable
     /// cookie is the one the sign-in endpoint would set. The password and code steps are tested apart.
     /// </summary>
     internal async Task<HttpClient> SignedInAsync(
-        Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel = AuthLevels.Mfa)
+        Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel = AuthLevels.Mfa,
+        IPAddress? sourceAddress = null)
     {
         string reference;
         await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
@@ -215,7 +252,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
         CookieContainer cookies = new();
         cookies.Add(Address, new Cookie(SessionCookie.Name, ticket, "/") { Secure = true });
 
-        HttpClient client = Anonymous(cookies);
+        HttpClient client = sourceAddress is null ? Anonymous(cookies) : AnonymousFromLoopback(sourceAddress, cookies);
         await AddCsrfTokenAsync(client);
         return client;
     }

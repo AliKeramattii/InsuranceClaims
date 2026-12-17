@@ -195,6 +195,28 @@ public sealed class AuthenticationGateTests
         await AssertProblemAsync(limited, HttpStatusCode.TooManyRequests, "rate_limited");
     }
 
+    [Fact]
+    public async Task FreshActionSharesTheAddressBudgetWithSignIn_AndAnotherAddressHasItsOwnBudget()
+    {
+        await using ApiTestHost host = await OfflineHostAsync(withProviders: false);
+        using HttpClient first = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(first);
+        for (int attempt = 0; attempt < AuthenticationPolicy.RequestsPerMinutePerAddress; attempt++)
+        {
+            using HttpResponseMessage signIn = await first.PostAsJsonAsync(SignIn, SyntheticSignIn(), Cancel);
+            await AssertProblemAsync(signIn, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
+        }
+
+        const string freshAction = "/api/auth/fresh-action";
+        using HttpResponseMessage limited = await first.PostAsJsonAsync(freshAction, new { }, Cancel);
+        await AssertProblemAsync(limited, HttpStatusCode.TooManyRequests, "rate_limited");
+        Assert.Null(limited.Headers.RetryAfter);
+
+        using HttpClient second = host.AnonymousFromLoopback(IPAddress.Parse("127.0.0.2"));
+        using HttpResponseMessage challenged = await second.PostAsJsonAsync(freshAction, new { }, Cancel);
+        await AssertProblemAsync(challenged, HttpStatusCode.Unauthorized, "authentication_required");
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("not-a-challenge")]
