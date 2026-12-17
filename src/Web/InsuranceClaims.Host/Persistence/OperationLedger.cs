@@ -1,5 +1,6 @@
 using System.Data.Common;
 using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Shared.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,13 +17,21 @@ internal sealed class OperationLedger(IServiceProvider services, TimeProvider cl
         IdempotencyScope scope, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        TenantContext actor = scope.Actor;
+        var receipts = services.GetRequiredService<OperationsDbContext>().TechnicalReceipts.AsNoTracking();
+        if (scope.OwnerTenantId is null)
+        {
+            var insurer = services.GetRequiredService<ICurrentInsurer>().Context;
+            if (insurer is null || insurer.AccountId != scope.AccountId || insurer.OrganizationId != scope.ActingOrganizationId)
+            {
+                return null;
+            }
+            receipts = receipts.IgnoreQueryFilters([TenantIsolation.FilterName]);
+        }
 
-        // The tenant filter applies as well.
-        return await services.GetRequiredService<OperationsDbContext>().TechnicalReceipts.AsNoTracking()
-            .Where(x => x.OwnerTenantId == actor.TenantId
-                && x.ActorAccountId == actor.AccountId
-                && x.ActingOrganizationId == actor.OrganizationId
+        return await receipts
+            .Where(x => x.OwnerTenantId == scope.OwnerTenantId
+                && x.ActorAccountId == scope.AccountId
+                && x.ActingOrganizationId == scope.ActingOrganizationId
                 && x.OperationCode == scope.OperationCode
                 && x.ContractVersion == scope.ContractVersion
                 && x.ResourceScope == scope.ResourceScope
@@ -39,15 +48,20 @@ internal sealed class OperationLedger(IServiceProvider services, TimeProvider cl
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(receipt);
+        if (scope.OwnerTenantId is null && (services.GetRequiredService<ICurrentInsurer>().Context is not { } insurer
+            || insurer.AccountId != scope.AccountId || insurer.OrganizationId != scope.ActingOrganizationId))
+        {
+            throw new InvalidOperationException("An organization receipt requires the current insurer authority.");
+        }
         await using OperationsDbContext database = await JoinAsync(transaction, cancellationToken);
         database.Add(new TechnicalReceipt
         {
             ReceiptId = Guid.NewGuid(),
             OperationCode = scope.OperationCode,
             ContractVersion = scope.ContractVersion,
-            ActorAccountId = scope.Actor.AccountId,
-            OwnerTenantId = scope.Actor.TenantId,
-            ActingOrganizationId = scope.Actor.OrganizationId,
+            ActorAccountId = scope.AccountId,
+            OwnerTenantId = scope.OwnerTenantId,
+            ActingOrganizationId = scope.ActingOrganizationId,
             ResourceScope = scope.ResourceScope,
             IdempotencyKey = scope.Key,
             Fingerprint = receipt.Fingerprint,

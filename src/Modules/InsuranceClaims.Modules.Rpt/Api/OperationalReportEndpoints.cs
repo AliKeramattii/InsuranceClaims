@@ -63,6 +63,10 @@ internal static class OperationalReportEndpoints
         {
             errors["state"] = ["Must be a current state of this report's workflow."];
         }
+        if (filter.Id == Guid.Empty)
+        {
+            errors["id"] = ["Must be a non-empty report record identifier."];
+        }
 
         int offset = filter.Offset ?? 0;
         int limit = filter.Limit ?? DefaultLimit;
@@ -113,7 +117,7 @@ internal static class OperationalReportEndpoints
         var scope = new OperationalReportScope(audience, tenantId, insurerOrganization,
             audience == OperationalReportAudience.Assessor ? account : null, now);
         IQueryable<OperationalReportFact> rows = await source.QueryAsync(scope, token);
-        rows = Filter(rows, from, before, filter.State);
+        rows = Filter(rows, from, before, filter.State, filter.Id);
         bool payments = kind == OperationalReportKind.Payments;
         var totals = await Totals(rows, payments).ToListAsync(token);
         var page = await Page(rows, offset, limit).ToListAsync(token);
@@ -135,7 +139,7 @@ internal static class OperationalReportEndpoints
     }
 
     internal static IQueryable<OperationalReportFact> Filter(IQueryable<OperationalReportFact> source,
-        DateTimeOffset? from, DateTimeOffset? before, string? state)
+        DateTimeOffset? from, DateTimeOffset? before, string? state, Guid? id = null)
     {
         if (from is { } start)
         {
@@ -145,7 +149,11 @@ internal static class OperationalReportEndpoints
         {
             source = source.Where(x => x.RecordedAt < end);
         }
-        return state is null ? source : source.Where(x => x.State == state);
+        if (state is not null)
+        {
+            source = source.Where(x => x.State == state);
+        }
+        return id is null ? source : source.Where(x => x.Id == id);
     }
 
     internal static IQueryable<StateTotal> Totals(IQueryable<OperationalReportFact> source, bool payments)
@@ -179,7 +187,7 @@ internal static class OperationalReportEndpoints
 }
 
 internal sealed record ReportFilter(string? From, string? Before, string? State, int? Offset, int? Limit,
-    Guid? BrokerageOrganizationId, Guid? InsurerOrganizationId);
+    Guid? BrokerageOrganizationId, Guid? InsurerOrganizationId, Guid? Id);
 internal sealed record StateTotal(string State, long Count, decimal? ValidAmountRials);
 internal sealed record StateCount(string State, long Count);
 internal sealed record ReportItem(Guid Id, string State, DateTimeOffset RecordedAt, DateOnly? PaymentDate,

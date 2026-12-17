@@ -3,6 +3,7 @@ using System.Data.SqlTypes;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
@@ -665,6 +666,90 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
         using HttpClient insurerStaff = await host.SignedInAsync(candidate.AccountId,
             await org.Memberships.Where(x => x.OrganizationId == insurerId).Select(x => x.MembershipId).SingleAsync(Cancel),
             insurerId);
+        const string membersPath = "/api/insurer/members";
+        using HttpResponseMessage beforeGrant = await insurerStaff.GetAsync(membersPath, Cancel);
+        await AssertProblemAsync(beforeGrant, HttpStatusCode.Forbidden, "permission_denied");
+        foreach (var operation in new[] { "Member.Read", "Member.Manage", "Role.Assign" })
+        {
+            Guid delegationId = Guid.NewGuid();
+            using HttpResponseMessage proof = await browser.PostAsJsonAsync("/api/auth/fresh-action", new
+            {
+                operation = DelegationActions.PlatformGrant, organizationId = insurerId, delegationId,
+                version = EmptyVersion, captchaResponse = ApiTestHost.SyntheticCaptcha,
+            }, Cancel);
+            Assert.Equal(HttpStatusCode.Accepted, proof.StatusCode);
+            using HttpResponseMessage granted = await SendAsync(browser, HttpMethod.Post, PathOf(insurerId) + $"/delegations/{delegationId}",
+                new { operation, membershipId = insurerMembershipId, mayDelegate = false, expiresAt = host.Clock.GetUtcNow().AddHours(1) },
+                EmptyVersion, host.Codes.Latest);
+            Assert.Equal(HttpStatusCode.Created, granted.StatusCode);
+        }
+        using HttpResponseMessage localMembers = await insurerStaff.GetAsync(membersPath, Cancel);
+        localMembers.EnsureSuccessStatusCode();
+        Assert.Equal(insurerMembershipId, Assert.Single((await ReadBodyAsync(localMembers)).GetProperty("items").EnumerateArray())
+            .GetProperty("membershipId").GetGuid());
+        using HttpResponseMessage foreignMember = await insurerStaff.GetAsync($"{membersPath}/{tenants.A.Broker.MembershipId}", Cancel);
+        await AssertProblemAsync(foreignMember, HttpStatusCode.NotFound, "member_not_found");
+        using HttpClient ordinaryAdmin = await host.SignedInAsync(candidate.AccountId, insurerMembershipId, insurerId, AuthLevels.Password);
+        using HttpResponseMessage requiresMfa = await ordinaryAdmin.GetAsync(membersPath, Cancel);
+        await AssertProblemAsync(requiresMfa, HttpStatusCode.Forbidden, "mfa_required");
+
+        var newStaff = await EnrollAsync(host, connection);
+        var addMember = new { loginIdentifier = newStaff.Login, roles = new[] { RoleTypes.InsuranceClaimsOperator } };
+        const string memberKey = "synthetic-insurer-member";
+        try
+        {
+            await VerifyInsurerMemberLifecycleAsync();
+        }
+        finally
+        {
+            await using var ledger = OperationsDbContext.Create(connection);
+            await ledger.TechnicalReceipts.IgnoreQueryFilters().Where(x => x.OwnerTenantId == null
+                && x.ActorAccountId == candidate.AccountId && x.ActingOrganizationId == insurerId
+                && x.OperationCode == "Member.Add" && x.IdempotencyKey == memberKey).ExecuteDeleteAsync(CancellationToken.None);
+        }
+
+        async Task VerifyInsurerMemberLifecycleAsync()
+        {
+            using HttpResponseMessage added = await insurerStaff.PostWithKeyAsync(membersPath, addMember, memberKey);
+            string memberVersion = await RequireVersionAsync(added, HttpStatusCode.Created);
+            var member = await ReadBodyAsync(added);
+            Guid membershipId = member.GetProperty("membershipId").GetGuid();
+            string memberPath = $"{membersPath}/{membershipId}";
+            Assert.Equal(memberPath, added.Headers.Location!.OriginalString);
+            using HttpResponseMessage replay = await insurerStaff.PostWithKeyAsync(membersPath, addMember, memberKey);
+            Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+            Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
+            Assert.Equal(membershipId, (await ReadBodyAsync(replay)).GetProperty("membershipId").GetGuid());
+            using HttpClient operatorSession = await host.SignedInAsync(newStaff.AccountId, membershipId, insurerId);
+            using HttpResponseMessage noOperationalPermission = await operatorSession.GetAsync("/api/insurer/reports/referrals", Cancel);
+            await AssertProblemAsync(noOperationalPermission, HttpStatusCode.Forbidden, "permission_denied");
+            await ExpectAsync(HttpStatusCode.Forbidden, insurerStaff, HttpMethod.Put, memberPath + "/roles",
+                new { roles = Array.Empty<string>() }, memberVersion, problem: "fresh_mfa_required");
+
+            async Task<string> MemberCodeAsync(string operation, string memberTag)
+            {
+                using HttpResponseMessage requested = await insurerStaff.PostAsJsonAsync("/api/auth/fresh-action",
+                    new { operation, membershipId, version = memberTag, captchaResponse = ApiTestHost.SyntheticCaptcha }, Cancel);
+                Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+                return host.Codes.Latest;
+            }
+            using HttpResponseMessage removedRole = await SendAsync(insurerStaff, HttpMethod.Put, memberPath + "/roles",
+                new { roles = Array.Empty<string>() }, memberVersion, await MemberCodeAsync("InsurerMember.ChangeRoles", memberVersion));
+            string nextMemberVersion = await RequireVersionAsync(removedRole, HttpStatusCode.OK);
+            Assert.Empty((await ReadBodyAsync(removedRole)).GetProperty("roles").EnumerateArray());
+            await ExpectAsync(HttpStatusCode.PreconditionFailed, insurerStaff, HttpMethod.Post, memberPath + "/deactivate",
+                new { }, memberVersion);
+            using HttpResponseMessage deactivated = await SendAsync(insurerStaff, HttpMethod.Post, memberPath + "/deactivate",
+                new { }, nextMemberVersion, await MemberCodeAsync("InsurerMember.Deactivate", nextMemberVersion));
+            Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+            Assert.Equal("Inactive", (await ReadBodyAsync(deactivated)).GetProperty("state").GetString());
+            using HttpResponseMessage inactiveSession = await operatorSession.GetAsync("/api/auth/session", Cancel);
+            await AssertProblemAsync(inactiveSession, HttpStatusCode.Unauthorized, "authentication_required");
+            await using AudDbContext memberAudit = AudDbContext.Create(connection);
+            Assert.Single(await memberAudit.AuditEnvelopes.IgnoreQueryFilters().Where(x => x.ActionCode == "Member.Add"
+                && x.ResourceId == membershipId && x.ActingOrganizationId == insurerId && x.OwnerTenantId == null).ToListAsync(Cancel));
+        }
+
         string suspendOtp = await FreshCodeAsync(host, browser, PlatformOrganizationAccess.Suspend, insurerId, insurerVersion);
         using HttpResponseMessage suspended = await SendAsync(browser, HttpMethod.Post, PathOf(insurerId) + "/suspend",
             new { suspensionKind = "Security", decisionReference = Guid.NewGuid() }, insurerVersion, suspendOtp);

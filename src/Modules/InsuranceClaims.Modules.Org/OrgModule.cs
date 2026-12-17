@@ -59,6 +59,7 @@ public static class OrgModule
         PlatformOrganizationEndpoints.Map(app);
         DelegationEndpoints.Map(app);
         MemberEndpoints.Map(app.MapGroup("/api/members").RequireTenantContext());
+        MemberEndpoints.Map(app.MapGroup("/api/insurer/members"), insurer: true);
         var brokerage = app.MapGroup("/api/organization").RequireTenantContext();
         TenantDomainEndpoints.Map(brokerage.MapGroup("domains"));
         brokerage.MapGet("relationships", RelationshipEndpoints.ListForBrokerageAsync)

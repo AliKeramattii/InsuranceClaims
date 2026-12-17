@@ -65,7 +65,8 @@ internal static class RoleDefinitions
             var held = await (
                 from link in database.RolePermissions
                 join permission in database.Permissions on link.PermissionId equals permission.PermissionId
-                where link.RoleId == candidate && link.RoleVersion == PolicyVersion && link.EffectiveUntil == null
+                where link.RoleId == candidate && link.RoleVersion == PolicyVersion
+                    && (roleType == RoleTypes.InsuranceClaimsOperator || link.EffectiveUntil == null)
                 select new { permission.OperationCode, permission.PermittedResourceKind })
                 .ToListAsync(cancellationToken);
             if (held.Select(x => $"{x.OperationCode}|{x.PermittedResourceKind}").Order(StringComparer.Ordinal)

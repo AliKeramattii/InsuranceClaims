@@ -540,3 +540,32 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlClaimDraftTests' --filter-class '*SqlClaimReviewCycleTests' --filter-class '*SqlCaseReopenTests'
 ```
+
+- علی اجرای SQL تسک ۲۸ را روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` برای `223b2b1f2b341c10926d5e9241539d078cca61c2` با **۹ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد.
+
+## تسک ۲۹ — اعضای بیمه‌گر، جست‌وجوی گزارش و سابقهٔ برند
+
+- مبنا `223b2b1f2b341c10926d5e9241539d078cca61c2`. `members.json` نسخهٔ `0.2.0` پنج عمل زیر `/api/insurer/members` را ارائه می‌دهد. مجوزهای `Member.Read`، `Member.Manage` و `Role.Assign` برای `InsuranceCompanyAdmin` فقط با اعطای صریح و قابل‌لغو در گردش موجود `delegations.json` نسخهٔ `0.2.0` مؤثرند. افزودن حساب موجود فقط نقش پایهٔ `InsuranceClaimsOperator` می‌دهد. اختیار عملیات خسارت اعطای مستقل دارد. تغییر نقش و غیرفعال‌سازی به CSRF، ETag و احراز تازهٔ مقید به عمل و `membershipId` نیاز دارند (`auth.json` نسخهٔ `0.12.0`). مشاهدهٔ اعضای بیمه‌گر ممیزی می‌شود. FR-026/027/035، AC-025/033/082/083، ADR-020/025/029/059.
+- `reporting.json` نسخهٔ `0.2.0` فیلتر دقیق `id` را روی منابع مجاز گزارش‌های موجود اعمال می‌کند. شناسهٔ خارج از اختیار در سطر، شمارش و جمع همان نتیجهٔ جست‌وجوی بی‌نتیجه را دارد. نسخه‌های منتشرشدهٔ برند در لایهٔ ماندگاری فقط‌افزودنی‌اند. FR-056/060/061، AC-069/073/074، ADR-046/049/050/064. Migration ‏`20261217172027_ScopeInsurerMemberReceipts` رسید Idempotency سازمان بیمه‌گر را با دامنهٔ سازمان و عامل، بدون نسبت‌دادن Tenant کارگزاری، پشتیبانی می‌کند.
+- Locked Restore و Release Build موفق با هشدارهای ممیزی NuGet ‏`NU1900/NU1905` بودند. آزمون‌های غیر SQL شامل Integration، مجوز، گزارش، تنظیمات، OpenAPI و تولید SQL رفت‌وبرگشت **۱۷۱ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL هدفمند در محیط توسعه Skip شدند و اجرای واقعی با علی است.
+
+### وضعیت Backend و ورودی‌های لازم برای تسک ۳۰
+
+| وضعیت | مورد و ورودی لازم از علی |
+|---|---|
+| پیاده‌سازی و راستی‌آزمایی‌شده | سناریوهای ۹گانهٔ P0-06 در تسک ۲۸ و سناریوهای گزارش‌شدهٔ تسک‌های ۲۴ تا ۲۷. شواهد مالک و SHA در همین handoff ثبت‌اند. |
+| پیاده‌سازی‌شده، در انتظار SQL واقعی | ۴ سناریوی انتخابی اعضای بیمه‌گر، Idempotency اعضای کارگزاری، تفویض و جست‌وجوی مالی روی SHA تسک ۲۹. اجرا با `IC_Developer` و فرمان پایین. |
+| پیاده‌سازی اجرایی باقی‌مانده | بسته‌بندی Release و آماده‌سازی اجرای smoke محیط مقصد طبق P0-07. اتصال گردش‌های وابسته پس از تحویل راستی‌آزماها و ورودی‌های مصوب انجام می‌شود. |
+| در انتظار تصمیم مالک | Q-029/030 فهرست امکانات اختیاری، اثر خاموشی بر کار جاری و ضابطهٔ دارایی‌های برند. انواع خسارت، پوشش و الزام مدرک به کد، مالک، نسخهٔ مؤثر و قواعد اثر بر پروندهٔ جاری مصوب نیاز دارند. Q-053 جدول رخداد، گیرنده، منبع حق، کانال، متن کمینه و رفتار شکست. Q-054 نام و دانه‌بندی گزارش، فیلد، نقش، سقف و نمونهٔ استخراج و پوشاندن. Q-039/042/045/046/047/052/004 مرجع، حدود و مدت ادامهٔ موردی پس از تعلیق یا قطع رابطه، شرایط بازیابی، سقف تفویض و نمونهٔ تحویل در جریان. |
+| در انتظار شاهد تخصصی | نامزدی مدیر نخست بیمه‌گر، تصمیم بازیابی و رابطهٔ معتبر برای `IInitialInsurerAdministratorEvidence`، `IOrganizationReactivationEvidence` و `IRelationshipApprovalEvidence`. Q-050/055/065 رویه و شاهد احراز رابطه، نمایندگی، کم‌سن و ابطال، و ارزیابی امنیتی شمارهٔ بازیافتی. Q-023/038/063 مرجع و نمونهٔ بازبینی مدرک و گزارش و صلاحیت جانی. Q-016/017/018/019/024/028/037/051 شواهد خسارت و مالی مندرج در تسک‌های ۲۶ تا ۲۸. Q-026/057 نظر حقوق و حریم خصوصی دربارهٔ هدف و نمای ممیزی، مبنای پردازش، افشا، مدت نگهداری، Legal Hold و حذف. |
+| در انتظار اعتبارنامه یا ارائه‌دهندهٔ بیرونی | انتخاب مجاز و حساب آزمون برای `IOtpDelivery` و `ISmsGateway` همراه فرستنده، قالب تأییدشده، احراز مقصد و رسید تحویل. انتخاب `ICaptchaVerifier` همراه شناسهٔ سایت، کلید سرور و دامنه/عمل معتبر. انتخاب `IPrivateFileStore`، `IFileScanner` و حفاظت Key Ring همراه endpoint خصوصی، حداقل دسترسی، سیاست قرنطینه، شاهد اسکن و کلید قابل‌بازیابی. کلیدهای موجود `Authentication__OtpKey`، `Identity__PhoneProtectionKey`، `Neshan__SearchApiKey`، `Neshan__ReverseApiKey` و سقف `Neshan__RequestsPerDay` از secret store و تنظیم استقرار خوانده می‌شوند. SMS/CAPTCHA/فایل Vendor قطعی و کلید پیکربندی تولیدی مصوب ندارند. |
+| در انتظار راستی‌آزمایی عملیاتی | SQL 2019 با سطح سازگاری 150 و `ConnectionStrings__InsuranceClaims` محدود، DNS/TLS/Proxy و `TenantRouting__SharedHosts`، `TenantRouting__PathBase`، `TenantRouting__ProxyHost` و `TenantRouting__TrustedProxies__0` حسب استقرار. سپس فعال‌سازی مجاز `Outbox__DispatchEnabled` با `IOutboxPublisher` و `IInAppNotificationPolicy` مصوب، گیت M7 و تمرین Restore ایزوله مطابق ADR-137 با فایل، کلید و سوابق. خروجی XLSX به تأیید نسخه و گراف Open XML SDK و PDF به شاهد Playwright .NET/Chromium، مجوز قلم و کیفیت فارسی طبق ADR-210/215 نیاز دارد. |
+
+```powershell
+$env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
+& 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release `
+  --filter-method '*InsurerAppointmentRequiresVerifiedNominationAndBrandWritesStayInTheBrokerage' `
+  --filter-method '*FinancialSummaryRequiresTheIndependentPermissionAndCountsOnlyCurrentValidPayments' `
+  --filter-method '*AdditionRepeatedWithItsKey_AddsOnce_AndTheKeyWithOtherContentIsAConflict' `
+  --filter-method '*OnlyAnExplicitCeilingAllowsDelegationAndItsRevocationTakesEffectInAnExistingSession'
+```

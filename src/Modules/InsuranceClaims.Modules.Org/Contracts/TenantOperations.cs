@@ -180,6 +180,15 @@ public static class TenantOperations
     public static TenantOperation AssignRoles { get; } =
         new("Role.Assign", "RoleGrant", Contracts.RoleTypes.BrokerageAdmin);
 
+    public static TenantOperation ReadInsurerMembers { get; } =
+        new(ReadMembers.Code, ReadMembers.ResourceKind, Contracts.RoleTypes.InsuranceCompanyAdmin);
+
+    public static TenantOperation ManageInsurerMembers { get; } =
+        new(ManageMembers.Code, ManageMembers.ResourceKind, Contracts.RoleTypes.InsuranceCompanyAdmin);
+
+    public static TenantOperation AssignInsurerMemberRoles { get; } =
+        new(AssignRoles.Code, AssignRoles.ResourceKind, Contracts.RoleTypes.InsuranceCompanyAdmin);
+
     public static TenantOperation ReadBranding { get; } =
         new("Brand.Read", "Brand", Contracts.RoleTypes.BrokerageAdmin);
 

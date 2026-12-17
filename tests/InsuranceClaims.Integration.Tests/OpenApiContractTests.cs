@@ -58,7 +58,7 @@ public sealed class OpenApiContractTests
             string[] headers = operation.RequiredHeaders;
 
             Assert.Equal(endpoint.Method != "GET", headers.Contains("X-CSRF-TOKEN"));
-            bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember"
+            bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember" or "DeactivateInsurerMember"
                 or "ConfirmCaseReview" or "MarkCaseDuplicate" or "CancelDocumentRequest" or "RevokeAssessmentOffer"
                 or "RevokeAssignment" or "SubmitReport" or "ApproveReportVersion" or "RequestReportCorrection"
                 or "CancelClaimDraft" or "PreviewBrandDraft" or "PublishBrandDraft" or "RollbackBrand" or "ResetBrand"
@@ -75,7 +75,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Name is "GrantBrokerageDelegation" or "RevokeBrokerageDelegation" or "GrantInsurerDelegation"
                     or "RevokeInsurerDelegation" or "GrantPlatformDelegation" or "RevokePlatformDelegation";
             Assert.Equal(versioned, headers.Contains("If-Match"));
-            Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "CreateDocumentRequest"
+            Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "AddInsurerMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
                     or "AcceptAssessmentOffer" or "ReportClaimPaymentDiscrepancy" or "ReportUnverifiedExternalPayment"
                     or "RecordVerifiedExternalPayment" or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment"

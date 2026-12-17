@@ -2,10 +2,132 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Member API",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "The members of the brokerage of the authenticated session. No parameter, header or body field selects a tenant. Only a brokerage administrator holding the right of the operation may call it, with a session made with the one-time code: Member.Read for the two reads, Member.Manage and Role.Assign together to add, Role.Assign to change roles, Member.Manage to deactivate. Nobody changes their own membership, and a membership holding the administrator role cannot be changed here. Changing requests also need the antiforgery token (auth.json). A single member carries a strong ETag, which a change must send back in If-Match. An addition needs an Idempotency-Key. Every change is committed together with its audit records and takes effect on the next request of the member."
   },
   "paths": {
+    "/api/insurer/members": {
+      "get": {
+        "operationId": "ListInsurerMembers",
+        "summary": "List the members of the current insurer",
+        "description": "Requires Member.Read and an MFA session. The result is audited and scoped to the active insurer in the session.",
+        "x-permission": "Member.Read",
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 1000000, "default": 1 } },
+          { "name": "pageSize", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } }
+        ],
+        "responses": {
+          "200": { "description": "Audited page of insurer members", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberList" } } } },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "AddInsurerMember",
+        "summary": "Add an existing staff account as a member of the current insurer",
+        "description": "Creates an InsuranceClaimsOperator role grant without operational permissions. Any operational authority requires separate current delegation.",
+        "x-permission": "Member.Manage+Role.Assign",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["loginIdentifier", "roles"],
+          "properties": {
+            "loginIdentifier": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "roles": { "type": "array", "minItems": 1, "items": { "const": "InsuranceClaimsOperator" } }
+          }
+        } } } },
+        "responses": {
+          "201": {
+            "description": "Membership created or replayed",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotency-Replayed": { "schema": { "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberDetail" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "membership_exists, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "422": { "description": "account_not_eligible", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/insurer/members/{membershipId}": {
+      "get": {
+        "operationId": "GetInsurerMember",
+        "summary": "Read one member of the current insurer",
+        "x-permission": "Member.Read",
+        "parameters": [{ "$ref": "#/components/parameters/MembershipId" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/InsurerMemberVersion" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/MemberNotFound" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/insurer/members/{membershipId}/roles": {
+      "put": {
+        "operationId": "ChangeInsurerMemberRoles",
+        "summary": "Assign or revoke the operator role of a member",
+        "description": "Requires fresh MFA for InsurerMember.ChangeRoles. An empty list revokes the operator role. Assigning a role grants no operational permissions.",
+        "x-permission": "Role.Assign",
+        "parameters": [
+          { "$ref": "#/components/parameters/MembershipId" }, { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["roles"],
+          "properties": { "roles": { "type": "array", "items": { "const": "InsuranceClaimsOperator" } } }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/InsurerMemberVersion" },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/MemberNotFound" },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "412": { "$ref": "#/components/responses/Failure" },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "428": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/insurer/members/{membershipId}/deactivate": {
+      "post": {
+        "operationId": "DeactivateInsurerMember",
+        "summary": "Deactivate a member of the current insurer",
+        "description": "Requires fresh MFA for InsurerMember.Deactivate. Prior grants remain in history and access ends on the next request.",
+        "x-permission": "Member.Manage",
+        "parameters": [
+          { "$ref": "#/components/parameters/MembershipId" }, { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/InsurerMemberVersion" },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/MemberNotFound" },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "412": { "$ref": "#/components/responses/Failure" },
+          "428": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/members": {
       "get": {
         "operationId": "ListMembers",
@@ -455,6 +577,11 @@
       }
     },
     "responses": {
+      "InsurerMemberVersion": {
+        "description": "Current member and its strong ETag.",
+        "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberDetail" } } }
+      },
       "AuthenticationRequired": {
         "description": "code authentication_required",
         "content": {
@@ -542,7 +669,9 @@
                 "BrokerageAdmin",
                 "Broker",
                 "Operator",
-                "Assessor"
+                "Assessor",
+                "InsuranceCompanyAdmin",
+                "InsuranceClaimsOperator"
               ]
             }
           }
@@ -583,7 +712,9 @@
                 "BrokerageAdmin",
                 "Broker",
                 "Operator",
-                "Assessor"
+                "Assessor",
+                "InsuranceCompanyAdmin",
+                "InsuranceClaimsOperator"
               ]
             }
           },

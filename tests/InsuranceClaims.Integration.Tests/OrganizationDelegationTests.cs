@@ -55,6 +55,9 @@ public sealed class OrganizationDelegationTests
     [InlineData("ClaimFinance.ApproveInitialAmount", true, false)]
     [InlineData("Case.PersonalGrant.Manage", false, false)]
     [InlineData("Role.Assign", false, false)]
+    [InlineData("Role.Assign", true, true)]
+    [InlineData("Member.Read", true, true)]
+    [InlineData("Member.Manage", true, true)]
     [InlineData("PlatformDelegation.Grant", false, false)]
     public void DelegationRequiresAnApprovedOperationForThatOrganizationType(string code, bool insurer, bool allowed) =>
         Assert.Equal(allowed, DelegationPermissions.Find(code, insurer) is not null);
@@ -65,6 +68,9 @@ public sealed class OrganizationDelegationTests
         Assert.True(DelegationPermissions.AllowsExecution(new(RoleTypes.BrokerageAdmin, "Brand.Publish", "Brand")));
         Assert.False(DelegationPermissions.AllowsExecution(new(RoleTypes.Operator, "Brand.Publish", "Brand")));
         Assert.False(DelegationPermissions.AllowsExecution(new(RoleTypes.BrokerageAdmin, "Brand.Publish", "Membership")));
+        Assert.True(DelegationPermissions.AllowsExecution(new(RoleTypes.InsuranceCompanyAdmin, "Role.Assign", "RoleGrant")));
+        Assert.False(DelegationPermissions.AllowsExecution(new(RoleTypes.InsuranceClaimsOperator, "Role.Assign", "RoleGrant")));
+        Assert.False(DelegationPermissions.AllowsExecution(new(RoleTypes.BrokerageAdmin, "Role.Assign", "RoleGrant")));
     }
 
     [Fact]

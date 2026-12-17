@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Operational Reporting API",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Read-only operational summaries and pages. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. Reports include no files, party details, or bank details."
   },
   "paths": {
@@ -13,6 +13,7 @@
         "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
         "x-permission": "Case.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -58,6 +59,7 @@
         "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -106,6 +108,7 @@
         "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
         "x-permission": "Assessment.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -151,6 +154,7 @@
         "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -199,6 +203,7 @@
         "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
         "x-permission": "ClaimDraft.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -244,6 +249,7 @@
         "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -295,6 +301,7 @@
         "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
         "x-permission": "ClaimFinance.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -340,6 +347,7 @@
         "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -391,6 +399,7 @@
         "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC). Only referrals addressed to the current insurer under a current relationship are visible.",
         "x-permission": "ClaimReferral.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -436,6 +445,7 @@
         "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC). The scope is the authenticated assessor's own active assignments.",
         "x-permission": "Assignment.Work",
         "parameters": [
+          { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
           },
@@ -477,6 +487,12 @@
   },
   "components": {
     "parameters": {
+      "RecordId": {
+        "name": "id",
+        "in": "query",
+        "description": "Exact report row identifier. Counts and pages only include authorized matching rows.",
+        "schema": { "type": "string", "format": "uuid" }
+      },
       "From": {
         "name": "from",
         "in": "query",

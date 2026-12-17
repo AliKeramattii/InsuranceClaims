@@ -151,6 +151,21 @@ public sealed class TenantFilterModelTests
         await AssertRefusedAsync(doc);
     }
 
+    [Theory]
+    [InlineData(EntityState.Modified)]
+    [InlineData(EntityState.Deleted)]
+    public async Task BrandPublication_CannotBeRewrittenInItsOwnTenant(EntityState state)
+    {
+        Guid tenantId = Guid.NewGuid();
+        await using CfgDbContext config = CfgDbContext.Create(Offline, TestTenant.For(tenantId));
+        var publication = new BrandPublication { OwnerTenantId = tenantId, Version = 1 };
+        config.Entry(publication).State = state;
+
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => config.SaveChangesAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Brand publication history is append-only.", refusal.Message);
+    }
+
     private static async Task AssertRefusedAsync(DbContext context)
     {
         InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(

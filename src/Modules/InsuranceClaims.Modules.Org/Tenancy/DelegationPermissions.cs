@@ -10,7 +10,8 @@ internal static class DelegationPermissions
 
     private static readonly TenantOperation[] Insurer =
         [TenantOperations.ReadInsurerClaimReferrals, TenantOperations.StartInsurerClaimReviews,
-            TenantOperations.RespondToInsurerClaimReferrals];
+            TenantOperations.RespondToInsurerClaimReferrals, TenantOperations.ReadInsurerMembers,
+            TenantOperations.ManageInsurerMembers, TenantOperations.AssignInsurerMemberRoles];
 
     internal static TenantOperation? Find(string? code, bool insurer) =>
         (insurer ? Insurer : Brokerage).SingleOrDefault(x => x.Code == code);
@@ -21,4 +22,5 @@ internal static class DelegationPermissions
 
     internal static string AdministratorRole(bool insurer) =>
         insurer ? RoleTypes.InsuranceCompanyAdmin : RoleTypes.BrokerageAdmin;
+
 }

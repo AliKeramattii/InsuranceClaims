@@ -19,6 +19,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
         "ClaimFinance.ApproveInitialAmount" => "referralId",
         "ClaimDisposition.Record" or "ClaimFinance.RecordVerifiedPayment" => "requestId",
         "Relationship.Approve" => "relationshipId",
+        "InsurerMember.ChangeRoles" or "InsurerMember.Deactivate" => "membershipId",
         DelegationActions.Grant or DelegationActions.Revoke or DelegationActions.PlatformGrant
             or DelegationActions.PlatformRevoke => "delegationId",
         "PaymentDiscrepancy.ResolveWithoutAdjustment" => "discrepancyId",

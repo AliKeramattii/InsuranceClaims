@@ -31,7 +31,14 @@ public interface IOperationLedger
 /// acting organization, and the target (or, for a creation, the place it is created in).
 /// </summary>
 public sealed record IdempotencyScope(
-    string OperationCode, int ContractVersion, TenantContext Actor, string ResourceScope, string Key);
+    string OperationCode, int ContractVersion, Guid AccountId, Guid ActingOrganizationId, Guid? OwnerTenantId,
+    string ResourceScope, string Key)
+{
+    public IdempotencyScope(string operationCode, int contractVersion, TenantContext actor, string resourceScope, string key)
+        : this(operationCode, contractVersion, actor.AccountId, actor.OrganizationId, actor.TenantId, resourceScope, key)
+    {
+    }
+}
 
 /// <summary>The minimum needed to answer a repetition: a digest of the request and what it produced.</summary>
 public sealed record IdempotencyReceipt(

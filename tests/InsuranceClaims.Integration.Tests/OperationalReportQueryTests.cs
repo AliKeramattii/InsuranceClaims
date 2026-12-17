@@ -46,12 +46,15 @@ public sealed class OperationalReportQueryTests
         var scope = new OperationalReportScope(audience, audience == OperationalReportAudience.Insurer ? null : tenantId,
             audience is OperationalReportAudience.Insurer or OperationalReportAudience.Platform ? insurerId : null,
             audience == OperationalReportAudience.Assessor ? tenant.Context!.AccountId : null, before);
-        var filtered = OperationalReportEndpoints.Filter(await source.QueryAsync(scope, Cancel), from, before, state);
+        Guid id = Guid.NewGuid();
+        var filtered = OperationalReportEndpoints.Filter(await source.QueryAsync(scope, Cancel), from, before, state, id);
         string totals = OperationalReportEndpoints.Totals(filtered, kind == OperationalReportKind.Payments).ToQueryString();
         string page = OperationalReportEndpoints.Page(filtered, 2, 10).ToQueryString();
         Assert.Contains("GROUP BY", totals);
         Assert.Contains("COUNT_BIG", totals);
         Assert.Contains(state, totals);
+        Assert.Contains(id.ToString(), totals, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(id.ToString(), page, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("2026-01-01", totals);
         Assert.Contains("2026-01-11", totals);
         Assert.Contains("OFFSET", page);

@@ -16,7 +16,7 @@ internal sealed class TechnicalReceipt
     public required string OperationCode { get; set; }
     public int ContractVersion { get; set; }
     public Guid ActorAccountId { get; set; }
-    public Guid OwnerTenantId { get; set; }
+    public Guid? OwnerTenantId { get; set; }
     public Guid ActingOrganizationId { get; set; }
 
     /// <summary>The target resource, or the creation scope when the resource does not exist yet.</summary>
@@ -86,7 +86,7 @@ internal sealed class OperationsDbContext(
                 x.ContractVersion,
                 x.ResourceScope,
                 x.IdempotencyKey,
-            }).IsUnique().HasDatabaseName("UX_Ops_TechnicalReceipt_ScopedKey");
+            }).IsUnique().HasFilter(null).HasDatabaseName("UX_Ops_TechnicalReceipt_ScopedKey");
         });
 
         modelBuilder.Entity<OutboxEvent>(outbox =>

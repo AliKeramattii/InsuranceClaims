@@ -23,14 +23,23 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void CheckChanges()
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        if (ChangeTracker.Entries<BrandPublication>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Brand publication history is append-only.");
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

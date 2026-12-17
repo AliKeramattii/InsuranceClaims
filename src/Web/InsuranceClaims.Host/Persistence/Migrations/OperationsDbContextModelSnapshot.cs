@@ -132,7 +132,7 @@ namespace InsuranceClaims.Host.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
 
-                    b.Property<Guid>("OwnerTenantId")
+                    b.Property<Guid?>("OwnerTenantId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("RecordedAt")

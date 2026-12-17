@@ -11,14 +11,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Org.Api;
 
 /// <summary>
-/// The members of the brokerage of the session. These tables have no tenant filter, so every query
-/// here names the organization of the session: a member of another one is not found. Changes to one
-/// brokerage's members run one at a time, under a lock held by the transaction that also writes their
-/// audit records.
+/// Membership operations are scoped to the organization established by authorization.
 /// Contract: wwwroot/openapi/members.json in the host.
 /// </summary>
 internal static class MemberEndpoints
@@ -44,30 +42,36 @@ internal static class MemberEndpoints
     private const string GrantKind = "RoleGrant";
     private const int MaxLoginLength = 256;
 
-    internal static void Map(RouteGroupBuilder members)
+    internal static void Map(RouteGroupBuilder members, bool insurer = false)
     {
-        members.MapGet("", ListAsync)
-            .WithName("ListMembers")
-            .RequirePermission(TenantOperations.ReadMembers);
-        members.MapGet("{membershipId:guid}", GetAsync)
-            .WithName("GetMember")
-            .RequirePermission(TenantOperations.ReadMembers);
-        // Adding a member also gives roles, so it takes both rights.
-        members.MapPost("", AddAsync)
-            .WithName("AddMember")
-            .RequirePermission(TenantOperations.ManageMembers)
-            .RequirePermission(TenantOperations.AssignRoles);
-        members.MapPut("{membershipId:guid}/roles", ChangeRolesAsync)
-            .WithName("ChangeMemberRoles")
-            .RequirePermission(TenantOperations.AssignRoles);
-        members.MapPost("{membershipId:guid}/deactivate", DeactivateAsync)
-            .WithName("DeactivateMember")
-            .RequirePermission(TenantOperations.ManageMembers);
+        Protect(members.MapGet("", ListAsync), "ListMembers", "ListInsurerMembers", TenantOperations.ReadMembers);
+        Protect(members.MapGet("{membershipId:guid}", GetAsync), "GetMember", "GetInsurerMember", TenantOperations.ReadMembers);
+        Protect(members.MapPost("", AddAsync), "AddMember", "AddInsurerMember", TenantOperations.ManageMembers, TenantOperations.AssignRoles);
+        Protect(members.MapPut("{membershipId:guid}/roles", ChangeRolesAsync),
+            "ChangeMemberRoles", "ChangeInsurerMemberRoles", TenantOperations.AssignRoles);
+        Protect(members.MapPost("{membershipId:guid}/deactivate", DeactivateAsync),
+            "DeactivateMember", "DeactivateInsurerMember", TenantOperations.ManageMembers);
+
+        void Protect(RouteHandlerBuilder route, string brokerageName, string insurerName, params TenantOperation[] operations)
+        {
+            route.WithName(insurer ? insurerName : brokerageName);
+            foreach (TenantOperation operation in operations)
+            {
+                if (insurer)
+                {
+                    route.RequireInsurerPermission(InsurerOperation(operation));
+                }
+                else
+                {
+                    route.RequirePermission(operation);
+                }
+            }
+        }
     }
 
     private static async Task<IResult> ListAsync(
+        HttpContext http,
         OrgDbContext database,
-        ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
         MembershipAuthorityReader authorityReader,
         TimeProvider clock,
@@ -94,7 +98,7 @@ internal static class MemberEndpoints
             return ApiProblem.InvalidFields(errors);
         }
 
-        TenantContext actor = Required(tenant);
+        MemberActor actor = Required(http);
         Guid organizationId = actor.OrganizationId;
         IQueryable<Membership> mine = database.Memberships.AsNoTracking()
             .Where(x => x.OrganizationId == organizationId);
@@ -113,25 +117,25 @@ internal static class MemberEndpoints
             [.. memberships.Select(x => x.AccountId)], cancellationToken);
 
         MembershipAuthority authority = await authorityReader.ReadAsync(actor.MembershipId, cancellationToken);
+        await AuditMemberReadAsync(http, actor, "List", organizationId, cancellationToken);
         return Results.Ok(new MemberList(
             [.. memberships.Select(x => new MemberSummary(
                 x.MembershipId, logins.GetValueOrDefault(x.AccountId), x.MembershipState,
                 Sorted(roles[x.MembershipId])))],
             number, size, total,
-            authority.Allows(TenantOperations.ManageMembers) && authority.Allows(TenantOperations.AssignRoles)));
+            actor.Allows(authority, TenantOperations.ManageMembers) && actor.Allows(authority, TenantOperations.AssignRoles)));
     }
 
     private static async Task<IResult> GetAsync(
         Guid membershipId,
         HttpContext http,
         OrgDbContext database,
-        ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
         MembershipAuthorityReader authorityReader,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        TenantContext actor = Required(tenant);
+        MemberActor actor = Required(http);
         Guid organizationId = actor.OrganizationId;
         Membership? membership = await database.Memberships.AsNoTracking()
             .SingleOrDefaultAsync(
@@ -143,6 +147,7 @@ internal static class MemberEndpoints
 
         SetETag(http, VersionOf(membership));
         MemberDetail detail = await DetailAsync(database, accounts, membership, clock.GetUtcNow(), cancellationToken);
+        await AuditMemberReadAsync(http, actor, "Read", membershipId, cancellationToken);
         if (membership.AccountId == actor.AccountId || membership.MembershipState == Inactive
             || await HoldsAdministratorGrantAsync(database, membership, cancellationToken))
         {
@@ -153,8 +158,8 @@ internal static class MemberEndpoints
         return Results.Ok(detail with
         {
             Actions = new MemberActions(
-                membership.MembershipState == Active && authority.Allows(TenantOperations.AssignRoles),
-                authority.Allows(TenantOperations.ManageMembers)),
+                membership.MembershipState == Active && actor.Allows(authority, TenantOperations.AssignRoles),
+                actor.Allows(authority, TenantOperations.ManageMembers)),
         });
     }
 
@@ -166,7 +171,6 @@ internal static class MemberEndpoints
         AddMemberRequest request,
         HttpContext http,
         OrgDbContext database,
-        ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
         IOperationLedger ledger,
         IAuditTrail audit,
@@ -178,6 +182,7 @@ internal static class MemberEndpoints
             return new ApiProblem(StatusCodes.Status400BadRequest, "idempotency_key_required");
         }
 
+        MemberActor actor = Required(http);
         Dictionary<string, string[]> errors = [];
         string login = request.LoginIdentifier?.Trim() ?? string.Empty;
         if (login.Length is 0 or > MaxLoginLength || login.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
@@ -185,9 +190,9 @@ internal static class MemberEndpoints
             errors["loginIdentifier"] = [$"Must be 1 to {MaxLoginLength} characters without spaces."];
         }
 
-        if (request.Roles is not { Count: > 0 } || !AreAssignable(request.Roles))
+        if (request.Roles is not { Count: > 0 } || !AreAssignable(request.Roles, actor))
         {
-            errors["roles"] = [$"Must be one or more of {string.Join(", ", AssignableRoles.All)}."];
+            errors["roles"] = [$"Must be one or more of {string.Join(", ", actor.AssignableRoles)}."];
         }
 
         if (key.Length is < 8 or > 128 || !key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
@@ -201,14 +206,18 @@ internal static class MemberEndpoints
         }
 
         string[] roles = Sorted(request.Roles!);
-        TenantContext actor = Required(tenant);
-        IdempotencyScope scope = new(AddOperation, ContractVersion, actor, CreationScope, key);
+        IdempotencyScope scope = new(AddOperation, ContractVersion, actor.AccountId, actor.OrganizationId, actor.TenantId,
+            CreationScope, key);
         byte[] fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { login = login.ToUpperInvariant(), roles }));
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
         await MembershipWriteLock.AcquireAsync(database, actor.OrganizationId, cancellationToken);
+        if (!await RecheckInsurerAsync(http, database, actor, cancellationToken, TenantOperations.ManageMembers, TenantOperations.AssignRoles))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "permission_denied");
+        }
 
         // Under the lock, so that the second of two identical requests finds what the first one stored.
         if (await ledger.FindReceiptAsync(scope, cancellationToken) is { } stored)
@@ -269,7 +278,7 @@ internal static class MemberEndpoints
 
         MemberDetail body = await DetailAsync(database, accounts, membership, now, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return Created(http, body, version);
+        return Created(http, actor, body, version);
     }
 
     /// <summary>The answer of the original addition, even if the member has changed since.</summary>
@@ -280,7 +289,7 @@ internal static class MemberEndpoints
         HttpContext http,
         OrgDbContext database,
         IStaffAccountDirectory accounts,
-        TenantContext actor,
+        MemberActor actor,
         CancellationToken cancellationToken)
     {
         if (!CryptographicOperations.FixedTimeEquals(receipt.Fingerprint, fingerprint))
@@ -302,6 +311,7 @@ internal static class MemberEndpoints
         http.Response.Headers[ReplayedHeader] = "true";
         return Created(
             http,
+            actor,
             new MemberDetail(
                 membership.MembershipId, logins.GetValueOrDefault(membership.AccountId), Active, roles,
                 membership.EffectiveFrom, null),
@@ -314,25 +324,28 @@ internal static class MemberEndpoints
         ChangeMemberRolesRequest request,
         HttpContext http,
         OrgDbContext database,
-        ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
         IAuditTrail audit,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        if (request.Roles is null || !AreAssignable(request.Roles))
+        MemberActor actor = Required(http);
+        if (request.Roles is null || !AreAssignable(request.Roles, actor))
         {
             return ApiProblem.InvalidFields(new Dictionary<string, string[]>
             {
-                ["roles"] = [$"Must be a list of {string.Join(", ", AssignableRoles.All)}; it may be empty."],
+                ["roles"] = [$"Must be a list of {string.Join(", ", actor.AssignableRoles)}; it may be empty."],
             });
         }
 
         string[] wanted = Sorted(request.Roles);
-        TenantContext actor = Required(tenant);
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
         await MembershipWriteLock.AcquireAsync(database, actor.OrganizationId, cancellationToken);
+        if (!await RecheckInsurerAsync(http, database, actor, cancellationToken, TenantOperations.AssignRoles))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "permission_denied");
+        }
 
         (Membership? membership, IResult? refusal) = await ChangeableAsync(
             database, audit, actor, membershipId, http, ChangeRolesOperation, cancellationToken);
@@ -345,6 +358,10 @@ internal static class MemberEndpoints
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "membership_not_active");
         }
+        if (!await HasFreshInsurerProofAsync(http, actor, "InsurerMember.ChangeRoles", cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "fresh_mfa_required");
+        }
 
         DateTimeOffset now = clock.GetUtcNow();
         List<(MembershipRoleGrant Grant, string RoleType)> live =
@@ -352,7 +369,7 @@ internal static class MemberEndpoints
         List<Guid> revoked = [];
         foreach ((MembershipRoleGrant grant, string roleType) in live)
         {
-            if (AssignableRoles.All.Contains(roleType) && !wanted.Contains(roleType))
+            if (actor.AssignableRoles.Contains(roleType) && !wanted.Contains(roleType))
             {
                 Revoke(grant, now);
                 revoked.Add(grant.RoleGrantId);
@@ -398,16 +415,19 @@ internal static class MemberEndpoints
         Guid membershipId,
         HttpContext http,
         OrgDbContext database,
-        ICurrentTenant tenant,
         IStaffAccountDirectory accounts,
         IAuditTrail audit,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        TenantContext actor = Required(tenant);
+        MemberActor actor = Required(http);
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
         await MembershipWriteLock.AcquireAsync(database, actor.OrganizationId, cancellationToken);
+        if (!await RecheckInsurerAsync(http, database, actor, cancellationToken, TenantOperations.ManageMembers))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "permission_denied");
+        }
 
         (Membership? membership, IResult? refusal) = await ChangeableAsync(
             database, audit, actor, membershipId, http, DeactivateOperation, cancellationToken);
@@ -419,6 +439,10 @@ internal static class MemberEndpoints
         if (membership.MembershipState == Inactive)
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "membership_not_active");
+        }
+        if (!await HasFreshInsurerProofAsync(http, actor, "InsurerMember.Deactivate", cancellationToken))
+        {
+            return new ApiProblem(StatusCodes.Status403Forbidden, "fresh_mfa_required");
         }
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -459,7 +483,7 @@ internal static class MemberEndpoints
     private static async Task<(Membership? Membership, IResult? Refusal)> ChangeableAsync(
         OrgDbContext database,
         IAuditTrail audit,
-        TenantContext actor,
+        MemberActor actor,
         Guid membershipId,
         HttpContext http,
         string operation,
@@ -501,7 +525,7 @@ internal static class MemberEndpoints
     private static async Task<bool> HoldsAdministratorGrantAsync(
         OrgDbContext database, Membership membership, CancellationToken cancellationToken) =>
         (await LiveGrantsAsync(database, membership, cancellationToken))
-        .Any(x => x.RoleType == RoleTypes.BrokerageAdmin);
+        .Any(x => x.RoleType is RoleTypes.BrokerageAdmin or RoleTypes.InsuranceCompanyAdmin);
 
     /// <summary>The grants of a membership that have not been revoked or expired, with their role types.</summary>
     private static async Task<List<(MembershipRoleGrant Grant, string RoleType)>> LiveGrantsAsync(
@@ -509,7 +533,8 @@ internal static class MemberEndpoints
     {
         var rows = await (
             from grant in database.MembershipRoleGrants
-            join role in database.OrganizationRoles on grant.RoleId equals role.RoleId
+            join role in database.OrganizationRoles on new { grant.OrganizationId, grant.RoleId }
+                equals new { role.OrganizationId, role.RoleId }
             where grant.MembershipId == membership.MembershipId
                 && grant.OrganizationId == membership.OrganizationId
                 && grant.GrantState != Revoked && grant.GrantState != Expired
@@ -611,7 +636,7 @@ internal static class MemberEndpoints
     private static Task AppendAsync(
         IAuditTrail audit,
         DbTransaction transaction,
-        TenantContext actor,
+        MemberActor actor,
         string action,
         string resourceKind,
         Guid resourceId,
@@ -629,7 +654,7 @@ internal static class MemberEndpoints
     /// <summary>A refusal by a rule of this API is recorded; nothing has been changed when it is made.</summary>
     private static async Task<IResult> RefuseAsync(
         IAuditTrail audit,
-        TenantContext actor,
+        MemberActor actor,
         string operation,
         int status,
         string code,
@@ -639,14 +664,63 @@ internal static class MemberEndpoints
         return new ApiProblem(status, code);
     }
 
-    private static bool AreAssignable(IReadOnlyList<string> roles) =>
-        roles.All(role => role is not null && AssignableRoles.All.Contains(role));
+    private static bool AreAssignable(IReadOnlyList<string> roles, MemberActor actor) =>
+        roles.All(role => role is not null && actor.AssignableRoles.Contains(role));
 
     private static string[] Sorted(IEnumerable<string> roles) =>
         [.. roles.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
-    private static TenantContext Required(ICurrentTenant tenant) =>
-        tenant.Context ?? throw new InvalidOperationException("The endpoint ran without a tenant context.");
+    private static MemberActor Required(HttpContext http)
+    {
+        var services = http.RequestServices;
+        if (services.GetRequiredService<ICurrentInsurer>().Context is { } insurer)
+        {
+            return new(insurer.AccountId, insurer.MembershipId, insurer.OrganizationId, null);
+        }
+        var tenant = services.GetRequiredService<ICurrentTenant>().Context
+            ?? throw new InvalidOperationException("The member endpoint ran without organization authority.");
+        return new(tenant.AccountId, tenant.MembershipId, tenant.OrganizationId, tenant.TenantId);
+    }
+
+    private static async Task<bool> RecheckInsurerAsync(HttpContext http, OrgDbContext database, MemberActor actor,
+        CancellationToken token, params TenantOperation[] operations)
+    {
+        if (!actor.IsInsurer)
+        {
+            return true;
+        }
+        if (!await database.Organizations.FromSql($"""
+            SELECT * FROM dbo.Org_Organization WITH (UPDLOCK, HOLDLOCK) WHERE OrganizationId = {actor.OrganizationId}
+            """).AnyAsync(x => x.OrganizationType == "InsuranceCompany" && x.AccessState == Active, token))
+        {
+            return false;
+        }
+        var services = http.RequestServices;
+        if (await services.GetRequiredService<InsurerContextAccessor>().FindCurrentAsync(actor.AccountId, actor.MembershipId, token)
+            is not { } current || current.OrganizationId != actor.OrganizationId)
+        {
+            return false;
+        }
+        var authority = await services.GetRequiredService<MembershipAuthorityReader>().ReadAsync(actor.MembershipId, token);
+        return operations.All(operation => authority.AllowsAsInsurer(InsurerOperation(operation)));
+    }
+
+    private static async Task<bool> HasFreshInsurerProofAsync(HttpContext http, MemberActor actor, string operation,
+        CancellationToken token) =>
+        !actor.IsInsurer || (http.RequestServices.GetService<IFreshMfaEvidence>() is { } mfa
+            && await mfa.IsValidAsync(http, operation, token));
+
+    private static async Task AuditMemberReadAsync(HttpContext http, MemberActor actor, string action, Guid resourceId,
+        CancellationToken token)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (actor.IsInsurer)
+        {
+            await http.RequestServices.GetRequiredService<IDisclosureAudit>().RecordDisclosureAsync(
+                new AuditEffect($"InsurerMember.{action}", actor.AccountId, null, actor.OrganizationId,
+                    action == "List" ? "Organization" : MembershipKind, resourceId) { AuditKind = "SensitiveAccess" }, token);
+        }
+    }
 
     private static string VersionOf(Membership membership) => Base64Url.EncodeToString(membership.RowVersion);
 
@@ -654,14 +728,30 @@ internal static class MemberEndpoints
 
     private static void SetETag(HttpContext http, string version) => http.Response.Headers.ETag = Quoted(version);
 
-    private static IResult Created(HttpContext http, MemberDetail body, string version)
+    private static IResult Created(HttpContext http, MemberActor actor, MemberDetail body, string version)
     {
         SetETag(http, version);
-        return Results.Created($"/api/members/{body.MembershipId}", body);
+        return Results.Created($"{(actor.IsInsurer ? "/api/insurer/members" : "/api/members")}/{body.MembershipId}", body);
     }
 
     /// <summary>The same answer for a missing member and for one of another brokerage.</summary>
     private static ApiProblem NotFound() => new(StatusCodes.Status404NotFound, "member_not_found");
 
     private static ApiProblem Stale() => new(StatusCodes.Status412PreconditionFailed);
+
+    private static TenantOperation InsurerOperation(TenantOperation operation) => operation.Code switch
+    {
+        "Member.Read" => TenantOperations.ReadInsurerMembers,
+        "Member.Manage" => TenantOperations.ManageInsurerMembers,
+        "Role.Assign" => TenantOperations.AssignInsurerMemberRoles,
+        _ => throw new InvalidOperationException("Unexpected member administration operation."),
+    };
+
+    private sealed record MemberActor(Guid AccountId, Guid MembershipId, Guid OrganizationId, Guid? TenantId)
+    {
+        internal bool IsInsurer => TenantId is null;
+        internal IReadOnlyList<string> AssignableRoles => IsInsurer ? [RoleTypes.InsuranceClaimsOperator] : Contracts.AssignableRoles.All;
+        internal bool Allows(MembershipAuthority authority, TenantOperation operation) =>
+            IsInsurer ? authority.AllowsAsInsurer(InsurerOperation(operation)) : authority.Allows(operation);
+    }
 }

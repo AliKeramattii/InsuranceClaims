@@ -102,6 +102,21 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         var outside = await ReadBodyAsync(otherTenantReport);
         Assert.Empty(outside.GetProperty("counts").EnumerateArray());
         Assert.Equal("0", outside.GetProperty("validAmountRials").GetString());
+        Guid visiblePayment = Assert.Single(operational.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid();
+        using HttpResponseMessage matchedReport = await broker.GetAsync($"/api/reports/payments?id={visiblePayment}", Cancel);
+        var matched = await ReadBodyAsync(matchedReport);
+        Assert.Equal(visiblePayment, Assert.Single(matched.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(1, Assert.Single(matched.GetProperty("counts").EnumerateArray()).GetProperty("count").GetInt64());
+        using HttpResponseMessage hiddenReport = await outsider.GetAsync($"/api/reports/payments?id={visiblePayment}", Cancel);
+        using HttpResponseMessage missingReport = await outsider.GetAsync($"/api/reports/payments?id={Guid.NewGuid()}", Cancel);
+        foreach (var responseWithNoRows in new[] { hiddenReport, missingReport })
+        {
+            var empty = await ReadBodyAsync(responseWithNoRows);
+            Assert.Empty(empty.GetProperty("items").EnumerateArray());
+            Assert.Empty(empty.GetProperty("counts").EnumerateArray());
+            Assert.Equal("0", empty.GetProperty("validAmountRials").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, empty.GetProperty("nextOffset").ValueKind);
+        }
 
         string readiness = $"/api/cases/{data.A.CaseId}/closure-readiness";
         using HttpResponseMessage overpaid = await broker.GetAsync(readiness, Cancel);

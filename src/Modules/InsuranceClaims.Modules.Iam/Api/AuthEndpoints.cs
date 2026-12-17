@@ -307,6 +307,7 @@ internal static class AuthEndpoints
             "paymentId" => body.PaymentId,
             "organizationId" => body.OrganizationId,
             "delegationId" => body.DelegationId,
+            "membershipId" => body.MembershipId,
             _ => null,
         };
         bool platformDelegation = DelegationActions.IsPlatform(body.Operation);
@@ -314,7 +315,7 @@ internal static class AuthEndpoints
         Guid?[] specifiedTargets =
         [
             body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId,
-            platformDelegation ? null : body.OrganizationId, body.DelegationId,
+            platformDelegation ? null : body.OrganizationId, body.DelegationId, body.MembershipId,
         ];
         if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version, body.Operation)
             || (platformDelegation && (organizationScope is null || organizationScope == Guid.Empty))
@@ -366,7 +367,8 @@ internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName)
 
 internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
 internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
-    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null, Guid? DelegationId = null);
+    Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null,
+    Guid? DelegationId = null, Guid? MembershipId = null);
 
 internal sealed record SessionResponse(string AuthLevel, string? OrganizationName, OrganizationBrand Brand);
 
