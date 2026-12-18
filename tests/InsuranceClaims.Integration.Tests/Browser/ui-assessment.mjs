@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { openBrokerAssessment, verifyBrowserSession } from './assessment-navigation.mjs';
 
 const [origin, pin, , mount, output] = process.argv.slice(2);
 const root = origin + mount;
@@ -95,8 +96,36 @@ try {
         assert.equal(await page.getByText(facts.address, { exact: true }).count(), 0);
 
         fixture.role = 'broker';
-        await page.goto(root + '/cases/' + caseId);
-        await page.locator('#case-tab-assessment').click();
+        await verifyBrowserSession(page, root);
+        if (width === 768) {
+            fixture.caseBlocked = true;
+            await assert.rejects(openBrokerAssessment(page, root, '/cases/' + caseId),
+                { code: 'ERR_ASSERTION', actual: 403, expected: 200, message: /^read broker case/ });
+            await page.getByRole('alert').waitFor();
+            assert.equal(await page.locator('#case-tab-assessment').count(), 0);
+            fixture.caseBlocked = false;
+
+            const readStarted = Promise.withResolvers();
+            const allowRead = Promise.withResolvers();
+            fixture.beforeCase = async () => {
+                fixture.beforeCase = null;
+                readStarted.resolve();
+                await allowRead.promise;
+            };
+            await Promise.all([
+                openBrokerAssessment(page, root, '/cases/' + caseId),
+                (async () => {
+                    await readStarted.promise;
+                    try {
+                        assert.equal(await page.locator('#case-tab-assessment').count(), 0);
+                    } finally {
+                        allowRead.resolve();
+                    }
+                })(),
+            ]);
+        } else {
+            await openBrokerAssessment(page, root, '/cases/' + caseId);
+        }
         await page.getByRole('button', { name: 'درخواست اصلاح', exact: true }).waitFor();
         assert.ok(await page.getByText(evidenceVersionId, { exact: true }).isVisible());
 
@@ -122,8 +151,7 @@ try {
         await page.getByText('گزارش برای بررسی کارگزاری ارسال شد.', { exact: true }).waitFor();
 
         fixture.role = 'broker';
-        await page.goto(root + '/cases/' + caseId);
-        await page.locator('#case-tab-assessment').click();
+        await openBrokerAssessment(page, root, '/cases/' + caseId);
         await page.getByRole('button', { name: 'تأیید نسخه ۲', exact: true }).click();
         await page.locator('#assessment-command').getByRole('button', { name: 'ثبت اقدام' }).click();
         await page.getByRole('button', { name: 'عرضه ارزیابی مجدد', exact: true }).waitFor();
@@ -197,6 +225,8 @@ async function installFixture(page) {
             return fixture.role === 'assessor' ? ok({ items: state ? [assignment()] : [] }) : forbid();
         }
         if (path === pathForCase()) {
+            if (fixture.caseBlocked) return forbid();
+            await fixture.beforeCase?.();
             return fixture.role === 'broker' ? ok({
                 caseId, state: 'Open', createdAt: acceptedAt, ...facts, reviewReadiness: 'Ready',
                 manualAddress: facts.address, vehicles: facts.vehicleModels.map(vehicleModel => ({ vehicleModel })),

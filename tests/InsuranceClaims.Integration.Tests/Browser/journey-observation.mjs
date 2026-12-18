@@ -4,6 +4,10 @@ const knownPaths = new Set([
     '/api/auth/session', '/api/auth/antiforgery', '/api/auth/staff/sign-in', '/api/auth/staff/otp', '/api/auth/sign-out',
     '/api/cases', '/api/cases/summary', '/api/members', '/api/cases/:id', '/api/cases/:id/accident-facts',
     '/api/cases/:id/register', '/api/cases/:id/attachments', '/api/cases/:id/attachments/:id/content',
+    '/assessments', '/assessments/:id', '/api/cases/:id/assessment', '/api/cases/:id/assessment-offers',
+    '/api/assessment-offers/mine', '/api/assessment-offers/:id/accept', '/api/assignments/mine',
+    '/api/assignments/:id/attachments', '/api/assignments/:id/report', '/api/assignments/:id/report/submit',
+    '/api/assignments/:id/report/request-correction', '/api/assignments/:id/report/versions/2/approve',
 ]);
 const identifier = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
 
@@ -47,7 +51,7 @@ function methodOf(request) {
 
 // Browser messages, request bodies, headers and query values can carry credentials.
 // Keep only known routes and diagnostic categories. Attach before the first navigation.
-export function observeJourney({ origin, mount, width }) {
+export function observeJourney({ origin, mount, width, height }) {
     let page;
     let step = 'launch Chromium';
     let expectedUrl;
@@ -75,7 +79,8 @@ export function observeJourney({ origin, mount, width }) {
             current.on('response', response => {
                 if (page !== current) return;
                 const url = describe(response.url());
-                if (response.status() >= 400 || response.request().resourceType() === 'document' || url.includes('/api/auth/')) {
+                if (response.status() >= 400 || response.request().resourceType() === 'document' || url.includes('/api/auth/')
+                    || url.includes('/api/cases/:id') || url.includes('/api/assignment') || url.includes('/api/assessment-offers')) {
                     append(http, { method: methodOf(response.request()), url, status: response.status() }, 20);
                 }
             });
@@ -108,10 +113,10 @@ export function observeJourney({ origin, mount, width }) {
             return page.waitForURL(url, { waitUntil: 'commit' });
         },
         failure(error) {
-            const location = /\bui-real\.mjs:(\d+:\d+)\b/.exec(error.stack ?? '')?.[1];
+            const location = /\b(ui-real|ui-assessment-sql|assessment-navigation)\.mjs:(\d+:\d+)\b/.exec(error.stack ?? '');
             const type = ['TimeoutError', 'AssertionError', 'TypeError'].includes(error.name) ? error.name : 'Error';
             return {
-                step, width, mount: mount || '/', type, location,
+                step, width, height, mount: mount || '/', type, location: location?.slice(2).join(':'),
                 expectedUrl: describe(expectedUrl), actualUrl: describe(page?.url()),
                 urlMatches: expectedUrl === page?.url(),
                 lastHttpCheck, navigation, http, errors,

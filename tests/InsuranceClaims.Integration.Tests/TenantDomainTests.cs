@@ -29,6 +29,20 @@ public sealed class TenantDomainTests
     public Task BrowserExercisesAssessmentPresentationWithoutSql(string mount) =>
         RunBrowserAsync(mount, "IC_FE04_SCREENSHOTS", "ui-assessment.mjs");
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
+    public async Task SessionFixtureObtainsCsrfAtTheConfiguredMount(string mount)
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            AllowTestSignIn = true,
+            Configuration = new() { ["TenantRouting:PathBase"] = mount },
+        });
+        using HttpClient client = await host.SignedInWithoutDatabaseAsync(Guid.NewGuid(), membershipId: null);
+        Assert.True(client.DefaultRequestHeaders.Contains("X-CSRF-TOKEN"));
+    }
+
     private static async Task RunBrowserAsync(string mount, string outputSetting, string script)
     {
         string? screenshots = Environment.GetEnvironmentVariable(outputSetting);

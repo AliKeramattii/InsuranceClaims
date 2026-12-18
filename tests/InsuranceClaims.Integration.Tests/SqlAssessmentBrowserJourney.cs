@@ -25,18 +25,19 @@ public sealed partial class SqlAssessmentTests
             Guid caseId = await scenario.AddReviewedCaseAsync(scenario.Data.A);
             await scenario.Data.ExecuteAsync(
                 "UPDATE dbo.Case_CaseRecord SET AccidentKind = 'SingleVehicle', LossKind = 'Financial' WHERE CaseId = @id", caseId);
-            await RunBrowserAsync(scenario.Host, mount, width, height, caseId,
+            await RunBrowserAsync(scenario.Host, width, height, caseId,
                 (broker.AccountId, broker.MembershipId, broker.OrganizationId),
                 (assessor.AccountId, assessor.MembershipId, assessor.OrganizationId),
                 (foreign.AccountId, foreign.MembershipId, foreign.OrganizationId));
         }
     }
 
-    private static async Task RunBrowserAsync(ApiTestHost host, string mount, int width, int height, Guid caseId,
+    private static async Task RunBrowserAsync(ApiTestHost host, int width, int height, Guid caseId,
         (Guid Account, Guid Membership, Guid Organization) broker,
         (Guid Account, Guid Membership, Guid Organization) assessor,
         (Guid Account, Guid Membership, Guid Organization) foreign)
     {
+        string mount = host.MountPath;
         async Task<object[]> SessionAsync((Guid Account, Guid Membership, Guid Organization) actor)
         {
             CookieContainer session = new();

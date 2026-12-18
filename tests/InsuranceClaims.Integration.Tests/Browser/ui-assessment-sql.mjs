@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { chromium } from 'playwright';
+import { assessmentReadiness, expectResponse, openBrokerAssessment, verifyBrowserSession } from './assessment-navigation.mjs';
+import { observeJourney } from './journey-observation.mjs';
 
 const input = createInterface({ input: process.stdin });
 const { origin, pin, mount, width, height, caseId, broker, assessor, foreign } =
@@ -9,17 +11,26 @@ const { origin, pin, mount, width, height, caseId, broker, assessor, foreign } =
 input.close();
 const root = origin + mount;
 const casePath = '/cases/' + caseId;
-const browser = await chromium.launch({
-    executablePath: process.env.IC_TEST_CHROME || undefined,
-    args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`],
-});
-const pageErrors = [];
+const journey = observeJourney({ origin, mount, width, height });
+let browser;
+let activePage;
+let pageErrorCount = 0;
 
 try {
+    browser = await chromium.launch({
+        executablePath: process.env.IC_TEST_CHROME || undefined,
+        args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`],
+    });
+    journey.at('prepare authenticated browser contexts');
     const office = await signedIn(broker);
     const field = await signedIn(assessor);
     const other = await signedIn(foreign);
-    await openBrokerTab(office);
+    at(office, 'open broker assessment', root + casePath);
+    const assessment = await openBrokerAssessment(office, root, casePath, journey);
+    assert.equal(assessment.permissions?.manageOffers === true && assessment.permissions?.reviewReports === true,
+        true, 'broker has current assessment offer and review permissions');
+    await renderWithoutOverflow(office);
+    journey.at('offer the reviewed case');
     await office.locator('#create-assessment-offer').click();
     const [offer] = await Promise.all([
         response(office, '/api' + casePath + '/assessment-offers', 'POST', 201),
@@ -28,6 +39,7 @@ try {
     const { offerId } = await offer.json();
     await office.getByText('اقدام ارزیابی ثبت شد.', { exact: true }).waitFor();
 
+    at(field, 'open assessor queue and accept offer', root + '/assessments');
     await field.goto(root + '/assessments');
     const card = field.locator(`[data-offer="${offerId}"]`);
     const [acceptance] = await Promise.all([
@@ -37,7 +49,8 @@ try {
     const { assignmentId } = await acceptance.json();
     const reportPath = `/api/assignments/${assignmentId}/report`;
     const filesPath = `/api/assignments/${assignmentId}/attachments`;
-    await field.waitForURL(root + '/assessments/' + assignmentId);
+    journey.at('open accepted assignment and upload evidence', root + '/assessments/' + assignmentId);
+    await journey.waitForURL(root + '/assessments/' + assignmentId);
 
     await field.locator('#file-input').setInputFiles({
         name: 'fe-04-synthetic.png', mimeType: 'image/png',
@@ -52,6 +65,7 @@ try {
     await renderWithoutOverflow(field);
     await saveAndSubmit(field, reportPath, 'نسخه اول');
 
+    at(office, 'request correction on submitted version', root + casePath);
     await office.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
     await office.getByRole('button', { name: 'درخواست اصلاح', exact: true }).click();
     await office.locator('#assessment-command-reason').fill('شرح گزارش تکمیل شود.');
@@ -64,10 +78,12 @@ try {
     assert.equal(pinned.documentId, attachmentId);
     assert.ok(pinned.documentVersionId);
 
+    at(field, 'reopen assignment for correction', root + '/assessments/' + assignmentId);
     await field.goto(root + '/assessments/' + assignmentId);
     await field.getByText('دلیل درخواست اصلاح: شرح گزارش تکمیل شود.', { exact: true }).waitFor();
     await saveAndSubmit(field, reportPath, 'نسخه اصلاحی');
 
+    at(office, 'approve second version and verify pinned evidence', root + casePath);
     await office.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
     await office.getByRole('button', { name: 'تأیید نسخه ۲', exact: true }).click();
     const [approval] = await Promise.all([
@@ -79,20 +95,28 @@ try {
     assert.deepEqual(versions.find(version => version.versionNumber === 1).attachmentVersions, [pinned]);
     await renderWithoutOverflow(office);
 
+    at(other, 'verify foreign tenant cannot see the case', root + casePath);
     await Promise.all([
         response(other, '/api' + casePath, 'GET', 404),
         other.goto(root + casePath),
     ]);
     assert.equal(await other.locator('#case-tab-assessment').count(), 0);
+    at(field, 'verify assessor loses access after approval', root + '/assessments/' + assignmentId);
     await Promise.all([
         response(field, reportPath, 'GET', 404),
         field.goto(root + '/assessments/' + assignmentId),
     ]);
     await field.getByRole('alert').waitFor();
     assert.equal(await field.locator('#report-notes').count(), 0);
-    assert.deepEqual(pageErrors, []);
+    assert.equal(pageErrorCount, 0);
+} catch (error) {
+    const diagnostics = journey.failure(error);
+    diagnostics.readiness = await assessmentReadiness(activePage);
+    diagnostics.pageErrorCount = pageErrorCount;
+    console.error(JSON.stringify(diagnostics));
+    process.exitCode = 1;
 } finally {
-    await browser.close();
+    await browser?.close();
 }
 
 async function signedIn(cookies) {
@@ -100,23 +124,26 @@ async function signedIn(cookies) {
     const context = await browser.newContext({ viewport: { width, height } });
     await context.addCookies(cookies.map(cookie => ({ ...cookie, url: origin, secure: true, httpOnly: true })));
     const page = await context.newPage();
-    page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('pageerror', () => pageErrorCount++);
+    at(page, 'initialize the browser session over pinned HTTPS', root + '/api/auth/session');
+    await verifyBrowserSession(page, root);
     return page;
 }
 
-async function openBrokerTab(page) {
-    await page.goto(root + casePath);
-    await page.locator('#case-tab-assessment').click();
+function at(page, step, url) {
+    if (page !== activePage) {
+        activePage = page;
+        journey.attach(page);
+    }
+    journey.at(step, url);
 }
 
-async function response(page, path, method, status) {
-    const answer = await page.waitForResponse(item =>
-        item.url() === root + path && item.request().method() === method);
-    assert.equal(answer.status(), status, method + ' ' + path);
-    return answer;
+function response(page, path, method, status) {
+    return expectResponse(page, root, path, method, status, journey);
 }
 
 async function saveAndSubmit(page, path, notes) {
+    journey.at('save draft and verify exact financial estimate');
     await page.locator('#report-amount').fill('۱۲۳۴۵۱');
     await page.locator('#report-notes').fill(notes);
     const [saved] = await Promise.all([
@@ -125,6 +152,7 @@ async function saveAndSubmit(page, path, notes) {
     ]);
     const body = await saved.json();
     assert.equal(body.versions.find(version => version.state === 'Draft').estimatedFinancialAmountRials, 123451);
+    journey.at('submit the displayed draft version');
     await page.getByRole('button', { name: 'ارسال گزارش برای بررسی', exact: true }).click();
     await Promise.all([
         response(page, path + '/submit', 'POST', 200),

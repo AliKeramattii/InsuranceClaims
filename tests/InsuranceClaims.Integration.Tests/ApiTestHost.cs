@@ -52,6 +52,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
     }
 
     internal Uri Address { get; }
+    internal string MountPath => app.Configuration["TenantRouting:PathBase"] ?? "";
 
     internal string CertificatePin => Convert.ToBase64String(
         SHA256.HashData(certificate.PublicKey.ExportSubjectPublicKeyInfo()));
@@ -253,7 +254,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
         cookies.Add(Address, new Cookie(SessionCookie.Name, ticket, "/") { Secure = true });
 
         HttpClient client = sourceAddress is null ? Anonymous(cookies) : AnonymousFromLoopback(sourceAddress, cookies);
-        await AddCsrfTokenAsync(client);
+        await AddSessionCsrfTokenAsync(client);
         return client;
     }
 
@@ -267,9 +268,12 @@ internal sealed class ApiTestHost : IAsyncDisposable
         app.Services.GetRequiredService<TestSessions>().Items[reference] = (accountId, membershipId, platformGrantId, platformAuthLevel);
         HttpClient client = Anonymous();
         client.DefaultRequestHeaders.Add(TestHeader, reference);
-        await AddCsrfTokenAsync(client);
+        await AddSessionCsrfTokenAsync(client);
         return client;
     }
+
+    private Task AddSessionCsrfTokenAsync(HttpClient client) =>
+        AddCsrfTokenAsync(client, MountPath + "/api/auth/antiforgery");
 
     public async ValueTask DisposeAsync()
     {
