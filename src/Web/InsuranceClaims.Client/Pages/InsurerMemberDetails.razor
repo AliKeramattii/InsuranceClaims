@@ -1,0 +1,7 @@
+@page "/insurer/members/{MembershipId:guid}"
+
+<MemberDetails MembershipId="MembershipId" Insurer="true" />
+
+@code {
+    [Parameter] public Guid MembershipId { get; set; }
+}

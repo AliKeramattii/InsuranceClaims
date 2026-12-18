@@ -16,6 +16,9 @@ internal static class DelegationPermissions
     internal static TenantOperation? Find(string? code, bool insurer) =>
         (insurer ? Insurer : Brokerage).SingleOrDefault(x => x.Code == code);
 
+    internal static IReadOnlyList<string> Codes(bool insurer) =>
+        (insurer ? Insurer : Brokerage).Select(operation => operation.Code).ToArray();
+
     internal static bool AllowsExecution(HeldPermission held) =>
         Brokerage.Concat(Insurer).Any(x => x.Code == held.OperationCode && x.ResourceKind == held.ResourceKind
             && x.RoleTypes.Contains(held.RoleType, StringComparer.Ordinal));

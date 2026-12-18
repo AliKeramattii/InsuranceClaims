@@ -21,6 +21,7 @@ public static class NtfModule
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<ISmsGateway, UnconfiguredSmsGateway>();
+        services.TryAddSingleton<IOptionalNotificationPolicy, UnconfiguredNotificationPolicy>();
         services.TryAddScoped<INotificationSender, NotificationSender>();
         services.AddModuleDbContext<NtfDbContext>(NtfDbContext.TablePrefix);
         services.AddHttpContextAccessor();

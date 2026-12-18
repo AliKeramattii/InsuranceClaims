@@ -14,14 +14,20 @@ internal sealed class UnconfiguredSmsGateway : ISmsGateway
         throw new InvalidOperationException("No SMS provider is configured.");
 }
 
-internal sealed partial class NotificationSender(ISmsGateway gateway, ILogger<NotificationSender> log)
+internal sealed class UnconfiguredNotificationPolicy : IOptionalNotificationPolicy
+{
+    public Task<bool> IsSmsEnabledAsync(Guid organizationId, CancellationToken token) => Task.FromResult(false);
+}
+
+internal sealed partial class NotificationSender(ISmsGateway gateway, IOptionalNotificationPolicy policy, ILogger<NotificationSender> log)
     : INotificationSender
 {
     private static readonly ResourceManager Templates =
         new("InsuranceClaims.Modules.Ntf.Notifications.Templates", typeof(NotificationSender).Assembly);
 
     public async Task<NotificationResult> SendSmsAsync(
-        string mobile, string templateCode, IReadOnlyList<string> values, CancellationToken cancellationToken)
+        string mobile, string templateCode, IReadOnlyList<string> values, CancellationToken cancellationToken,
+        Guid? organizationId = null)
     {
         ArgumentNullException.ThrowIfNull(values);
         if (!IsMobile(mobile))
@@ -38,6 +44,11 @@ internal sealed partial class NotificationSender(ISmsGateway gateway, ILogger<No
         if (!gateway.IsConfigured)
         {
             LogNotConfigured(log, templateCode);
+            return new NotificationResult(NotificationOutcome.NotConfigured);
+        }
+        if (organizationId is not Guid owner || owner == Guid.Empty
+            || !await policy.IsSmsEnabledAsync(owner, cancellationToken))
+        {
             return new NotificationResult(NotificationOutcome.NotConfigured);
         }
 

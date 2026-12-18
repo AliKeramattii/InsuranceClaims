@@ -52,10 +52,13 @@ public sealed class NotificationTests
         }
     }
 
-    private static ServiceProvider Services(ISmsGateway? gateway, LogLines? log = null)
+    private static readonly Guid Organization = Guid.NewGuid();
+
+    private static ServiceProvider Services(ISmsGateway? gateway, LogLines? log = null, bool enabled = true)
     {
         ServiceCollection services = new();
         services.AddLogging(builder => builder.AddProvider(log ?? new LogLines()));
+        services.AddSingleton<IOptionalNotificationPolicy>(new OptionalSms(enabled));
         if (gateway is not null)
         {
             services.AddSingleton(gateway);
@@ -86,7 +89,7 @@ public sealed class NotificationTests
         INotificationSender sender = provider.CreateScope().ServiceProvider.GetRequiredService<INotificationSender>();
 
         NotificationResult result = await sender.SendSmsAsync(
-            Mobile, NotificationTemplates.CaseRegistered, ["۱۲۳"], Cancel);
+            Mobile, NotificationTemplates.CaseRegistered, ["۱۲۳"], Cancel, Organization);
 
         Assert.True(result.Succeeded);
         (string mobile, string text) = Assert.Single(gateway.Sent);
@@ -134,13 +137,33 @@ public sealed class NotificationTests
         INotificationSender sender = provider.CreateScope().ServiceProvider.GetRequiredService<INotificationSender>();
 
         NotificationResult result = await sender.SendSmsAsync(
-            Mobile, NotificationTemplates.CaseRegistered, ["777"], Cancel);
+            Mobile, NotificationTemplates.CaseRegistered, ["777"], Cancel, Organization);
 
         Assert.Equal(NotificationOutcome.Failed, result.Outcome);
         string logged = string.Join('\n', log.Lines);
         Assert.NotEmpty(log.Lines);
         Assert.DoesNotContain(Mobile, logged, StringComparison.Ordinal);
         Assert.DoesNotContain("777", logged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DisabledBusinessSmsDoesNotSendEvenWithAConfiguredProvider()
+    {
+        Capture gateway = new();
+        await using ServiceProvider provider = Services(gateway, enabled: false);
+        using var scope = provider.CreateScope();
+        INotificationSender sender = scope.ServiceProvider.GetRequiredService<INotificationSender>();
+
+        var result = await sender.SendSmsAsync(Mobile, NotificationTemplates.CaseRegistered, ["123"], Cancel, Organization);
+
+        Assert.Equal(NotificationOutcome.NotConfigured, result.Outcome);
+        Assert.Empty(gateway.Sent);
+    }
+
+    private sealed class OptionalSms(bool enabled) : IOptionalNotificationPolicy
+    {
+        public Task<bool> IsSmsEnabledAsync(Guid organizationId, CancellationToken token) =>
+            Task.FromResult(enabled && organizationId == Organization);
     }
 
     [Fact]

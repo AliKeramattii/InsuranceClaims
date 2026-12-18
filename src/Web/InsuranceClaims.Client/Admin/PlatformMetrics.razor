@@ -1,0 +1,39 @@
+@namespace InsuranceClaims.Client.Admin
+@implements IDisposable
+@inject AdminApi Api
+
+@if (metrics is { } report)
+{
+    <section aria-label="خلاصهٔ عملیاتی پرونده‌های پلتفرم">
+        <h2>خلاصهٔ پرونده‌ها</h2>
+        @if (report.Counts.Count == 0)
+        {
+            <p role="status">پرونده‌ای در دامنهٔ این گزارش وجود ندارد.</p>
+        }
+        else
+        {
+            <dl class="figures">
+                @foreach (var entry in report.Counts)
+                {
+                    <div class="figure">
+                        <dt>@CaseLabels.State(entry.State)</dt>
+                        <dd>@PersianDigits.Of(entry.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))</dd>
+                    </div>
+                }
+            </dl>
+        }
+    </section>
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private Metrics? metrics;
+
+    protected override async Task OnInitializedAsync() =>
+        metrics = (await Api.ReadAsync<Metrics>("api/platform/reports/cases?limit=1", lifetime.Token)).Value;
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+
+    private sealed record Metrics(IReadOnlyList<CountByState> Counts);
+    private sealed record CountByState(string State, long Count);
+}

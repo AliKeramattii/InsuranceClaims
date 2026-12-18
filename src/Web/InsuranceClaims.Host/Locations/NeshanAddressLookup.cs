@@ -4,10 +4,14 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Threading.RateLimiting;
 using InsuranceClaims.Modules.Case.Contracts;
+using InsuranceClaims.Modules.Cfg.Contracts;
+using InsuranceClaims.Modules.Iam.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
 
 namespace InsuranceClaims.Host.Locations;
 
-internal sealed class NeshanAddressLookup(HttpClient client, IConfiguration configuration, NeshanRequestBudget budget)
+internal sealed class NeshanAddressLookup(HttpClient client, IConfiguration configuration, NeshanRequestBudget budget,
+    IOptionalFeatures features, ICurrentTenant tenant)
     : ICaseAddressLookup
 {
     internal const string SearchKey = "Neshan:SearchApiKey";
@@ -36,6 +40,11 @@ internal sealed class NeshanAddressLookup(HttpClient client, IConfiguration conf
         Func<JsonElement, AddressLookupResult<T>> parse, CancellationToken token) where T : class
     {
         if (!IsEnabled(configuration) || !budget.IsConfigured || ReadKey(configuration, setting) is not string key)
+        {
+            return new(AddressLookupOutcome.NotConfigured);
+        }
+        if (tenant.Context is not { } current
+            || !await features.IsEnabledAsync(PlatformFeatureActions.InteractiveNeshanMap, current.OrganizationId, token))
         {
             return new(AddressLookupOutcome.NotConfigured);
         }

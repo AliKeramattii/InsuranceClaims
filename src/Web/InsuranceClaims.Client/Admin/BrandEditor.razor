@@ -1,0 +1,232 @@
+@namespace InsuranceClaims.Client.Admin
+@implements IDisposable
+@inject AdminApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<Title Text="برند کارگزاری" />
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else
+{
+    <ProblemAlert Error="error" />
+    @if (reloadRequired || settings is null)
+    {
+        <button type="button" class="button button-secondary" @onclick="LoadAsync">بازخوانی تنظیمات</button>
+    }
+    @if (settings is not null)
+    {
+        <section class="card" aria-label="برند منتشرشده">
+            <h2>برند منتشرشده</h2>
+            @if (settings.Published is { } publication)
+            {
+                <p>نسخهٔ @PersianDigits.Of(publication.Version) · @PersianDate.Of(publication.PublishedAt, Zone.Offset)</p>
+                @Sample(publication.Colors, "نمای رنگ منتشرشده")
+            }
+            else
+            {
+                <p>رنگ‌های پیش‌فرض سامانه فعال‌اند.</p>
+            }
+        </section>
+        @if (CanManage)
+        {
+            <section class="card form form-wide" aria-label="پیش‌نویس برند">
+                <h2>پیش‌نویس برند</h2>
+                <label class="field"><span>رنگ اصلی</span><input class="input" type="color" @bind="primary" disabled="@Locked" /></label>
+                <label class="field"><span>رنگ تأکیدی</span><input class="input" type="color" @bind="accent" disabled="@Locked" /></label>
+                <div class="actions">
+                    <button type="button" class="button" disabled="@Locked" @onclick='() => SelectAsync("draft", "ذخیرهٔ پیش‌نویس")'>ذخیرهٔ پیش‌نویس</button>
+                    @if (settings.Draft is not null && SameDraft)
+                    {
+                        <button type="button" class="button button-secondary" disabled="@Locked" @onclick='() => SelectAsync("preview", "تأیید پیش‌نمایش")'>تأیید پیش‌نمایش</button>
+                    }
+                </div>
+            </section>
+        }
+        @if (settings.Draft is { } draft)
+        {
+            @Sample(draft, "نمای رنگ پیش‌نویس")
+            @if (!settings.DraftReadable)
+            {
+                <p role="status">کنتراست این پیش‌نویس برای انتشار کافی نیست.</p>
+            }
+        }
+        @if (CanPublish)
+        {
+            <div class="actions">
+                @if (settings is { Previewed: true, DraftReadable: true } && SameDraft)
+                {
+                    <button type="button" class="button" disabled="@Locked" @onclick='() => SelectAsync("publish", "انتشار پیش‌نویس")'>انتشار</button>
+                }
+                <button type="button" class="button button-secondary" disabled="@Locked" @onclick='() => SelectAsync("reset", "بازنشانی به رنگ پیش‌فرض")'>بازنشانی</button>
+            </div>
+        }
+        @if (pending is { } action && version is { } tag)
+        {
+            <section class="card" aria-label="@action.Label">
+                <h2>@action.Label</h2>
+                @if (OrganizationId is Guid id)
+                {
+                    <FreshMfaForm @key="action" Action="@(new FreshAction("PlatformOrganization.Brand." + action.Operation, tag, "") { OrganizationId = id })"
+                                  SubmitLabel="@action.Label" Confirmed="ExecuteAsync" Disabled="saving" />
+                }
+                else
+                {
+                    <button type="button" class="button" disabled="@saving" @onclick="() => ExecuteAsync(null)">تأیید</button>
+                }
+                <button type="button" class="button button-secondary" disabled="@saving" @onclick="() => pending = null">انصراف</button>
+            </section>
+        }
+        @if (notice is not null)
+        {
+            <p role="status">@notice</p>
+        }
+        <section aria-label="تاریخچهٔ برند">
+            <h2>تاریخچهٔ انتشار</h2>
+            <ProblemAlert Error="historyError" />
+            @if (history.Count == 0 && historyError is null)
+            {
+                <p>نسخه‌ای برای نمایش وجود ندارد.</p>
+            }
+            @foreach (var entry in history)
+            {
+                <div class="toolbar" @key="entry.Version">
+                    <span>نسخهٔ @PersianDigits.Of(entry.Version) · @PersianDate.Of(entry.PublishedAt, Zone.Offset)</span>
+                    @Sample(entry.Colors, "رنگ نسخه")
+                    @if (CanPublish && settings.Published?.Version != entry.Version)
+                    {
+                        <button type="button" class="button button-secondary" disabled="@Locked"
+                                @onclick='() => SelectAsync($"rollback/{entry.Version}", $"بازگردانی نسخهٔ {PersianDigits.Of(entry.Version)}")'>بازگردانی</button>
+                    }
+                </div>
+            }
+            @if (next is { } cursor)
+            {
+                <button type="button" class="button button-secondary" disabled="@readingHistory" @onclick="() => LoadHistoryAsync(cursor)">نسخه‌های پیشین</button>
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid? OrganizationId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private string Path => OrganizationId is Guid id ? $"api/platform/organizations/{id}/brand" : "api/brand";
+    private bool CanManage => version is not null && (OrganizationId.HasValue || settings?.Actions?.CanManage == true);
+    private bool CanPublish => version is not null && (OrganizationId.HasValue || settings?.Actions?.CanPublish == true);
+    private bool SameDraft => settings?.Draft is not { } value ||
+        (string.Equals(value.PrimaryColor, primary, StringComparison.OrdinalIgnoreCase)
+         && string.Equals(value.AccentColor, accent, StringComparison.OrdinalIgnoreCase));
+    private bool Locked => saving || pending is not null || reloadRequired;
+    private BrandState? settings;
+    private string? version;
+    private string primary = "#222831";
+    private string accent = "#f97316";
+    private List<Published> history = [];
+    private int? next;
+    private BrandCommand? pending;
+    private string? notice;
+    private ApiError? error;
+    private ApiError? historyError;
+    private bool loading;
+    private bool saving;
+    private bool readingHistory;
+    private bool reloadRequired;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        reloadRequired = false;
+        pending = null;
+        await ReadSettingsAsync();
+        history = [];
+        next = null;
+        if (settings is not null) await LoadHistoryAsync(null);
+        loading = false;
+    }
+
+    private async Task ReadSettingsAsync()
+    {
+        var result = await Api.ReadAsync<BrandState>(Path, lifetime.Token);
+        settings = result.Value;
+        version = result.Version;
+        error = result.Error;
+        var colors = settings?.Draft ?? settings?.Published?.Colors;
+        primary = colors?.PrimaryColor.ToLowerInvariant() ?? "#222831";
+        accent = colors?.AccentColor.ToLowerInvariant() ?? "#f97316";
+    }
+
+    private Task SelectAsync(string route, string label)
+    {
+        if (Locked || version is null) return Task.CompletedTask;
+        var operation = route switch { "draft" => "SaveDraft", "preview" => "Preview",
+            "publish" => "Publish", "reset" => "Reset", _ => "Rollback" };
+        pending = new(route, label, operation, route == "draft" ? new Colors(primary, accent) : null);
+        return Task.CompletedTask;
+    }
+
+    private async Task ExecuteAsync(string? code)
+    {
+        if (saving || pending is not { } action || version is not { } tag) return;
+        saving = true;
+        notice = null;
+        try
+        {
+            var result = await Api.WriteAsync<BrandState>(
+                action.Body is null ? HttpMethod.Post : HttpMethod.Put, $"{Path}/{action.Route}", action.Body, tag, code, lifetime.Token);
+            pending = null;
+            error = result.Error;
+            if (result.Error is not null)
+            {
+                reloadRequired = result.Status is System.Net.HttpStatusCode.PreconditionFailed
+                    or System.Net.HttpStatusCode.ServiceUnavailable;
+                if (result.Status is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                {
+                    settings = null;
+                    history = [];
+                }
+                return;
+            }
+
+            await ReadSettingsAsync();
+            notice = "تغییر برند ثبت شد.";
+            if (action.Operation is "Publish" or "Rollback" or "Reset")
+            {
+                history = [];
+                next = null;
+                if (settings is not null) await LoadHistoryAsync(null);
+                if (OrganizationId is null) await Session.RefreshAsync();
+            }
+        }
+        finally { saving = false; }
+    }
+
+    private async Task LoadHistoryAsync(int? cursor)
+    {
+        readingHistory = true;
+        var result = await Api.ReadAsync<History>(Path + (cursor is null ? "/history" : $"/history?beforeVersion={cursor}"), lifetime.Token);
+        historyError = result.Error;
+        if (result.Value is { } page)
+        {
+            history.AddRange(page.Items);
+            next = page.NextBeforeVersion;
+        }
+        readingHistory = false;
+    }
+
+    private static RenderFragment Sample(Colors colors, string label) => @<span class="brand-sample" data-brand
+        style="@BrandSettings.ColorVariables(colors.PrimaryColor, colors.AccentColor)">@label</span>;
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+
+    private sealed record BrandCommand(string Route, string Label, string Operation, Colors? Body);
+    private sealed record Colors(string PrimaryColor, string AccentColor);
+    private sealed record Published(int Version, Colors Colors, DateTimeOffset PublishedAt);
+    private sealed record Capabilities(bool CanManage, bool CanPublish);
+    private sealed record BrandState(Colors? Draft, bool Previewed, bool DraftReadable, Published? Published, Capabilities? Actions);
+    private sealed record History(IReadOnlyList<Published> Items, int? NextBeforeVersion);
+}

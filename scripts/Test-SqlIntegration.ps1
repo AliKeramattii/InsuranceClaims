@@ -8,13 +8,17 @@ param(
     # Folder of a .NET SDK that is not on PATH, for example E:\dotnet403
     [string]$DotnetRoot,
     [switch]$Browser,
-    [switch]$BrowserMount
+    [switch]$BrowserMount,
+    [switch]$FeatureFlags
 )
 
 $ErrorActionPreference = 'Stop'
 
 if ($BrowserMount -and -not $Browser) {
     throw '-BrowserMount requires -Browser.'
+}
+if ($Browser -and $FeatureFlags) {
+    throw 'Select either -Browser or -FeatureFlags per run.'
 }
 
 if (-not $Server) {
@@ -96,6 +100,11 @@ try {
     if ($Browser) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
             '--filter-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
+            '--output', 'Detailed')
+    }
+    if ($FeatureFlags) {
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlPlatformOrganizationTests',
+            '--filter-method', '*OptionalFeatureChangesBindMfaAndVersionAndKeepTenantAudit*',
             '--output', 'Detailed')
     }
     dotnet @testArgs

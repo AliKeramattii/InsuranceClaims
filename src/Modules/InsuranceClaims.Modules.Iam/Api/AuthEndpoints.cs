@@ -317,7 +317,8 @@ internal static class AuthEndpoints
             body.CaseId, body.ReferralId, body.RequestId, body.RelationshipId, body.DiscrepancyId, body.PaymentId,
             platformDelegation ? null : body.OrganizationId, body.DelegationId, body.MembershipId,
         ];
-        if (resourceId is not { } target || target == Guid.Empty || !FreshActionMfa.IsVersionTag(body.Version, body.Operation)
+        if (resourceId is not { } target || (target == Guid.Empty && !PlatformFeatureActions.IsAction(body.Operation))
+            || !FreshActionMfa.IsVersionTag(body.Version, body.Operation)
             || (platformDelegation && (organizationScope is null || organizationScope == Guid.Empty))
             || specifiedTargets.Count(id => id.HasValue) != 1 || body.CaptchaResponse is not { Length: > 0 and <= 4096 })
         {

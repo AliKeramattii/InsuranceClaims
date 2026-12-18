@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Organization Administration and Relationships",
-    "version": "0.14.0",
+    "version": "0.14.1",
     "description": "Brokerage administrators can view and deactivate their brokerage's domain registrations. Registration and activation are deployment commands. Organization-scoped relationship lists describe the current proposal. Platform administration runs on the shared host with a current Platform Super Admin grant and MFA."
   },
   "paths": {
@@ -852,6 +852,7 @@
           "domainId": { "type": "string", "format": "uuid" },
           "hostname": { "type": "string", "description": "Canonical lower-case ASCII DNS name" },
           "isActive": { "type": "boolean" },
+          "canDeactivate": { "type": "boolean", "description": "Current detail response presentation permission, subject to version and authorization on the command." },
           "version": { "type": "string", "description": "Base64url version without ETag quotation marks" }
         }
       },
@@ -898,6 +899,10 @@
           "nextOffset"
         ],
         "properties": {
+          "canApprove": {
+            "type": "boolean",
+            "description": "Current actor's presentation permission. Proposal, side, ETag and fresh MFA are checked again when approving."
+          },
           "items": {
             "type": "array",
             "items": {

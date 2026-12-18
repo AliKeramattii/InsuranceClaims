@@ -1073,3 +1073,22 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     font-weight: var(--weight-bold);
     margin: var(--space-2) 0 0;
 }
+
+.brand-sample {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--size-control);
+    padding-inline: var(--space-3);
+    border-inline-start: var(--space-1) solid var(--brand-accent);
+    border-radius: var(--radius-control);
+    background: var(--brand-primary);
+    color: var(--color-on-dark);
+}
+
+.admin-table td:last-child {
+    white-space: normal;
+}
+
+.admin-table .toolbar {
+    margin-block: 0;
+}

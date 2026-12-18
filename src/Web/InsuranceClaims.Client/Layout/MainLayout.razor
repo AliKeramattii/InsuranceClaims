@@ -37,6 +37,11 @@
                         </button>
                         <span class="topbar-brand"><BrandMark /></span>
                         <div class="topbar-user">
+                            @if (context.User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is "Password" or "Mfa")
+                            {
+                                <a class="icon-button" href="administration" aria-label="مدیریت سازمان و پلتفرم"><Icon Name="IconName.Lock" /></a>
+                            }
+                            <a class="icon-button" href="account" aria-label="حساب و نشست"><Icon Name="IconName.Settings" /></a>
                             @if (organization is not null)
                             {
                                 <span class="organization">@UiText.Organization: <bdi>@organization</bdi></span>

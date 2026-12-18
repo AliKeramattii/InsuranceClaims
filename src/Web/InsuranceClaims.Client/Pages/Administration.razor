@@ -1,0 +1,76 @@
+@page "/administration"
+@page "/administration/{Section}"
+@page "/administration/{Section}/{Id:guid}"
+@using InsuranceClaims.Client.Admin
+@implements IDisposable
+@inject AdminApi Api
+
+@if (Section is null)
+{
+    <Title Text="مدیریت سازمان و پلتفرم" />
+    @if (loading)
+    {
+        <LoadingSkeleton InApplication="true" />
+    }
+    else if (available.Length == 0)
+    {
+        <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.AccessDenied" Role="alert" />
+        <button class="button button-secondary" type="button" @onclick="LoadAsync">@UiText.Retry</button>
+    }
+    else
+    {
+        <nav class="toolbar" aria-label="بخش‌های مدیریتی">
+            @foreach (var link in available)
+            {
+                <a class="button button-secondary" href="@link.Path">@link.Label</a>
+            }
+        </nav>
+    }
+}
+else if (TenantScreens.Find(Section, Id) is { } screen)
+{
+    <a href="administration">بازگشت به مدیریت</a>
+    @if (Section == "domains")
+    {
+        <p class="field-hint">ثبت و فعال‌سازی دامنه با فرمان محلی استقرار و تأیید HTTPS انجام می‌شود.</p>
+    }
+    <AdminDirectory @key="(Section, Id)" Screen="screen" />
+}
+else
+{
+    <StatePanel Icon="IconName.Lock" Heading="نمای مدیریتی در دسترس نیست" Text="بخش مورد نظر را از منوی مدیریت باز کنید." Role="alert" />
+}
+
+@code {
+    [Parameter] public string? Section { get; set; }
+    [Parameter] public Guid? Id { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private AdminLink[] available = [];
+    private bool loading;
+    private static readonly (string Api, AdminLink Link)[] Entries =
+    [
+        ("api/platform/organizations", new("ادارهٔ پلتفرم", "platform")),
+        ("api/members?pageSize=1", new("اعضای کارگزاری", "members")),
+        ("api/insurer/members?pageSize=1", new("اعضای شرکت بیمه", "insurer/members")),
+        ("api/organization/domains?limit=1", new("دامنه‌های کارگزاری", "administration/domains")),
+        ("api/brand", new("تنظیمات برند", "settings")),
+        ("api/organization/delegations", new("تفویض اختیار کارگزاری", "administration/brokerage-delegations")),
+        ("api/insurer/organization-delegations", new("تفویض اختیار بیمه‌گر", "administration/insurer-delegations")),
+        ("api/organization/relationships?limit=1", new("روابط کارگزاری", "administration/brokerage-relationships")),
+        ("api/insurer/organization-relationships?limit=1", new("روابط بیمه‌گر", "administration/insurer-relationships")),
+    ];
+
+    protected override Task OnParametersSetAsync() => Section is null ? LoadAsync() : Task.CompletedTask;
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        available = [];
+        var results = await Task.WhenAll(Entries.Select(async entry => (
+            entry.Link, Allowed: await Api.CanReadAsync(entry.Api, lifetime.Token))));
+        available = [.. results.Where(x => x.Allowed).Select(x => x.Link)];
+        loading = false;
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

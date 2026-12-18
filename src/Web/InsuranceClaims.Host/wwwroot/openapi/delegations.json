@@ -1,6 +1,6 @@
 {
   "openapi": "3.1.0",
-  "info": {"title":"Organization Authority Delegation","version":"0.2.0","description":"Delegations apply to one operation, a current membership role, and one organization. An organizational grant must use an explicit platform-issued ceiling for the same operation. Only an execution permission can be granted from a ceiling. Member.Read, Member.Manage and Role.Assign in this delegation API apply to InsuranceCompanyAdmin for the selected insurer. Existing resource checks and business rules still apply."},
+  "info": {"title":"Organization Authority Delegation","version":"0.2.1","description":"Delegations apply to one operation, a current membership role, and one organization. An organizational grant must use an explicit platform-issued ceiling for the same operation. Only an execution permission can be granted from a ceiling. Member.Read, Member.Manage and Role.Assign in this delegation API apply to InsuranceCompanyAdmin for the selected insurer. Existing resource checks and business rules still apply."},
   "paths": {
     "/api/organization/delegations": {
       "get": {
@@ -286,6 +286,14 @@
           },
           "isEffective": {
             "type": "boolean"
+          },
+          "canSubdelegate": {
+            "type": "boolean",
+            "description": "In the detail response, indicates that the current actor holds this active organizational ceiling."
+          },
+          "canRevoke": {
+            "type": "boolean",
+            "description": "In the detail response, indicates that the current actor can request revocation, subject to fresh MFA and version checks."
           }
         }
       },
@@ -296,6 +304,11 @@
           "nextPage"
         ],
         "properties": {
+          "grantableOperations": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Approved operations for a platform grant in the selected organization. Organizational grants use the current actor's active ceiling instead."
+          },
           "items": {
             "type": "array",
             "maxItems": 50,

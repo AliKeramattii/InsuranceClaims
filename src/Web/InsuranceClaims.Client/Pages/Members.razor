@@ -4,7 +4,7 @@
 @inject MemberApi Api
 @inject NavigationManager Navigation
 
-<Title Text="@MemberText.Get("Members")" />
+<Title Text="@Heading" />
 
 @if (loading)
 {
@@ -41,7 +41,7 @@ else if (members is not null)
                         <span id="member-login-error" class="field-error" role="alert">@MemberText.Get("InvalidLogin")</span>
                     }
                 </div>
-                <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Disabled="saving"
+                <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Disabled="saving" Options="RoleOptions"
                              DescribedBy="@(rolesInvalid ? "member-roles-error" : null)" />
                 @if (rolesInvalid)
                 {
@@ -64,7 +64,7 @@ else if (members is not null)
     {
         <div class="table-wrap">
             <table class="table">
-                <caption class="visually-hidden">@MemberText.Get("Members")</caption>
+                <caption class="visually-hidden">@Heading</caption>
                 <thead>
                     <tr>
                         <th scope="col">@MemberText.Get("Login")</th>
@@ -80,7 +80,7 @@ else if (members is not null)
                             <td><bdi>@(member.LoginIdentifier ?? UiText.ValueUnset)</bdi></td>
                             <td>@MemberText.State(member.State)</td>
                             <td>@MemberText.Roles(member.Roles)</td>
-                            <td><a href="members/@member.MembershipId">@MemberText.Get("Detail")</a></td>
+                            <td><a href="@($"{Route}/{member.MembershipId}")">@MemberText.Get("Detail")</a></td>
                         </tr>
                     }
                 </tbody>
@@ -88,12 +88,16 @@ else if (members is not null)
         </div>
     }
 
-    <Pagination Label="@MemberText.Get("Members")" Position="@PageLabel(members)" Page="members.Page"
+    <Pagination Label="@Heading" Position="@PageLabel(members)" Page="members.Page"
                 HasNext="members.HasNext" Busy="saving" PreviousId="previous-members" NextId="next-members"
                 PageChanged="LoadAsync" />
 }
 
 @code {
+    [Parameter] public bool Insurer { get; set; }
+    private string Heading => Insurer ? "اعضای شرکت بیمه" : MemberText.Get("Members");
+    private string Route => Insurer ? "insurer/members" : "members";
+    private IReadOnlyList<string> RoleOptions => Insurer ? MemberText.InsurerRoles : MemberText.AssignableRoles;
     private readonly CancellationTokenSource lifetime = new();
     private MemberPage? members;
     private ApiError? listError;
@@ -121,7 +125,7 @@ else if (members is not null)
 
         requestedPage = page;
         loading = true;
-        MemberResult<MemberPage> result = await Api.ListAsync(page, lifetime.Token);
+        MemberResult<MemberPage> result = await Api.ListAsync(page, lifetime.Token, Insurer);
         members = result.Value;
         listError = result.Error;
         if (members?.CanAdd != true)
@@ -157,12 +161,12 @@ else if (members is not null)
         }
 
         saving = true;
-        MemberResult<MemberDetail> result = await Api.AddAsync(normalized, roles, idempotencyKey, lifetime.Token);
+        MemberResult<MemberDetail> result = await Api.AddAsync(normalized, roles, idempotencyKey, lifetime.Token, Insurer);
         saving = false;
         addError = result.Error;
         if (result.Value is MemberDetail member)
         {
-            Navigation.NavigateTo($"members/{member.MembershipId}");
+            Navigation.NavigateTo($"{Route}/{member.MembershipId}");
         }
     }
 

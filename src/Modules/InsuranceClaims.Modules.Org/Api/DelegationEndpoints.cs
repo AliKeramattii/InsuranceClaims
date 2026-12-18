@@ -55,7 +55,12 @@ internal static class DelegationEndpoints
         await audit.RecordDisclosureAsync(new AuditEffect("OrganizationDelegation.List", actor.AccountId, actor.TenantId,
             ActingOrganization(actor), "Organization", actor.OrganizationId), token);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { items = rows.Take(PageSize).Select(x => x.Detail), nextPage = rows.Count > PageSize ? (page ?? 1) + 1 : (int?)null });
+        return Results.Ok(new
+        {
+            items = rows.Take(PageSize).Select(x => x.Detail),
+            nextPage = rows.Count > PageSize ? (page ?? 1) + 1 : (int?)null,
+            grantableOperations = actor.PlatformGrantId.HasValue ? DelegationPermissions.Codes(actor.Insurer) : [],
+        });
     }
 
     private static async Task<IResult> GetAsync(Guid delegationId, HttpContext http, OrgDbContext database,
@@ -69,7 +74,14 @@ internal static class DelegationEndpoints
         }
 
         await audit.RecordDisclosureAsync(Effect("OrganizationDelegation.Read", actor, delegationId, view.RowVersion), token);
-        return Respond(http, view);
+        bool platform = actor.PlatformGrantId.HasValue;
+        var detail = view.Detail with
+        {
+            CanSubdelegate = !platform && await SourceAsync(database, actor, delegationId, clock.GetUtcNow(), token) is not null,
+            CanRevoke = !view.Detail.RevokedAt.HasValue && (platform || (view.Detail.SourceDelegationId is Guid source
+                && await SourceAsync(database, actor, source, clock.GetUtcNow(), token) is not null)),
+        };
+        return Respond(http, new DelegationView(detail, view.RowVersion));
     }
 
     private static async Task<IResult> GrantAsync(Guid delegationId, GrantDelegation request, HttpContext http,
@@ -343,6 +355,8 @@ internal sealed record DelegationDetail
     public DateTimeOffset EffectiveUntil { get; init; }
     public DateTimeOffset? RevokedAt { get; init; }
     public bool IsEffective { get; init; }
+    public bool CanSubdelegate { get; init; }
+    public bool CanRevoke { get; init; }
 }
 
 internal sealed class DelegationView

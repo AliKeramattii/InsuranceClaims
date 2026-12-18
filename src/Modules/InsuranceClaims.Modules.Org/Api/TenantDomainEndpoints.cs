@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -46,7 +47,7 @@ internal static class TenantDomainEndpoints
     }
 
     private static async Task<IResult> GetAsync(Guid domainId, HttpContext http, ICurrentTenant tenant,
-        OrgDbContext database, IDisclosureAudit audit, CancellationToken token)
+        OrgDbContext database, IDisclosureAudit audit, IAuthorizationService authorization, CancellationToken token)
     {
         TenantContext actor = tenant.Context!;
         TenantDomain? domain = await database.TenantDomains.AsNoTracking()
@@ -56,7 +57,9 @@ internal static class TenantDomainEndpoints
             return UnavailableResource();
         }
 
-        DomainResponse response = Describe(domain);
+        bool canDeactivate = domain.IsActive && (await authorization.AuthorizeAsync(http.User, http,
+            [new TenantPermissionRequirement(TenantOperations.ManageDomains)])).Succeeded;
+        DomainResponse response = Describe(domain) with { CanDeactivate = canDeactivate };
         await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadDomains.Code, actor.AccountId,
             actor.TenantId, actor.OrganizationId, ResourceKind, domain.DomainId)
         {
@@ -132,6 +135,6 @@ internal static class TenantDomainEndpoints
 
     private static ApiProblem UnavailableResource() => new(StatusCodes.Status404NotFound, "resource_unavailable");
 
-    private sealed record DomainResponse(Guid DomainId, string Hostname, bool IsActive, string Version);
+    private sealed record DomainResponse(Guid DomainId, string Hostname, bool IsActive, string Version, bool CanDeactivate = false);
     private sealed record DomainPage(DomainResponse[] Items, int? NextOffset);
 }

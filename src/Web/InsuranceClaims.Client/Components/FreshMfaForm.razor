@@ -1,0 +1,100 @@
+@implements IDisposable
+@inject AuthApi Api
+
+<div class="form form-wide">
+    <ProblemAlert Error="error" />
+    @if (expires is null)
+    {
+        <label class="field">
+            <span>پاسخ بررسی امنیتی برای احراز دوباره</span>
+            <input class="input" type="text" dir="ltr" maxlength="4096" autocomplete="off" @bind="captcha"
+                   @bind:event="oninput" readonly="@(busy || Disabled)" />
+        </label>
+        <button type="button" class="button button-secondary" disabled="@(busy || Disabled || string.IsNullOrWhiteSpace(captcha))"
+                @onclick="RequestAsync">دریافت کد اقدام</button>
+    }
+    else
+    {
+        <label class="field">
+            <span>کد شش‌رقمی این اقدام</span>
+            <input class="input" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code"
+                   maxlength="6" @bind="code" @bind:event="oninput" readonly="@(busy || Disabled)" />
+        </label>
+        <div class="actions">
+            <button type="button" class="button" disabled="@(busy || Disabled || code.Length != 6)" @onclick="SubmitAsync">
+                @SubmitLabel
+            </button>
+            <button type="button" class="button button-secondary" disabled="@(busy || Disabled)" @onclick="Clear">
+                درخواست کد تازه
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FreshAction Action { get; set; } = default!;
+    [Parameter, EditorRequired] public string SubmitLabel { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<string> Confirmed { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private string captcha = "";
+    private string code = "";
+    private DateTimeOffset? expires;
+    private bool busy;
+    private ApiError? error;
+
+    private async Task RequestAsync()
+    {
+        if (busy || Disabled || string.IsNullOrWhiteSpace(captcha)) return;
+        busy = true;
+        error = null;
+        try
+        {
+            (expires, error) = await Api.StartFreshActionAsync(Action with { CaptchaResponse = captcha.Trim() }, lifetime.Token);
+        }
+        finally
+        {
+            captcha = "";
+            busy = false;
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy || Disabled || expires is null) return;
+        if (expires <= DateTimeOffset.UtcNow)
+        {
+            Clear();
+            error = new ApiError("fresh_mfa_required");
+            return;
+        }
+
+        string digits = PersianDigits.ToAscii(code);
+        if (digits.Length != 6 || !digits.All(char.IsAsciiDigit))
+        {
+            error = new ApiError("invalid_request");
+            return;
+        }
+
+        Clear();
+        busy = true;
+        try
+        {
+            await Confirmed.InvokeAsync(digits);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Clear()
+    {
+        expires = null;
+        code = "";
+        error = null;
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

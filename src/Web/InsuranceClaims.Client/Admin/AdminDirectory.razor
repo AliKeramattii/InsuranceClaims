@@ -1,0 +1,182 @@
+@namespace InsuranceClaims.Client.Admin
+@using System.Text.Json
+@implements IDisposable
+@inject AdminApi Api
+@inject TimeZoneService Zone
+
+<Title Text="@Screen.Title" />
+<ProblemAlert Error="commandError" />
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (result is { Error: { } error })
+{
+    <ProblemAlert Error="@error" />
+    <button type="button" class="button button-secondary" @onclick="ReloadAsync">@UiText.Retry</button>
+}
+else if (result is { } response && response.Value.ValueKind == JsonValueKind.Object)
+{
+    @if (Screen.Links.Length != 0)
+    {
+        <nav class="toolbar" aria-label="@Screen.Title">
+            @foreach (var link in Screen.Links)
+            {
+                <a class="button button-secondary" href="@link.Path">@link.Label</a>
+            }
+        </nav>
+    }
+    @if (Screen.HeaderCommands?.Invoke(response.Value, response.Version) is { Length: > 0 } header)
+    {
+        <AdminCommands Commands="header" Changed="RefreshAfterCommandAsync" />
+    }
+    @if (Screen.Single)
+    {
+        <dl class="member-facts">
+            @foreach (var column in Screen.Columns)
+            {
+                <dt>@column.Label</dt>
+                <dd><bdi>@Display(response.Value.At(column.Key))</bdi></dd>
+            }
+        </dl>
+        @RowActions(response.Value, response.Value, response.Version)
+    }
+    else if (Rows.Length == 0)
+    {
+        <StatePanel Icon="IconName.Folder" Heading="@UiText.EmptyTitle" Text="فهرست این بخش خالی است." />
+    }
+    else
+    {
+        <div class="table-wrap" role="region" aria-label="@Screen.Title" tabindex="0">
+            <table class="table admin-table">
+                <caption class="visually-hidden">@Screen.Title</caption>
+                <thead><tr>
+                    @foreach (var column in Screen.Columns)
+                    {
+                        <th scope="col">@column.Label</th>
+                    }
+                    @if (HasActions) { <th scope="col">عملیات</th> }
+                </tr></thead>
+                <tbody>
+                    @foreach (var row in Rows)
+                    {
+                        <tr>
+                            @foreach (var column in Screen.Columns)
+                            {
+                                <td><bdi>@Display(row.At(column.Key))</bdi></td>
+                            }
+                            @if (HasActions) { <td>@RowActions(row, response.Value, null)</td> }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <Pagination Label="@Screen.Title" Position="@($"صفحهٔ {PersianDigits.Of(previous.Count + 1)}")"
+                Page="@(previous.Count + 1)" HasNext="@(Next is not null)" Busy="loading" PageChanged="ChangePageAsync" />
+}
+
+@code {
+    [Parameter, EditorRequired] public AdminScreen Screen { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private AdminResult<JsonElement>? result;
+    private ApiError? commandError;
+    private JsonElement[] Rows { get; set; } = [];
+    private bool loading;
+    private int? cursor;
+    private readonly Stack<int?> previous = new();
+    private bool HasActions => Screen.RowLinks is not null || Screen.Commands is not null;
+    private int? Next => result?.Value.Number(Screen.Next);
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private Task RefreshAfterCommandAsync(ApiError? error)
+    {
+        commandError = error;
+        return ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        loading = true;
+        Rows = [];
+        var path = Screen.Path;
+        if (cursor is int value)
+        {
+            path += $"{(path.Contains('?') ? '&' : '?')}{Screen.Cursor}={value}";
+        }
+        result = await Api.ReadAsync<JsonElement>(path, lifetime.Token);
+        if (result.Value.At(Screen.Items) is { ValueKind: JsonValueKind.Array } items)
+        {
+            Rows = [.. items.EnumerateArray()];
+        }
+        loading = false;
+    }
+
+    private Task ChangePageAsync(int page)
+    {
+        if (loading) return Task.CompletedTask;
+        if (page <= previous.Count && previous.TryPop(out int? prior))
+        {
+            cursor = prior;
+        }
+        else if (Next is int next)
+        {
+            previous.Push(cursor);
+            cursor = next;
+        }
+        else return Task.CompletedTask;
+        return ReloadAsync();
+    }
+
+    private RenderFragment RowActions(JsonElement row, JsonElement document, string? tag) =>
+        @<div class="toolbar">
+            @foreach (var link in Screen.RowLinks?.Invoke(row) ?? [])
+            {
+                <a class="button button-secondary" href="@link.Path">@link.Label</a>
+            }
+            @if (Screen.Commands?.Invoke(row, document, tag) is { Length: > 0 } commands)
+            {
+                <AdminCommands Commands="commands" Changed="RefreshAfterCommandAsync" />
+            }
+        </div>;
+
+    private string Display(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.True => "بله",
+        JsonValueKind.False => "خیر",
+        JsonValueKind.Number => PersianDigits.Of(value.ToString()),
+        JsonValueKind.String when value.TryGetDateTimeOffset(out DateTimeOffset moment) => PersianDate.Of(moment, Zone.Offset),
+        JsonValueKind.String => Translate(value.GetString()),
+        JsonValueKind.Array => string.Join("، ", value.EnumerateArray().Select(Display)),
+        _ => UiText.ValueUnset,
+    };
+
+    private static string Translate(string? value) => FeatureScreens.Label(value) ?? (value switch
+    {
+        "Brokerage" => "کارگزاری",
+        "InsuranceCompany" => "شرکت بیمه",
+        "Active" => "فعال",
+        "Inactive" or "Deactivated" => "غیرفعال",
+        "Suspended" => "تعلیق‌شده",
+        "Pending" => "در انتظار",
+        "Approved" => "تأییدشده",
+        "Rejected" => "ردشده",
+        "Revoked" => "لغوشده",
+        "Commercial" => "تجاری",
+        "Security" => "امنیتی",
+        "Rollout" => "عرضهٔ مرحله‌ای",
+        "Operational" => "عملیاتی",
+        "Policy" => "سیاستی",
+        "PlatformSuperAdmin" => "مدیر سراسری",
+        "InsuranceClaimsOperator" => "کارشناس خسارت بیمه‌گر",
+        "InsuranceCompanyAdmin" => "مدیر شرکت بیمه",
+        "BrokerageAdmin" => "مدیر کارگزاری",
+        "Assessor" => "ارزیاب",
+        "Broker" => "کارگزار",
+        "Operator" => "اپراتور",
+        _ => value ?? UiText.ValueUnset,
+    });
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

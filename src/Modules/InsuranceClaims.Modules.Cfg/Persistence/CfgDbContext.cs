@@ -11,6 +11,7 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
 
     public DbSet<BrandProfile> Profiles => Set<BrandProfile>();
     public DbSet<BrandPublication> Publications => Set<BrandPublication>();
+    public DbSet<FeatureRevision> FeatureRevisions => Set<FeatureRevision>();
 
     private Guid? BrandTenantId { get; init; }
     private Guid? CurrentTenantId => BrandTenantId ?? currentTenant?.Context?.TenantId;
@@ -39,6 +40,10 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
         if (ChangeTracker.Entries<BrandPublication>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Brand publication history is append-only.");
+        }
+        if (ChangeTracker.Entries<FeatureRevision>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Feature history is append-only.");
         }
     }
 
@@ -78,6 +83,19 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
                     OR ([Action] = 'Rollback' AND [RestoredVersion] IS NOT NULL
                         AND [RestoredVersion] > 0 AND [RestoredVersion] < [Version])
                     """);
+            });
+        });
+
+        modelBuilder.Entity<FeatureRevision>(revision =>
+        {
+            revision.HasKey(x => new { x.ScopeId, x.Feature, x.Revision });
+            revision.Property(x => x.Feature).IsCode(32);
+            revision.Property(x => x.Reason).IsCode(32);
+            revision.Property(x => x.RowVersion).IsRowVersion();
+            revision.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Cfg_FeatureRevision_Revision", "[Revision] > 0 AND [RegistryVersion] > 0");
+                t.HasCheckConstraint("CK_Cfg_FeatureRevision_Scope", "[Enabled] IS NOT NULL OR [ScopeId] <> '00000000-0000-0000-0000-000000000000'");
             });
         });
 

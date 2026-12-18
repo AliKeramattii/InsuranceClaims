@@ -65,17 +65,64 @@ try {
         await page.waitForFunction(() => document.querySelector('.brand-logo')?.naturalWidth > 0);
         await page.screenshot({ path: join(output, `${mount ? 'mounted' : 'root'}-${width}x${height}.png`), animations: 'disabled' });
 
+        await page.goto(shared.origin + mount + '/b/test-a/sign-in?personal=true');
+        await page.waitForSelector('#personal-mobile');
+        assert.equal(await page.locator('#personal-mobile').evaluate(el => getComputedStyle(el).direction), 'ltr');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+        await page.screenshot({ path: join(output, `personal-${mount ? 'mounted' : 'root'}-${width}x${height}.png`), animations: 'disabled' });
+
         await page.goto(dedicated.origin + mount + '/cases/review');
         await page.waitForURL(url => url.origin === dedicated.origin && url.pathname === mount + '/sign-in');
         await page.waitForSelector('#credentials-form');
         await page.waitForFunction(() => document.querySelector('.brand-logo')?.naturalWidth > 0);
         assert.match(await page.locator('.signin').getAttribute('style'), /--brand-primary:#0B3D4A/i);
         assert.deepEqual(failures, [], `Viewport ${width}×${height}`);
+        await verifyPlatformPresentation(page, width, height);
+        assert.deepEqual(failures, [], `Platform presentation at ${width}x${height}`);
         await page.close();
     }
     console.log(`PASS ${mount || '/'} on Chromium ${browser.version()} at 360×800, 390×844, 768×1024 and 1440×1024`);
 } finally {
     await browser.close();
+}
+
+async function verifyPlatformPresentation(page, width, height) {
+    // Supply read-only samples for layout checks. Server authorization is verified separately.
+    const root = shared.origin + mount;
+    const scope = '00000000-0000-0000-0000-000000000000';
+    const section = `/platform/features/${scope}`;
+    const feature = 'ExcelReportExport';
+    const items = ['InteractiveNeshanMap', 'SmsNotifications', feature, 'PdfReportExport', 'AdvancedDashboards']
+        .map(feature => ({ feature, configured: false, effective: false, ready: false, revision: 0 }));
+    const answers = [
+        ['/api/auth/session', { authLevel: 'Mfa', organizationName: null, brand: null }],
+        ['/api/cases?limit=1', { items: [] }],
+        ['/api/members?pageSize=1', { items: [] }],
+        [`/api/platform/feature-flags/${scope}`, { registryVersion: 1, items }],
+        [`/api/platform/feature-flags/${scope}/${feature}`, items.find(item => item.feature === feature)],
+    ];
+    for (const [path, json] of answers) {
+        await page.route(url => url.href === root + path, route => {
+            assert.equal(route.request().method(), 'GET');
+            return route.fulfill({ json, headers: { etag: '"0"' } });
+        });
+    }
+
+    await page.goto(root + section);
+    const rows = page.locator('.admin-table tbody tr');
+    await rows.nth(4).waitFor();
+    assert.equal(await rows.count(), 5);
+    assert.ok(await page.evaluate(async () => {
+        await document.fonts.ready;
+        return document.documentElement.dir === 'rtl'
+            && document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+    }));
+    await page.screenshot({ path: join(output, `features-${mount ? 'mounted' : 'root'}-${width}x${height}.png`), animations: 'disabled' });
+    await rows.nth(2).getByRole('link').click();
+    await page.waitForURL(url => url.pathname === mount + section + '/' + feature, { waitUntil: 'commit' });
+    await page.getByRole('button', { name: 'ثبت تنظیم قابلیت' }).click();
+    await page.locator('option[value="off"]').waitFor({ state: 'attached' });
+    assert.equal(await page.locator('option[value="on"]').count(), 0);
 }
 
 async function verifyInteractiveRedirectBeforeLoad() {

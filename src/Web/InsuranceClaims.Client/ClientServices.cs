@@ -10,6 +10,7 @@ public static class ClientServices
     public static IServiceCollection AddInsuranceClaimsClient(this IServiceCollection services)
     {
         services.AddScoped<AuthApi>();
+        services.AddScoped<InsuranceClaims.Client.Admin.AdminApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.CaseApi>();
         services.AddScoped<InsuranceClaims.Client.Review.CaseReviewApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.AttachmentApi>();

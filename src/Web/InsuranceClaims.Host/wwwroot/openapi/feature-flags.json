@@ -1,0 +1,110 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Optional Feature Registry",
+    "version": "0.1.0",
+    "description": "Closed V1 optional registry. All entries default off. Only a current shared-host Platform Super Admin MFA session may read or change settings. The empty organization ID selects the platform default. An explicit brokerage setting takes precedence over the default. Runtime readiness and protected-operation authorization are independently enforced. Re-enabling a feature does not dispatch or replay past work."
+  },
+  "paths": {
+    "/api/platform/feature-flags/{organizationId}": {
+      "get": {
+        "operationId": "ListPlatformFeatureFlags",
+        "parameters": [{ "$ref": "#/components/parameters/Organization" }],
+        "responses": {
+          "200": { "description": "Fixed registry and the current scope setting for each item", "content": { "application/json": {
+            "schema": { "type": "object", "required": ["registryVersion", "items"], "properties": {
+              "registryVersion": { "const": 1 }, "items": { "type": "array", "items": { "$ref": "#/components/schemas/Setting" } }
+            } }
+          } } },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }, "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/platform/feature-flags/{organizationId}/{feature}": {
+      "get": {
+        "operationId": "GetPlatformFeatureFlag",
+        "parameters": [{ "$ref": "#/components/parameters/Organization" }, { "$ref": "#/components/parameters/Feature" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Setting" }, "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" }, "404": { "$ref": "#/components/responses/Problem" },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "put": {
+        "operationId": "SetPlatformFeatureFlag",
+        "description": "Appends a decision. Issue fresh MFA with operation PlatformFeature.Set.<feature>, organizationId and the strong ETag. Turning a feature on fails while its independent prerequisites are unavailable. A null value means inherit and is accepted only for a brokerage.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Organization" }, { "$ref": "#/components/parameters/Feature" },
+          { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["enabled", "decisionReference", "reason"], "properties": {
+            "enabled": { "type": ["boolean", "null"] }, "decisionReference": { "type": "string", "format": "uuid" },
+            "reason": { "enum": ["Rollout", "Operational", "Policy"] }
+          }
+        } } } },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Setting" }, "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }, "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" }, "428": { "$ref": "#/components/responses/Problem" },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/platform/feature-flags/{organizationId}/{feature}/history": {
+      "get": {
+        "operationId": "ListPlatformFeatureFlagHistory",
+        "parameters": [
+          { "$ref": "#/components/parameters/Organization" }, { "$ref": "#/components/parameters/Feature" },
+          { "name": "beforeVersion", "in": "query", "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Append-only decisions in descending revision order", "content": { "application/json": {
+            "schema": { "type": "object", "required": ["items", "nextBeforeVersion"], "properties": {
+              "nextBeforeVersion": { "type": ["integer", "null"] }, "items": { "type": "array", "maxItems": 50,
+                "items": { "$ref": "#/components/schemas/Revision" } }
+            } }
+          } } },
+          "400": { "$ref": "#/components/responses/Problem" }, "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" }, "404": { "$ref": "#/components/responses/Problem" },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Organization": { "name": "organizationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "Feature": { "name": "feature", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Feature" } }
+    },
+    "responses": {
+      "Setting": { "description": "The current setting for the requested scope and its strong ETag", "headers": {
+        "ETag": { "schema": { "type": "string" } }
+      }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Setting" } } } },
+      "Problem": { "description": "Problem Details without private request values", "content": {
+        "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
+      } }
+    },
+    "schemas": {
+      "Feature": { "enum": ["InteractiveNeshanMap", "SmsNotifications", "ExcelReportExport", "PdfReportExport", "AdvancedDashboards"] },
+      "Setting": { "type": "object", "required": ["feature", "configured", "effective", "ready", "revision"], "properties": {
+        "feature": { "$ref": "#/components/schemas/Feature" }, "configured": { "type": ["boolean", "null"] },
+        "effective": { "type": "boolean" }, "ready": { "type": "boolean" }, "revision": { "type": "integer", "minimum": 0 }
+      } },
+      "Revision": { "type": "object", "required": ["revision", "registryVersion", "enabled", "previousValue", "actorAccountId", "decisionReference", "reason", "effectiveAt"], "properties": {
+        "revision": { "type": "integer" }, "registryVersion": { "type": "integer" },
+        "enabled": { "type": ["boolean", "null"] }, "previousValue": { "type": ["boolean", "null"] },
+        "actorAccountId": { "type": "string", "format": "uuid" }, "decisionReference": { "type": "string", "format": "uuid" },
+        "reason": { "enum": ["Rollout", "Operational", "Policy"] }, "effectiveAt": { "type": "string", "format": "date-time" }
+      } },
+      "Problem": { "type": "object", "required": ["type", "title", "status", "code", "traceId"], "properties": {
+        "type": { "type": "string" }, "title": { "type": "string" }, "status": { "type": "integer" },
+        "code": { "type": "string" }, "traceId": { "type": "string" }
+      } }
+    }
+  }
+}

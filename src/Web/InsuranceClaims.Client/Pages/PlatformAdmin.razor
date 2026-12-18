@@ -1,0 +1,30 @@
+@page "/platform"
+@page "/platform/{Section}"
+@page "/platform/{Section}/{Id:guid}"
+@page "/platform/{Section}/{Id:guid}/{ViewName}"
+@page "/platform/{Section}/{Id:guid}/{ViewName}/{Subject:guid}"
+@using InsuranceClaims.Client.Admin
+
+@if (screen is { } available)
+{
+    @if (Section is null)
+    {
+        <PlatformMetrics />
+    }
+    <AdminDirectory @key="available" Screen="available" />
+}
+else
+{
+    <StatePanel Icon="IconName.Lock" Heading="نمای مدیریتی در دسترس نیست" Text="بخش مورد نظر را از منوی پلتفرم باز کنید." Role="alert" />
+}
+
+@code {
+    [Parameter] public string? Section { get; set; }
+    [Parameter] public Guid? Id { get; set; }
+    [Parameter] public string? ViewName { get; set; }
+    [Parameter] public Guid? Subject { get; set; }
+    private AdminScreen? screen;
+
+    protected override void OnParametersSet() =>
+        screen = PlatformScreens.Find(Section ?? "organizations", Id, ViewName, Subject);
+}

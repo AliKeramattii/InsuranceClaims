@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using InsuranceClaims.Client.Branding;
 
 namespace InsuranceClaims.Client.Auth;
 
@@ -48,11 +49,12 @@ public sealed class AuthApi(HttpClient http)
         (await ReadSessionAsync(cancellationToken)).Session;
 
     /// <summary>A missing session is normal on the sign-in page. Other failures can be shown there.</summary>
-    internal async Task<(SessionInfo? Session, ApiError? Error)> ReadSessionAsync(CancellationToken cancellationToken = default)
+    internal async Task<(SessionInfo? Session, ApiError? Error)> ReadSessionAsync(
+        CancellationToken cancellationToken = default, string? brandKey = null)
     {
         try
         {
-            using HttpResponseMessage response = await http.GetAsync("api/auth/session", cancellationToken);
+            using HttpResponseMessage response = await http.GetAsync(AuthPath("session", brandKey), cancellationToken);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 SessionInfo? session = await response.Content.ReadFromJsonAsync<SessionInfo>(cancellationToken);
@@ -80,13 +82,16 @@ public sealed class AuthApi(HttpClient http)
         string password,
         string captchaResponse,
         Guid? membershipId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool platform = false)
     {
         try
         {
             using HttpResponseMessage response = await PostAsync(
                 "api/auth/staff/sign-in",
-                JsonContent.Create(new { loginIdentifier, password, captchaResponse, membershipId }),
+                platform
+                    ? JsonContent.Create(new { loginIdentifier, password, captchaResponse, platform })
+                    : JsonContent.Create(new { loginIdentifier, password, captchaResponse, membershipId }),
                 cancellationToken);
             if (response.StatusCode == HttpStatusCode.NoContent)
             {
@@ -114,6 +119,34 @@ public sealed class AuthApi(HttpClient http)
     public Task<ApiError?> CompleteSignInAsync(string code, CancellationToken cancellationToken = default) =>
         ExpectNoContentAsync("api/auth/staff/otp", JsonContent.Create(new { code }), cancellationToken);
 
+    internal async Task<ApiError?> StartPersonalAsync(string mobile, string? brandKey, CancellationToken token)
+    {
+        using var content = JsonContent.Create(new { mobile });
+        try
+        {
+            using HttpResponseMessage response = await PostAsync(AuthPath("personal/sign-in", brandKey), content, token);
+            return response.StatusCode == HttpStatusCode.Accepted ? null : await ReadErrorAsync(response, token);
+        }
+        catch (Exception error) when (IsTransportFailure(error, token))
+        {
+            return new ApiError(ApiError.Network);
+        }
+    }
+
+    internal Task<ApiError?> CompletePersonalAsync(string mobile, string code, string? brandKey, CancellationToken token) =>
+        ExpectNoContentAsync(AuthPath("personal/otp", brandKey), JsonContent.Create(new { mobile, code }), token);
+
+    private static string AuthPath(string operation, string? brandKey)
+    {
+        if (brandKey is null)
+        {
+            return $"api/auth/{operation}";
+        }
+
+        return BrandSettings.IsKey(brandKey) ? $"b/{brandKey}/api/auth/{operation}"
+            : throw new ArgumentException("Invalid brokerage key.", nameof(brandKey));
+    }
+
     /// <summary>Starts the challenge for one operation, target and quoted version.</summary>
     public async Task<(DateTimeOffset? ExpiresAt, ApiError? Error)> StartFreshActionAsync(
         FreshAction action, CancellationToken cancellationToken = default)
@@ -137,9 +170,10 @@ public sealed class AuthApi(HttpClient http)
     }
 
     /// <summary>Null when the session has ended.</summary>
-    public async Task<ApiError?> SignOutAsync(CancellationToken cancellationToken = default)
+    public async Task<ApiError?> SignOutAsync(
+        CancellationToken cancellationToken = default, bool all = false, string? brandKey = null)
     {
-        ApiError? error = await ExpectNoContentAsync("api/auth/sign-out", null, cancellationToken);
+        ApiError? error = await ExpectNoContentAsync(AuthPath(all ? "sign-out-all" : "sign-out", brandKey), null, cancellationToken);
 
         // There was no session left to end.
         return error?.Code == "authentication_required" ? null : error;

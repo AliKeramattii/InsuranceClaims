@@ -38,6 +38,10 @@ public sealed class AuthorizationPolicyTests
         [
             $"GET /api/auth/antiforgery -> {Anonymous}",
             $"GET /api/auth/session -> {AccessPolicies.SignedIn}",
+            $"GET /api/platform/feature-flags/{{organizationId:guid}}/ -> {PlatformOrganizationAccess.Policy}",
+            $"GET /api/platform/feature-flags/{{organizationId:guid}}/{{feature}} -> {PlatformOrganizationAccess.Policy}",
+            $"GET /api/platform/feature-flags/{{organizationId:guid}}/{{feature}}/history -> {PlatformOrganizationAccess.Policy}",
+            $"PUT /api/platform/feature-flags/{{organizationId:guid}}/{{feature}} -> {PlatformOrganizationAccess.Policy}",
             $"GET /api/notifications/ -> {AccessPolicies.SignedIn}",
             $"GET /api/notifications/unread-count -> {AccessPolicies.SignedIn}",
             $"POST /api/notifications/{{notificationId:guid}}/read -> {AccessPolicies.SignedIn}",

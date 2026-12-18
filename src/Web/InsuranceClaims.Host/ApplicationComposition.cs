@@ -51,6 +51,7 @@ internal static class ApplicationComposition
         services.AddHealthChecks().AddCheck<ProviderReadinessCheck>("provider-configuration");
         services.AddSingleton<SafeApiExceptionHandler>();
         services.AddScoped<FirstAdminBootstrap>();
+        services.AddScoped<InsuranceClaims.Modules.Ntf.Contracts.IOptionalNotificationPolicy, OptionalNotificationPolicy>();
         services.AddScoped<StaffPasswordResetCommand>();
         services.AddApiAntiforgery();
         services.AddSingleton(provider => new DeploymentPathBase(provider.GetRequiredService<IConfiguration>()));

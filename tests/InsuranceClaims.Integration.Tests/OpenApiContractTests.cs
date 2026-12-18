@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "health", "insurer-claims", "members", "notifications", "organizations", "reporting", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "feature-flags", "health", "insurer-claims", "members", "notifications", "organizations", "reporting", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -95,6 +95,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/organization", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/organizations", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/platform/feature-flags", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/accounts", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/role-grants", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/organization-relationships", StringComparison.Ordinal)

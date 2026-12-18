@@ -29,29 +29,31 @@ public sealed record MemberResult<T>(T? Value, string? ETag, HttpStatusCode Stat
 /// <summary>Same-origin member administration. The server derives the tenant from the session.</summary>
 public sealed class MemberApi(HttpClient http, AuthApi auth)
 {
-    public Task<MemberResult<MemberPage>> ListAsync(int page, CancellationToken cancellationToken) =>
+    public Task<MemberResult<MemberPage>> ListAsync(int page, CancellationToken cancellationToken, bool insurer = false) =>
         ReadAsync<MemberPage>(
-            () => http.GetAsync(string.Create(CultureInfo.InvariantCulture, $"api/members?page={page}"), cancellationToken),
+            () => http.GetAsync(string.Create(CultureInfo.InvariantCulture, $"{Path(insurer)}?page={page}"), cancellationToken),
             HttpStatusCode.OK, requiresVersion: false, cancellationToken);
 
-    public Task<MemberResult<MemberDetail>> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        ReadAsync<MemberDetail>(() => http.GetAsync($"api/members/{id}", cancellationToken),
+    public Task<MemberResult<MemberDetail>> GetAsync(Guid id, CancellationToken cancellationToken, bool insurer = false) =>
+        ReadAsync<MemberDetail>(() => http.GetAsync($"{Path(insurer)}/{id}", cancellationToken),
             HttpStatusCode.OK, requiresVersion: true, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> AddAsync(
-        string loginIdentifier, string[] roles, string key, CancellationToken cancellationToken) =>
-        ChangeAsync(HttpMethod.Post, "api/members", JsonContent.Create(new { loginIdentifier, roles }),
+        string loginIdentifier, string[] roles, string key, CancellationToken cancellationToken, bool insurer = false) =>
+        ChangeAsync(HttpMethod.Post, Path(insurer), JsonContent.Create(new { loginIdentifier, roles }),
             new CommandHeaders(IdempotencyKey: key), HttpStatusCode.Created, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> ChangeRolesAsync(
-        Guid id, string[] roles, string version, CancellationToken cancellationToken) =>
-        ChangeAsync(HttpMethod.Put, $"api/members/{id}/roles", JsonContent.Create(new { roles }),
-            new CommandHeaders(Version: version), HttpStatusCode.OK, cancellationToken);
+        Guid id, string[] roles, string version, CancellationToken cancellationToken, bool insurer = false, string? freshCode = null) =>
+        ChangeAsync(HttpMethod.Put, $"{Path(insurer)}/{id}/roles", JsonContent.Create(new { roles }),
+            new CommandHeaders(Version: version, FreshCode: freshCode), HttpStatusCode.OK, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> DeactivateAsync(
-        Guid id, string version, CancellationToken cancellationToken) =>
-        ChangeAsync(HttpMethod.Post, $"api/members/{id}/deactivate", null,
-            new CommandHeaders(Version: version), HttpStatusCode.OK, cancellationToken);
+        Guid id, string version, CancellationToken cancellationToken, bool insurer = false, string? freshCode = null) =>
+        ChangeAsync(HttpMethod.Post, $"{Path(insurer)}/{id}/deactivate", null,
+            new CommandHeaders(Version: version, FreshCode: freshCode), HttpStatusCode.OK, cancellationToken);
+
+    private static string Path(bool insurer) => insurer ? "api/insurer/members" : "api/members";
 
     private async Task<MemberResult<MemberDetail>> ChangeAsync(
         HttpMethod method, string path, HttpContent? content, CommandHeaders headers,

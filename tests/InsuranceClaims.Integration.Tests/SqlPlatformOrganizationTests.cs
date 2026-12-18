@@ -5,6 +5,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
+using InsuranceClaims.Modules.Cfg.Contracts;
+using InsuranceClaims.Modules.Cfg.Persistence;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
@@ -24,6 +26,80 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
 {
     private const string EmptyVersion = "\"0\"";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task OptionalFeatureChangesBindMfaAndVersionAndKeepTenantAudit()
+    {
+        const string feature = PlatformFeatureActions.InteractiveNeshanMap;
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
+        {
+            WithProviders = true,
+            ConfigureServices = services => services.AddSingleton<IOptionalFeatureReadiness, TestFeatureReadiness>(),
+        });
+        var scope = data.A.Broker.OrganizationId;
+        var other = data.B.Broker.OrganizationId;
+        var path = $"/api/platform/feature-flags/{scope}/{feature}";
+        await using var cfg = CfgDbContext.Create(connection);
+        await data.GrantRoleAsync(data.A.Broker, RoleTypes.BrokerageAdmin, TenantOperations.ReadMembers);
+        using var organization = await host.SignedInAsync(data.A.Broker.AccountId, data.A.Broker.MembershipId, scope);
+        using var denied = await organization.GetAsync(path, Cancel);
+        await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "access_denied");
+
+        (Guid actor, _, HttpClient client) = await PlatformSignInAsync(host, connection);
+        using var platform = client;
+        var decision = Guid.NewGuid();
+        var input = new { enabled = true, reason = "Rollout", decisionReference = decision };
+
+        try
+        {
+            using var unknown = await platform.GetAsync($"/api/platform/feature-flags/{scope}/Audit", Cancel);
+            await AssertProblemAsync(unknown, HttpStatusCode.NotFound, "resource_unavailable");
+            string pdf = $"/api/platform/feature-flags/{scope}/{PlatformFeatureActions.PdfReportExport}";
+            await ExpectAsync(HttpStatusCode.Conflict, platform, HttpMethod.Put, pdf, input, EmptyVersion,
+                problem: "feature_prerequisites_unavailable");
+
+            var operation = PlatformFeatureActions.Prefix + feature;
+            string otp = await FreshCodeAsync(host, platform, operation, scope, EmptyVersion);
+            await ExpectAsync(HttpStatusCode.Forbidden, platform, HttpMethod.Put,
+                $"/api/platform/feature-flags/{other}/{feature}", input, EmptyVersion, otp, "fresh_mfa_required");
+            using var changed = await SendAsync(platform, HttpMethod.Put, path, input, EmptyVersion, otp);
+            string tag = await RequireVersionAsync(changed, HttpStatusCode.OK);
+            Assert.True((await ReadBodyAsync(changed)).GetProperty("effective").GetBoolean());
+            await ExpectAsync(HttpStatusCode.PreconditionFailed, platform, HttpMethod.Put, path, input,
+                EmptyVersion, otp, "stale_version");
+
+            using var unaffected = await platform.GetAsync($"/api/platform/feature-flags/{other}/{feature}", Cancel);
+            Assert.False((await ReadBodyAsync(unaffected)).GetProperty("effective").GetBoolean());
+
+            host.Clock.Advance(TimeSpan.FromMinutes(2));
+            string disableCode = await FreshCodeAsync(host, platform, operation, scope, tag);
+            using var disabled = await SendAsync(platform, HttpMethod.Put, path,
+                new { enabled = false, reason = "Operational", decisionReference = Guid.NewGuid() }, tag, disableCode);
+            Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+            Assert.False((await ReadBodyAsync(disabled)).GetProperty("effective").GetBoolean());
+
+            using var history = await platform.GetAsync(path + "/history", Cancel);
+            var revisions = (await ReadBodyAsync(history)).GetProperty("items").EnumerateArray().ToArray();
+            Assert.Equal(2, revisions.Length);
+            Assert.True(revisions[0].GetProperty("previousValue").GetBoolean());
+            Assert.Equal(decision, revisions[1].GetProperty("decisionReference").GetGuid());
+            Assert.Equal(actor, revisions[1].GetProperty("actorAccountId").GetGuid());
+            await using AudDbContext audit = AudDbContext.Create(connection);
+            Assert.Equal(2, await audit.AuditEnvelopes.IgnoreQueryFilters().CountAsync(x =>
+                x.ActionCode == operation && x.ResourceId == scope && x.ActorAccountId == actor, Cancel));
+        }
+        finally
+        {
+            await cfg.FeatureRevisions.Where(x => x.ScopeId == scope || x.ScopeId == other).ExecuteDeleteAsync(Cancel);
+        }
+    }
+
+    private sealed class TestFeatureReadiness : IOptionalFeatureReadiness
+    {
+        public bool IsReady(string feature) => feature == PlatformFeatureActions.InteractiveNeshanMap;
+    }
 
     [Fact]
     public async Task RolePermissionCatalogPagesTheRequestedPolicyVersionAndAuditsEachRead()

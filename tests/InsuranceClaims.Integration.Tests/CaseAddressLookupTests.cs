@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using InsuranceClaims.Host.Locations;
 using InsuranceClaims.Modules.Case.Contracts;
+using InsuranceClaims.Modules.Cfg.Contracts;
+using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -44,12 +46,41 @@ public sealed class CaseAddressLookupTests
         using var budget = new NeshanRequestBudget(configuration);
         using var handler = new FailingNeshanHandler((HttpStatusCode)status);
         using HttpClient client = new(handler) { BaseAddress = new Uri("https://api.neshan.org") };
-        var lookup = new NeshanAddressLookup(client, configuration, budget);
+        var lookup = new NeshanAddressLookup(client, configuration, budget, new Feature(true), new Tenant());
 
         var result = await lookup.ReverseAsync(new(35, 51), TestContext.Current.CancellationToken);
 
         Assert.Equal(outcome, result.Outcome);
         Assert.Equal(requestCount, handler.RequestCount);
+    }
+
+    [Fact]
+    public async Task DisabledFeatureDoesNotReachTheConfiguredNeshanProvider()
+    {
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Neshan:Enabled"] = "true",
+            ["Neshan:RequestsPerDay"] = "10",
+            ["Neshan:ReverseApiKey"] = "synthetic-key",
+        }).Build();
+        using var budget = new NeshanRequestBudget(configuration);
+        using var handler = new FailingNeshanHandler(HttpStatusCode.Forbidden);
+        using HttpClient client = new(handler) { BaseAddress = new Uri("https://api.neshan.org") };
+        var lookup = new NeshanAddressLookup(client, configuration, budget, new Feature(false), new Tenant());
+
+        Assert.Equal(AddressLookupOutcome.NotConfigured,
+            (await lookup.ReverseAsync(new(35, 51), TestContext.Current.CancellationToken)).Outcome);
+        Assert.Equal(0, handler.RequestCount);
+    }
+
+    private sealed class Feature(bool enabled) : IOptionalFeatures
+    {
+        public Task<bool> IsEnabledAsync(string feature, Guid organizationId, CancellationToken token) => Task.FromResult(enabled);
+    }
+
+    private sealed class Tenant : ICurrentTenant
+    {
+        public TenantContext Context { get; } = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
     }
 
     [Fact]

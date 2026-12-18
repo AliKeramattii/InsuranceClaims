@@ -1,0 +1,52 @@
+@page "/account"
+@inject AuthApi Api
+@inject NavigationManager Navigation
+
+<Title Text="حساب و نشست" />
+<AuthorizeView>
+    <Authorized>
+        <dl class="member-facts">
+            <dt>سازمان</dt>
+            <dd><bdi>@(context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value ?? UiText.ValueUnset)</bdi></dd>
+            <dt>سطح احراز</dt>
+            <dd>@(context.User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value switch
+                { "Mfa" => "چندمرحله‌ای", "Otp" => "پیامکی", "Password" => "رمز عبور", _ => UiText.ValueUnset })</dd>
+        </dl>
+        <ProblemAlert Error="error" />
+        <div class="toolbar">
+            <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => confirm = true">خروج از همهٔ نشست‌ها</button>
+        </div>
+        @if (confirm)
+        {
+            <p>همهٔ نشست‌های این حساب پایان می‌یابند.</p>
+            <div class="actions">
+                <button class="button" type="button" disabled="@busy" @onclick="SignOutAllAsync">تأیید خروج</button>
+                <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => confirm = false">انصراف</button>
+            </div>
+        }
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    [CascadingParameter] public BrandSettings Brand { get; set; } = default!;
+    [Inject] private SessionAuthenticationStateProvider Session { get; set; } = default!;
+    private bool confirm;
+    private bool busy;
+    private ApiError? error;
+
+    private async Task SignOutAllAsync()
+    {
+        if (!confirm || busy) return;
+        busy = true;
+        try
+        {
+            var path = Brand.DedicatedTenant ? Brand.SignInPath : (Session.Brand ?? Brand).SignInPath;
+            error = await Api.SignOutAsync(all: true);
+            if (error is null) Navigation.NavigateTo(path, forceLoad: true, replace: true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

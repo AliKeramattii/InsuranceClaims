@@ -1,9 +1,11 @@
 using InsuranceClaims.Modules.Cfg.Branding;
 using InsuranceClaims.Modules.Cfg.Contracts;
+using InsuranceClaims.Modules.Cfg.Features;
 using InsuranceClaims.Modules.Cfg.Persistence;
 using InsuranceClaims.Shared.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace InsuranceClaims.Modules.Cfg;
 
@@ -18,6 +20,8 @@ public static class CfgModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<CfgDbContext>(CfgDbContext.TablePrefix);
         services.AddScoped<IPublishedBrandColors, PublishedBrandColors>();
+        services.AddScoped<IOptionalFeatures, FeatureState>();
+        services.TryAddSingleton<IOptionalFeatureReadiness, PendingFeatureReadiness>();
         return services;
     }
 
@@ -26,6 +30,7 @@ public static class CfgModule
         ArgumentNullException.ThrowIfNull(endpoints);
         BrandEndpoints.Map(endpoints);
         PlatformBrandEndpoints.Map(endpoints);
+        FeatureEndpoints.Map(endpoints);
         return endpoints;
     }
 

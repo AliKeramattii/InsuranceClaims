@@ -55,5 +55,11 @@ public static class NotificationTemplates
 public interface INotificationSender
 {
     Task<NotificationResult> SendSmsAsync(
-        string mobile, string templateCode, IReadOnlyList<string> values, CancellationToken cancellationToken);
+        string mobile, string templateCode, IReadOnlyList<string> values, CancellationToken cancellationToken,
+        Guid? organizationId = null);
+}
+
+public interface IOptionalNotificationPolicy
+{
+    Task<bool> IsSmsEnabledAsync(Guid organizationId, CancellationToken token);
 }

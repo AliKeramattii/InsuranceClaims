@@ -1,8 +1,11 @@
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Org.Persistence;
+using InsuranceClaims.Modules.Org.Tenancy;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Org.Api;
 
@@ -65,11 +68,16 @@ internal static partial class RelationshipEndpoints
         await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadRelationships.Code, accountId, tenantId,
             organizationId, "Organization", organizationId) { AuditKind = "SensitiveAccess" }, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
+        IAuthorizationRequirement approve = isBrokerage
+            ? new TenantPermissionRequirement(TenantOperations.ApproveRelationships)
+            : new InsurerPermissionRequirement(TenantOperations.ApproveRelationships, false);
+        bool canApprove = (await http.RequestServices.GetRequiredService<IAuthorizationService>()
+            .AuthorizeAsync(http.User, http, [approve])).Succeeded;
         var items = records.Take(take).Select(x => new
         {
             x.relationshipId, x.counterpartyOrganizationId, x.counterpartyName, x.ProposalVersionId, x.recordedState,
             x.EffectiveFrom, x.EffectiveUntil, x.brokerageDecision, x.insurerDecision, version = VersionOf(x.RowVersion),
         });
-        return Results.Ok(new { items, nextOffset = records.Count > take ? (int?)(skip + take) : null });
+        return Results.Ok(new { items, canApprove, nextOffset = records.Count > take ? (int?)(skip + take) : null });
     }
 }

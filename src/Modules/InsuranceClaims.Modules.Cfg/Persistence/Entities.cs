@@ -1,5 +1,20 @@
 namespace InsuranceClaims.Modules.Cfg.Persistence;
 
+internal sealed class FeatureRevision
+{
+    public Guid ScopeId { get; set; }
+    public string Feature { get; set; } = "";
+    public int Revision { get; set; }
+    public bool? Enabled { get; set; }
+    public bool? PreviousValue { get; set; }
+    public int RegistryVersion { get; set; }
+    public Guid ActorAccountId { get; set; }
+    public Guid DecisionReference { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTimeOffset EffectiveAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
 internal sealed class BrandProfile
 {
     public Guid OwnerTenantId { get; set; }

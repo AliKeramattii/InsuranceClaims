@@ -1,0 +1,134 @@
+@namespace InsuranceClaims.Client.Admin
+@using System.Text.Json
+@inject AdminApi Api
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<div class="actions">
+    @foreach (AdminCommand command in Commands)
+    {
+        <button type="button" class="button button-secondary" disabled="@(selected is not null)"
+                @onclick="() => Open(command)">@command.Label</button>
+    }
+</div>
+@if (selected is { } current)
+{
+    <section class="card form form-wide" aria-label="@current.Label">
+        <h2>@current.Label</h2>
+        <ProblemAlert Error="error" />
+        @if (payload is null)
+        {
+            <form class="form" @onsubmit="Prepare" @onsubmit:preventDefault>
+                @foreach (AdminField field in current.Fields)
+                {
+                    if (field.Kind == "fixed-id") { continue; }
+                    <label class="field">
+                        <span>@field.Label @(field.Kind == "date" ? " (UTC)" : null)</span>
+                        @if (field.Choices is { } choices)
+                        {
+                            <select class="input" required="@field.Required" value="@values[field.Key]"
+                                    @onchange="args => values[field.Key] = args.Value?.ToString() ?? string.Empty">
+                                <option value="">انتخاب کنید</option>
+                                @foreach (var option in choices)
+                                {
+                                    <option value="@option.Key">@option.Value</option>
+                                }
+                            </select>
+                        }
+                        else if (field.Kind == "bool")
+                        {
+                            <input type="checkbox" checked="@(values[field.Key] == "true")"
+                                   @onchange="args => SetBoolean(field.Key, args)" />
+                        }
+                        else
+                        {
+                            <input class="input" type="@(field.Kind == "date" ? "datetime-local" : "text")"
+                                   dir="@(field.Kind == "text" ? "auto" : "ltr")" required="@field.Required"
+                                   maxlength="@field.MaxLength" value="@values[field.Key]"
+                                   @oninput="args => values[field.Key] = args.Value?.ToString() ?? string.Empty" />
+                        }
+                    </label>
+                }
+                <button class="button" type="submit">آماده‌سازی اقدام</button>
+            </form>
+        }
+        else if (current.FreshAction is { } action)
+        {
+            <FreshMfaForm Action="action" SubmitLabel="@current.Label" Confirmed="ExecuteAsync" Disabled="saving" />
+        }
+        else
+        {
+            <button type="button" class="button" disabled="@saving" @onclick="() => ExecuteAsync(null)">تأیید @current.Label</button>
+        }
+        <button class="button button-secondary" type="button" disabled="@saving" @onclick="Close">انصراف</button>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AdminCommand> Commands { get; set; } = [];
+    [Parameter] public EventCallback<ApiError?> Changed { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);
+    private Dictionary<string, object?>? payload;
+    private AdminCommand? selected;
+    private ApiError? error;
+    private bool saving;
+
+    private void SetBoolean(string key, ChangeEventArgs args) => values[key] = args.Value is true ? "true" : "false";
+
+    private void Open(AdminCommand command)
+    {
+        selected = command;
+        values.Clear();
+        foreach (var field in command.Fields) values.Add(field.Key, field.Initial ?? "");
+        if (command.Fields.Count == 0) Prepare();
+    }
+
+    private void Prepare()
+    {
+        if (selected is null) return;
+        error = null;
+        try
+        {
+            payload = selected.Fields.ToDictionary(field => field.Key, field => field.Parse(values[field.Key]));
+        }
+        catch (FormatException)
+        {
+            error = new ApiError("invalid_request");
+        }
+    }
+
+    private async Task ExecuteAsync(string? code)
+    {
+        if (selected is not { } current || payload is null || saving) return;
+        saving = true;
+        error = null;
+        try
+        {
+            var result = await Api.WriteAsync<JsonElement>(current.Method, current.Path,
+                payload.Count == 0 ? null : payload, current.Version, code, lifetime.Token);
+            if (result.Error is null)
+            {
+                Close();
+                if (current.Redirect is { } path) Navigation.NavigateTo(path);
+                else await Changed.InvokeAsync(null);
+            }
+            else
+            {
+                error = result.Error;
+                payload = null;
+                if (result.Status is System.Net.HttpStatusCode.PreconditionFailed or System.Net.HttpStatusCode.Unauthorized
+                    or System.Net.HttpStatusCode.Forbidden)
+                {
+                    selected = null;
+                    await Changed.InvokeAsync(result.Error);
+                }
+            }
+        }
+        finally { saving = false; }
+    }
+
+    private void Close() { selected = null; payload = null; values.Clear(); error = null; }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

@@ -3,6 +3,7 @@ using InsuranceClaims.Modules.Cfg.Contracts;
 using InsuranceClaims.Modules.Cfg.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,7 +20,7 @@ internal static class BrandEndpoints
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder brand = endpoints.MapGroup("/api/brand").RequireTenantContext();
-        brand.MapGet("", GetAsync).WithName("GetBrandSettings")
+        brand.MapGet("", GetForTenantAsync).WithName("GetBrandSettings")
             .RequirePermission(TenantOperations.ReadBranding);
         brand.MapGet("history", HistoryAsync).WithName("GetBrandHistory")
             .RequirePermission(TenantOperations.ReadBranding);
@@ -35,7 +36,19 @@ internal static class BrandEndpoints
             .RequirePermission(TenantOperations.PublishBranding);
     }
 
-    internal static async Task<IResult> GetAsync(HttpContext http, CfgDbContext database, CancellationToken cancellationToken)
+    private static async Task<IResult> GetForTenantAsync(HttpContext http, CfgDbContext database,
+        IAuthorizationService authorization, CancellationToken token)
+    {
+        // Presentation hints use the same live authorization as the commands.
+        bool canManage = (await authorization.AuthorizeAsync(http.User, http,
+            [new TenantPermissionRequirement(TenantOperations.ManageBranding)])).Succeeded;
+        bool canPublish = (await authorization.AuthorizeAsync(http.User, http,
+            [new TenantPermissionRequirement(TenantOperations.PublishBranding)])).Succeeded;
+        return await GetAsync(http, database, token, new(canManage, canPublish));
+    }
+
+    internal static async Task<IResult> GetAsync(HttpContext http, CfgDbContext database, CancellationToken cancellationToken,
+        BrandActions? actions = null)
     {
         var current = await (
             from profile in database.Profiles.AsNoTracking()
@@ -46,7 +59,7 @@ internal static class BrandEndpoints
             select new { Profile = profile, Publication = publication })
             .SingleOrDefaultAsync(cancellationToken);
 
-        return Response(http, current?.Profile, current?.Publication);
+        return Response(http, current?.Profile, current?.Publication, actions);
     }
 
     internal static async Task<IResult> HistoryAsync(
@@ -249,7 +262,7 @@ internal static class BrandEndpoints
         return Response(http, profile, publication);
     }
 
-    private static IResult Response(HttpContext http, BrandProfile? profile, BrandPublication? publication)
+    private static IResult Response(HttpContext http, BrandProfile? profile, BrandPublication? publication, BrandActions? actions = null)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.ETag = Tag(profile);
@@ -258,7 +271,7 @@ internal static class BrandEndpoints
             draft is not null && BrandColorRules.IsReadable(draft),
             publication is null ? null : new BrandPublicationSummary(publication.Version,
                 new BrandColors(publication.PrimaryColor, publication.AccentColor), publication.Action,
-                publication.RestoredVersion, publication.ActorAccountId, publication.PublishedAt)));
+                publication.RestoredVersion, publication.ActorAccountId, publication.PublishedAt), actions));
     }
 
     private static BrandColors? Draft(BrandProfile? profile) =>
@@ -277,8 +290,10 @@ internal static class BrandEndpoints
     internal enum BrandAction { SaveDraft, Preview, Publish, Rollback, Reset }
 }
 
+internal sealed record BrandActions(bool CanManage, bool CanPublish);
+
 internal sealed record BrandSettingsDetail(BrandColors? Draft, bool Previewed, bool DraftReadable,
-    BrandPublicationSummary? Published);
+    BrandPublicationSummary? Published, BrandActions? Actions = null);
 
 internal sealed record BrandPublicationSummary(int Version, BrandColors Colors, string Action, int? RestoredVersion,
     Guid ActorAccountId, DateTimeOffset PublishedAt);

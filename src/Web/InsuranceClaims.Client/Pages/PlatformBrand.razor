@@ -1,0 +1,9 @@
+@page "/platform/organizations/{OrganizationId:guid}/brand"
+@using InsuranceClaims.Client.Admin
+
+<div class="toolbar"><a href="@($"platform/organizations/{OrganizationId}")">بازگشت به سازمان</a></div>
+<BrandEditor @key="OrganizationId" OrganizationId="OrganizationId" />
+
+@code {
+    [Parameter] public Guid OrganizationId { get; set; }
+}

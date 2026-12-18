@@ -1,0 +1,169 @@
+@implements IDisposable
+@inject AuthApi Api
+@inject NavigationManager Navigation
+
+<Title Text="ورود شخصی با پیامک" />
+@if (!Available || destinationUnavailable)
+{
+    <StatePanel Icon="IconName.Lock" Heading="مقصد کارگزاری در دسترس نیست"
+                Text="برای ورود شخصی از نشانی معتبر کارگزاری استفاده کنید." Role="alert" />
+}
+else if (loading)
+{
+    <LoadingSkeleton SignIn="true" />
+}
+else
+{
+    <ProblemAlert Error="error" />
+    @if (signedIn)
+    {
+        <p role="status">نشست شخصی شما در این کارگزاری فعال است.</p>
+        <div class="toolbar">
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => SignOutAsync(false)">خروج از این نشست</button>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmAll = true">خروج از همهٔ نشست‌ها</button>
+        </div>
+        @if (confirmAll)
+        {
+            <p>می‌خواهید همهٔ نشست‌های فعال حساب خود را پایان دهید؟</p>
+            <button type="button" class="button" disabled="@busy" @onclick="() => SignOutAsync(true)">تأیید خروج از همه</button>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmAll = false">انصراف</button>
+        }
+    }
+    else
+    {
+        <form class="form" @onsubmit="SubmitAsync" @onsubmit:preventDefault aria-busy="@busy">
+            <div class="field">
+                <label for="personal-mobile">شمارهٔ همراه</label>
+                <input id="personal-mobile" class="input" type="tel" dir="ltr" maxlength="11" required
+                       inputmode="tel" autocomplete="tel-national" readonly="@(busy || codeRequired)" @bind="mobile" />
+            </div>
+            @if (codeRequired)
+            {
+                <div class="field">
+                    <label for="personal-code">کد پیامکی</label>
+                    <input id="personal-code" class="input" dir="ltr" maxlength="6" required
+                           inputmode="numeric" autocomplete="one-time-code" @ref="codeInput" @bind="code" />
+                </div>
+            }
+            <div class="toolbar">
+                <button type="submit" class="button" disabled="@busy">@(codeRequired ? "ورود" : "دریافت کد پیامکی")</button>
+                @if (codeRequired)
+                {
+                    <button type="button" class="button button-secondary" disabled="@busy" @onclick="ChangeMobile">تغییر شماره</button>
+                }
+            </div>
+        </form>
+    }
+}
+<button type="button" class="button button-secondary" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
+
+@code {
+    [CascadingParameter] public BrandSettings Brand { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private string mobile = "";
+    private string code = "";
+    private bool loading;
+    private bool busy;
+    private bool signedIn;
+    private bool destinationUnavailable;
+    private bool confirmAll;
+    private bool codeRequired;
+    private bool focusCode;
+    private ElementReference codeInput;
+    private ApiError? error;
+    private bool Available => Brand.DedicatedTenant || Brand.Key is not null;
+    private string? ScopeKey => Brand.DedicatedTenant ? null : Brand.Key;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Available) return;
+        loading = true;
+        await ReadSessionAsync();
+        loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusCode) return;
+        focusCode = false;
+        await codeInput.FocusAsync();
+    }
+
+    private async Task ReadSessionAsync()
+    {
+        var result = await Api.ReadSessionAsync(lifetime.Token, ScopeKey);
+        signedIn = result.Session?.AuthLevel == "Otp";
+        destinationUnavailable = result.Error?.Code == "tenant_host_unavailable";
+        error = result.Error;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy || !Available || signedIn || destinationUnavailable) return;
+        mobile = PersianDigits.ToAscii(mobile.Trim());
+        string digits = PersianDigits.ToAscii(code.Trim());
+        if (mobile.Length != 11 || !mobile.StartsWith("09", StringComparison.Ordinal) || !mobile.All(char.IsAsciiDigit))
+        {
+            error = new ApiError("invalid_request");
+            return;
+        }
+        if (codeRequired && (digits.Length != 6 || !digits.All(char.IsAsciiDigit)))
+        {
+            error = new ApiError("invalid_request");
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            if (!codeRequired)
+            {
+                error = await Api.StartPersonalAsync(mobile, ScopeKey, lifetime.Token);
+                codeRequired = focusCode = error is null;
+                return;
+            }
+
+            error = await Api.CompletePersonalAsync(mobile, digits, ScopeKey, lifetime.Token);
+            code = "";
+            if (error is null)
+            {
+                await ReadSessionAsync();
+                if (!signedIn) error ??= new ApiError("authentication_required");
+                else ChangeMobile();
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task SignOutAsync(bool all)
+    {
+        if (busy || !signedIn || (all && !confirmAll)) return;
+        busy = true;
+        try
+        {
+            error = await Api.SignOutAsync(lifetime.Token, all, ScopeKey);
+            if (error is null)
+            {
+                Navigation.NavigateTo(Brand.SignInPath + "?personal=true", forceLoad: true, replace: true);
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void ChangeMobile()
+    {
+        codeRequired = false;
+        mobile = code = "";
+        error = null;
+    }
+
+    private void OpenStaff() => Navigation.NavigateTo(Brand.SignInPath, forceLoad: true);
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

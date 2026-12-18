@@ -73,6 +73,9 @@
   <data name="Error_otp_requested_too_soon" xml:space="preserve"><value>برای دریافت کد تازه یک دقیقه صبر کنید.</value></data>
   <data name="Error_otp_temporarily_locked" xml:space="preserve"><value>پس از چند کد نادرست، دریافت کد تا پانزده دقیقه ممکن نیست.</value></data>
   <data name="Error_rate_limited" xml:space="preserve"><value>تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.</value></data>
+  <data name="Error_feature_prerequisites_unavailable" xml:space="preserve"><value>شرایط فعال‌سازی این قابلیت هنوز کامل نشده است.</value></data>
+  <data name="Error_fresh_mfa_required" xml:space="preserve"><value>برای این اقدام دوباره کد احراز دریافت کنید.</value></data>
+  <data name="Error_otp_temporarily_unavailable" xml:space="preserve"><value>ارسال کد فعلاً ممکن نیست. کمی بعد دوباره امتحان کنید.</value></data>
   <data name="Error_unknown" xml:space="preserve"><value>خطایی رخ داد. دوباره تلاش کنید.</value></data>
   <data name="CasesLead" xml:space="preserve"><value>پرونده‌های کارگزاری شما، تازه‌ترین در بالا.</value></data>
   <data name="CasesEmpty" xml:space="preserve"><value>هنوز پرونده‌ای ثبت نشده است</value></data>

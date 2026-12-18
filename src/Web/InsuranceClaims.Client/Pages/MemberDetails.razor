@@ -6,7 +6,7 @@
 @inject TimeZoneService Zone
 
 <Title Text="@MemberText.Get("Detail")" />
-<div class="toolbar"><a class="button button-secondary" href="members">@MemberText.Get("Back")</a></div>
+<div class="toolbar"><a class="button button-secondary" href="@(Insurer ? "insurer/members" : "members")">@MemberText.Get("Back")</a></div>
 
 @if (loading)
 {
@@ -43,9 +43,9 @@ else
         @if (member.Actions?.CanChangeRoles == true)
         {
             <form id="change-member-roles" class="form form-wide" @onsubmit="SaveRolesAsync" @onsubmit:preventDefault>
-                <RoleChoices Selected="roles" SelectedChanged="value => roles = value"
-                             Disabled="@(saving || reloadRequired || confirming)" />
-                <button class="button" type="submit" disabled="@(saving || reloadRequired || confirming || !RolesChanged)">
+                <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Options="RoleOptions"
+                             Disabled="@(saving || reloadRequired || confirming || freshOperation is not null)" />
+                <button class="button" type="submit" disabled="@(saving || reloadRequired || confirming || !RolesChanged || freshOperation is not null)">
                     @MemberText.Get("SaveRoles")
                 </button>
             </form>
@@ -59,16 +59,22 @@ else
                     <button id="confirm-deactivate" class="button" type="button" aria-describedby="deactivate-explanation"
                             disabled="@saving" @onclick="DeactivateAsync">@MemberText.Get("Deactivate")</button>
                     <button id="cancel-deactivate" class="button button-secondary" type="button" disabled="@saving"
-                            @onclick="() => confirming = false">@MemberText.Get("CloseForm")</button>
+                            @onclick="CancelChange">@MemberText.Get("CloseForm")</button>
                 }
                 else
                 {
                     <button id="deactivate-member" class="button button-secondary" type="button"
-                            disabled="@(saving || reloadRequired)" @onclick="() => confirming = true">
+                            disabled="@(saving || reloadRequired || freshOperation is not null)" @onclick="() => confirming = true">
                         @MemberText.Get("Deactivate")
                     </button>
                 }
             </div>
+        }
+        @if (freshOperation is { } operation && version is { } tag)
+        {
+            <FreshMfaForm @key="operation" Action="@(new FreshAction(operation, tag, "") { MembershipId = MembershipId })"
+                          SubmitLabel="تأیید اقدام" Confirmed="ApplyInsurerAsync" Disabled="saving" />
+            <button class="button button-secondary" type="button" @onclick="CancelChange" disabled="@saving">انصراف</button>
         }
     }
 }
@@ -85,8 +91,11 @@ else
     private bool saving;
     private bool confirming;
     private bool reloadRequired;
+    private string? freshOperation;
 
     [Parameter] public Guid MembershipId { get; set; }
+    [Parameter] public bool Insurer { get; set; }
+    private IReadOnlyList<string> RoleOptions => Insurer ? MemberText.InsurerRoles : MemberText.AssignableRoles;
 
     private bool RolesChanged => member is not null && !member.Roles.ToHashSet(StringComparer.Ordinal).SetEquals(roles);
 
@@ -105,11 +114,11 @@ else
         version = null;
         error = null;
         notice = null;
-        confirming = false;
+        CancelChange();
         reloadRequired = false;
         CancellationToken token = requestScope!.Token;
 
-        MemberResult<MemberDetail> result = await Api.GetAsync(MembershipId, token);
+        MemberResult<MemberDetail> result = await Api.GetAsync(MembershipId, token, Insurer);
         token.ThrowIfCancellationRequested();
         error = result.Error;
         errorStatus = result.Status;
@@ -120,15 +129,31 @@ else
         loading = false;
     }
 
-    private Task SaveRolesAsync() =>
-        !confirming && RolesChanged && member?.Actions?.CanChangeRoles == true
-            ? ChangeAsync((id, tag, token) => Api.ChangeRolesAsync(id, roles, tag, token), deactivating: false)
-            : Task.CompletedTask;
+    private Task SaveRolesAsync() => !confirming && RolesChanged && member?.Actions?.CanChangeRoles == true
+        ? ConfirmOrApplyAsync(false) : Task.CompletedTask;
 
-    private Task DeactivateAsync() =>
-        confirming && member?.Actions?.CanDeactivate == true
-            ? ChangeAsync(Api.DeactivateAsync, deactivating: true)
-            : Task.CompletedTask;
+    private Task DeactivateAsync() => confirming && member?.Actions?.CanDeactivate == true
+        ? ConfirmOrApplyAsync(true) : Task.CompletedTask;
+
+    private Task ConfirmOrApplyAsync(bool deactivate)
+    {
+        if (!Insurer) return ApplyAsync(deactivate);
+        freshOperation = deactivate ? "InsurerMember.Deactivate" : "InsurerMember.ChangeRoles";
+        return Task.CompletedTask;
+    }
+
+    private Task ApplyInsurerAsync(string code) => ApplyAsync(freshOperation == "InsurerMember.Deactivate", code);
+
+    private Task ApplyAsync(bool deactivate, string? code = null) =>
+        ChangeAsync(deactivate
+            ? (id, tag, token) => Api.DeactivateAsync(id, tag, token, Insurer, code)
+            : (id, tag, token) => Api.ChangeRolesAsync(id, roles, tag, token, Insurer, code), deactivate);
+
+    private void CancelChange()
+    {
+        confirming = false;
+        freshOperation = null;
+    }
 
     private async Task ChangeAsync(
         Func<Guid, string, CancellationToken, Task<MemberResult<MemberDetail>>> change, bool deactivating)
@@ -146,7 +171,7 @@ else
         MemberResult<MemberDetail> result = await change(MembershipId, tag, token);
         token.ThrowIfCancellationRequested();
         saving = false;
-        confirming = false;
+        CancelChange();
         if (result.Value is MemberDetail updated)
         {
             SetMember(updated with { Actions = deactivating ? null : actions }, result.ETag);
@@ -169,7 +194,7 @@ else
     {
         member = value;
         version = tag;
-        roles = [.. MemberText.AssignableRoles.Where(value.Roles.Contains)];
+        roles = [.. RoleOptions.Where(value.Roles.Contains)];
     }
 
     private string DateLabel(DateTimeOffset? date) => date is DateTimeOffset value

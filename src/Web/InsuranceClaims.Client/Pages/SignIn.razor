@@ -6,6 +6,12 @@
 @inject SessionAuthenticationStateProvider Session
 @inject NavigationManager Navigation
 
+@if (Personal)
+{
+    <PersonalSignIn />
+}
+else
+{
 <ol class="steps" aria-label="@UiText.StepsLabel">
     <li class="step @(codeRequired ? "step-done" : null)" aria-current="@(codeRequired ? null : "step")">
         <span class="step-number" aria-hidden="true">
@@ -27,6 +33,21 @@
         <span class="step-number" aria-hidden="true">@PersianDigits.Of(2)</span>@UiText.StepCode
     </li>
 </ol>
+@if (!codeRequired && !checkingSession)
+{
+    <div class="toolbar">
+        @if (Brand.DedicatedTenant || Brand.Key is not null)
+        {
+            <button type="button" class="button button-secondary" @onclick="OpenPersonal">ورود شخصی با پیامک</button>
+        }
+        else
+        {
+            <button type="button" class="button button-secondary" @onclick="OpenStaffMode">
+                @(PlatformMode ? "ورود سازمانی" : "ورود مدیر پلتفرم")
+            </button>
+        }
+    </div>
+}
 
 <ProblemAlert Error="error" />
 @if (canRetrySession)
@@ -182,6 +203,8 @@ else
     </form>
 }
 
+}
+
 @code {
     private const int CodeLength = 6;
 
@@ -215,6 +238,29 @@ else
     [SupplyParameterFromQuery(Name = "returnUrl")]
     public string? ReturnUrl { get; set; }
 
+    [SupplyParameterFromQuery(Name = "personal")]
+    public bool Personal { get; set; }
+
+    [SupplyParameterFromQuery(Name = "platform")]
+    public bool Platform { get; set; }
+
+    [CascadingParameter]
+    public BrandSettings Brand { get; set; } = default!;
+
+    private bool PlatformMode => Platform && BrandKey is null && !Brand.DedicatedTenant;
+
+    private void OpenPersonal() => Navigation.NavigateTo(Brand.SignInPath + "?personal=true", forceLoad: true);
+
+    private void OpenStaffMode()
+    {
+        string target = PlatformMode ? "sign-in" : "sign-in?platform=true";
+        if (ReturnUrl is not null)
+        {
+            target += $"{(PlatformMode ? '?' : '&')}returnUrl={Uri.EscapeDataString(ReturnPath.Safe(ReturnUrl))}";
+        }
+        Navigation.NavigateTo(target, forceLoad: true);
+    }
+
     private bool LoginMissing => submitted && string.IsNullOrWhiteSpace(login);
 
     private bool PasswordMissing => submitted && password.Length == 0;
@@ -225,7 +271,7 @@ else
 
     private static string? Invalid(bool missing) => missing ? "true" : null;
 
-    protected override Task OnInitializedAsync() => CheckSessionAsync();
+    protected override Task OnInitializedAsync() => Personal ? Task.CompletedTask : CheckSessionAsync();
 
     private async Task RetrySessionAsync()
     {
@@ -291,7 +337,7 @@ else
         showPassword = false;
         try
         {
-            SignInResult result = await Api.SignInAsync(login.Trim(), password, captcha.Trim(), membershipId);
+            SignInResult result = await Api.SignInAsync(login.Trim(), password, captcha.Trim(), membershipId, platform: PlatformMode);
             submitted = false;
             switch (result.Step)
             {
@@ -390,7 +436,7 @@ else
         }
     }
 
-    private void Leave() => Navigation.NavigateTo(ReturnPath.ForNavigation(ReturnUrl), replace: true);
+    private void Leave() => Navigation.NavigateTo(ReturnPath.ForNavigation(ReturnUrl ?? (PlatformMode ? "/platform" : null)), replace: true);
 
     private void ClearCodeFeedback()
     {

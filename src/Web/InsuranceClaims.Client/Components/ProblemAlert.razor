@@ -6,6 +6,10 @@
         <Icon Name="IconName.Alert" />
         <div>
             <p>@(Message ?? UiText.ForProblem(Error.Code))</p>
+            @if (Error.RetryAfter is { TotalSeconds: > 0 and < int.MaxValue } retry)
+            {
+                <p>زمان انتظار اعلام‌شده: @PersianDigits.Of((int)Math.Ceiling(retry.TotalSeconds)) ثانیه.</p>
+            }
             @if (Error.TraceId is not null)
             {
                 <p class="alert-reference">@UiText.ErrorReference: <bdi dir="ltr">@Error.TraceId</bdi></p>
