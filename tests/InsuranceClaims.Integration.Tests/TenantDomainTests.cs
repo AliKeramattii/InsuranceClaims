@@ -32,6 +32,12 @@ public sealed class TenantDomainTests
     [Theory]
     [InlineData("")]
     [InlineData("/insuranceclaims")]
+    public Task BrowserExercisesClaimReferralWithoutSql(string mount) =>
+        RunBrowserAsync(mount, "IC_FE05_SCREENSHOTS", "ui-claims.mjs");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
     public async Task SessionFixtureObtainsCsrfAtTheConfiguredMount(string mount)
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)

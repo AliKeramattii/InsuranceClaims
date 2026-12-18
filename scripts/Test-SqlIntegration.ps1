@@ -11,6 +11,7 @@ param(
     [switch]$BrowserMount,
     [switch]$BrowserAssessments,
     [switch]$Assessments,
+    [switch]$Claims,
     [switch]$FeatureFlags,
     [switch]$Attachments
 )
@@ -20,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 if ($BrowserMount -and -not ($Browser -or $BrowserAssessments)) {
     throw '-BrowserMount requires -Browser or -BrowserAssessments.'
 }
-if (@($Browser, $BrowserAssessments, $Assessments, $FeatureFlags, $Attachments).Where({ $_ }).Count -gt 1) {
+if (@($Browser, $BrowserAssessments, $Assessments, $Claims, $FeatureFlags, $Attachments).Where({ $_ }).Count -gt 1) {
     throw 'Select one targeted suite per run.'
 }
 
@@ -118,6 +119,11 @@ try {
     if ($Assessments) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAssessmentTests',
             '--filter-not-method', '*BrowserCompletesTheAssessmentJourney*', '--output', 'Detailed')
+    }
+    if ($Claims) {
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlClaimDraftTests',
+            '--filter-class', 'InsuranceClaims.Integration.Tests.SqlClaimReviewCycleTests',
+            '--filter-class', 'InsuranceClaims.Integration.Tests.SqlOrganizationRelationshipTests', '--output', 'Detailed')
     }
     if ($BrowserAssessments) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAssessmentTests',

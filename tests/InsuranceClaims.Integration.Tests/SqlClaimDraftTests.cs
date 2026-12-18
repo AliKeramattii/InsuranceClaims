@@ -466,7 +466,12 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);
         Assert.NotEqual(path, second.Headers.Location!.OriginalString);
         using HttpResponseMessage list = await broker.GetAsync(collection, Cancel);
-        Assert.Equal(2, (await ReadBodyAsync(list)).GetProperty("items").GetArrayLength());
+        var claimList = await ReadBodyAsync(list);
+        Assert.Equal(2, claimList.GetProperty("items").GetArrayLength());
+        Assert.All(claimList.GetProperty("items").EnumerateArray(),
+            item => Assert.Equal(1, item.GetProperty("versionNumber").GetInt32()));
+        Assert.True(claimList.GetProperty("permissions").GetProperty("manage").GetBoolean());
+        Assert.False(claimList.GetProperty("permissions").GetProperty("submit").GetBoolean());
         using HttpResponseMessage detail = await broker.GetAsync(path, Cancel);
         Assert.Equal(updated.Headers.ETag, detail.Headers.ETag);
         Assert.Equal("Financial", (await ReadBodyAsync(detail)).GetProperty("claimKind").GetString());

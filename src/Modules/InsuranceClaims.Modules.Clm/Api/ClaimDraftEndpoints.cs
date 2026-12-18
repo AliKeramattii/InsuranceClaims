@@ -10,6 +10,7 @@ using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -112,6 +113,7 @@ internal static partial class ClaimDraftEndpoints
     }
 
     private static async Task<IResult> ListAsync(Guid caseId, ICaseDirectory cases, ClmDbContext database,
+        HttpContext http, IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
         if (await cases.FindAsync(caseId, cancellationToken) is null)
@@ -123,9 +125,21 @@ internal static partial class ClaimDraftEndpoints
             .Where(x => x.CaseId == caseId)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.RequestId)
             .Take(ListLimit)
-            .Select(x => new ClaimDraftSummary(x.RequestId, x.State, x.CreatedAt, x.UpdatedAt))
+            .Select(x => new ClaimDraftSummary(x.RequestId, x.State, x.CreatedAt, x.UpdatedAt,
+                database.Versions.Where(v => v.OwnerTenantId == x.OwnerTenantId && v.CaseId == caseId && v.RequestId == x.RequestId)
+                    .Max(v => (int?)v.VersionNumber)))
             .ToListAsync(cancellationToken);
-        return Results.Ok(new ClaimDraftList(items));
+        async Task<bool> AllowsAsync(TenantOperation operation) =>
+            (await authorization.AuthorizeAsync(http.User, http, new TenantPermissionRequirement(operation))).Succeeded;
+
+        var permissions = new ClaimDraftPermissions(
+            await AllowsAsync(TenantOperations.ManageClaimDrafts),
+            await AllowsAsync(TenantOperations.SubmitClaimRequests),
+            await AllowsAsync(TenantOperations.ReviseClaimRequests),
+            await AllowsAsync(TenantOperations.CreateClaimReplacements),
+            await AllowsAsync(TenantOperations.ReadClaimFinancials));
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new ClaimDraftList(items, permissions));
     }
 
     private static async Task<IResult> GetAsync(Guid caseId, Guid requestId, HttpContext http, ClmDbContext database,
@@ -471,8 +485,10 @@ internal static partial class ClaimDraftEndpoints
 
 internal sealed record ClaimDraftInput(string? ClaimKind, Guid? RecipientPartyId, Guid? AssessmentAssignmentId,
     int? AssessmentReportVersion);
-internal sealed record ClaimDraftSummary(Guid RequestId, string State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
-internal sealed record ClaimDraftList(IReadOnlyList<ClaimDraftSummary> Items);
+internal sealed record ClaimDraftSummary(Guid RequestId, string State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    int? VersionNumber);
+internal sealed record ClaimDraftList(IReadOnlyList<ClaimDraftSummary> Items, ClaimDraftPermissions Permissions);
+internal sealed record ClaimDraftPermissions(bool Manage, bool Submit, bool Revise, bool Replace, bool ReadFinance);
 internal sealed record ClaimDraftDetail(Guid CaseId, Guid RequestId, string State, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, int VersionNumber, string? ClaimKind, Guid? RecipientPartyId,
     Guid? AssessmentAssignmentId, int? AssessmentReportVersion,

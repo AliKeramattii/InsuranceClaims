@@ -1,0 +1,113 @@
+@using System.Net
+@implements IDisposable
+@inject ClaimApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<section class="documents" aria-labelledby="case-claims-heading">
+    <h2 id="case-claims-heading">درخواست‌های خسارت پرونده</h2>
+    <div class="toolbar">
+        @if (list?.Permissions?.Manage == true && Case.State == "Open")
+        {
+            <button type="button" class="button" id="create-claim" disabled="@busy" @onclick="CreateAsync">درخواست تازه</button>
+        }
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">بازخوانی فهرست</button>
+    </div>
+    <ProblemAlert Error="error" Message="@ClaimText.Explain(error?.Code)" />
+    @if (busy && list is null)
+    {
+        <LoadingSkeleton InApplication="true" />
+    }
+    else if (list is { } data)
+    {
+        @if (data.Items.Count == 0)
+        {
+            <p>درخواستی برای این پرونده ثبت نشده است.</p>
+        }
+        else
+        {
+            <ul class="claim-list" aria-label="درخواست‌های مستقل">
+                @foreach (ClaimSummary request in data.Items)
+                {
+                    <li @key="request.RequestId" class="assessment-card">
+                        <StatusBadge Text="@ClaimText.State(request.State)" />
+                        @if (request.VersionNumber is { } version)
+                        {
+                            <span>نسخه @PersianDigits.Of(version)</span>
+                        }
+                        <time datetime="@request.UpdatedAt.ToString("O")">@PersianDate.Of(request.UpdatedAt, Zone.Offset)</time>
+                        <button class="button button-secondary" type="button" data-claim="@request.RequestId"
+                                aria-pressed="@(selected == request.RequestId ? "true" : "false")" disabled="@busy"
+                                @onclick="() => selected = request.RequestId">جزئیات درخواست <bdi>@request.RequestId</bdi></button>
+                    </li>
+                }
+            </ul>
+        }
+        @if (selected is { } id)
+        {
+            <ClaimWorkspace @key="id" CaseId="Case.CaseId" RequestId="id" Permissions="data.Permissions"
+                            CaseOpen="@(Case.State == "Open")" Changed="ChangedAsync" />
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public CaseItem Case { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private ClaimList? list;
+    private Guid? selected;
+    private ApiError? error;
+    private string? creationKey;
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    private Task RefreshAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync(CancellationToken token)
+    {
+        var result = await Api.ListAsync(Case.CaseId, token);
+        list = result.Value;
+        error = result.Error;
+        if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+    }
+
+    private Task CreateAsync() => RunAsync(async token =>
+    {
+        creationKey ??= Guid.NewGuid().ToString("N");
+        var result = await Api.CreateAsync(Case.CaseId, creationKey, token);
+        error = result.Error;
+        if (result.Value is { } created)
+        {
+            creationKey = null;
+            selected = created.RequestId;
+            await LoadAsync(token);
+        }
+        else if (result.Status == HttpStatusCode.Unauthorized)
+        {
+            await Session.RefreshAsync();
+        }
+    });
+
+    private Task ChangedAsync(Guid id)
+    {
+        selected = id;
+        return RefreshAsync();
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try { await work(lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

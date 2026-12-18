@@ -1,0 +1,112 @@
+@page "/insurer/claim-referrals"
+@using InsuranceClaims.Client.Claims
+@using System.Net
+@implements IDisposable
+@inject ClaimApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<Title Text="داشبورد خسارت بیمه‌گر" />
+<ProblemAlert Error="result?.Error" />
+@if (busy && result is null)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (result?.Value is { } queue)
+{
+    <section class="documents" aria-labelledby="insurer-queue">
+        <h2 id="insurer-queue">صف ارجاع‌های ورودی</h2>
+        @if (queue.Items.Count > 0)
+        {
+            <dl class="assessment-grid" aria-label="خلاصهٔ ارجاع‌های این صفحه">
+                <div class="assessment-card"><dt>در این صفحه</dt><dd>@PersianDigits.Of(queue.Items.Count)</dd></div>
+                <div class="assessment-card"><dt>ارجاع‌شده</dt><dd>@PersianDigits.Of(queue.Items.Count(x => x.State == "Submitted"))</dd></div>
+                <div class="assessment-card"><dt>در حال بررسی</dt><dd>@PersianDigits.Of(queue.Items.Count(x => x.State == "UnderReview"))</dd></div>
+            </dl>
+        }
+        <div class="toolbar">
+            <label for="referral-search">شناسه ارجاع در این صفحه</label>
+            <input id="referral-search" class="input claim-search" type="search" dir="ltr" maxlength="36" @bind="search" @bind:event="oninput" />
+            <label for="referral-state">وضعیت در این صفحه</label>
+            <select id="referral-state" class="input assessment-select" @bind="filter">
+                <option value="">همه</option>
+                @foreach (string state in ReviewStates) { <option value="@state">@ClaimText.State(state)</option> }
+            </select>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => LoadAsync(page)">بازخوانی صف</button>
+        </div>
+        @if (Guid.TryParse(search.Trim(), out Guid referralId) && referralId != Guid.Empty)
+        {
+            <a href="insurer/claim-referrals/@referralId">باز کردن شناسهٔ واردشده</a>
+        }
+        @{
+            var visible = queue.Items.Where(row => (filter.Length == 0 || row.State == filter)
+                && row.ReferralId.ToString().Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+        @if (visible.Length == 0)
+        {
+            <p>ارجاعی در این صفحه با انتخاب فعلی پیدا نشد.</p>
+        }
+        else
+        {
+            <div class="table-wrap case-list-table" role="region" aria-label="ارجاع‌های بیمه‌گر" tabindex="0">
+                <table class="table" role="table">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th scope="col">شناسه ارجاع</th><th scope="col">نسخه درخواست</th><th scope="col">زمان ارجاع</th><th scope="col">وضعیت</th>
+                        </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                        @foreach (ReferralRow item in visible)
+                        {
+                            <tr @key="item.ReferralId" data-referral="@item.ReferralId" role="row">
+                                <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات ارجاع {item.ReferralId}")"><bdi>@item.ReferralId</bdi></a></td>
+                                <td role="cell" data-label="نسخه">@PersianDigits.Of(item.ClaimVersionNumber)</td>
+                                <td role="cell" data-label="ارجاع">@PersianDate.Of(item.SubmittedAt, Zone.Offset)</td>
+                                <td role="cell" data-label="وضعیت"><StatusBadge Text="@ClaimText.State(item.State)" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <Pagination Page="page" HasNext="@(queue.NextOffset is not null)" Busy="busy"
+                    Label="صفحه‌های ارجاع" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadAsync" />
+    </section>
+}
+else
+{
+    <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => LoadAsync(page)">بازخوانی صف</button>
+}
+
+@code {
+    private const int PageSize = 12;
+    private static readonly string[] ReviewStates = ["Submitted", "UnderReview", .. ClaimText.Outcomes];
+    private readonly CancellationTokenSource lifetime = new();
+    private CaseResult<CasePage<ReferralRow>>? result;
+    private string search = "";
+    private string filter = "";
+    private int page = 1;
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int next)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            result = await Api.QueueAsync((next - 1) * PageSize, PageSize, lifetime.Token);
+            if (result.Value is not null) page = next;
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

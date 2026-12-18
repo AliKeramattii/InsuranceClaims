@@ -1,0 +1,233 @@
+@using System.Net
+@implements IDisposable
+@inject ClaimApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<Title Text="رسیدگی به ارجاع خسارت" />
+<div class="toolbar">
+    <a class="button button-secondary" href="insurer/claim-referrals">بازگشت به صف ارجاع</a>
+    <button type="button" class="button button-secondary" id="reload-referral" disabled="@busy" @onclick="ReloadAsync">بازخوانی ارجاع</button>
+</div>
+<ProblemAlert Error="error" Message="@(message ?? ClaimText.Explain(error?.Code))" />
+@if (notice is not null) { <p role="status">@notice</p> }
+@if (detail is not { } referral)
+{
+    @if (busy) { <LoadingSkeleton InApplication="true" /> }
+}
+else
+{
+    <section class="documents" aria-labelledby="insurer-referral-heading">
+        <h2 id="insurer-referral-heading">نسخهٔ ارجاع‌شده</h2>
+        <dl class="assessment-facts">
+            <dt>شناسه ارجاع</dt><dd><bdi>@referral.ReferralId</bdi></dd>
+            <dt>نسخه درخواست</dt><dd>@PersianDigits.Of(referral.ClaimVersionNumber)</dd>
+            <dt>زمان ارجاع</dt><dd>@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</dd>
+            <dt>وضعیت</dt><dd><StatusBadge Text="@ClaimText.State(referral.State)" /></dd>
+            @if (referral.Basis is { } basis)
+            {
+                @if (basis.ClaimKind is "Financial" or "Bodily")
+                {
+                    <dt>نوع درخواست</dt><dd>@CaseLabels.Loss(basis.ClaimKind)</dd>
+                }
+                @if (basis.PolicySlot is { } slot)
+                {
+                    <dt>جایگاه پوشش در نسخهٔ ارسالی</dt><dd>@ClaimText.Slot(slot)</dd>
+                }
+                @if (basis.AssessmentAssignmentId is { } assignmentId && basis.AssessmentReportVersion is { } reportVersion)
+                {
+                    <dt>مرجع گزارش تأییدشده</dt><dd>نسخه @PersianDigits.Of(reportVersion) · <bdi>@assignmentId</bdi></dd>
+                }
+            }
+            @if (referral.ApprovedAmountRials is { } amount)
+            {
+                <dt>مبلغ مصوب بیمه‌گر</dt><dd>@ClaimText.Money(amount)</dd>
+            }
+        </dl>
+        @if (referral.Permissions?.StartReview == true && tag is not null)
+        {
+            <button class="button" id="start-referral-review" type="button" disabled="@busy" @onclick="StartAsync">آغاز رسیدگی</button>
+        }
+        @if (referral.Permissions?.Respond == true && tag is not null)
+        {
+            <form id="referral-response" class="assessment-editor" @onsubmit="RespondAsync" @onsubmit:preventDefault>
+                <fieldset class="assessment-editor" disabled="@busy">
+                    <legend>پاسخ به نسخه @PersianDigits.Of(referral.ClaimVersionNumber)</legend>
+                    <label for="referral-outcome">نتیجه رسیدگی</label>
+                    <select class="input" id="referral-outcome" required @bind="outcome">
+                        <option value="">انتخاب نتیجه</option>
+                        @foreach (string choice in ClaimText.Outcomes) { <option value="@choice">@ClaimText.State(choice)</option> }
+                    </select>
+                    <label for="referral-reason">دلیل @(outcome == "Accepted" ? "اختیاری" : "الزامی")</label>
+                    <textarea class="input" id="referral-reason" required="@(outcome.Length > 0 && outcome != "Accepted")"
+                              rows="3" maxlength="500" @bind="reason" @bind:event="oninput"></textarea>
+                    <button class="button" type="submit" disabled="@(outcome.Length == 0)">ثبت پاسخ بیمه‌گر</button>
+                </fieldset>
+            </form>
+        }
+        @if (referral.Permissions?.ApproveInitialAmount == true && tag is not null)
+        {
+            <section aria-labelledby="referral-amount-heading">
+                <h3 id="referral-amount-heading">مبلغ مصوب اولیه</h3>
+                @if (referral.Permissions.AmountEvidenceConfigured)
+                {
+                    @if (amountInput is null)
+                    {
+                        <form class="assessment-editor" @onsubmit="PrepareAmount" @onsubmit:preventDefault>
+                            <fieldset class="assessment-editor" disabled="@busy">
+                                <label for="referral-amount">مبلغ مصوب به ریال</label>
+                                <input id="referral-amount" class="input" dir="ltr" inputmode="numeric" maxlength="19" required @bind="amountRials" />
+                                <label for="referral-evidence">شناسهٔ مدرک شاهد مصوب</label>
+                                <input id="referral-evidence" class="input" dir="ltr" maxlength="36" required @bind="evidenceId" />
+                                <label for="referral-evidence-version">شناسهٔ نسخهٔ دقیق شاهد</label>
+                                <input id="referral-evidence-version" class="input" dir="ltr" maxlength="36" required @bind="evidenceVersionId" />
+                                <button class="button button-secondary" type="submit">آماده‌سازی احراز دوباره</button>
+                            </fieldset>
+                        </form>
+                    }
+                    else
+                    {
+                        <p>مبلغ پیشنهادی برای ثبت مصوبه @ClaimText.Money(amountInput.AmountRials)</p>
+                        <FreshMfaForm @key="amountInput" Action="@(new FreshAction("ClaimFinance.ApproveInitialAmount", tag, "") { ReferralId = ReferralId })"
+                                      Confirmed="ApproveAsync" Disabled="busy" SubmitLabel="تأیید مبلغ مصوب" />
+                        <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => amountInput = null">ویرایش مبلغ و شاهد</button>
+                    }
+                }
+                else
+                {
+                    <p class="field-hint">ثبت مبلغ به ارائه‌دهندهٔ شاهد مصوب نیاز دارد.</p>
+                }
+            </section>
+        }
+        <h3>تاریخچهٔ همین نسخه</h3>
+        <ol>
+            <li>ارجاع به بیمه‌گر · @PersianDate.Of(referral.SubmittedAt, Zone.Offset)</li>
+            @foreach (ReferralEvent entry in referral.History ?? [])
+            {
+                <li>@ClaimText.State(entry.Outcome) · @PersianDate.Of(entry.OccurredAt, Zone.Offset)
+                    @if (entry.Reason is { } note) { <p class="assessment-notes">@note</p> }
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid ReferralId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private ReferralDetail? detail;
+    private string? tag;
+    private ApiError? error;
+    private string? message;
+    private string? notice;
+    private bool busy;
+    private string outcome = "";
+    private string reason = "";
+    private string amountRials = "";
+    private string evidenceId = "";
+    private string evidenceVersionId = "";
+    private AmountInput? amountInput;
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private Task ReloadAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync(CancellationToken token)
+    {
+        var result = await Api.GetReferralAsync(ReferralId, token);
+        detail = result.Value;
+        tag = result.ETag;
+        outcome = reason = "";
+        amountInput = null;
+        amountRials = evidenceId = evidenceVersionId = "";
+        if (result.Value is null) await RefusedAsync(result.Error, result.Status);
+    }
+
+    private Task StartAsync() => detail is { Permissions.StartReview: true } item && tag is { } version
+        ? ChangeAsync(token => Api.StartReviewAsync(ReferralId, item.ClaimVersionNumber, version, token), "رسیدگی آغاز شد.")
+        : Task.CompletedTask;
+
+    private Task RespondAsync()
+    {
+        if (detail is not { Permissions.Respond: true } item || tag is not { } version) return Task.CompletedTask;
+        string? note = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (!ClaimText.Outcomes.Contains(outcome) || (outcome != "Accepted" || note is not null)
+            && (note is null || !ClaimText.ValidReason(note)))
+        {
+            Invalid("نتیجه و دلیل لازم را در یک سطر وارد کنید.");
+            return Task.CompletedTask;
+        }
+        return ChangeAsync(token => Api.RespondAsync(ReferralId, item.ClaimVersionNumber, outcome, note, version, token), "پاسخ ثبت شد.");
+    }
+
+    private void PrepareAmount()
+    {
+        if (busy || tag is null || detail is not { Permissions: { ApproveInitialAmount: true, AmountEvidenceConfigured: true } } item) return;
+        string digits = PersianDigits.ToAscii(amountRials.Trim());
+        if (!ClaimText.ValidRials(digits) || !Guid.TryParse(evidenceId, out Guid document) || document == Guid.Empty
+            || !Guid.TryParse(evidenceVersionId, out Guid version) || version == Guid.Empty)
+        {
+            Invalid("مبلغ صحیح ریالی و شناسهٔ معتبر مدرک و نسخهٔ شاهد لازم است.");
+            return;
+        }
+
+        error = null;
+        message = null;
+        amountInput = new AmountInput(item.ClaimVersionNumber, digits, document, version);
+    }
+
+    private Task ApproveAsync(string code) => amountInput is { } input && tag is { } version
+        ? ChangeAsync(token => Api.ApproveAmountAsync(ReferralId, input, version, code, token), "مبلغ مصوب ثبت شد.")
+        : Task.CompletedTask;
+
+    private Task ChangeAsync<T>(Func<CancellationToken, Task<CaseResult<T>>> work, string success) =>
+        RunAsync(async token =>
+        {
+            var result = await work(token);
+            if (result.Value is not null)
+            {
+                notice = success;
+                await LoadAsync(token);
+            }
+            else await RefusedAsync(result.Error, result.Status);
+        });
+
+    private async Task RefusedAsync(ApiError? problem, HttpStatusCode status)
+    {
+        error = problem ?? new ApiError(ApiError.Unknown);
+        if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.PreconditionFailed
+            || error.Code is "claim_version_changed" or "claim_review_transition_invalid" or "approved_amount_already_recorded")
+        {
+            tag = null;
+            amountInput = null;
+            if (status is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound
+                || status == HttpStatusCode.Forbidden && error.Code != "fresh_mfa_required")
+                detail = null;
+            if (status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        message = null;
+        notice = null;
+        try { await work(lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private void Invalid(string text)
+    {
+        error = new ApiError("validation_failed");
+        message = text;
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

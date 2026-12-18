@@ -15,7 +15,7 @@ public sealed class InsurerReferralFilterModelTests
         Guid insurer = Guid.NewGuid();
         InsurerRelationshipAccess proof = new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
 
-        string sql = InsurerReferralEndpoints.Visible(database, insurer, [proof]).Select(x => x.ReferralId).ToQueryString();
+        string sql = InsurerReferralEndpoints.QueueRows(database, insurer, [proof]).ToQueryString();
         Assert.Contains($"{proof.BrokerageTenantId:D}:{proof.RelationshipId:D}:{proof.ProposalVersionId:D}", sql);
         Assert.Contains(insurer.ToString(), sql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("WHERE", sql);
@@ -23,5 +23,8 @@ public sealed class InsurerReferralFilterModelTests
         Assert.Contains("[OwnerTenantId]", sql);
         Assert.Contains("[RelationshipId]", sql);
         Assert.Contains("[RelationshipProposalVersionId]", sql);
+        Assert.Contains("[ReferralId]", sql);
+        Assert.Contains("[Outcome]", sql);
+        Assert.Contains("ORDER BY", sql);
     }
 }

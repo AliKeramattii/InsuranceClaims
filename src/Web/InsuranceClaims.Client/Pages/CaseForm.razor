@@ -4,6 +4,7 @@
 @using System.Text.Json
 @using InsuranceClaims.Client.Review
 @using InsuranceClaims.Client.Assessments
+@using InsuranceClaims.Client.Claims
 @using Microsoft.JSInterop
 @inject CaseApi Api
 @inject CaseReviewApi ReviewApi
@@ -251,6 +252,10 @@ else
         {
             <BrokerAssessment @key="caseId" Case="assessmentCase" />
         }
+        @if (section == "claims" && current is { } claimCase)
+        {
+            <BrokerClaims @key="caseId" Case="claimCase" />
+        }
     }
 }
 
@@ -285,7 +290,8 @@ else
     private static readonly (string Key, string Label)[] Tabs =
     [
         ("accident", "حادثه و خودروها"), ("parties", "طرفین"), ("policies", "بیمه‌نامه‌ها"),
-        ("documents", "مدارک و تصاویر"), ("review", "بررسی اولیه"), ("assessment", "ارزیابی"), ("history", "تاریخچه"),
+        ("documents", "مدارک و تصاویر"), ("review", "بررسی اولیه"), ("assessment", "ارزیابی"),
+        ("claims", "درخواست‌های خسارت"), ("history", "تاریخچه"),
     ];
 
     private string? eTag;

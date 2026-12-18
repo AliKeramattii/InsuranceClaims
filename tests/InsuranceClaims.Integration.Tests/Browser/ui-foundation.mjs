@@ -31,10 +31,10 @@ try {
         page.on('response', response => {
             const url = new URL(response.url());
             const anonymousSession = response.status() === 401 && url.pathname.endsWith('/api/auth/session');
-            const unavailableAssessmentNav = response.status() === 403
-                && url.pathname === mount + '/api/assignments/mine' && url.search === '?limit=1';
+            const unavailableWorkspaceNav = response.status() === 403 && url.search === '?limit=1'
+                && ['/api/assignments/mine', '/api/insurer/claim-referrals'].some(path => url.pathname === mount + path);
             if (!url.pathname.startsWith(mount + '/') || ![shared.origin, dedicated.origin].includes(url.origin)
-                || (response.status() >= 400 && !anonymousSession && !unavailableAssessmentNav)) {
+                || (response.status() >= 400 && !anonymousSession && !unavailableWorkspaceNav)) {
                 failures.push(`${response.status()} ${url}`);
             }
         });
@@ -108,6 +108,8 @@ async function verifyPlatformPresentation(page, width, height) {
         [`/api/platform/feature-flags/${scope}/${feature}`, items.find(item => item.feature === feature)],
     ];
     await page.route(url => url.href === root + '/api/assignments/mine?limit=1',
+        route => route.fulfill({ status: 403, json: { code: 'permission_denied' } }));
+    await page.route(url => url.href === root + '/api/insurer/claim-referrals?limit=1',
         route => route.fulfill({ status: 403, json: { code: 'permission_denied' } }));
     for (const [path, json] of answers) {
         await page.route(url => url.href === root + path, route => {

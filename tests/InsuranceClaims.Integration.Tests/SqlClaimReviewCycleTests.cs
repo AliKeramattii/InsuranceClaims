@@ -82,6 +82,13 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             string path = $"/api/insurer/claim-referrals/{referralId}";
             using HttpResponseMessage initial = await carrier.GetAsync(path, Cancel);
             Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
+            var permissions = (await ReadBodyAsync(initial)).GetProperty("permissions");
+            Assert.True(permissions.GetProperty("startReview").GetBoolean());
+            Assert.False(permissions.GetProperty("respond").GetBoolean());
+            Assert.False(permissions.GetProperty("approveInitialAmount").GetBoolean());
+            using HttpResponseMessage privateCaseFile = await carrier.GetAsync(
+                $"/api/cases/{data.A.CaseId}/attachments/{data.A.DocumentId}/content", Cancel);
+            Assert.Contains(privateCaseFile.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
             using HttpResponseMessage review = await carrier.PostWithHeaderIfMatchAsync(path + "/review",
                 new { claimVersionNumber = 1 }, initial.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.OK, review.StatusCode);
@@ -153,7 +160,11 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage preserved = await broker.GetAsync(claim + "/responses/1", Cancel);
             Assert.Equal("Synthetic correction", (await ReadBodyAsync(preserved)).GetProperty("reason").GetString());
             using HttpResponseMessage old = await carrier.GetAsync(path, Cancel);
-            Assert.Equal("RequiresCorrection", (await ReadBodyAsync(old)).GetProperty("state").GetString());
+            var oldReferral = await ReadBodyAsync(old);
+            Assert.Equal("RequiresCorrection", oldReferral.GetProperty("state").GetString());
+            Assert.Equal(1, oldReferral.GetProperty("claimVersionNumber").GetInt32());
+            Assert.Equal("Synthetic correction", oldReferral.GetProperty("history")[1].GetProperty("reason").GetString());
+            Assert.False(oldReferral.GetProperty("permissions").GetProperty("respond").GetBoolean());
 
             var receipt = await MarkReceiptAvailableAsync(connectionString, data.A);
             var cancellation = new { outcome = "Cancelled", reason = "Synthetic cancellation",

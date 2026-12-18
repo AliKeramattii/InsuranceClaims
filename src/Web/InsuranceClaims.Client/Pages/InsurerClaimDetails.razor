@@ -1,0 +1,8 @@
+@page "/insurer/claim-referrals/{ReferralId:guid}"
+@using InsuranceClaims.Client.Claims
+
+<InsurerReferralWorkspace @key="ReferralId" ReferralId="ReferralId" />
+
+@code {
+    [Parameter] public Guid ReferralId { get; set; }
+}

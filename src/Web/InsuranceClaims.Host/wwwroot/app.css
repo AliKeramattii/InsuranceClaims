@@ -1352,6 +1352,32 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     inline-size: auto;
 }
 
+.claim-list {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+}
+
+.claim-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+.claim-list button,
+.claim-workspace {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.claim-search,
+.claim-version-field {
+    inline-size: auto;
+    max-inline-size: 100%;
+}
+
 .damage-layout fieldset,
 .assessment-editor fieldset,
 fieldset.assessment-editor {

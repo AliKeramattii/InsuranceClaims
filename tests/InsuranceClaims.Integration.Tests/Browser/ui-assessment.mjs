@@ -217,6 +217,7 @@ async function installFixture(page) {
         if (path === '/api/auth/antiforgery') return ok({ headerName: 'X-CSRF-TOKEN', token: 'fixture-csrf' });
         if (path === '/api/cases' && method === 'GET') return fixture.role === 'broker' ? ok({ items: [] }) : forbid();
         if (path === '/api/members') return forbid();
+        if (path === '/api/insurer/claim-referrals') return forbid();
         if (path === '/api/assessment-offers/mine') {
             const minimal = { accidentKind: facts.accidentKind, lossKind: facts.lossKind, vehicleModels: facts.vehicleModels };
             return ok({ items: state ? [] : [{ ...baseOffer, state: 'Open', case: minimal }] });

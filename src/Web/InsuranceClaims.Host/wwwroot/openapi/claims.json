@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Claim Request Drafts",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
   },
   "paths": {
@@ -56,7 +56,15 @@
                   "type": "object",
                   "required": ["items"],
                   "properties": {
-                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Summary" } }
+                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Summary" } },
+                    "permissions": {
+                      "description": "Current brokerage operation permissions. Commands recheck the selected case, request state and evidence.",
+                      "type": "object",
+                      "properties": {
+                        "manage": { "type": "boolean" }, "submit": { "type": "boolean" },
+                        "revise": { "type": "boolean" }, "replace": { "type": "boolean" }, "readFinance": { "type": "boolean" }
+                      }
+                    }
                   }
                 }
               }
@@ -2111,6 +2119,7 @@
         "required": ["requestId", "state", "createdAt", "updatedAt"],
         "properties": {
           "requestId": { "type": "string", "format": "uuid" },
+          "versionNumber": { "type": ["integer", "null"], "minimum": 1 },
           "state": { "type": "string", "enum": ["Draft", "Cancelled", "Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection", "Revising"] },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }

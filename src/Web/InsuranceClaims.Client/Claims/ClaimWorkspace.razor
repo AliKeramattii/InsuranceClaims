@@ -1,0 +1,466 @@
+@using System.Net
+@using InsuranceClaims.Client.Assessments
+@using InsuranceClaims.Client.Review
+@implements IDisposable
+@inject ClaimApi Api
+@inject AssessmentApi Assessments
+@inject CaseReviewApi Review
+@inject SessionAuthenticationStateProvider Session
+
+<section class="assessment-card claim-workspace" aria-labelledby="claim-detail-heading" aria-busy="@(busy ? "true" : "false")">
+    <h3 id="claim-detail-heading">جزئیات درخواست خسارت</h3>
+    <div class="toolbar">
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReloadAsync">بازخوانی درخواست</button>
+    </div>
+    <ProblemAlert Error="error" Message="@(message ?? ClaimText.Explain(error?.Code))" />
+    @if (notice is not null) { <p role="status">@notice</p> }
+    @if (detail is not { } claim)
+    {
+        @if (busy) { <LoadingSkeleton InApplication="true" /> }
+    }
+    else
+    {
+        <dl class="assessment-facts">
+            <dt>شناسه درخواست</dt><dd><bdi>@claim.RequestId</bdi></dd>
+            <dt>نسخه جاری</dt><dd>@PersianDigits.Of(claim.VersionNumber)</dd>
+            <dt>وضعیت</dt><dd><StatusBadge Text="@ClaimText.State(claim.State)" /></dd>
+            @if (claim.AssessmentAssignmentId is { } assignment && claim.AssessmentReportVersion is { } reportVersion)
+            {
+                <dt>گزارش مبنا</dt><dd>نسخه @PersianDigits.Of(reportVersion) · <bdi>@assignment</bdi></dd>
+                @if (approved.FirstOrDefault(x => x.AssignmentId == assignment && x.Version.VersionNumber == reportVersion) is { } report)
+                {
+                    @if (report.Version.EstimatedFinancialAmountRials is { } rials)
+                    {
+                        <dt>برآورد ارزیاب</dt><dd>@ClaimText.Money(rials.ToString(System.Globalization.CultureInfo.InvariantCulture))</dd>
+                    }
+                    <dd><ReportVersions Versions="@(new[] { report.Version })" /></dd>
+                }
+            }
+            @if (claim.PolicySlot is { } policy)
+            {
+                <dt>جایگاه ثبت‌شدهٔ بیمه‌نامه</dt><dd>@ClaimText.Slot(policy)</dd>
+            }
+            @if (claim.RecipientPartyId is { } recipientId)
+            {
+                <dt>گیرندهٔ پیشنهادی</dt><dd>@PartyName(recipientId)</dd>
+            }
+            @if (claim.InsurerOrganizationId is { } insurer)
+            {
+                <dt>بیمه‌گر @(claim.State == "Draft" ? "پیشنهادی" : "مقصد")</dt><dd><bdi>@InsurerName(insurer)</bdi></dd>
+            }
+            @if (claim.ReplacesRequestId is { } predecessor)
+            {
+                <dt>جایگزین درخواست</dt><dd><bdi>@predecessor</bdi></dd>
+                <dt>دلیل جایگزینی</dt><dd class="assessment-notes">@claim.ReplacementReason</dd>
+            }
+            @if (claim.RevisionReason is { } revision)
+            {
+                <dt>دلیل اصلاح</dt><dd class="assessment-notes">@revision</dd>
+            }
+            @if (amounts is { } finance)
+            {
+                <dt>مبلغ مصوب بیمه‌گر</dt>
+                <dd>@(finance.ApprovedAmountRials is { } amount ? ClaimText.Money(amount) : "ثبت نشده")</dd>
+                <dt>پرداخت‌های معتبر ثبت‌شده</dt><dd>@ClaimText.Money(finance.PaidAmountRials)</dd>
+            }
+        </dl>
+
+        @if (savedItems is { Count: > 0 })
+        {
+            <h4>اقلام پیشنهادی نسخهٔ جاری</h4>
+            <ol>
+                @foreach (ClaimItem item in savedItems)
+                {
+                    <li>@item.Description @if (item.AffectedPartyId is { } party) { <span>· @PartyName(party)</span> }</li>
+                }
+            </ol>
+        }
+        @if (Editable)
+        {
+            <h4>آمادگی ارسال</h4>
+            @if (readiness?.Value is { } check)
+            {
+                @if (check.Blockers.Count == 0 && readiness.ETag == tag)
+                {
+                    <StatusBadge Text="آمادهٔ ارسال" Tone="success" />
+                }
+                else if (readiness.ETag != tag)
+                {
+                    <p class="field-hint">آمادگی مربوط به نسخهٔ جاری نیست. درخواست را بازخوانی کنید.</p>
+                }
+                else
+                {
+                    <ul id="claim-blockers">
+                        @foreach (string blocker in check.Blockers)
+                        {
+                            <li>@(ClaimText.Explain(blocker) ?? "یکی از پیش‌نیازهای ارجاع هنوز تأیید نشده است.")</li>
+                        }
+                    </ul>
+                }
+            }
+            else
+            {
+                <p>وضعیت آمادگی ارسال در دسترس نیست.</p>
+            }
+            <p class="field-hint">آمادگی ارجاع به شاهد پوشش، اعتبار رابطه و نسخهٔ مجاز مدرک وابسته است.</p>
+        }
+        <div class="toolbar">
+            @if (CanEdit && editor is null)
+            {
+                <button class="button button-secondary" id="claim-edit-details" type="button" disabled="@busy" @onclick='() => OpenEditor("details")'>انتخاب گزارش و گیرنده</button>
+                <button class="button button-secondary" id="claim-edit-slot" type="button" disabled="@(busy || !canReadPolicies)" @onclick='() => OpenEditor("slot")'>انتخاب جایگاه بیمه‌نامه</button>
+                @if (claim.State == "Draft" && destinationMatches)
+                {
+                    <button class="button button-secondary" id="claim-edit-destination" type="button" disabled="@busy" @onclick='() => OpenEditor("destination")'>انتخاب بیمه‌گر</button>
+                }
+                <button class="button button-secondary" id="claim-edit-items" type="button" disabled="@(busy || savedItems is null)" @onclick='() => OpenEditor("items")'>ویرایش اقلام</button>
+            }
+            @if (CanSubmit && editor is null)
+            {
+                <UiDialog Id="send-claim" Trigger="ارسال ارجاع" Title="ارسال نسخهٔ جاری به بیمه‌گر">
+                    <p>نسخه @PersianDigits.Of(claim.VersionNumber) برای <bdi>@InsurerName(claim.InsurerOrganizationId!.Value)</bdi> ارسال می‌شود.</p>
+                    <button class="button" type="button" disabled="@busy" @onclick="SubmitAsync">تأیید ارسال</button>
+                </UiDialog>
+            }
+            @if (CanChange && editor is null)
+            {
+                @if (Permissions?.Revise == true && claim.State is "RequiresCorrection" or "AwaitingReassessment" or "CorrectableRejection")
+                {
+                    <button class="button button-secondary" type="button" disabled="@busy" @onclick='() => OpenEditor("revise")'>ایجاد نسخهٔ اصلاحی</button>
+                }
+                @if (Permissions?.Replace == true && claim.State is "Submitted" or "UnderReview" or "Accepted" or "RequiresCorrection" or "AwaitingReassessment" or "CorrectableRejection" or "FinalRejection" or "Revising")
+                {
+                    <button class="button button-secondary" type="button" disabled="@busy" @onclick='() => OpenEditor("replace")'>ایجاد درخواست جایگزین</button>
+                }
+            }
+        </div>
+
+        @if (editor is { } section && CanChange)
+        {
+            <form id="claim-editor" class="assessment-editor" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <fieldset class="assessment-editor" disabled="@busy">
+                    @switch (section)
+                    {
+                        case "details":
+                            <legend>گزارش مبنا و گیرنده</legend>
+                            <label for="claim-kind">نوع خسارت</label>
+                            <select class="input" id="claim-kind" @bind="kind" disabled="@(claim.State == "Revising")">
+                                <option value="">انتخاب نشده</option><option value="Financial">مالی</option><option value="Bodily">جانی</option>
+                            </select>
+                            <label for="claim-approved-report">نسخهٔ تأییدشدهٔ گزارش</label>
+                            <select class="input" id="claim-approved-report" @bind="reportKey" disabled="@(kind != "Financial")">
+                                <option value="">انتخاب نشده</option>
+                                @foreach (var entry in approved)
+                                {
+                                    <option value="@entry.Key">نسخه @PersianDigits.Of(entry.Version.VersionNumber) · @entry.AssignmentId</option>
+                                }
+                                @if (RecordedReport is { } reference && !approved.Any(x => x.Key == reference))
+                                {
+                                    <option value="@reference">مرجع ثبت‌شدهٔ نسخهٔ @claim.AssessmentReportVersion</option>
+                                }
+                            </select>
+                            <label for="claim-recipient">گیرندهٔ پیشنهادی</label>
+                            <select class="input" id="claim-recipient" @bind="partyId">
+                                <option value="">انتخاب نشده</option>
+                                @foreach (CaseParty person in parties) { <option value="@person.PartyId">@PartyName(person.PartyId!.Value)</option> }
+                                @if (claim.RecipientPartyId is { } retained && !parties.Any(x => x.PartyId == retained))
+                                {
+                                    <option value="@retained">گیرندهٔ ثبت‌شده</option>
+                                }
+                            </select>
+                            break;
+                        case "destination":
+                            <legend>بیمه‌گر دارای رابطهٔ فعال</legend>
+                            <label for="claim-insurer">مقصد پیشنهادی</label>
+                            <select class="input" id="claim-insurer" @bind="insurerId">
+                                <option value="">انتخاب نشده</option>
+                                @foreach (InsurerOption option in insurers) { <option value="@option.OrganizationId">@option.DisplayName</option> }
+                                @if (claim.InsurerOrganizationId is { } prior && !insurers.Any(x => x.OrganizationId == prior))
+                                {
+                                    <option value="@prior" disabled>مقصد ثبت‌شده خارج از فهرست مجاز جاری</option>
+                                }
+                            </select>
+                            break;
+                        case "slot":
+                            <legend>جایگاه بیمه‌نامه</legend>
+                            <label for="claim-policy-slot">جایگاه ثبت‌شده در پرونده</label>
+                            <select class="input" id="claim-policy-slot" @bind="slotKey">
+                                <option value="">انتخاب نشده</option>
+                                @foreach (CasePolicy entry in policies)
+                                {
+                                    <option value="@SlotKey(entry.Side, entry.Coverage)">@ClaimText.Slot(new(entry.Side, entry.Coverage)) · @entry.InsurerName</option>
+                                }
+                                @if (claim.PolicySlot is { } currentSlot && !policies.Any(x => x.Side == currentSlot.Side && x.Coverage == currentSlot.Coverage))
+                                {
+                                    <option value="@SlotKey(currentSlot.Side, currentSlot.Coverage)" disabled>جایگاه ثبت‌شده در دسترس نیست</option>
+                                }
+                            </select>
+                            <p class="field-hint">اعتبار پوشش مستقلاً در آمادگی ارسال بررسی می‌شود.</p>
+                            break;
+                        case "items":
+                            <legend>اقلام پیشنهادی خسارت</legend>
+                            @foreach (ItemEditor row in editedItems)
+                            {
+                                <div class="assessment-card assessment-editor" @key="row">
+                                    <label>شرح قلم
+                                        <input class="input" maxlength="500" required @bind="row.Description" />
+                                    </label>
+                                    <label>طرف مرتبط
+                                        <select class="input" @bind="row.PartyId">
+                                            <option value="">انتخاب نشده</option>
+                                            @foreach (CaseParty person in parties) { <option value="@person.PartyId">@PartyName(person.PartyId!.Value)</option> }
+                                            @if (row.PartyId is { } retainedParty && !parties.Any(x => x.PartyId == retainedParty))
+                                            {
+                                                <option value="@retainedParty">طرف ثبت‌شده</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <button type="button" class="button button-secondary" @onclick="() => editedItems.Remove(row)">حذف قلم</button>
+                                </div>
+                            }
+                            <button type="button" class="button button-secondary" @onclick='() => editedItems.Add(new(null, "", null))'>افزودن قلم</button>
+                            break;
+                        default:
+                            <legend>@(section == "revise" ? "نسخهٔ اصلاحی برای همان بیمه‌گر" : "درخواست مستقل جایگزین")</legend>
+                            <label for="claim-change-reason">دلیل</label>
+                            <textarea class="input" id="claim-change-reason" required maxlength="500" rows="3" @bind="reason"></textarea>
+                            break;
+                    }
+                    <div class="toolbar">
+                        <button class="button" id="save-claim" type="submit">ثبت اقدام</button>
+                        <button class="button button-secondary" type="button" @onclick="() => editor = null">انصراف</button>
+                    </div>
+                </fieldset>
+            </form>
+        }
+        <ClaimHistoryPanel @key="historyRevision" CaseId="CaseId" RequestId="RequestId" Version="claim.VersionNumber" />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid CaseId { get; set; }
+    [Parameter, EditorRequired] public Guid RequestId { get; set; }
+    [Parameter] public ClaimPermissions? Permissions { get; set; }
+    [Parameter] public bool CaseOpen { get; set; }
+    [Parameter] public EventCallback<Guid> Changed { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private ClaimDetail? detail;
+    private CaseResult<ClaimReadiness>? readiness;
+    private IReadOnlyList<ClaimItem>? savedItems;
+    private IReadOnlyList<InsurerOption> insurers = [];
+    private IReadOnlyList<CaseParty> parties = [];
+    private IReadOnlyList<CasePolicy> policies = [];
+    private IReadOnlyList<ReportChoice> approved = [];
+    private ClaimFinancialAmounts? amounts;
+    private readonly Dictionary<string, string> replacementKeys = [];
+    private List<ItemEditor> editedItems = [];
+    private string? tag;
+    private string? editor;
+    private string? message;
+    private string? notice;
+    private ApiError? error;
+    private string? kind;
+    private string? reportKey;
+    private string? slotKey;
+    private string reason = "";
+    private Guid? partyId;
+    private Guid? insurerId;
+    private int historyRevision;
+    private bool canReadPolicies;
+    private bool destinationMatches;
+    private bool busy;
+    private bool Editable => detail?.State is "Draft" or "Revising";
+    private bool CanChange => tag is not null && CaseOpen;
+    private bool CanEdit => CanChange && Editable && Permissions?.Manage == true;
+    private bool CanSubmit => CanChange && Editable && Permissions?.Submit == true && detail?.InsurerOrganizationId is not null
+        && readiness?.ETag == tag && readiness?.Value is { Blockers.Count: 0 };
+    private string? RecordedReport => detail?.AssessmentAssignmentId is { } id && detail.AssessmentReportVersion is { } version
+        ? $"{id}:{version}" : null;
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private Task ReloadAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync(CancellationToken token)
+    {
+        editor = null;
+        tag = null;
+        var result = await Api.GetClaimAsync(CaseId, RequestId, token);
+        detail = result.Value;
+        if (result.Value is null)
+        {
+            error = result.Error;
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+            return;
+        }
+
+        var items = Api.ItemsAsync(CaseId, RequestId, token);
+        var assessment = Assessments.CaseAsync(CaseId, token);
+        var getDestination = Api.DestinationAsync(CaseId, RequestId, token);
+        Task<CaseResult<ClaimReadiness>>? getReadiness = Editable ? Api.ReadinessAsync(CaseId, RequestId, token) : null;
+        Task<CaseResult<PartyList>>? getParties = Editable ? Review.GetPartiesAsync(CaseId, token) : null;
+        Task<CaseResult<PolicyList>>? getPolicies = Editable ? Review.GetPoliciesAsync(CaseId, token) : null;
+        Task<CaseResult<ClaimFinancialAmounts>>? getAmounts = Permissions?.ReadFinance == true && !Editable
+            ? Api.AmountsAsync(CaseId, RequestId, token) : null;
+        await Task.WhenAll(new Task?[] { items, assessment, getDestination, getReadiness, getParties, getPolicies, getAmounts }.OfType<Task>());
+        tag = result.ETag;
+        savedItems = items.Result.Value?.Items;
+        if (savedItems is not null && items.Result.ETag != tag)
+        {
+            savedItems = null;
+            tag = null;
+            error = new ApiError("stale_version");
+        }
+        readiness = getReadiness?.Result;
+        destinationMatches = getDestination.Result.Value is not null && getDestination.Result.ETag == tag;
+        insurers = getDestination.Result.Value?.AvailableInsurers ?? [];
+        parties = getParties?.Result.Value?.Parties.Where(x => x.PartyId is not null).ToArray() ?? [];
+        canReadPolicies = getPolicies?.Result.Value is not null;
+        policies = getPolicies?.Result.Value?.Policies ?? [];
+        amounts = getAmounts?.Result.Value;
+        approved = assessment.Result.Value?.Assignments.SelectMany(report => report.Versions
+            .Where(version => version.State == "Approved").Select(version => new ReportChoice(report.Assignment.AssignmentId, version)))
+            .ToArray() ?? [];
+        historyRevision++;
+    }
+
+    private void OpenEditor(string section)
+    {
+        if (busy || detail is not { } item) return;
+        editor = section;
+        kind = item.ClaimKind;
+        reportKey = RecordedReport;
+        partyId = item.RecipientPartyId;
+        insurerId = item.InsurerOrganizationId;
+        slotKey = item.PolicySlot is { } slot ? SlotKey(slot.Side, slot.Coverage) : null;
+        editedItems = savedItems?.Select(x => new ItemEditor(x.ItemId, x.Description, x.AffectedPartyId)).ToList() ?? [];
+        reason = "";
+        error = null;
+        message = null;
+        notice = null;
+    }
+
+    private Task SaveAsync()
+    {
+        if (!CanChange || editor is null || tag is not { } version) return Task.CompletedTask;
+        if (editor is "revise" or "replace" && !ClaimText.ValidReason(reason))
+        {
+            Invalid("دلیل اقدام را در یک سطر وارد کنید.");
+            return Task.CompletedTask;
+        }
+        if (editor == "items" && editedItems.Any(x => !ClaimText.ValidReason(x.Description)))
+        {
+            Invalid("شرح هر قلم باید در یک سطر و حداکثر ۵۰۰ نویسه باشد.");
+            return Task.CompletedTask;
+        }
+
+        return editor switch
+        {
+            "details" when CanEdit => ChangeAsync(token => Api.SaveAsync(CaseId, RequestId, DraftInput(), version, token)),
+            "slot" when CanEdit => ChangeAsync(token => Api.SetSlotAsync(CaseId, RequestId, SelectedSlot(), version, token)),
+            "destination" when CanEdit && detail?.State == "Draft" && destinationMatches =>
+                ChangeAsync(token => Api.SetDestinationAsync(CaseId, RequestId, insurerId, version, token)),
+            "items" when CanEdit => ChangeAsync(token => Api.SaveItemsAsync(CaseId, RequestId,
+                new(editedItems.Select(x => new ClaimItem(x.Id, x.Description.Trim(), x.PartyId)).ToArray()), version, token)),
+            "revise" when Permissions?.Revise == true => ChangeAsync(token => Api.ReviseAsync(CaseId, RequestId, reason.Trim(), version, token)),
+            "replace" when Permissions?.Replace == true => ReplaceAsync(version, reason.Trim()),
+            _ => Task.CompletedTask,
+        };
+    }
+
+    private Task SubmitAsync() => CanSubmit && tag is { } version
+        ? ChangeAsync(token => Api.SubmitAsync(CaseId, RequestId, version, token))
+        : Task.CompletedTask;
+
+    private Task ReplaceAsync(string version, string explanation) => RunAsync(async token =>
+    {
+        if (!replacementKeys.TryGetValue(explanation, out string? key))
+            replacementKeys.Add(explanation, key = Guid.NewGuid().ToString("N"));
+        var result = await Api.ReplaceAsync(CaseId, RequestId, explanation, version, key, token);
+        if (result.Value is { } replacement)
+        {
+            await Changed.InvokeAsync(replacement.RequestId);
+        }
+        else await RefusedAsync(result.Error, result.Status);
+    });
+
+    private Task ChangeAsync<T>(Func<CancellationToken, Task<CaseResult<T>>> change) => RunAsync(async token =>
+    {
+        var result = await change(token);
+        if (result.Value is not null)
+        {
+            notice = "اقدام درخواست ثبت شد.";
+            await LoadAsync(token);
+            await Changed.InvokeAsync(RequestId);
+        }
+        else await RefusedAsync(result.Error, result.Status);
+    });
+
+    private async Task RefusedAsync(ApiError? problem, HttpStatusCode status)
+    {
+        error = problem ?? new ApiError(ApiError.Unknown);
+        if (status is HttpStatusCode.PreconditionFailed or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
+        {
+            tag = null;
+            if (status != HttpStatusCode.PreconditionFailed) detail = null;
+            if (status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> work)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        message = null;
+        notice = null;
+        try { await work(lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private ClaimInput DraftInput()
+    {
+        var choice = approved.FirstOrDefault(x => x.Key == reportKey);
+        if (kind != "Financial") return new(string.IsNullOrEmpty(kind) ? null : kind, partyId, null, null);
+        return choice is not null
+            ? new(kind, partyId, choice.AssignmentId, choice.Version.VersionNumber)
+            : reportKey == RecordedReport ? new(kind, partyId, detail?.AssessmentAssignmentId, detail?.AssessmentReportVersion)
+                : new(kind, partyId, null, null);
+    }
+
+    private PolicySlot? SelectedSlot()
+    {
+        CasePolicy? policy = policies.FirstOrDefault(x => SlotKey(x.Side, x.Coverage) == slotKey);
+        return policy is null ? null : new(policy.Side, policy.Coverage);
+    }
+
+    private static string SlotKey(string side, string coverage) => $"{side}:{coverage}";
+    private string PartyName(Guid id) => parties.FirstOrDefault(p => p.PartyId == id)?.FullName ?? id.ToString();
+    private string InsurerName(Guid id) => insurers.FirstOrDefault(x => x.OrganizationId == id)?.DisplayName ?? id.ToString();
+
+    private void Invalid(string text)
+    {
+        message = text;
+        error = new ApiError("validation_failed");
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+
+    private sealed record ReportChoice(Guid AssignmentId, AssessmentVersion Version)
+    {
+        public string Key => $"{AssignmentId}:{Version.VersionNumber}";
+    }
+
+    private sealed class ItemEditor(Guid? id, string description, Guid? partyId)
+    {
+        internal Guid? Id { get; } = id;
+        internal string Description { get; set; } = description;
+        internal Guid? PartyId { get; set; } = partyId;
+    }
+}

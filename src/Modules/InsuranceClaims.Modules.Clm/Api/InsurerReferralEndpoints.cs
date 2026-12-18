@@ -1,4 +1,6 @@
 using InsuranceClaims.Modules.Clm.Persistence;
+using InsuranceClaims.Modules.Clm.Contracts;
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Shared.Persistence;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Clm.Api;
 
@@ -44,9 +47,8 @@ internal static partial class InsurerReferralEndpoints
         InsurerContext actor = current.Context!;
         IReadOnlyList<InsurerRelationshipAccess> active = await relationships.ListActiveRelationshipsForInsurerAsync(
             actor.OrganizationId, cancellationToken);
-        List<InsurerReferralSummary> items = await Visible(database, actor.OrganizationId, active)
+        List<InsurerReferralSummary> items = await QueueRows(database, actor.OrganizationId, active)
             .OrderByDescending(x => x.SubmittedAt).ThenBy(x => x.ReferralId).Skip(skip).Take(count + 1)
-            .Select(x => new InsurerReferralSummary(x.ReferralId, x.ClaimVersionNumber, x.SubmittedAt))
             .ToListAsync(cancellationToken);
         await RecordReadAsync(audit, actor, null, "InsurerReferralQueue", actor.OrganizationId, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
@@ -70,14 +72,39 @@ internal static partial class InsurerReferralEndpoints
         await RecordReadAsync(audit, actor, referral.OwnerTenantId, "ClaimReferral", referralId, cancellationToken);
         var claim = await database.Requests.IgnoreQueryFilters([TenantIsolation.FilterName])
             .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.CaseId == referral.CaseId && x.RequestId == referral.RequestId)
-            .Select(x => x.RowVersion).SingleAsync(cancellationToken);
+            .Select(x => new { x.RowVersion, x.State }).SingleAsync(cancellationToken);
+        var versions = database.Versions.IgnoreQueryFilters([TenantIsolation.FilterName]).AsNoTracking()
+            .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.CaseId == referral.CaseId && x.RequestId == referral.RequestId);
+        bool currentVersion = !await versions.AnyAsync(x => x.VersionNumber > referral.ClaimVersionNumber, cancellationToken);
+        var submitted = await versions.Where(x => x.VersionNumber == referral.ClaimVersionNumber)
+            .Select(x => new { x.ClaimKind, x.PolicySide, x.PolicyCoverage, x.AssessmentAssignmentId, x.AssessmentReportVersion })
+            .SingleAsync(cancellationToken);
+        var basis = new InsurerReferralBasis(submitted.ClaimKind,
+            submitted.PolicySide is { } side && submitted.PolicyCoverage is { } coverage ? new CasePolicySlot(side, coverage) : null,
+            submitted.AssessmentAssignmentId, submitted.AssessmentReportVersion);
         http.Response.Headers.CacheControl = "no-store";
-        SetTag(http, claim);
-        string? recorded = await database.ReviewEvents.IgnoreQueryFilters([TenantIsolation.FilterName])
+        SetTag(http, claim.RowVersion);
+        var history = await database.ReviewEvents.IgnoreQueryFilters([TenantIsolation.FilterName])
             .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.ReferralId == referralId)
-            .OrderByDescending(x => x.Sequence).Select(x => x.Outcome).FirstOrDefaultAsync(cancellationToken);
+            .OrderBy(x => x.Sequence).Select(x => new InsurerReferralEvent(x.Outcome, x.Reason, x.OccurredAt))
+            .ToListAsync(cancellationToken);
+        string state = history.LastOrDefault()?.Outcome ?? "Submitted";
+        bool mayApprove = await http.AllowsInsurerOperationAsync(TenantOperations.ApproveInsurerClaimAmounts);
+        decimal? amount = mayApprove
+            ? await database.AmountDecisions.IgnoreQueryFilters([TenantIsolation.FilterName])
+                .Where(x => x.OwnerTenantId == referral.OwnerTenantId && x.ReferralId == referralId
+                    && x.ClaimVersionNumber == referral.ClaimVersionNumber)
+                .OrderByDescending(x => x.VersionNumber).Select(x => (decimal?)x.AmountRials).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        var permissions = new InsurerReferralPermissions(
+            currentVersion && state == "Submitted" && claim.State == state
+                && await http.AllowsInsurerOperationAsync(TenantOperations.StartInsurerClaimReviews),
+            currentVersion && state == "UnderReview" && claim.State == state
+                && await http.AllowsInsurerOperationAsync(TenantOperations.RespondToInsurerClaimReferrals),
+            currentVersion && state == "Accepted" && claim.State == state && amount is null && mayApprove,
+            mayApprove && http.RequestServices.GetService<IApprovedAmountEvidence>() is not null);
         return Results.Ok(new InsurerReferralDetail(referral.ReferralId, referral.ClaimVersionNumber, referral.SubmittedAt,
-            recorded ?? "Submitted"));
+            state, history, permissions, amount is { } rials ? ClaimFinancialSummary.Rials(rials) : null, basis));
     }
 
     // The insurer workspace never adopts a brokerage tenant. Only this organization-scoped
@@ -92,6 +119,16 @@ internal static partial class InsurerReferralEndpoints
                     + ":" + x.RelationshipProposalVersionId.ToString().ToLower()));
     }
 
+    internal static IQueryable<InsurerReferralSummary> QueueRows(ClmDbContext database, Guid insurerOrganizationId,
+        IReadOnlyList<InsurerRelationshipAccess> active)
+    {
+        var reviews = database.ReviewEvents.IgnoreQueryFilters([TenantIsolation.FilterName]);
+        return Visible(database, insurerOrganizationId, active)
+            .Select(x => new InsurerReferralSummary(x.ReferralId, x.ClaimVersionNumber, x.SubmittedAt,
+                reviews.Where(e => e.OwnerTenantId == x.OwnerTenantId && e.ReferralId == x.ReferralId)
+                    .OrderByDescending(e => e.Sequence).Select(e => e.Outcome).FirstOrDefault() ?? "Submitted"));
+    }
+
     private static Task RecordReadAsync(IDisclosureAudit audit, InsurerContext actor, Guid? tenantId, string resourceKind,
         Guid resourceId, CancellationToken cancellationToken) =>
         audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadInsurerClaimReferrals.Code,
@@ -101,5 +138,12 @@ internal static partial class InsurerReferralEndpoints
         }, cancellationToken);
 }
 
-internal sealed record InsurerReferralSummary(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt);
-internal sealed record InsurerReferralDetail(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string State);
+internal sealed record InsurerReferralSummary(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string State);
+internal sealed record InsurerReferralDetail(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string State,
+    IReadOnlyList<InsurerReferralEvent>? History = null, InsurerReferralPermissions? Permissions = null,
+    string? ApprovedAmountRials = null, InsurerReferralBasis? Basis = null);
+internal sealed record InsurerReferralBasis(string? ClaimKind, CasePolicySlot? PolicySlot,
+    Guid? AssessmentAssignmentId, int? AssessmentReportVersion);
+internal sealed record InsurerReferralEvent(string Outcome, string? Reason, DateTimeOffset OccurredAt);
+internal sealed record InsurerReferralPermissions(bool StartReview, bool Respond, bool ApproveInitialAmount,
+    bool AmountEvidenceConfigured);

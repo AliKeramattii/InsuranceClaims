@@ -13,6 +13,7 @@ public static class ClientServices
         services.AddScoped<InsuranceClaims.Client.Admin.AdminApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.CaseApi>();
         services.AddScoped<InsuranceClaims.Client.Assessments.AssessmentApi>();
+        services.AddScoped<InsuranceClaims.Client.Claims.ClaimApi>();
         services.AddScoped<InsuranceClaims.Client.Review.CaseReviewApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.AttachmentApi>();
         services.AddScoped<InsuranceClaims.Client.Cases.SummaryApi>();
