@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeJourney } from './journey-observation.mjs';
+import { verifyPhotographPreview } from './photograph-preview.mjs';
 
 const [origin, pin, domain, mount, output] = process.argv.slice(2);
 const shared = new URL(origin);
@@ -128,7 +129,7 @@ async function verifyPlatformPresentation(page, width, height) {
 }
 
 async function verifyCasePresentation(page, width, height) {
-    // Read-only layout fixtures. The SQL-backed browser journey verifies writes and resource isolation.
+    // Test responses let the real UI exercise layout and the ordering of upload and refresh.
     const root = shared.origin + mount;
     const caseId = 'c1379593-c49b-4144-9092-308a9d8bd00d';
     const otherId = 'aecdee1a-58ef-4139-99ad-03697b97a1cd';
@@ -144,15 +145,16 @@ async function verifyCasePresentation(page, width, height) {
     const content = casePath + '/attachments/' + attachmentId + '/content';
     const pdfContent = casePath + '/attachments/' + pdfId + '/content';
     const previewImage = await readFile(new URL('./synthetic.png', import.meta.url));
+    const fileName = 'synthetic.png';
+    const photograph = { attachmentId, mediaType: 'image/png', state: 'Available', fileName,
+        sizeBytes: previewImage.length, createdAt: item.createdAt };
+    const pdfAttachment = { attachmentId: pdfId, mediaType: 'application/pdf', state: 'Available',
+        fileName: 'synthetic.pdf', createdAt: item.createdAt };
+    const refresh = Promise.withResolvers();
+    let uploaded = false;
     const next = new Map([
         [casePath, item],
         ['/api/cases/' + otherId, { ...item, caseId: otherId, accidentKind: 'SingleVehicle' }],
-        [casePath + '/attachments', { items: [
-            { attachmentId, mediaType: 'image/png', state: 'Available', fileName: 'synthetic.png', sizeBytes: previewImage.length,
-                createdAt: item.createdAt },
-            { attachmentId: pdfId, mediaType: 'application/pdf', state: 'Available', fileName: 'synthetic.pdf',
-                createdAt: item.createdAt },
-        ] }],
         [casePath + '/parties', { parties: [] }],
         [casePath + '/insurance-policies', { policies: [{ side: 'InjuredParty', coverage: 'ThirdParty', insurerName: 'بیمه‌گر آزمایشی' }] }],
         [casePath + '/review', { caseId, reviewReadiness: 'NotConfirmed',
@@ -161,14 +163,29 @@ async function verifyCasePresentation(page, width, height) {
         [casePath + '/document-requests', { items: [] }],
     ]);
 
+    await page.route(root + '/api/auth/antiforgery', route => route.fulfill({
+        json: { headerName: 'X-CSRF-TOKEN', token: 'browser-fixture-csrf' },
+    }));
     await page.route(url => url.href === root + '/api/cases?limit=15', route => {
         assert.equal(route.request().method(), 'GET');
         return route.fulfill({ json: { items: [item, { ...item, caseId: otherId, state: 'Draft',
             reviewReadiness: 'NotConfirmed', accidentKind: 'SingleVehicle' }] } });
     });
     await page.route(url => url.href.startsWith(root + '/api/cases/'), route => {
-        assert.equal(route.request().method(), 'GET');
+        const method = route.request().method();
         const path = route.request().url().slice(root.length);
+        if (path === casePath + '/attachments' && method === 'POST') {
+            assert.equal(route.request().headers()['x-csrf-token'], 'browser-fixture-csrf');
+            assert.equal(route.request().headers()['content-type'], 'image/png');
+            assert.deepEqual(route.request().postDataBuffer(), previewImage);
+            uploaded = true;
+            return route.fulfill({ status: 201, json: photograph });
+        }
+        assert.equal(method, 'GET');
+        if (path === casePath + '/attachments') {
+            if (!uploaded) return route.fulfill({ json: { items: [pdfAttachment] } });
+            return refresh.promise.then(() => route.fulfill({ json: { items: [photograph, pdfAttachment] } }));
+        }
         if (path === content) {
             return route.fulfill({ contentType: 'image/png', headers: { 'content-disposition': 'attachment; filename=synthetic.png' },
                 body: previewImage });
@@ -208,8 +225,19 @@ async function verifyCasePresentation(page, width, height) {
     await pdfLink.waitFor();
     assert.match(await pdfLink.getAttribute('href'), /^blob:/);
     await page.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click();
-    await page.getByRole('button', { name: 'پیش‌نمایش تصویر' }).click();
-    await page.waitForFunction(() => document.querySelector('.case-photo img')?.naturalWidth > 0);
+    const attachmentsUrl = root + casePath + '/attachments';
+    await page.locator('#file-input').setInputFiles({ name: fileName, mimeType: 'image/png', buffer: previewImage });
+    const refreshRequested = page.waitForRequest(request => request.url() === attachmentsUrl && request.method() === 'GET');
+    const [stored] = await Promise.all([
+        page.waitForResponse(response => response.url() === attachmentsUrl && response.request().method() === 'POST'),
+        page.locator('#upload-form button').click(),
+    ]);
+    assert.equal(stored.status(), 201);
+    await refreshRequested;
+    // Start the preview interaction while the refreshed list is still in flight.
+    const preview = verifyPhotographPreview(page, fileName, root + content);
+    refresh.resolve();
+    await preview;
     assert.ok(await page.locator('.case-file-table').evaluate(el => el.scrollWidth <= el.clientWidth),
         `Documents overflow at ${width}×${height}`);
     await capture('documents');

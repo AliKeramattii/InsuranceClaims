@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { observeJourney } from './journey-observation.mjs';
+import { verifyPhotographPreview } from './photograph-preview.mjs';
 
 const require = createRequire(import.meta.url);
 const chromium = loadChromium();
@@ -213,14 +214,18 @@ async function makeCase(page) {
     assert.match(await pdfPreview.getAttribute('href'), /^blob:/);
     await page.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click();
     journey.at('membership A: upload and preview a synthetic photograph');
+    const fileName = 'synthetic.png';
     const png = await readFile(new URL('./synthetic.png', import.meta.url));
-    await page.locator('#file-input').setInputFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: png });
-    await Promise.all([
+    await page.locator('#file-input').setInputFiles({ name: fileName, mimeType: 'image/png', buffer: png });
+    const [photograph] = await Promise.all([
         expectStatus(response(page, apiPath + '/attachments', 'POST'), 201, 'POST photograph'),
         page.locator('#upload-form button').click(),
     ]);
-    await page.locator('.case-document-actions button').click();
-    await page.waitForFunction(() => document.querySelector('.case-photo img')?.naturalWidth > 0);
+    const { attachmentId, state, mediaType } = await photograph.json();
+    assert.match(attachmentId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+    assert.equal(state, 'Available', 'The development scanner must release the synthetic photograph');
+    assert.equal(mediaType, 'image/png');
+    await verifyPhotographPreview(page, fileName, app + apiPath + '/attachments/' + attachmentId + '/content');
     await withinViewport(page);
     console.log('PASS upload, input reset, matching HTTPS download');
     journey.at('membership A: refresh registered case', app + uiPath);

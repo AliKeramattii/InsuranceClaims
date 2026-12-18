@@ -9,7 +9,8 @@ param(
     [string]$DotnetRoot,
     [switch]$Browser,
     [switch]$BrowserMount,
-    [switch]$FeatureFlags
+    [switch]$FeatureFlags,
+    [switch]$Attachments
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,8 +18,8 @@ $ErrorActionPreference = 'Stop'
 if ($BrowserMount -and -not $Browser) {
     throw '-BrowserMount requires -Browser.'
 }
-if ($Browser -and $FeatureFlags) {
-    throw 'Select either -Browser or -FeatureFlags per run.'
+if (@($Browser, $FeatureFlags, $Attachments).Where({ $_ }).Count -gt 1) {
+    throw 'Select one of -Browser, -FeatureFlags, or -Attachments per run.'
 }
 
 if (-not $Server) {
@@ -106,6 +107,9 @@ try {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlPlatformOrganizationTests',
             '--filter-method', '*OptionalFeatureChangesBindMfaAndVersionAndKeepTenantAudit*',
             '--output', 'Detailed')
+    }
+    if ($Attachments) {
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAttachmentTests', '--output', 'Detailed')
     }
     dotnet @testArgs
     exit $LASTEXITCODE
