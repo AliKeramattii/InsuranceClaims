@@ -80,6 +80,8 @@
     --size-spinner-stroke: 2px;
     --size-brand-rule: 2.5rem;
     --size-brand-rule-thickness: 3px;
+    --size-case-filter: 14rem;
+    --size-case-preview: 32rem;
 
     /* Type */
     --font-family: "Vazirmatn", system-ui, sans-serif;

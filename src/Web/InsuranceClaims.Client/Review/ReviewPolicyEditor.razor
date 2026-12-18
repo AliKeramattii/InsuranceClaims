@@ -8,7 +8,7 @@ else
         <table class="table">
             <caption class="visually-hidden">بیمه‌نامه‌ها</caption>
             <thead>
-                <tr><th scope="col">سمت</th><th scope="col">پوشش</th><th scope="col">بیمه‌گر</th><th scope="col">شروع</th><th scope="col">پایان</th></tr>
+                <tr><th scope="col">سمت</th><th scope="col">پوشش</th><th scope="col">بیمه‌گر</th><th scope="col">شمارهٔ بیمه‌نامه</th><th scope="col">شروع</th><th scope="col">پایان</th></tr>
             </thead>
             <tbody>
                 @foreach (CasePolicy policy in Data.Policies)
@@ -17,6 +17,7 @@ else
                         <td>@ReviewText.Side(policy.Side)</td>
                         <td>@ReviewText.Coverage(policy.Coverage)</td>
                         <td><bdi>@(policy.InsurerName ?? UiText.ValueUnset)</bdi></td>
+                        <td><bdi dir="ltr">@(policy.PolicyNumber ?? UiText.ValueUnset)</bdi></td>
                         <td>@(policy.ValidFrom is { } start ? PersianDate.Of(start) : UiText.ValueUnset)</td>
                         <td>@(policy.ValidTo is { } end ? PersianDate.Of(end) : UiText.ValueUnset)</td>
                     </tr>
@@ -64,8 +65,8 @@ else if (CanEdit && rows is not null)
                     </div>
                     <div class="field"><label>بیمه‌گر <input class="input" @bind="row.InsurerName" maxlength="200" /></label></div>
                     <div class="field"><label>شمارهٔ بیمه‌نامه <input class="input" dir="ltr" @bind="row.PolicyNumber" maxlength="100" /></label></div>
-                    <div class="field"><label>شروع <input class="input" type="date" @bind="row.ValidFrom" /></label></div>
-                    <div class="field"><label>پایان <input class="input" type="date" @bind="row.ValidTo" /></label></div>
+                    <div class="field"><label>شروع اعتبار (جلالی) <input class="input" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۰۱/۰۱" @bind="row.ValidFrom" /></label></div>
+                    <div class="field"><label>پایان اعتبار (جلالی) <input class="input" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۱۲/۲۹" @bind="row.ValidTo" /></label></div>
                     <button type="button" class="button button-secondary" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
                 </fieldset>
             }
@@ -99,8 +100,8 @@ else if (CanEdit && rows is not null)
             Coverage = policy.Coverage,
             InsurerName = policy.InsurerName,
             PolicyNumber = policy.PolicyNumber,
-            ValidFrom = policy.ValidFrom,
-            ValidTo = policy.ValidTo,
+            ValidFrom = policy.ValidFrom is { } start ? PersianDate.Of(start) : "",
+            ValidTo = policy.ValidTo is { } end ? PersianDate.Of(end) : "",
         })];
     }
 
@@ -127,10 +128,35 @@ else if (CanEdit && rows is not null)
                 return;
             }
 
-            submitted.Add(new CasePolicy(row.Side, row.Coverage, insurer, number, row.ValidFrom, row.ValidTo));
+            if (!TryReadDate(row.ValidFrom, out DateOnly? start) || !TryReadDate(row.ValidTo, out DateOnly? end)
+                || (start is { } first && end is { } last && first > last))
+            {
+                validation = "تاریخ اعتبار باید جلالی باشد و تاریخ پایان پیش از شروع نباشد.";
+                return;
+            }
+
+            submitted.Add(new CasePolicy(row.Side, row.Coverage, insurer, number, start, end));
         }
 
         await Save.InvokeAsync(new PolicyList(submitted));
+    }
+
+    private static bool TryReadDate(string text, out DateOnly? date)
+    {
+        date = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (PersianDate.TryParse(text, out DateOnly persian) || DateOnly.TryParseExact(text, "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out persian))
+        {
+            date = persian;
+            return true;
+        }
+
+        return false;
     }
 
     private sealed class PolicyInput
@@ -139,7 +165,7 @@ else if (CanEdit && rows is not null)
         public string Coverage { get; set; } = string.Empty;
         public string? InsurerName { get; set; }
         public string? PolicyNumber { get; set; }
-        public DateOnly? ValidFrom { get; set; }
-        public DateOnly? ValidTo { get; set; }
+        public string ValidFrom { get; set; } = "";
+        public string ValidTo { get; set; } = "";
     }
 }

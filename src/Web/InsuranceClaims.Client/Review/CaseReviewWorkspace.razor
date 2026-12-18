@@ -5,7 +5,10 @@
 @inject TimeZoneService Zone
 @inject SessionAuthenticationStateProvider Session
 
-<Title Text="جزئیات بررسی اولیه" />
+@if (IsStandalone)
+{
+    <Title Text="جزئیات بررسی اولیه" />
+}
 
 @if (sessionExpired)
 {
@@ -29,8 +32,11 @@ else if (caseResult.Error is { } problem)
 }
 else if (caseResult.Value is { } item)
 {
+    @if (IsStandalone)
+    {
     <div class="toolbar">
         <a class="button button-secondary" href="cases/review">@ReviewText.Queue</a>
+        <a class="button button-secondary" href="cases/@CaseId">مشاهدهٔ پرونده</a>
     </div>
     <section class="documents" aria-labelledby="review-case-facts">
         <h2 id="review-case-facts">اطلاعات پرونده و حادثه</h2>
@@ -67,6 +73,7 @@ else if (caseResult.Value is { } item)
     </section>
 
     <CaseDocuments CaseId="CaseId" CanUpload="false" SessionExpired="ExpireSessionAsync" />
+    }
 
     <AuthorizeView>
         <Authorized>
@@ -86,17 +93,25 @@ else if (caseResult.Value is { } item)
                 }
             </div>
 
+            @if (IsStandalone || Section == "parties")
+            {
             <ReviewSection T="PartyList" SectionId="review-parties" Heading="طرفین حادثه" Result="parties" Context="partyData">
                 <ReviewPartyEditor Data="partyData" VehicleCount="@(item.Vehicles?.Count ?? 0)"
                                    CanEdit="@(canEdit && parties?.ETag is not null && !needsRefresh)"
                                    Busy="Busy" Save="SavePartiesAsync" />
             </ReviewSection>
+            }
 
+            @if (IsStandalone || Section == "policies")
+            {
             <ReviewSection T="PolicyList" SectionId="review-policies" Heading="بیمه‌نامه‌ها" Result="policies" Context="policyData">
                 <ReviewPolicyEditor Data="policyData" CanEdit="@(canEdit && policies?.ETag is not null && !needsRefresh)"
                                     Busy="Busy" Save="SavePoliciesAsync" />
             </ReviewSection>
+            }
 
+            @if (ShowsReview)
+            {
             <ReviewSection T="CaseReview" SectionId="review-readiness-result" Heading="آمادگی برای ارزیابی" Result="review" Context="status">
                 <p>@ReviewText.Readiness(status.ReviewReadiness)</p>
                 @if (status.ConfirmedAt is { } confirmed)
@@ -131,15 +146,51 @@ else if (caseResult.Value is { } item)
                         @foreach (DuplicateCandidate candidate in duplicateData.Items)
                         {
                             <li @key="candidate.CaseId">
-                                <a href="cases/review/@candidate.CaseId"><bdi dir="ltr">@candidate.CaseId</bdi></a>
+                                <a href="cases/@candidate.CaseId"><bdi dir="ltr">@candidate.CaseId</bdi></a>
                                 <span>، @CaseLabels.State(candidate.State) ، @Date(candidate.AccidentOccurredAt ?? candidate.CreatedAt)</span>
                                 @if (candidate.MatchedOn.Count > 0)
                                 {
                                     <span>، شباهت در @string.Join("، ", candidate.MatchedOn.Select(ReviewText.Match))</span>
                                 }
+                                <button type="button" class="button button-secondary" disabled="@comparing"
+                                        @onclick="() => CompareAsync(candidate.CaseId)">مقایسه</button>
+                                @if (permissions?.ResolveDuplicate == true && item.State == ReviewText.Open
+                                    && candidate.State == ReviewText.Open && candidate.CaseId != CaseId && !needsRefresh)
+                                {
+                                    <button type="button" class="button button-secondary" disabled="@Busy"
+                                            @onclick="() => original = candidate.CaseId.ToString()">انتخاب پروندهٔ اصلی</button>
+                                }
                             </li>
                         }
                     </ul>
+                }
+                @if (comparing)
+                {
+                    <LoadingSkeleton InApplication="true" />
+                }
+                else if (comparison?.Error is { } comparisonError)
+                {
+                    <ProblemAlert Error="comparisonError" Message="@CaseError(comparison)" />
+                }
+                else if (comparison?.Value is { } compared)
+                {
+                    <div class="case-comparison">
+                        @foreach (CaseItem record in new[] { item, compared })
+                        {
+                            <section @key="record.CaseId">
+                                <h3>@(record.CaseId == item.CaseId ? "پروندهٔ جاری" : "پروندهٔ مشابه")</h3>
+                                <a href="cases/@record.CaseId"><bdi dir="ltr">@record.CaseId</bdi></a>
+                                <dl>
+                                    <dt>زمان حادثه</dt><dd>@Date(record.AccidentOccurredAt)</dd>
+                                    <dt>نوع حادثه</dt><dd><bdi>@CaseLabels.Accident(record.AccidentKind)</bdi></dd>
+                                    <dt>نوع خسارت</dt><dd>@CaseLabels.Loss(record.LossKind)</dd>
+                                    <dt>وضعیت</dt><dd>@CaseLabels.State(record.State)</dd>
+                                    <dt>مدل خودروها</dt>
+                                    <dd><bdi>@(record.Vehicles is { Count: > 0 } entries ? string.Join("، ", entries.Select(x => x.VehicleModel)) : UiText.ValueUnset)</bdi></dd>
+                                </dl>
+                            </section>
+                        }
+                    </div>
                 }
                 @if (permissions?.ResolveDuplicate == true && item.State == ReviewText.Open && caseResult.ETag is not null && !needsRefresh)
                 {
@@ -167,13 +218,13 @@ else if (caseResult.Value is { } item)
                     </form>
                 }
             </ReviewSection>
-
             <ReviewSection T="DocumentRequestList" SectionId="review-document-requests" Heading="درخواست‌های تکمیل مدارک" Result="requests" Context="requestData">
                 <ReviewDocumentRequests CaseId="CaseId" Data="requestData" Parties="@(parties?.Value?.Parties ?? [])"
                                         CanManage="@(permissions?.ManageDocumentRequests == true && !needsRefresh)" CanCreate="@(item.State == ReviewText.Open)"
                                         ParentBusy="busy" BusyChanged="OnDocumentBusyChanged"
                                         SessionExpired="ExpireSessionAsync" />
             </ReviewSection>
+            }
         </Authorized>
     </AuthorizeView>
 }
@@ -187,6 +238,8 @@ else if (caseResult.Value is { } item)
     private CaseResult<CaseReview>? review;
     private CaseResult<DuplicateCandidateList>? candidates;
     private CaseResult<DocumentRequestList>? requests;
+    private CaseResult<CaseItem>? comparison;
+    private bool comparing;
     private bool sessionExpired;
     private bool busy;
     private bool documentsBusy;
@@ -200,6 +253,9 @@ else if (caseResult.Value is { } item)
     private bool acknowledged;
 
     [Parameter, EditorRequired] public Guid CaseId { get; set; }
+    [Parameter] public string? Section { get; set; }
+    private bool IsStandalone => Section is null;
+    private bool ShowsReview => IsStandalone || Section == "review";
 
     private bool Busy => busy || documentsBusy;
 
@@ -259,22 +315,22 @@ else if (caseResult.Value is { } item)
             return;
         }
 
-        Task<CaseResult<PartyList>> getParties = ReviewApi.GetPartiesAsync(CaseId, token);
-        Task<CaseResult<PolicyList>> getPolicies = ReviewApi.GetPoliciesAsync(CaseId, token);
+        Task<CaseResult<PartyList>>? getParties = ShowsReview || Section == "parties" ? ReviewApi.GetPartiesAsync(CaseId, token) : null;
+        Task<CaseResult<PolicyList>>? getPolicies = IsStandalone || Section == "policies" ? ReviewApi.GetPoliciesAsync(CaseId, token) : null;
         Task<CaseResult<CaseReview>> getReview = ReviewApi.GetReviewAsync(CaseId, token);
-        Task<CaseResult<DuplicateCandidateList>> getCandidates = ReviewApi.GetCandidatesAsync(CaseId, token);
-        Task<CaseResult<DocumentRequestList>> getRequests = ReviewApi.GetDocumentRequestsAsync(CaseId, token);
+        Task<CaseResult<DuplicateCandidateList>>? getCandidates = ShowsReview ? ReviewApi.GetCandidatesAsync(CaseId, token) : null;
+        Task<CaseResult<DocumentRequestList>>? getRequests = ShowsReview ? ReviewApi.GetDocumentRequestsAsync(CaseId, token) : null;
         StateHasChanged();
 
-        await Task.WhenAll(getParties, getPolicies, getReview, getCandidates, getRequests);
-        parties = await getParties;
-        policies = await getPolicies;
+        await Task.WhenAll(new Task?[] { getParties, getPolicies, getReview, getCandidates, getRequests }.OfType<Task>());
+        parties = getParties?.Result;
+        policies = getPolicies?.Result;
         review = await getReview;
-        candidates = await getCandidates;
-        requests = await getRequests;
-        if (parties.Status == HttpStatusCode.Unauthorized || policies.Status == HttpStatusCode.Unauthorized
-            || review.Status == HttpStatusCode.Unauthorized || candidates.Status == HttpStatusCode.Unauthorized
-            || requests.Status == HttpStatusCode.Unauthorized)
+        candidates = getCandidates?.Result;
+        requests = getRequests?.Result;
+        if (parties?.Status == HttpStatusCode.Unauthorized || policies?.Status == HttpStatusCode.Unauthorized
+            || review.Status == HttpStatusCode.Unauthorized || candidates?.Status == HttpStatusCode.Unauthorized
+            || requests?.Status == HttpStatusCode.Unauthorized)
         {
             await ExpireSessionAsync();
         }
@@ -298,6 +354,31 @@ else if (caseResult.Value is { } item)
     private Task SavePoliciesAsync(PolicyList body) => policies?.ETag is { } tag
         ? ChangeAsync(token => ReviewApi.ReplacePoliciesAsync(CaseId, body, tag, token), "بیمه‌نامه‌ها ذخیره شدند.")
         : Task.CompletedTask;
+
+    private async Task CompareAsync(Guid otherCaseId)
+    {
+        if (comparing || otherCaseId == CaseId)
+        {
+            return;
+        }
+
+        comparing = true;
+        try
+        {
+            comparison = await Cases.GetAsync(otherCaseId, lifetime.Token);
+            if (comparison.Status == HttpStatusCode.Unauthorized)
+            {
+                await ExpireSessionAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            comparing = false;
+        }
+    }
 
     private Task ConfirmAsync()
     {

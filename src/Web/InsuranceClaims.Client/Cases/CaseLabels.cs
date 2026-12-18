@@ -7,6 +7,14 @@ public static class CaseLabels
 {
     public const string DraftState = "Draft";
 
+    public static string Tone(string state) => state switch
+    {
+        "Open" or "DestinationReview" => "warning",
+        "Closed" => "success",
+        "Duplicate" or "Cancelled" => "danger",
+        _ => "neutral",
+    };
+
     public static string Accident(string? code) => code switch
     {
         "TwoVehicle" => UiText.AccidentTwoVehicle,

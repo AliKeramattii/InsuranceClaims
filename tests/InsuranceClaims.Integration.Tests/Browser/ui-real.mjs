@@ -154,9 +154,9 @@ async function makeCase(page) {
     await page.goto(app + '/cases/new');
     await visible(page, '#case-form');
     await page.fill('#registrant-mobile', '۰۹۱۲۳۴۵۶۷۸۹');
-    await page.fill('#accident-kind', 'SingleVehicle');
+    await page.selectOption('#accident-kind', 'SingleVehicle');
     await page.selectOption('#loss-kind', 'Financial');
-    await page.fill('#occurred-at', '2026-01-01T10:00');
+    await page.fill('#occurred-at', '۱۴۰۴/۱۰/۱۱ ۱۰:۰۰');
     await page.fill('#manual-address', 'نشانی ساختگی مرورگر');
     await page.click('#add-vehicle');
     await page.fill('#vehicle-0', 'خودروی نمونه');
@@ -190,6 +190,7 @@ async function makeCase(page) {
     console.log('PASS create, edit, register');
 
     journey.at('membership A: upload attachment');
+    await page.click('#case-tab-documents');
     await visible(page, '#docs-empty');
     await page.locator('#file-input').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: pdf });
     await Promise.all([
@@ -206,12 +207,34 @@ async function makeCase(page) {
     assert.equal(await download.failure(), null);
     assert.equal(download.suggestedFilename(), 'synthetic.pdf');
     assert.deepEqual(await readFile(await download.path()), pdf);
+    await page.getByRole('button', { name: 'پیش‌نمایش PDF' }).click();
+    const pdfPreview = page.getByRole('link', { name: 'باز کردن PDF در تب جدید' });
+    await pdfPreview.waitFor();
+    assert.match(await pdfPreview.getAttribute('href'), /^blob:/);
+    await page.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click();
+    journey.at('membership A: upload and preview a synthetic photograph');
+    const png = await readFile(new URL('./synthetic.png', import.meta.url));
+    await page.locator('#file-input').setInputFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: png });
+    await Promise.all([
+        expectStatus(response(page, apiPath + '/attachments', 'POST'), 201, 'POST photograph'),
+        page.locator('#upload-form button').click(),
+    ]);
+    await page.locator('.case-document-actions button').click();
+    await page.waitForFunction(() => document.querySelector('.case-photo img')?.naturalWidth > 0);
     await withinViewport(page);
     console.log('PASS upload, input reset, matching HTTPS download');
     journey.at('membership A: refresh registered case', app + uiPath);
     await page.reload();
     await visible(page, '#case-form');
+    await page.click('#case-tab-documents');
     await visible(page, '.documents a[download]');
+    journey.at('membership A: read registration history and find this case by reference');
+    await page.click('#case-tab-history');
+    await visible(page, '.case-history li');
+    await page.goto(app + '/cases');
+    await page.fill('#case-reference', caseId);
+    await page.locator('.case-filters button[type=submit]').click();
+    await visible(page, `.case-list-table a[href="cases/${caseId}"]`);
     return { uiPath, apiPath, content: content.slice(mount.length) };
 }
 

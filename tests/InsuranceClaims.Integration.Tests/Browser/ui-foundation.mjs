@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeJourney } from './journey-observation.mjs';
@@ -79,6 +79,8 @@ try {
         assert.deepEqual(failures, [], `Viewport ${width}×${height}`);
         await verifyPlatformPresentation(page, width, height);
         assert.deepEqual(failures, [], `Platform presentation at ${width}x${height}`);
+        await verifyCasePresentation(page, width, height);
+        assert.deepEqual(failures, [], `Case presentation at ${width}x${height}`);
         await page.close();
     }
     console.log(`PASS ${mount || '/'} on Chromium ${browser.version()} at 360×800, 390×844, 768×1024 and 1440×1024`);
@@ -123,6 +125,101 @@ async function verifyPlatformPresentation(page, width, height) {
     await page.getByRole('button', { name: 'ثبت تنظیم قابلیت' }).click();
     await page.locator('option[value="off"]').waitFor({ state: 'attached' });
     assert.equal(await page.locator('option[value="on"]').count(), 0);
+}
+
+async function verifyCasePresentation(page, width, height) {
+    // Read-only layout fixtures. The SQL-backed browser journey verifies writes and resource isolation.
+    const root = shared.origin + mount;
+    const caseId = 'c1379593-c49b-4144-9092-308a9d8bd00d';
+    const otherId = 'aecdee1a-58ef-4139-99ad-03697b97a1cd';
+    const attachmentId = 'f7d1c416-b515-4340-889d-ee5f54022433';
+    const pdfId = '6b2ed21c-ae2c-44e1-a983-2d923bec91dd';
+    const item = {
+        caseId, state: 'Open', reviewReadiness: 'NotConfirmed', createdAt: '2026-12-10T09:30:00Z',
+        accidentOccurredAt: '2026-12-10T08:30:00Z', accidentKind: 'TwoVehicle', lossKind: 'Financial',
+        manualAddress: 'نشانی آزمایشی، میدان نمونه، خیابان نمونه',
+        vehicles: [{ vehicleModel: 'خودروی نمونهٔ اول' }, { vehicleModel: 'خودروی نمونهٔ دوم' }],
+    };
+    const casePath = '/api/cases/' + caseId;
+    const content = casePath + '/attachments/' + attachmentId + '/content';
+    const pdfContent = casePath + '/attachments/' + pdfId + '/content';
+    const previewImage = await readFile(new URL('./synthetic.png', import.meta.url));
+    const next = new Map([
+        [casePath, item],
+        ['/api/cases/' + otherId, { ...item, caseId: otherId, accidentKind: 'SingleVehicle' }],
+        [casePath + '/attachments', { items: [
+            { attachmentId, mediaType: 'image/png', state: 'Available', fileName: 'synthetic.png', sizeBytes: previewImage.length,
+                createdAt: item.createdAt },
+            { attachmentId: pdfId, mediaType: 'application/pdf', state: 'Available', fileName: 'synthetic.pdf',
+                createdAt: item.createdAt },
+        ] }],
+        [casePath + '/parties', { parties: [] }],
+        [casePath + '/insurance-policies', { policies: [{ side: 'InjuredParty', coverage: 'ThirdParty', insurerName: 'بیمه‌گر آزمایشی' }] }],
+        [casePath + '/review', { caseId, reviewReadiness: 'NotConfirmed',
+            permissions: { updateDetails: true, confirmReview: true, resolveDuplicate: true, manageDocumentRequests: true } }],
+        [casePath + '/duplicate-candidates', { items: [{ ...item, caseId: otherId, matchedOn: ['AccidentTime'] }] }],
+        [casePath + '/document-requests', { items: [] }],
+    ]);
+
+    await page.route(url => url.href === root + '/api/cases?limit=15', route => {
+        assert.equal(route.request().method(), 'GET');
+        return route.fulfill({ json: { items: [item, { ...item, caseId: otherId, state: 'Draft',
+            reviewReadiness: 'NotConfirmed', accidentKind: 'SingleVehicle' }] } });
+    });
+    await page.route(url => url.href.startsWith(root + '/api/cases/'), route => {
+        assert.equal(route.request().method(), 'GET');
+        const path = route.request().url().slice(root.length);
+        if (path === content) {
+            return route.fulfill({ contentType: 'image/png', headers: { 'content-disposition': 'attachment; filename=synthetic.png' },
+                body: previewImage });
+        }
+        if (path === pdfContent) {
+            return route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF\n' });
+        }
+        assert.ok(next.has(path), path);
+        return route.fulfill({ json: next.get(path), headers: { etag: '"2"' } });
+    });
+
+    async function capture(screen) {
+        assert.ok(await page.evaluate(async () => {
+            await document.fonts.ready;
+            window.scrollTo(0, 0);
+            return document.documentElement.dir === 'rtl'
+                && document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+        }), `${screen} overflow at ${width}×${height}`);
+        await page.screenshot({ path: join(output, `case-${screen}-${mount ? 'mounted' : 'root'}-${width}x${height}.png`),
+            animations: 'disabled', fullPage: true });
+    }
+
+    await page.goto(root + '/cases');
+    await page.locator('.case-list-table tbody tr').nth(1).waitFor();
+    assert.equal(await page.locator('#case-reference').evaluate(el => getComputedStyle(el).direction), 'ltr');
+    await capture('list');
+
+    await page.goto(root + '/cases/new');
+    await page.locator('#case-form').waitFor();
+    assert.equal(await page.locator('#manual-address').isEnabled(), true);
+    await capture('register');
+
+    await page.goto(root + '/cases/' + caseId);
+    await page.locator('#case-tab-documents').click();
+    await page.getByRole('button', { name: 'پیش‌نمایش PDF' }).click();
+    const pdfLink = page.getByRole('link', { name: 'باز کردن PDF در تب جدید' });
+    await pdfLink.waitFor();
+    assert.match(await pdfLink.getAttribute('href'), /^blob:/);
+    await page.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click();
+    await page.getByRole('button', { name: 'پیش‌نمایش تصویر' }).click();
+    await page.waitForFunction(() => document.querySelector('.case-photo img')?.naturalWidth > 0);
+    assert.ok(await page.locator('.case-file-table').evaluate(el => el.scrollWidth <= el.clientWidth),
+        `Documents overflow at ${width}×${height}`);
+    await capture('documents');
+
+    await page.locator('#case-tab-review').click();
+    await page.locator('#confirm-review-form').waitFor();
+    await page.locator('#review-duplicate-form').waitFor();
+    await page.getByRole('button', { name: 'مقایسه', exact: true }).click();
+    await page.locator('.case-comparison section').nth(1).waitFor();
+    await capture('review');
 }
 
 async function verifyInteractiveRedirectBeforeLoad() {

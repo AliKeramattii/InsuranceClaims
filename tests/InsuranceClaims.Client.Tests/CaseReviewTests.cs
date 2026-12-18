@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Bunit;
@@ -50,10 +50,10 @@ public sealed class CaseReviewTests : ClientTestContext
         $$"""{"requestId":"{{RequestId}}","state":"{{state}}","createdAt":"2026-12-01T08:00:00Z","items":[{"itemId":"44444444-2222-4333-8444-555555555555","description":"عکس خودرو"}]}""";
 
     [Fact]
-    public void QueueAppliesOnlyContractFiltersAndRetainsOnlyMatchingServerFacts()
+    public void QueueAppliesContractFiltersAtTheServer()
     {
-        Server.Answer("/api/cases", HttpStatusCode.OK, Items(Case(), Case("Closed", id: OriginalId)));
-        Server.Answer("/api/cases", HttpStatusCode.OK, Items(Case(), Case(readiness: "Ready", id: OriginalId)));
+        Server.Answer("/api/cases", HttpStatusCode.OK, Items(Case()));
+        Server.Answer("/api/cases", HttpStatusCode.OK, Items(Case(readiness: "Ready", id: OriginalId)));
         IRenderedComponent<Routes> page = Open("/cases/review");
 
         page.WaitForElement($"tbody a[href='{DetailRoute[1..]}']");
@@ -65,8 +65,7 @@ public sealed class CaseReviewTests : ClientTestContext
         page.WaitForElement($"tbody a[href='cases/review/{OriginalId}']");
         Assert.Single(page.FindAll("tbody tr"));
         Assert.Contains("آمادهٔ ارزیابی", page.Find("tbody").TextContent);
-        Assert.Contains("وضعیت آمادگی از سرور دریافت نشد", page.Markup);
-        Assert.Equal(["?state=Open", "?state=Open&reviewReadiness=Ready"],
+        Assert.Equal(["?state=Open&limit=15", "?state=Open&reviewReadiness=Ready&limit=15"],
             Server.Requests.Where(x => x.Path == "/api/cases").Select(x => x.Query));
     }
 
@@ -81,7 +80,7 @@ public sealed class CaseReviewTests : ClientTestContext
         Assert.Contains(UiText.Loading, page.WaitForElement(".skeleton-page[role=status]").TextContent);
         Assert.Empty(page.FindAll("table"));
         release.SetResult();
-        await page.WaitForAssertionAsync(() => Assert.Contains("پرونده‌ای در نتیجهٔ فعلی نیست", page.Markup));
+        await page.WaitForAssertionAsync(() => Assert.Contains(UiText.CasesEmpty, page.Markup));
     }
 
     [Fact]
@@ -93,7 +92,7 @@ public sealed class CaseReviewTests : ClientTestContext
 
         Assert.Contains(UiText.ForProblem("network"), page.WaitForElement("[role=alert]").TextContent);
         page.FindAll("button").Single(button => button.TextContent.Trim() == UiText.Retry).Click();
-        page.WaitForAssertion(() => Assert.Contains("پرونده‌ای در نتیجهٔ فعلی نیست", page.Markup));
+        page.WaitForAssertion(() => Assert.Contains(UiText.CasesEmpty, page.Markup));
     }
 
     [Theory]
@@ -105,7 +104,7 @@ public sealed class CaseReviewTests : ClientTestContext
         Server.Answer("/api/cases", HttpStatusCode.OK, EmptyItems);
         IRenderedComponent<Routes> page = Open("/cases", role);
 
-        page.WaitForElement(".toolbar a[href='cases/new']");
+        page.WaitForElement(".case-list-actions, .case-list-table, .state");
         Assert.Equal(visible, page.FindAll(".toolbar a[href='cases/review']").Count > 0);
     }
 

@@ -1,9 +1,12 @@
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
 @using System.Net
 @* The files of one case: the list, a download link for each, and an upload that says plainly why it cannot
    happen (no storage, no scanner, wrong type, too large). The server decides; this only shows its answer. *@
 @inject AttachmentApi Api
 @inject TimeZoneService Zone
+@inject IJSRuntime Js
+@implements IAsyncDisposable
 
 <section class="documents" aria-labelledby="documents-title">
     <h2 id="documents-title">@UiText.DocsTitle</h2>
@@ -14,14 +17,39 @@
     {
         <StatusNotice Text="@notice" Dismiss="() => notice = null" />
     }
+    @if (preview is { } photo)
+    {
+        <figure class="case-photo">
+            <figcaption class="toolbar">
+                <bdi>@photo.FileName</bdi>
+                <button type="button" class="button button-secondary" @onclick="ClosePreview">بستن پیش‌نمایش</button>
+            </figcaption>
+            @if (previewFailed)
+            {
+                <p class="field-error" role="alert">پیش‌نمایش تصویر در دسترس نیست. دسترسی و وضعیت فایل را دوباره بررسی کنید.</p>
+            }
+            else
+            {
+                <img @key="photo.AttachmentId" src="@AttachmentApi.ContentPath(CaseId, photo.AttachmentId)"
+                     alt="@(photo.FileName ?? "تصویر مدرک")" @onerror="() => previewFailed = true" />
+            }
+        </figure>
+    }
+    @if (pdfUrl is not null)
+    {
+        <div class="toolbar">
+            <a class="button button-secondary" href="@pdfUrl" target="_blank" rel="noopener noreferrer">باز کردن PDF در تب جدید</a>
+            <button type="button" class="button button-secondary" @onclick="ClosePdfAsync">بستن پیش‌نمایش PDF</button>
+        </div>
+    }
 
     @if (CanUpload)
     {
         <form id="upload-form" class="vehicle-row" @onsubmit="UploadAsync" @onsubmit:preventDefault novalidate>
             <FileUploadField @key="fileInputVersion" Id="file-input" Label="@UiText.DocsPick"
                              Accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                             Changed="OnPicked" Disabled="busy" />
-            <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
+                             Changed="OnPicked" Disabled="@(busy || pdfLoading)" FileName="@picked?.Name" />
+            <button type="submit" class="button" disabled="@(busy || pdfLoading)" aria-busy="@(busy ? "true" : "false")">
                 @if (busy)
                 {
                     <span class="spinner" aria-hidden="true"></span>
@@ -50,28 +78,37 @@
     }
     else
     {
-        <div class="table-wrap" role="region" aria-label="@UiText.DocsCaption" tabindex="0">
-            <table class="table">
+        <div class="table-wrap case-file-table" role="region" aria-label="@UiText.DocsCaption" tabindex="0">
+            <table class="table" role="table">
                 <caption class="visually-hidden">@UiText.DocsCaption</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">@UiText.DocsColName</th>
-                        <th scope="col">@UiText.DocsColSize</th>
-                        <th scope="col">@UiText.DocsColState</th>
-                        <th scope="col"><span class="visually-hidden">@UiText.DocsDownload</span></th>
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th role="columnheader" scope="col">@UiText.DocsColName</th>
+                        <th role="columnheader" scope="col">@UiText.DocsColSize</th>
+                        <th role="columnheader" scope="col">@UiText.DocsColState</th>
+                        <th role="columnheader" scope="col"><span class="visually-hidden">@UiText.DocsDownload</span></th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     @foreach (AttachmentItem item in items)
                     {
-                        <tr>
-                            <td><bdi>@(item.FileName ?? UiText.ValueUnset)</bdi></td>
-                            <td>@SizeOf(item.SizeBytes)</td>
-                            <td><StatusBadge Text="@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)"
+                        <tr role="row" @key="item.AttachmentId">
+                            <td role="cell"><bdi>@(item.FileName ?? UiText.ValueUnset)</bdi></td>
+                            <td role="cell" data-label="@UiText.DocsColSize">@SizeOf(item.SizeBytes)</td>
+                            <td role="cell" data-label="@UiText.DocsColState"><StatusBadge Text="@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)"
                                              Tone="@(item.State == "Available" ? "success" : "warning")" /></td>
-                            <td>
+                            <td role="cell" class="case-document-actions">
                                 @if (item.State == "Available")
                                 {
+                                    @if (item.MediaType is "image/jpeg" or "image/png")
+                                    {
+                                        <button type="button" class="button button-secondary" @onclick="() => ShowPreview(item)">پیش‌نمایش تصویر</button>
+                                    }
+                                    else if (item.MediaType == "application/pdf")
+                                    {
+                                        <button type="button" class="button button-secondary" disabled="@pdfLoading"
+                                                @onclick="() => StartPdfPreviewAsync(item.AttachmentId)">پیش‌نمایش PDF</button>
+                                    }
                                     <a href="@AttachmentApi.ContentPath(CaseId, item.AttachmentId)" download>@UiText.DocsDownload</a>
                                 }
                             </td>
@@ -80,6 +117,7 @@
                 </tbody>
             </table>
         </div>
+        <button type="button" class="button button-secondary" disabled="@(busy || pdfLoading)" @onclick="LoadAsync">تازه‌سازی وضعیت مدارک</button>
     }
 </section>
 
@@ -92,6 +130,13 @@
     private bool busy;
     private ApiError? error;
     private string? notice;
+    private AttachmentItem? preview;
+    private bool previewFailed;
+    private bool pdfLoading;
+    private string? pdfUrl;
+    private IJSObjectReference? previewModule;
+    private readonly CancellationTokenSource previewLifetime = new();
+    private Task? pdfPreparation;
 
     [Parameter, EditorRequired]
     public Guid CaseId { get; set; }
@@ -107,6 +152,8 @@
 
     private async Task LoadAsync()
     {
+        ClosePreview();
+        await ClosePdfAsync();
         loading = true;
         listError = false;
         CaseResult<IReadOnlyList<AttachmentItem>> result = await Api.ListAsync(CaseId);
@@ -126,6 +173,84 @@
         loading = false;
     }
 
+    private Task StartPdfPreviewAsync(Guid attachmentId) =>
+        pdfLoading || busy ? Task.CompletedTask : (pdfPreparation = PreparePdfAsync(attachmentId));
+
+    private async Task PreparePdfAsync(Guid attachmentId)
+    {
+        pdfLoading = true;
+        error = null;
+        CancellationToken token = previewLifetime.Token;
+        try
+        {
+            await ClosePdfAsync();
+            CaseResult<byte[]> result = await Api.PreviewPdfAsync(CaseId, attachmentId, token);
+            if (result.Value is { } bytes)
+            {
+                previewModule ??= await Js.InvokeAsync<IJSObjectReference>("import", "./case-preview.js");
+                if (!token.IsCancellationRequested)
+                {
+                    pdfUrl = await previewModule.InvokeAsync<string>("createPdfUrl", bytes);
+                }
+            }
+            else
+            {
+                error = result.Error;
+                if (result.Status == HttpStatusCode.Unauthorized)
+                {
+                    await SessionExpired.InvokeAsync();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (JSException)
+        {
+            error = new ApiError(ApiError.Network);
+        }
+        finally
+        {
+            pdfLoading = false;
+        }
+    }
+
+    private async Task ClosePdfAsync()
+    {
+        if (pdfUrl is { } url && previewModule is not null)
+        {
+            pdfUrl = null;
+            await previewModule.InvokeVoidAsync("releasePdfUrl", url);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        previewLifetime.Cancel();
+        if (pdfPreparation is not null)
+        {
+            await pdfPreparation;
+        }
+        previewLifetime.Dispose();
+        await ClosePdfAsync();
+        if (previewModule is not null)
+        {
+            await previewModule.DisposeAsync();
+        }
+    }
+
+    private void ShowPreview(AttachmentItem item)
+    {
+        preview = item;
+        previewFailed = false;
+    }
+
+    private void ClosePreview()
+    {
+        preview = null;
+        previewFailed = false;
+    }
+
     private void OnPicked(InputFileChangeEventArgs e)
     {
         picked = e.File;
@@ -135,7 +260,7 @@
 
     private async Task UploadAsync()
     {
-        if (busy)
+        if (busy || pdfLoading)
         {
             return;
         }
@@ -176,6 +301,10 @@
         }
 
         error = result.Error;
+        if (result.Status == HttpStatusCode.Unauthorized)
+        {
+            await SessionExpired.InvokeAsync();
+        }
     }
 
     private static string SizeOf(long? bytes) => bytes is { } size

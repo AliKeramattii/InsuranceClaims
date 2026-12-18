@@ -68,6 +68,7 @@ internal static class ReviewText
             "case_not_open" => "این عملیات فقط برای پروندهٔ باز مجاز است.",
             "case_not_accepting_documents" => "درخواست مدرک در وضعیت فعلی پرونده مجاز نیست.",
             "duplicate_target_unavailable" => "پروندهٔ انتخاب‌شده به‌عنوان پروندهٔ اصلی قابل استفاده نیست.",
+            "duplicate_history_requires_review" => "پرونده سابقهٔ ارزیابی یا درخواست خسارت دارد و تعیین تکلیف انسانی لازم است.",
             "review_already_confirmed" => "آمادگی این پرونده قبلاً تأیید شده است.",
             "document_request_not_open" => "این درخواست دیگر باز نیست.",
             { } code => UiText.ForProblem(code),

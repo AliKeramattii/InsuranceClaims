@@ -7,6 +7,30 @@ public static class PersianDate
 {
     private static readonly PersianCalendar Calendar = new();
 
+    public static bool TryParse(string text, out DateOnly date)
+    {
+        date = default;
+        string[] fields = PersianDigits.ToAscii(text.Trim()).Split('/');
+        if (fields is not [var year, var month, var day]
+            || year.Length != 4 || month.Length is < 1 or > 2 || day.Length is < 1 or > 2
+            || !int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int y)
+            || !int.TryParse(month, NumberStyles.None, CultureInfo.InvariantCulture, out int m)
+            || !int.TryParse(day, NumberStyles.None, CultureInfo.InvariantCulture, out int d))
+        {
+            return false;
+        }
+
+        try
+        {
+            date = DateOnly.FromDateTime(Calendar.ToDateTime(y, m, d, 0, 0, 0, 0));
+            return true;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return false;
+        }
+    }
+
     public static string Of(DateOnly date)
     {
         DateTime day = date.ToDateTime(TimeOnly.MinValue);
@@ -22,9 +46,6 @@ public static class PersianDate
     public static string Of(DateTimeOffset moment, TimeSpan offset)
     {
         DateTime local = moment.ToOffset(offset).DateTime;
-        string text = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{Calendar.GetYear(local):0000}/{Calendar.GetMonth(local):00}/{Calendar.GetDayOfMonth(local):00} {local:HH:mm}");
-        return PersianDigits.Of(text);
+        return $"{Of(DateOnly.FromDateTime(local))} {PersianDigits.Of(local.ToString("HH:mm", CultureInfo.InvariantCulture))}";
     }
 }

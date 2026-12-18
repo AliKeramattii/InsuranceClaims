@@ -20,6 +20,32 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
     public static string ContentPath(Guid caseId, Guid attachmentId) =>
         $"api/cases/{caseId}/attachments/{attachmentId}/content";
 
+    public async Task<CaseResult<byte[]>> PreviewPdfAsync(Guid caseId, Guid attachmentId, CancellationToken token)
+    {
+        try
+        {
+            using HttpResponseMessage response = await http.GetAsync(ContentPath(caseId, attachmentId),
+                HttpCompletionOption.ResponseHeadersRead, token);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return await RefusedAsync<byte[]>(response, token);
+            }
+
+            if (response.Content.Headers.ContentType?.MediaType != "application/pdf"
+                || response.Content.Headers.ContentLength is > MaximumBytes)
+            {
+                return Offline<byte[]>();
+            }
+
+            byte[] content = await response.Content.ReadAsByteArrayAsync(token);
+            return content.LongLength is > 0 and <= MaximumBytes ? new CaseResult<byte[]>(content) : Offline<byte[]>();
+        }
+        catch (Exception error) when (AuthApi.IsTransportFailure(error, token))
+        {
+            return Offline<byte[]>();
+        }
+    }
+
     public async Task<CaseResult<IReadOnlyList<AttachmentItem>>> ListAsync(
         Guid caseId, CancellationToken cancellationToken = default)
     {

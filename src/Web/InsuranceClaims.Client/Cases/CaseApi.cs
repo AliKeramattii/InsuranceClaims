@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Globalization;
 using InsuranceClaims.Client.Auth;
 
 namespace InsuranceClaims.Client.Cases;
@@ -29,6 +30,15 @@ public sealed record CaseItem(
     string? ReviewReadiness = null,
     Guid? DuplicateOfCaseId = null);
 
+public sealed record CaseFilters(
+    string? State = null, string? Readiness = null, Guid? Reference = null,
+    DateOnly? CreatedFrom = null, DateOnly? CreatedBefore = null);
+
+public sealed record CasePage<T>(IReadOnlyList<T> Items, int? NextOffset);
+
+public sealed record CaseHistoryEvent(Guid ChangeId, string ChangeKind, string? BeforeState,
+    string AfterState, DateTimeOffset OccurredAt, Guid ActorAccountId);
+
 /// <summary>
 /// One answer of the cases API: the value and its version tag, or the refusal, and for a
 /// rejected field the names of the fields at fault. The server's rule texts are never kept.
@@ -54,43 +64,38 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
     public const string FieldRegistrantMobile = "registrantMobile";
     public const string FieldVehicles = "vehicles";
 
-    public Task<CaseResult<IReadOnlyList<CaseItem>>> ListAsync(CancellationToken cancellationToken = default) =>
-        ListAsync("api/cases", cancellationToken);
-
-    public Task<CaseResult<IReadOnlyList<CaseItem>>> ListForReviewAsync(
-        string? state, string? readiness, CancellationToken cancellationToken = default)
+    public Task<CaseResult<CasePage<CaseItem>>> ListAsync(
+        CaseFilters filters, int offset, int limit, CancellationToken cancellationToken = default)
     {
-        List<string> filters = [];
-        if (!string.IsNullOrEmpty(state))
-        {
-            filters.Add($"state={Uri.EscapeDataString(state)}");
-        }
-
-        if (!string.IsNullOrEmpty(readiness))
-        {
-            filters.Add($"reviewReadiness={Uri.EscapeDataString(readiness)}");
-        }
-
-        return ListAsync(filters.Count == 0 ? "api/cases" : $"api/cases?{string.Join('&', filters)}", cancellationToken);
+        KeyValuePair<string, string?>[] query =
+        [
+            new("state", filters.State),
+            new("reviewReadiness", filters.Readiness),
+            new("reference", filters.Reference?.ToString("D")),
+            new("createdFrom", filters.CreatedFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            new("createdBefore", filters.CreatedBefore?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+            new("offset", offset == 0 ? null : offset.ToString(CultureInfo.InvariantCulture)),
+            new("limit", limit.ToString(CultureInfo.InvariantCulture)),
+        ];
+        string parameters = string.Join('&', query.Where(x => !string.IsNullOrEmpty(x.Value))
+            .Select(x => $"{x.Key}={Uri.EscapeDataString(x.Value!)}"));
+        return ReadPageAsync<CaseItem>($"api/cases?{parameters}", cancellationToken);
     }
 
-    private async Task<CaseResult<IReadOnlyList<CaseItem>>> ListAsync(string path, CancellationToken cancellationToken)
+    public Task<CaseResult<CasePage<CaseHistoryEvent>>> HistoryAsync(
+        Guid caseId, int offset, int limit, CancellationToken token = default) =>
+        ReadPageAsync<CaseHistoryEvent>(FormattableString.Invariant($"api/cases/{caseId}/history?offset={offset}&limit={limit}"), token);
+
+    private async Task<CaseResult<CasePage<T>>> ReadPageAsync<T>(string path, CancellationToken cancellationToken)
     {
         try
         {
             using HttpResponseMessage response = await http.GetAsync(path, cancellationToken);
-            if (response.StatusCode != HttpStatusCode.OK)
-            {
-                return await RefusedAsync<IReadOnlyList<CaseItem>>(response, cancellationToken);
-            }
-
-            JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-            List<CaseItem> items = [.. body.GetProperty("items").Deserialize<List<CaseItem>>(Web)!];
-            return new CaseResult<IReadOnlyList<CaseItem>>(items);
+            return await ReadAsync<CasePage<T>>(response, HttpStatusCode.OK, cancellationToken);
         }
         catch (Exception error) when (AuthApi.IsTransportFailure(error, cancellationToken))
         {
-            return Offline<IReadOnlyList<CaseItem>>();
+            return Offline<CasePage<T>>();
         }
     }
 
@@ -131,14 +136,22 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
     }
 
     /// <summary>Saves the facts if the case is still at <paramref name="eTag"/>; otherwise it is stale.</summary>
-    public async Task<CaseResult<CaseItem>> UpdateAsync(
-        Guid caseId, CaseFacts facts, string eTag, CancellationToken cancellationToken = default)
+    public Task<CaseResult<CaseItem>> UpdateAsync(
+        Guid caseId, CaseFacts facts, string eTag, CancellationToken cancellationToken = default) =>
+        ReplaceFactsAsync($"api/cases/{caseId}/accident-facts", facts, eTag, cancellationToken);
+
+    public Task<CaseResult<CaseItem>> CorrectRegistrationAsync(
+        Guid caseId, CaseFacts facts, string eTag, CancellationToken cancellationToken = default) =>
+        ReplaceFactsAsync($"api/cases/{caseId}/registration-facts", facts, eTag, cancellationToken);
+
+    private async Task<CaseResult<CaseItem>> ReplaceFactsAsync(
+        string path, CaseFacts facts, string eTag, CancellationToken cancellationToken)
     {
         try
         {
             using HttpResponseMessage response = await auth.SendProtectedAsync(
                 HttpMethod.Put,
-                $"api/cases/{caseId}/accident-facts",
+                path,
                 JsonContent.Create(facts),
                 new CommandHeaders(Version: eTag).Apply,
                 cancellationToken);

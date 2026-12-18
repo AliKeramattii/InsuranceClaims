@@ -27,7 +27,8 @@ public sealed record CaseReview(
     CaseReviewPermissions? Permissions = null);
 
 public sealed record CaseReviewPermissions(
-    bool UpdateDetails, bool ConfirmReview, bool ResolveDuplicate, bool ManageDocumentRequests);
+    bool UpdateDetails, bool ConfirmReview, bool ResolveDuplicate, bool ManageDocumentRequests,
+    bool CorrectRegistration = false);
 
 public sealed record DocumentRequestItemInput(string Description, string? Category, Guid? RecipientPartyId);
 public sealed record DocumentRequestItem(Guid ItemId, string Description, string? Category, Guid? RecipientPartyId);

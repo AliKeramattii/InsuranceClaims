@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using Bunit;
 using InsuranceClaims.Client.Resources;
@@ -32,9 +32,9 @@ public sealed class CasePagesTests : ClientTestContext
 
         page.WaitForElement("table.table");
         Assert.Equal(UiText.CasesTableCaption, page.Find("caption").TextContent);
-        Assert.Equal(UiText.StateDraft, page.Find("tbody tr td:nth-child(4)").TextContent.Trim());
+        Assert.Equal(UiText.StateDraft, page.Find("tbody tr td:nth-child(5)").TextContent.Trim());
         Assert.Equal($"cases/{CaseId}", page.Find("tbody a").GetAttribute("href"));
-        Assert.DoesNotMatch("[0-9]", page.Find("tbody tr").TextContent.Replace("collision", string.Empty));
+        Assert.DoesNotMatch("[0-9]", page.Find("tbody tr td:nth-child(2)").TextContent);
     }
 
     [Fact]
@@ -46,6 +46,63 @@ public sealed class CasePagesTests : ClientTestContext
 
         page.WaitForAssertion(() => Assert.Equal(UiText.CasesEmpty, page.Find(".state h2").TextContent));
         Assert.Equal("cases/new", page.Find("a.button").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void ListSendsJalaliDateFiltersAndFollowsTheServerOffset()
+    {
+        Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer("/api/cases", HttpStatusCode.OK, $$"""{"items":[{{Case()}}],"nextOffset":17}""");
+        Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
+        IRenderedComponent<Routes> page = Open("/cases");
+
+        page.WaitForElement(".state");
+        page.Find("#cases-from").Change("۱۴۰۵/۰۱/۰۱");
+        page.Find("#cases-before").Change("۱۴۰۵/۰۱/۰۲");
+        page.Find("#case-reference").Change(CaseId.ToString());
+        page.Find(".case-filters").Submit();
+        page.WaitForElement("#case-next").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(
+            ["?limit=15", $"?reference={CaseId}&createdFrom=2026-03-21&createdBefore=2026-03-22&limit=15",
+                $"?reference={CaseId}&createdFrom=2026-03-21&createdBefore=2026-03-22&offset=17&limit=15"],
+            Server.Requests.Where(x => x.Path == "/api/cases").Select(x => x.Query)));
+    }
+
+    [Fact]
+    public void ListRejectsInvalidSearchBeforeCallingTheServer()
+    {
+        Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
+        IRenderedComponent<Routes> page = Open("/cases");
+
+        page.WaitForElement(".state");
+        page.Find("#case-reference").Change("ناقص");
+        page.Find(".case-filters").Submit();
+
+        Assert.Equal("true", page.Find("#case-reference").GetAttribute("aria-invalid"));
+        Assert.Single(Server.Requests, x => x.Path == "/api/cases");
+    }
+
+    [Fact]
+    public void OpenCaseCanBeCorrectedOnlyUsingTheGrantedActionAndCurrentVersion()
+    {
+        string open = Case("Open").Replace("\"state\":\"Open\"", "\"state\":\"Open\",\"reviewReadiness\":\"NotConfirmed\"");
+        Server.Answer(CasePath, HttpStatusCode.OK, open, eTag: "\"v1\"");
+        Server.Answer($"{CasePath}/review", HttpStatusCode.OK,
+            """{"reviewReadiness":"NotConfirmed","permissions":{"correctRegistration":true}}""");
+        Server.Answer($"{CasePath}/registration-facts", HttpStatusCode.OK, open, eTag: "\"v2\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+
+        page.WaitForElement("#case-correct-facts").Click();
+        page.Find("#manual-address").Input("نشانی دستی اصلاح‌شده");
+        page.Find("#case-form").Submit();
+
+        page.WaitForElement("#case-correct-facts");
+        Sent put = Assert.Single(Server.Requests, request => request.Method == HttpMethod.Put);
+        Assert.Equal($"{CasePath}/registration-facts", put.Path);
+        Assert.Equal("\"v1\"", put.IfMatch);
+        using JsonDocument body = JsonDocument.Parse(put.Body);
+        Assert.Equal("نشانی دستی اصلاح‌شده", body.RootElement.GetProperty("manualAddress").GetString());
     }
 
     [Fact]
@@ -70,7 +127,7 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open("/cases/new");
         page.WaitForElement("#case-form");
 
-        page.Find("#accident-kind").Input("collision");
+        page.Find("#accident-kind").Change("collision");
         page.Find("#case-form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal($"/cases/{CaseId}", Path));
@@ -93,12 +150,12 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer($"/api/cases/{secondId}/attachments", HttpStatusCode.OK, """{"items":[]}""");
         IRenderedComponent<Routes> page = Open("/cases/new");
 
-        page.WaitForElement("#accident-kind").Input("collision");
+        page.WaitForElement("#accident-kind").Change("collision");
         page.Find("#case-form").Submit();
         page.WaitForAssertion(() => Assert.Equal($"/cases/{CaseId}", Path));
 
         await page.InvokeAsync(() => Navigation.NavigateTo("/cases/new"));
-        page.WaitForElement("#accident-kind").Input("collision");
+        page.WaitForElement("#accident-kind").Change("collision");
         page.Find("#case-form").Submit();
         page.WaitForAssertion(() => Assert.Equal($"/cases/{secondId}", Path));
 
@@ -118,7 +175,7 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open("/cases/new");
         page.WaitForElement("#case-form");
 
-        page.Find("#accident-kind").Input("bad value");
+        page.Find("#accident-kind").Change("bad value");
         page.Find("#case-form").Submit();
 
         page.WaitForElement("#accident-kind-error");
@@ -144,7 +201,7 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.Equal("\"v1\"", put.IfMatch);
         Assert.Equal("synthetic-csrf", put.CsrfToken);
         page.Find("#reload-latest").Click();
-        page.WaitForAssertion(() => Assert.Equal("fire", page.Find("#accident-kind").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.Equal("fire", page.Find("#accident-kind option[value='fire']").GetAttribute("value")));
     }
 
     [Fact]
@@ -190,7 +247,7 @@ public sealed class CasePagesTests : ClientTestContext
         page.WaitForElement("#case-form");
         Assert.All(page.FindAll("#case-form input, #case-form select, #case-form textarea"),
             x => Assert.True(x.HasAttribute("disabled")));
-        Assert.Contains(UiText.CaseNotDraft, page.Markup);
+        Assert.Contains("اطلاعات ثبت‌شده در این وضعیت فقط خواندنی است", page.Markup);
         Assert.Empty(page.FindAll("#case-form button[type=submit]"));
     }
 
@@ -304,6 +361,7 @@ public sealed class CasePagesTests : ClientTestContext
 
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
 
+        page.WaitForElement("#case-tab-documents").Click();
         page.WaitForElement(".documents table");
         Assert.Equal(2, page.FindAll(".documents tbody tr").Count);
         Assert.Equal(
@@ -321,6 +379,7 @@ public sealed class CasePagesTests : ClientTestContext
 
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
 
+        page.WaitForElement("#case-tab-documents").Click();
         page.WaitForAssertion(() => Assert.Equal(UiText.DocsEmpty, page.Find("#docs-empty").TextContent));
     }
 
@@ -331,6 +390,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
         Server.Answer(AttachmentsPath, HttpStatusCode.ServiceUnavailable, ScriptedServer.Problem(503, "file_storage_unavailable"));
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#case-tab-documents").Click();
         page.WaitForElement("#file-input");
 
         page.FindComponent<InputFile>().UploadFiles(
@@ -351,6 +411,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(AttachmentsPath, HttpStatusCode.Created, attachments.RootElement.GetProperty("items")[0].GetRawText());
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile);
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#case-tab-documents").Click();
         page.WaitForElement("#file-input");
         IRenderedComponent<InputFile> input = page.FindComponent<InputFile>();
         InputFile original = input.Instance;
@@ -371,6 +432,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(CasePath, HttpStatusCode.OK, Case(state: "Open"), eTag: "\"v1\"");
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
         IRenderedComponent<Routes> open = Open($"/cases/{CaseId}");
+        open.WaitForElement("#case-tab-documents").Click();
         open.WaitForElement("#upload-form");
     }
     // Blazor reports a datetime-local value with seconds ("...T07:05:00"); without them must work too.

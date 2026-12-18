@@ -1,0 +1,109 @@
+﻿@using System.Net
+@implements IDisposable
+@inject CaseApi Api
+@inject TimeZoneService Zone
+@inject SessionAuthenticationStateProvider Session
+
+<section class="documents" aria-labelledby="case-history-title">
+    <h2 id="case-history-title">تاریخچهٔ پرونده</h2>
+    @if (loading)
+    {
+        <LoadingSkeleton InApplication="true" />
+    }
+    else if (result?.Error is { } error)
+    {
+        <ProblemAlert Error="error" />
+        <button type="button" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
+    }
+    else if (result?.Value is { } page)
+    {
+        @if (page.Items.Count == 0)
+        {
+            <p class="field-hint">رویدادی برای نمایش وجود ندارد.</p>
+        }
+        else
+        {
+            <ol class="case-history">
+                @foreach (CaseHistoryEvent entry in page.Items)
+                {
+                    <li @key="entry.ChangeId">
+                        <strong><bdi>@EventLabel(entry.ChangeKind)</bdi></strong>
+                        <span>@PersianDate.Of(entry.OccurredAt, Zone.Offset)</span>
+                        <span>@CaseLabels.State(entry.AfterState)</span>
+                    </li>
+                }
+            </ol>
+        }
+        <Pagination Page="@offsets.Count" HasNext="@(page.NextOffset > offsets[^1])" Busy="@loading"
+                    Label="صفحه‌بندی تاریخچه" Position="@PersianDigits.Of($"صفحهٔ {offsets.Count}")" PageChanged="ChangePageAsync" />
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<int> offsets = [0];
+    private CaseResult<CasePage<CaseHistoryEvent>>? result;
+    private bool loading;
+    [Parameter, EditorRequired] public Guid CaseId { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task ChangePageAsync(int nextPage)
+    {
+        if (loading)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (nextPage == offsets.Count - 1)
+        {
+            offsets.RemoveAt(offsets.Count - 1);
+        }
+        else if (nextPage == offsets.Count + 1 && result?.Value?.NextOffset is int next && next > offsets[^1])
+        {
+            offsets.Add(next);
+        }
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        try
+        {
+            result = await Api.HistoryAsync(CaseId, offsets[^1], 15, lifetime.Token);
+            if (result.Status == HttpStatusCode.Unauthorized)
+            {
+                await Session.RefreshAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string EventLabel(string code) => code switch
+    {
+        "DraftCreated" => "ایجاد پیش‌نویس",
+        "AccidentFactsUpdated" => "ویرایش اطلاعات حادثه",
+        "CaseRegistered" => "ثبت حادثه",
+        "CaseRegistrationCorrected" => "اصلاح ثبت حادثه",
+        "ReviewConfirmed" => "تأیید آمادگی ارزیابی",
+        "MarkedDuplicate" => "پیوند پروندهٔ تکراری",
+        "PartiesReplaced" => "به‌روزرسانی طرفین",
+        "InsurancePoliciesReplaced" => "به‌روزرسانی بیمه‌نامه‌ها",
+        "CaseClosed" => "خاتمهٔ پرونده",
+        "CaseReopened" => "بازگشایی پرونده",
+        _ => code,
+    };
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

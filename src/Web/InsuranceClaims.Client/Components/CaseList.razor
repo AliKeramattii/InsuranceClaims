@@ -1,0 +1,233 @@
+﻿@using System.Net
+@using InsuranceClaims.Client.Review
+@implements IDisposable
+@inject CaseApi Api
+@inject TimeZoneService Zone
+@inject SessionAuthenticationStateProvider Session
+
+<Title Text="@Heading" />
+
+<div class="toolbar case-list-actions">
+    @if (IsReview)
+    {
+        <a href="cases" class="button button-secondary">@UiText.BackToCases</a>
+    }
+    else if (loaded)
+    {
+        <AuthorizeView Context="access">
+            @if (access.User.IsInRole(ReviewText.Operator) || access.User.IsInRole(ReviewText.Broker)
+                || !access.User.Identities.Any(identity => identity.HasClaim(claim => claim.Type == identity.RoleClaimType)))
+            {
+                <a class="button" href="cases/new">@UiText.CaseNew</a>
+                <a class="button button-secondary" href="cases/review">@ReviewText.Queue</a>
+            }
+        </AuthorizeView>
+    }
+</div>
+
+<form class="case-filters documents" aria-label="جست‌وجو و فیلتر پرونده‌ها" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+    <div class="field">
+        <label for="case-reference">شناسهٔ دقیق پرونده</label>
+        <input id="case-reference" class="input" dir="ltr" spellcheck="false" maxlength="36" @bind="reference"
+               aria-invalid="@(invalidReference ? "true" : null)" disabled="@loading" />
+    </div>
+    <div class="field">
+        <label for="review-state">وضعیت پرونده</label>
+        <select id="review-state" class="input" @bind="state" disabled="@loading">
+            <option value="">همه</option>
+            @foreach (string value in States)
+            {
+                <option value="@value">@CaseLabels.State(value)</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="review-readiness">آمادگی ارزیابی</label>
+        <select id="review-readiness" class="input" @bind="readiness" disabled="@loading">
+            <option value="">همه</option>
+            <option value="@ReviewText.NotConfirmed">@ReviewText.Readiness(ReviewText.NotConfirmed)</option>
+            <option value="@ReviewText.Ready">@ReviewText.Readiness(ReviewText.Ready)</option>
+        </select>
+    </div>
+    <div class="field">
+        <label for="cases-from">از تاریخ ایجاد</label>
+        <input id="cases-from" class="input" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" maxlength="10" @bind="from"
+               aria-describedby="case-date-help" aria-invalid="@(invalidDates ? "true" : null)" disabled="@loading" />
+    </div>
+    <div class="field">
+        <label for="cases-before">پیش از تاریخ ایجاد</label>
+        <input id="cases-before" class="input" dir="ltr" placeholder="۱۴۰۵/۱۲/۲۹" maxlength="10" @bind="before"
+               aria-describedby="case-date-help" aria-invalid="@(invalidDates ? "true" : null)" disabled="@loading" />
+    </div>
+    <div class="actions">
+        <button type="submit" class="button" disabled="@loading">اعمال فیلتر</button>
+        <button type="button" class="button button-secondary" disabled="@loading" @onclick="ClearAsync">پاک‌سازی</button>
+    </div>
+    <p id="case-date-help" class="field-hint">روز را به‌صورت جلالی وارد کنید. مرز هر روز در جست‌وجو ساعت ۰۰:۰۰ به وقت UTC است.</p>
+    @if (validation is not null)
+    {
+        <p class="field-error" role="alert">@validation</p>
+    }
+</form>
+
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (result?.Error is { } problem)
+{
+    <ProblemAlert Error="problem" Message="@(IsReview ? ReviewText.Failure(result) : null)" />
+    <button id="retry" type="button" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
+}
+else if (result?.Value is { } page)
+{
+    @if (page.Items.Count == 0)
+    {
+        <StatePanel Icon="IconName.Folder" Heading="@UiText.CasesEmpty" Text="می‌توانید فیلترها را تغییر دهید." />
+    }
+    else
+    {
+        <div class="case-list-table documents">
+            <table class="table" role="table">
+                <caption class="visually-hidden">@(IsReview ? ReviewText.Queue : UiText.CasesTableCaption)</caption>
+                <thead role="rowgroup">
+                    <tr role="row">
+                        <th role="columnheader" scope="col">شناسهٔ پرونده</th>
+                        <th role="columnheader" scope="col">تاریخ حادثه</th>
+                        <th role="columnheader" scope="col">@UiText.ColumnKind</th>
+                        <th role="columnheader" scope="col">@UiText.ColumnLoss</th>
+                        <th role="columnheader" scope="col">@UiText.ColumnState</th>
+                        <th role="columnheader" scope="col">آمادگی ارزیابی</th>
+                    </tr>
+                </thead>
+                <tbody role="rowgroup">
+                    @foreach (CaseItem item in page.Items)
+                    {
+                        <tr @key="item.CaseId" role="row">
+                            <td role="cell"><a href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")"><bdi dir="ltr">@item.CaseId</bdi></a></td>
+                            <td role="cell" data-label="تاریخ حادثه">@(item.AccidentOccurredAt is { } date ? PersianDate.Of(date, Zone.Offset) : UiText.ValueUnset)</td>
+                            <td role="cell" data-label="نوع حادثه"><bdi>@CaseLabels.Accident(item.AccidentKind)</bdi></td>
+                            <td role="cell" data-label="نوع خسارت">@CaseLabels.Loss(item.LossKind)</td>
+                            <td role="cell" data-label="وضعیت"><StatusBadge Text="@CaseLabels.State(item.State)" Tone="@CaseLabels.Tone(item.State)" /></td>
+                            <td role="cell" data-label="آمادگی ارزیابی">@ReviewText.Readiness(item.ReviewReadiness)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <Pagination Page="@offsets.Count" HasNext="@(page.NextOffset > offsets[^1])" Busy="@loading"
+                Label="صفحه‌بندی پرونده‌ها" Position="@PersianDigits.Of($"صفحهٔ {offsets.Count}")"
+                PreviousId="case-previous" NextId="case-next" PageChanged="ChangePageAsync" />
+}
+
+@code {
+    private const int PageSize = 15;
+    private static readonly string[] States = ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"];
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<int> offsets = [0];
+    private CaseResult<CasePage<CaseItem>>? result;
+    private CaseFilters applied = new();
+    private int requestedOffset;
+    private bool loading;
+    private bool loaded;
+    private bool invalidReference;
+    private bool invalidDates;
+    private string? validation;
+    private string state = "";
+    private string readiness = "";
+    private string reference = "";
+    private string from = "";
+    private string before = "";
+
+    [Parameter] public bool IsReview { get; set; }
+    private string Heading => IsReview ? ReviewText.Queue : UiText.NavCases;
+
+    protected override Task OnInitializedAsync()
+    {
+        state = IsReview ? ReviewText.Open : "";
+        return ApplyAsync();
+    }
+
+    private Task ClearAsync()
+    {
+        state = IsReview ? ReviewText.Open : "";
+        readiness = reference = from = before = "";
+        return ApplyAsync();
+    }
+
+    private Task ApplyAsync()
+    {
+        if (loading)
+        {
+            return Task.CompletedTask;
+        }
+
+        string id = PersianDigits.ToAscii(reference.Trim());
+        invalidReference = id.Length > 0 && !Guid.TryParseExact(id, "D", out _);
+        bool hasFrom = PersianDate.TryParse(from, out DateOnly start);
+        bool hasBefore = PersianDate.TryParse(before, out DateOnly end);
+        invalidDates = (!hasFrom && !string.IsNullOrWhiteSpace(from))
+            || (!hasBefore && !string.IsNullOrWhiteSpace(before)) || (hasFrom && hasBefore && start >= end);
+        validation = invalidReference ? "شناسهٔ کامل پرونده را وارد کنید."
+            : invalidDates ? "تاریخ جلالی معتبر وارد کنید. تاریخ پایان باید بعد از تاریخ آغاز باشد." : null;
+        if (validation is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        applied = new(state, readiness, id.Length == 0 ? null : Guid.ParseExact(id, "D"),
+            hasFrom ? start : null, hasBefore ? end : null);
+        offsets.Clear();
+        offsets.Add(0);
+        return LoadAsync(0);
+    }
+
+    private Task RetryAsync() => LoadAsync(requestedOffset);
+
+    private Task ChangePageAsync(int nextPage)
+    {
+        if (loading)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (nextPage == offsets.Count - 1)
+        {
+            offsets.RemoveAt(offsets.Count - 1);
+        }
+        else if (nextPage == offsets.Count + 1 && result?.Value?.NextOffset is int next && next > offsets[^1])
+        {
+            offsets.Add(next);
+        }
+        return LoadAsync(offsets[^1]);
+    }
+
+    private async Task LoadAsync(int offset)
+    {
+        loading = true;
+        requestedOffset = offset;
+        try
+        {
+            result = await Api.ListAsync(applied, offset, PageSize, lifetime.Token);
+            loaded = result.Succeeded;
+            if (result.Status == HttpStatusCode.Unauthorized)
+            {
+                await Session.RefreshAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}
