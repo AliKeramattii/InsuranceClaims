@@ -1,0 +1,297 @@
+@using System.Net
+@implements IDisposable
+@inject AssessmentApi Api
+@inject CaseApi Cases
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<section class="documents" aria-labelledby="case-assessment-title" aria-busy="@(busy ? "true" : "false")">
+    <h2 id="case-assessment-title">مدیریت ارزیابی پرونده</h2>
+    <div class="toolbar">
+        @if (currentCase is { } readiness)
+        {
+            <StatusBadge Text="@(readiness.ReviewReadiness == "Ready" ? "آمادگی تأییدشده" : "در انتظار تأیید آمادگی")" />
+        }
+        <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی وضعیت</button>
+    </div>
+    <ProblemAlert Error="error" Message="@(inputError ?? AssessmentText.Error(error?.Code))" />
+    @if (notice is not null)
+    {
+        <StatusNotice Text="@notice" Dismiss="() => notice = null" />
+    }
+    @if (loading)
+    {
+        <LoadingSkeleton InApplication="true" />
+    }
+    @if (data is { } assessment && currentCase is { } snapshot)
+    {
+        AssessmentPermissions? grants = assessment.Permissions;
+        bool open = snapshot.State == "Open";
+        bool allocation = open && snapshot.ReviewReadiness == "Ready" && snapshot.LossKind is "Financial" or "Both"
+            && !assessment.Offers.Any(x => x.State == "Open")
+            && !assessment.Assignments.Any(x => x.Assignment.State is "Active" or "Submitted");
+        @if (snapshot.LossKind is "Bodily" or "Both")
+        {
+            <p class="field-hint">ارزیابی جانی در انتظار ضابطه گزارش، پیوست‌ها و صلاحیت ارزیاب است (Q-063).</p>
+        }
+        @if (allocation && grants?.ManageOffers == true && !assessment.Assignments.Any(x => x.Assignment.State == "Completed"))
+        {
+            <button type="button" class="button" id="create-assessment-offer" disabled="@busy"
+                    @onclick='() => Select(new("offer", "عرضه پرونده برای ارزیابی مالی"))'>عرضه پرونده</button>
+        }
+        @if (command is { } pending)
+        {
+            <form class="assessment-card assessment-editor" id="assessment-command" @onsubmit="ExecuteAsync" @onsubmit:preventDefault>
+                <h3 @ref="commandHeading" tabindex="-1">@pending.Label</h3>
+                @if (pending.Kind == "approve")
+                {
+                    <p>نسخه @PersianDigits.Of(pending.ReportVersion) برای تأیید انتخاب شده است.</p>
+                }
+                else if (pending.Kind != "offer")
+                {
+                    <label for="assessment-command-reason">دلیل</label>
+                    <textarea id="assessment-command-reason" class="input" required maxlength="500" rows="3"
+                              @bind="reason" @bind:event="oninput" disabled="@busy"></textarea>
+                }
+                @if (pending.Kind == "assign")
+                {
+                    <label for="reassessment-account">شناسه حساب ارزیاب دیگر</label>
+                    <input id="reassessment-account" class="input" required dir="ltr" maxlength="36" @bind="account" @bind:event="oninput" disabled="@busy" />
+                }
+                @if (pending.Kind == "resolve")
+                {
+                    <label for="assessment-round-outcome">نتیجه نوبت</label>
+                    <select id="assessment-round-outcome" class="input" @bind="outcome" disabled="@busy">
+                        <option value="Cancelled">لغو</option>
+                        <option value="Terminated">خاتمه</option>
+                    </select>
+                }
+                <div class="toolbar">
+                    <button class="button" disabled="@busy" type="submit">ثبت اقدام</button>
+                    <button class="button button-secondary" disabled="@busy" type="button" @onclick="() => command = null">انصراف</button>
+                </div>
+            </form>
+        }
+        <h3>عرضه‌ها و نوبت‌ها</h3>
+        @if (assessment.Offers.Count == 0) { <p>عرضه‌ای ثبت نشده است.</p> }
+        <div class="assessment-grid">
+            @foreach (AssessmentOffer offer in assessment.Offers)
+            {
+                AssessmentAssignment? assigned = assessment.Assignments.Select(x => x.Assignment).FirstOrDefault(x => x.OfferId == offer.OfferId);
+                <article class="assessment-card" @key="offer.OfferId">
+                    <h4>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه") · @PersianDate.Of(offer.CreatedAt, Zone.Offset)</h4>
+                    <StatusBadge Text="@AssessmentText.State(offer.Resolution?.Outcome ?? offer.State)" />
+                    @if (offer.State == "Open")
+                    {
+                        <p>مهلت @PersianDate.Of(offer.ExpiresAt, Zone.Offset)</p>
+                    }
+                    @if (offer.Resolution is { } resolution)
+                    {
+                        <p class="assessment-notes">@resolution.Reason</p>
+                        <p>@PersianDate.Of(resolution.ResolvedAt, Zone.Offset)</p>
+                    }
+                    @if (offer.PreviousReport is { } previous)
+                    {
+                        <p>ارزیابی مجدد مالی از نسخه @PersianDigits.Of(previous.VersionNumber)</p>
+                        <p class="assessment-notes">@previous.Reason</p>
+                    }
+                    <div class="toolbar">
+                        @if (open && grants?.ManageOffers == true && offer.State == "Open")
+                        {
+                            <button class="button button-secondary" disabled="@busy"
+                                    @onclick='() => Select(new("revoke-offer", "پس‌گیری عرضه", offer.OfferId, offer.Version))'>پس‌گیری عرضه</button>
+                        }
+                        @if (open && grants?.ResolveRounds == true && offer.Resolution is null && assigned?.State != "Completed")
+                        {
+                            <button class="button button-secondary" disabled="@busy"
+                                    @onclick='() => Select(new("resolve", "تعیین تکلیف نوبت", offer.OfferId, assigned?.Version ?? offer.Version))'>تعیین تکلیف نوبت</button>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+
+        <h3>تخصیص‌ها و گزارش‌ها</h3>
+        @if (assessment.Assignments.Count == 0) { <p>تخصیصی ثبت نشده است.</p> }
+        @foreach (AssessmentReport report in assessment.Assignments)
+        {
+            AssessmentAssignment assigned = report.Assignment;
+            AssessmentVersion? latest = report.Versions.MaxBy(x => x.VersionNumber);
+            <article class="assessment-card" @key="assigned.AssignmentId">
+                <h4>تخصیص @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
+                <StatusBadge Text="@AssessmentText.State(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
+                <p>شناسه حساب ارزیاب <bdi>@assigned.AcceptedByAccountId</bdi></p>
+                @if (assigned.RevocationReason is { } revoked)
+                {
+                    <p class="assessment-notes">@revoked</p>
+                }
+                <div class="toolbar">
+                    @if (open && grants?.RevokeAssignments == true && assigned.State == "Active")
+                    {
+                        <button class="button button-secondary" disabled="@busy"
+                                @onclick='() => Select(new("revoke-assignment", "پس‌گیری تخصیص", assigned.AssignmentId, assigned.Version))'>پس‌گیری تخصیص</button>
+                    }
+                    @if (open && grants?.ReviewReports == true && assigned.State == "Submitted" && latest is { State: "Submitted" })
+                    {
+                        <button class="button" disabled="@busy"
+                                @onclick='() => Select(new("approve", "تأیید نسخه گزارش", assigned.AssignmentId, assigned.Version, latest.VersionNumber))'>تأیید نسخه @PersianDigits.Of(latest.VersionNumber)</button>
+                        <button class="button button-secondary" disabled="@busy"
+                                @onclick='() => Select(new("correct", "درخواست اصلاح گزارش", assigned.AssignmentId, assigned.Version, latest.VersionNumber))'>درخواست اصلاح</button>
+                    }
+                    @if (allocation && latest is { State: "Approved" })
+                    {
+                        @if (grants?.OfferReassessment == true)
+                        {
+                            <button class="button button-secondary" disabled="@busy"
+                                    @onclick='() => Select(new("reassess", "عرضه ارزیابی مجدد مالی", assigned.AssignmentId, ReportVersion: latest.VersionNumber))'>عرضه ارزیابی مجدد</button>
+                        }
+                        @if (grants?.AssignReassessment == true)
+                        {
+                            <button class="button button-secondary" disabled="@busy"
+                                    @onclick='() => Select(new("assign", "تخصیص مستقیم ارزیابی مجدد مالی", assigned.AssignmentId, ReportVersion: latest.VersionNumber))'>تخصیص مستقیم</button>
+                        }
+                    }
+                </div>
+                <ReportVersions Versions="report.Versions" />
+                <AssessmentProgressHistory @key="assigned.Version" CaseId="Case.CaseId" AssignmentId="assigned.AssignmentId" />
+            </article>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public CaseItem Case { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private CaseAssessment? data;
+    private CaseItem? currentCase;
+    private Mutation? command;
+    private string reason = "";
+    private string account = "";
+    private string outcome = "Cancelled";
+    private ApiError? error;
+    private string? inputError;
+    private string? notice;
+    private bool loading = true;
+    private bool busy;
+    private bool focusCommand;
+    private ElementReference commandHeading;
+    private readonly Dictionary<(Mutation Command, string Reason, Guid Account), string> attemptKeys = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusCommand && command is not null)
+        {
+            focusCommand = false;
+            await commandHeading.FocusAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        loading = busy = true;
+        error = null;
+        inputError = null;
+        command = null;
+        try { await ReadAsync(lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { loading = busy = false; }
+    }
+
+    private async Task ReadAsync(CancellationToken token)
+    {
+        Guid caseId = Case.CaseId;
+        var caseRequest = Cases.GetAsync(caseId, token);
+        var assessmentRequest = Api.CaseAsync(caseId, token);
+        await Task.WhenAll(caseRequest, assessmentRequest);
+        CaseResult<CaseItem> caseResult = await caseRequest;
+        CaseResult<CaseAssessment> result = await assessmentRequest;
+        currentCase = caseResult.Value;
+        data = result.Value;
+        error = result.Error ?? caseResult.Error;
+        if (result.Status == HttpStatusCode.Unauthorized || caseResult.Status == HttpStatusCode.Unauthorized)
+            await Session.RefreshAsync();
+    }
+
+    private void Select(Mutation next)
+    {
+        command = next;
+        focusCommand = true;
+        reason = account = "";
+        outcome = "Cancelled";
+        error = null;
+        inputError = null;
+        notice = null;
+    }
+
+    private async Task ExecuteAsync()
+    {
+        if (busy || command is not { } action) return;
+        error = null;
+        inputError = null;
+        string why = reason.Trim();
+        if (action.Kind is not ("offer" or "approve") && why.Length == 0)
+        {
+            error = new ApiError("validation_failed");
+            inputError = "دلیل اقدام را وارد کنید.";
+            return;
+        }
+        Guid accountId = Guid.Empty;
+        if (action.Kind == "assign" && (!Guid.TryParse(account.Trim(), out accountId) || accountId == Guid.Empty))
+        {
+            error = new ApiError("validation_failed");
+            inputError = "شناسه معتبر حساب ارزیاب را وارد کنید.";
+            return;
+        }
+        busy = true;
+        try
+        {
+            CancellationToken token = lifetime.Token;
+            var keyInput = (action, why, accountId);
+            if (!attemptKeys.TryGetValue(keyInput, out string? key))
+                attemptKeys.Add(keyInput, key = Guid.NewGuid().ToString("N"));
+            Guid caseId = Case.CaseId;
+            string tag = $"\"{action.Version}\"";
+            (ApiError? refusal, HttpStatusCode status) = action.Kind switch
+            {
+                "offer" => Result(await Api.OfferAsync(caseId, key, token)),
+                "reassess" => Result(await Api.ReassessAsync(caseId, action.Id, action.ReportVersion, why, key, token)),
+                "assign" => Result(await Api.AssignAsync(caseId, action.Id, action.ReportVersion, why, accountId, key, token)),
+                "revoke-offer" => Result(await Api.RevokeOfferAsync(action.Id, why, tag, token)),
+                "revoke-assignment" => Result(await Api.RevokeAssignmentAsync(action.Id, why, tag, token)),
+                "resolve" => Result(await Api.ResolveAsync(caseId, action.Id, outcome, why, tag, token)),
+                "approve" => Result(await Api.ApproveAsync(action.Id, action.ReportVersion, tag, token)),
+                "correct" => Result(await Api.CorrectAsync(action.Id, why, tag, token)),
+                _ => throw new InvalidOperationException("Unknown assessment action."),
+            };
+            error = refusal;
+            if (refusal is null)
+            {
+                command = null;
+                attemptKeys.Remove(keyInput);
+                notice = "اقدام ارزیابی ثبت شد.";
+                await ReadAsync(token);
+            }
+            else if (status is HttpStatusCode.PreconditionFailed or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
+            {
+                command = null;
+                data = null;
+                if (status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private static (ApiError?, HttpStatusCode) Result<T>(CaseResult<T> result) => (result.Error, result.Status);
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+
+    private sealed record Mutation(string Kind, string Label, Guid Id = default, string? Version = null, int ReportVersion = 0);
+}

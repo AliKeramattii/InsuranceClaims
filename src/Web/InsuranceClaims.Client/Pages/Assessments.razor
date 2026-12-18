@@ -1,0 +1,181 @@
+@page "/assessments"
+@using InsuranceClaims.Client.Assessments
+@using System.Net
+@implements IDisposable
+@inject AssessmentApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+@inject NavigationManager Navigation
+
+<Title Text="داشبورد ارزیاب" />
+<div class="toolbar">
+    <button class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">به‌روزرسانی</button>
+    <a href="assessments#assigned-assessments">رفتن به ارزیابی‌های من</a>
+</div>
+<ProblemAlert Error="error" Message="@AssessmentText.Error(error?.Code)" />
+
+@if (offers is null || assignments is null)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else
+{
+    <section class="documents" aria-labelledby="available-offers">
+        <h2 id="available-offers">عرضه‌های قابل پذیرش</h2>
+        @if (offers.Error is { } problem)
+        {
+            <ProblemAlert Error="problem" />
+        }
+        else if (offers.Value is { Items.Count: 0 })
+        {
+            <p>عرضه فعالی در دسترس نیست.</p>
+        }
+        else
+        {
+            <div class="assessment-grid">
+                @foreach (AssessmentOffer offer in offers.Value!.Items)
+                {
+                    if (offer.Case is { } facts)
+                    {
+                        <article class="assessment-card" @key="offer.OfferId" data-offer="@offer.OfferId">
+                            <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
+                            <StatusBadge Text="@CaseLabels.Loss(facts.LossKind)" />
+                            <p>@string.Join("، ", facts.VehicleModels)</p>
+                            @if (offer.ReassessmentScope == "Financial")
+                            {
+                                <p>ارزیابی مجدد مالی</p>
+                            }
+                            <p>مهلت پذیرش <time datetime="@offer.ExpiresAt.ToString("O")">@PersianDate.Of(offer.ExpiresAt, Zone.Offset)</time></p>
+                            <button class="button" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
+                                    @onclick="() => AcceptAsync(offer.OfferId)">پذیرش عرضه</button>
+                        </article>
+                    }
+                }
+            </div>
+        }
+    </section>
+    <section class="documents" aria-labelledby="assigned-assessments">
+        <h2 id="assigned-assessments">ارزیابی‌های من</h2>
+        <div class="toolbar">
+            <label for="assessment-filter">وضعیت تخصیص</label>
+            <select id="assessment-filter" class="input assessment-select" disabled="@busy" value="@filter" @onchange="FilterAsync">
+                <option value="">همه</option>
+                @foreach (string state in new[] { "Active", "Submitted", "Completed", "Revoked" })
+                {
+                    <option value="@state">@AssessmentText.State(state)</option>
+                }
+            </select>
+        </div>
+        @if (assignments.Error is { } assignmentProblem)
+        {
+            <ProblemAlert Error="assignmentProblem" />
+        }
+        else
+        {
+            <div class="assessment-grid" aria-busy="@(busy ? "true" : "false")">
+                @foreach (AssessmentAssignment assignment in assignments.Value!.Items)
+                {
+                    <article class="assessment-card" @key="assignment.AssignmentId">
+                        <StatusBadge Text="@AssessmentText.State(assignment.State == "Active" ? assignment.ProgressState : assignment.State)" />
+                        <p>تخصیص @PersianDate.Of(assignment.AcceptedAt, Zone.Offset)</p>
+                        @if (assignment.Case is { } facts && assignment.State == "Active")
+                        {
+                            <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
+                            <p>@string.Join("، ", facts.VehicleModels)</p>
+                            <a class="button button-secondary" href="assessments/@assignment.AssignmentId">باز کردن ارزیابی</a>
+                        }
+                    </article>
+                }
+            </div>
+            @if (assignments.Value.Items.Count == 0)
+            {
+                <p>تخصیصی با این وضعیت پیدا نشد.</p>
+            }
+            <Pagination Page="page" HasNext="@(assignments.Value.NextOffset is not null)" Busy="busy"
+                        Label="صفحه‌های تخصیص" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadPageAsync" />
+        }
+    </section>
+}
+
+@code {
+    private const int PageSize = 12;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Dictionary<Guid, string> attemptKeys = [];
+    private readonly HashSet<Guid> rejectedOffers = [];
+    private CaseResult<CasePage<AssessmentOffer>>? offers;
+    private CaseResult<CasePage<AssessmentAssignment>>? assignments;
+    private ApiError? error;
+    private bool busy;
+    private int page = 1;
+    private string? filter;
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            CancellationToken token = lifetime.Token;
+            var getOffers = Api.OffersAsync(token);
+            var getAssignments = Api.AssignmentsAsync(filter, (page - 1) * PageSize, PageSize, token);
+            await Task.WhenAll(getOffers, getAssignments);
+            offers = await getOffers;
+            assignments = await getAssignments;
+            if (offers.Succeeded) rejectedOffers.Clear();
+            if (offers.Status == HttpStatusCode.Unauthorized || assignments.Status == HttpStatusCode.Unauthorized)
+                await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally { busy = false; }
+    }
+
+    private Task FilterAsync(ChangeEventArgs args)
+    {
+        filter = args.Value?.ToString();
+        return LoadPageAsync(1);
+    }
+
+    private Task LoadPageAsync(int next)
+    {
+        page = next;
+        return RefreshAsync();
+    }
+
+    private async Task AcceptAsync(Guid offer)
+    {
+        if (busy || rejectedOffers.Contains(offer)) return;
+        busy = true;
+        error = null;
+        try
+        {
+            if (!attemptKeys.TryGetValue(offer, out string? key))
+                attemptKeys.Add(offer, key = Guid.NewGuid().ToString("N"));
+            CaseResult<AssessmentAssignment> result = await Api.AcceptAsync(offer, key, lifetime.Token);
+            if (result.Value is { State: "Active", Case: not null } accepted)
+            {
+                Navigation.NavigateTo($"assessments/{accepted.AssignmentId}");
+                return;
+            }
+            if (result.Succeeded || result.Status == HttpStatusCode.NotFound
+                || result.Error?.Code is "offer_not_open" or "offer_expired")
+                rejectedOffers.Add(offer);
+            error = result.Error ?? new ApiError("assignment_not_active");
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

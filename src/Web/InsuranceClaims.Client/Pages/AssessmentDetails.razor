@@ -1,0 +1,8 @@
+@page "/assessments/{AssignmentId:guid}"
+@using InsuranceClaims.Client.Assessments
+
+<AssessmentWorkspace @key="AssignmentId" AssignmentId="AssignmentId" />
+
+@code {
+    [Parameter] public Guid AssignmentId { get; set; }
+}

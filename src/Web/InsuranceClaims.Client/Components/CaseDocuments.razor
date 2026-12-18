@@ -30,7 +30,7 @@
             }
             else
             {
-                <img @key="photo.AttachmentId" src="@AttachmentApi.ContentPath(CaseId, photo.AttachmentId)"
+                <img @key="photo.AttachmentId" src="@AttachmentApi.ContentPath(CaseId, photo.AttachmentId, AssignmentId)"
                      alt="@(photo.FileName ?? "تصویر مدرک")" @onerror="() => previewFailed = true" />
             }
         </figure>
@@ -109,7 +109,7 @@
                                         <button type="button" class="button button-secondary" disabled="@pdfLoading"
                                                 @onclick="() => StartPdfPreviewAsync(item.AttachmentId)">پیش‌نمایش PDF</button>
                                     }
-                                    <a href="@AttachmentApi.ContentPath(CaseId, item.AttachmentId)" download>@UiText.DocsDownload</a>
+                                    <a href="@AttachmentApi.ContentPath(CaseId, item.AttachmentId, AssignmentId)" download>@UiText.DocsDownload</a>
                                 }
                             </td>
                         </tr>
@@ -137,9 +137,13 @@
     private IJSObjectReference? previewModule;
     private readonly CancellationTokenSource previewLifetime = new();
     private Task? pdfPreparation;
+    private (Guid Case, Guid? Assignment)? loadedScope;
 
     [Parameter, EditorRequired]
     public Guid CaseId { get; set; }
+
+    [Parameter] public Guid? AssignmentId { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<AttachmentItem>> FilesChanged { get; set; }
 
     /// <summary>Whether the case still takes files; the server decides again on every upload.</summary>
     [Parameter]
@@ -148,7 +152,16 @@
     [Parameter]
     public EventCallback SessionExpired { get; set; }
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    protected override Task OnParametersSetAsync()
+    {
+        var scope = (CaseId, AssignmentId);
+        if (loadedScope == scope)
+        {
+            return Task.CompletedTask;
+        }
+        loadedScope = scope;
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -156,14 +169,17 @@
         await ClosePdfAsync();
         loading = true;
         listError = false;
-        CaseResult<IReadOnlyList<AttachmentItem>> result = await Api.ListAsync(CaseId);
+        CaseResult<IReadOnlyList<AttachmentItem>> result = await Api.ListAsync(CaseId, assignmentId: AssignmentId);
         if (result.Succeeded)
         {
             items = [.. result.Value!];
+            await FilesChanged.InvokeAsync(items);
         }
         else
         {
             listError = true;
+            items = [];
+            await FilesChanged.InvokeAsync(items);
             if (result.Status == HttpStatusCode.Unauthorized)
             {
                 await SessionExpired.InvokeAsync();
@@ -184,7 +200,7 @@
         try
         {
             await ClosePdfAsync();
-            CaseResult<byte[]> result = await Api.PreviewPdfAsync(CaseId, attachmentId, token);
+            CaseResult<byte[]> result = await Api.PreviewPdfAsync(CaseId, attachmentId, token, AssignmentId);
             if (result.Value is { } bytes)
             {
                 previewModule ??= await Js.InvokeAsync<IJSObjectReference>("import", "./case-preview.js");
@@ -284,7 +300,7 @@
         try
         {
             await using Stream stream = picked.OpenReadStream(AttachmentApi.MaximumBytes);
-            result = await Api.UploadAsync(CaseId, picked.Name, picked.ContentType, stream);
+            result = await Api.UploadAsync(CaseId, picked.Name, picked.ContentType, stream, assignmentId: AssignmentId);
         }
         finally
         {

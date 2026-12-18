@@ -9,17 +9,19 @@ param(
     [string]$DotnetRoot,
     [switch]$Browser,
     [switch]$BrowserMount,
+    [switch]$BrowserAssessments,
+    [switch]$Assessments,
     [switch]$FeatureFlags,
     [switch]$Attachments
 )
 
 $ErrorActionPreference = 'Stop'
 
-if ($BrowserMount -and -not $Browser) {
-    throw '-BrowserMount requires -Browser.'
+if ($BrowserMount -and -not ($Browser -or $BrowserAssessments)) {
+    throw '-BrowserMount requires -Browser or -BrowserAssessments.'
 }
-if (@($Browser, $FeatureFlags, $Attachments).Where({ $_ }).Count -gt 1) {
-    throw 'Select one of -Browser, -FeatureFlags, or -Attachments per run.'
+if (@($Browser, $BrowserAssessments, $Assessments, $FeatureFlags, $Attachments).Where({ $_ }).Count -gt 1) {
+    throw 'Select one targeted suite per run.'
 }
 
 if (-not $Server) {
@@ -46,7 +48,7 @@ if ($DotnetRoot) {
 }
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
-if ($Browser) {
+if ($Browser -or $BrowserAssessments) {
     $node = Get-Command 'node' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $node) {
         throw 'Node.js is required on PATH for IC_Developer. Use a current Node.js 22.x, 24.x or 26.x release.'
@@ -90,6 +92,7 @@ $env:IC_TEST_SQL = $connectionString
 $project = 'tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj'
 $previousBrowserSetting = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER', 'Process')
 $previousBrowserMount = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER_MOUNT', 'Process')
+$previousAssessmentBrowserSetting = [Environment]::GetEnvironmentVariable('IC_TEST_BROWSER_ASSESSMENTS', 'Process')
 
 Push-Location $repoRoot
 try {
@@ -97,6 +100,7 @@ try {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $testArgs = @('test', '--project', $project, '-c', 'Release', '--no-restore')
     $env:IC_TEST_BROWSER = if ($Browser) { '1' } else { '0' }
+    $env:IC_TEST_BROWSER_ASSESSMENTS = if ($BrowserAssessments) { '1' } else { '0' }
     $env:IC_TEST_BROWSER_MOUNT = if ($BrowserMount) { '/insuranceclaims' } else { '' }
     if ($Browser) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
@@ -111,6 +115,14 @@ try {
     if ($Attachments) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAttachmentTests', '--output', 'Detailed')
     }
+    if ($Assessments) {
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAssessmentTests',
+            '--filter-not-method', '*BrowserCompletesTheAssessmentJourney*', '--output', 'Detailed')
+    }
+    if ($BrowserAssessments) {
+        $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAssessmentTests',
+            '--filter-method', '*BrowserCompletesTheAssessmentJourney*', '--output', 'Detailed')
+    }
     dotnet @testArgs
     exit $LASTEXITCODE
 }
@@ -119,4 +131,5 @@ finally {
     Remove-Item Env:IC_TEST_SQL -ErrorAction SilentlyContinue
     [Environment]::SetEnvironmentVariable('IC_TEST_BROWSER', $previousBrowserSetting, 'Process')
     [Environment]::SetEnvironmentVariable('IC_TEST_BROWSER_MOUNT', $previousBrowserMount, 'Process')
+    [Environment]::SetEnvironmentVariable('IC_TEST_BROWSER_ASSESSMENTS', $previousAssessmentBrowserSetting, 'Process')
 }

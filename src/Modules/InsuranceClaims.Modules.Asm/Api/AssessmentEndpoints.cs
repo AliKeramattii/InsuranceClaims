@@ -7,6 +7,7 @@ using InsuranceClaims.Modules.Asm.Persistence;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -652,6 +653,7 @@ internal static partial class AssessmentEndpoints
         AsmDbContext database,
         ICurrentTenant tenant,
         IDisclosureAudit audit,
+        IAuthorizationService authorization,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
@@ -687,7 +689,18 @@ internal static partial class AssessmentEndpoints
                 actor.TenantId, actor.OrganizationId, "Case", caseId) { AuditKind = "SensitiveAccess" }, cancellationToken);
         }
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new CaseAssessmentResponse([.. offers.Select(x => ToResponse(x, now, includePreviousReport: true))], reports));
+        async Task<bool> AllowsAsync(TenantOperation operation) =>
+            (await authorization.AuthorizeAsync(http.User, http, new TenantPermissionRequirement(operation))).Succeeded;
+
+        CaseAssessmentPermissions permissions = new(
+            await AllowsAsync(TenantOperations.ManageAssessmentOffers),
+            await AllowsAsync(TenantOperations.OfferReassessment),
+            await AllowsAsync(TenantOperations.AssignReassessment),
+            await AllowsAsync(TenantOperations.RevokeAssignments),
+            await AllowsAsync(TenantOperations.ResolveAssessmentRounds),
+            await AllowsAsync(TenantOperations.ReviewReports));
+        return Results.Ok(new CaseAssessmentResponse(
+            [.. offers.Select(x => ToResponse(x, now, includePreviousReport: true))], reports, permissions));
     }
 
     /// <summary>The case is shown to the assessor only while the assignment is active (BR-050).</summary>

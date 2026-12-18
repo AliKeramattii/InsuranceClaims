@@ -24,7 +24,7 @@ namespace InsuranceClaims.Integration.Tests;
 
 /// <summary>Assessment offers, assignments and reports on the real database.</summary>
 [Collection(SqlSchemaCollection.Name)]
-public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
+public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -445,6 +445,35 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
     }
 
     [Fact]
+    public async Task ActiveAssignmentCannotSaveAfterAssessorEligibilityIsLost()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        Member assessor = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        using HttpClient client = await s.SignedInAsync(assessor);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        Guid offerId = await OfferAsync(broker, caseId);
+        using HttpResponseMessage accepted = await client.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+        Guid assignmentId = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+
+        await s.Data.ExecuteAsync("""
+            DELETE rolePermission
+            FROM dbo.Org_RolePermission rolePermission
+            JOIN dbo.Org_Permission permission ON rolePermission.PermissionId = permission.PermissionId
+            WHERE rolePermission.OrganizationId = @id AND permission.OperationCode = 'AssessmentOffer.Respond'
+            """, assessor.OrganizationId);
+        using HttpResponseMessage refused = await client.PutIfMatchAsync(
+            Report(assignmentId), Draft(12001), accepted.Headers.ETag!.Tag);
+        await AssertProblemAsync(refused, HttpStatusCode.Conflict, "assessor_ineligible");
+
+        JsonElement snapshot = await ReadAsync(broker, $"/api/cases/{caseId}/assessment");
+        JsonElement report = Assert.Single(snapshot.GetProperty("assignments").EnumerateArray());
+        Assert.Empty(report.GetProperty("versions").EnumerateArray());
+        Assert.Equal("Assigned", report.GetProperty("assignment").GetProperty("progressState").GetString());
+    }
+
+    [Fact]
     public async Task TwoAcceptancesAtOnce_OneWins_AndTheCaseHasOneActiveAssignment()
     {
         await using Scenario s = await Scenario.StartAsync(schema);
@@ -648,6 +677,14 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
         await AssertProblemAsync(cannotSee, HttpStatusCode.Forbidden, "permission_denied");
         await AssertProblemAsync(cannotList, HttpStatusCode.Forbidden, "permission_denied");
 
+        JsonElement operatorPermissions = (await ReadAsync(operatorClient, $"/api/cases/{caseId}/assessment")).GetProperty("permissions");
+        Assert.True(operatorPermissions.GetProperty("manageOffers").GetBoolean());
+        Assert.False(operatorPermissions.GetProperty("reviewReports").GetBoolean());
+        Assert.False(operatorPermissions.GetProperty("revokeAssignments").GetBoolean());
+        JsonElement brokerPermissions = (await ReadAsync(broker, $"/api/cases/{caseId}/assessment")).GetProperty("permissions");
+        Assert.True(brokerPermissions.GetProperty("reviewReports").GetBoolean());
+        Assert.True(brokerPermissions.GetProperty("revokeAssignments").GetBoolean());
+
         Guid offerId = await OfferAsync(operatorClient, caseId);
         using HttpResponseMessage accepted = await client.PostWithKeyAsync(Accept(offerId), new { }, NewKey());
         Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
@@ -758,7 +795,7 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
 
         internal ApiTestHost Host => host;
 
-        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema)
+        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema, string? browserMount = null)
         {
             string connectionString = schema.RequireConnectionString();
             TwoTenants data = await TwoTenants.SeedAsync(connectionString);
@@ -774,6 +811,9 @@ public sealed class SqlAssessmentTests(SqlSchemaFixture schema)
             ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(connectionString)
             {
                 WithProviders = true,
+                Environment = browserMount is null ? "Production" : "Development",
+                ServeUi = browserMount is not null,
+                Configuration = browserMount is null ? [] : new() { ["TenantRouting:PathBase"] = browserMount },
                 ConfigureServices = services =>
                 {
                     services.AddSingleton<IPrivateFileStore>(

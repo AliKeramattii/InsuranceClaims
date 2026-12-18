@@ -80,4 +80,7 @@ internal sealed record ReportAttachmentVersion(Guid DocumentId, Guid DocumentVer
 internal sealed record ReportResponse(AssignmentResponse Assignment, IReadOnlyList<ReportVersionResponse> Versions);
 
 internal sealed record CaseAssessmentResponse(
-    IReadOnlyList<OfferResponse> Offers, IReadOnlyList<ReportResponse> Assignments);
+    IReadOnlyList<OfferResponse> Offers, IReadOnlyList<ReportResponse> Assignments, CaseAssessmentPermissions Permissions);
+
+internal sealed record CaseAssessmentPermissions(bool ManageOffers, bool OfferReassessment, bool AssignReassessment,
+    bool RevokeAssignments, bool ResolveRounds, bool ReviewReports);

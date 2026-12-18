@@ -1,0 +1,71 @@
+.damage-diagram {
+    position: relative;
+    inline-size: 220px;
+    block-size: 304px;
+    direction: ltr;
+}
+
+.damage-diagram svg {
+    display: block;
+    fill: var(--color-text);
+}
+
+.body {
+    fill: var(--color-divider);
+    stroke: var(--color-control-border);
+    stroke-width: 3;
+}
+
+.glass {
+    fill: var(--color-info-bg);
+    stroke: var(--color-control-border);
+    stroke-width: 2;
+}
+
+.detail {
+    fill: none;
+    stroke: var(--color-control-border);
+    stroke-width: 2;
+}
+
+.damage-zone {
+    position: absolute;
+    min-block-size: var(--size-control);
+    border: var(--border-width) solid var(--color-control-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-text);
+    padding: var(--space-1);
+    cursor: pointer;
+    font: inherit;
+}
+
+.damage-zone[aria-pressed=true] {
+    background: var(--color-info);
+    color: var(--color-on-dark);
+    border-color: var(--color-info);
+}
+
+.damage-zone:focus-visible {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: var(--focus-offset);
+}
+
+.zone-front, .zone-rear, .zone-top {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.zone-front { top: 12%; }
+.zone-rear { bottom: 9%; }
+.zone-top { top: 49%; }
+.zone-left { top: 49%; left: 0; }
+.zone-right { top: 49%; right: 0; }
+
+.damage-detail-view .damage-zone {
+    top: 51%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+}

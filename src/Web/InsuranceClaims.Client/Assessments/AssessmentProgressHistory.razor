@@ -1,0 +1,60 @@
+@implements IDisposable
+@inject AssessmentApi Api
+@inject TimeZoneService Zone
+
+<button class="button button-secondary" type="button" disabled="@busy"
+        @onclick="LoadAsync">@(items.Count == 0 ? "خواندن تاریخچه پیشرفت" : "خواندن ادامه تاریخچه")</button>
+<ProblemAlert Error="error" />
+@if (read && items.Count == 0)
+{
+    <p>تغییری در پیشرفت ثبت نشده است.</p>
+}
+@if (items.Count > 0)
+{
+    <ol>
+        @foreach (AssessmentProgress change in items)
+        {
+            <li @key="change.ChangeId">
+                @PersianDate.Of(change.OccurredAt, Zone.Offset) · @AssessmentText.State(change.BeforeState) ← @AssessmentText.State(change.AfterState)
+                @if (change.Reason is { } reason) { <p class="assessment-notes">@reason</p> }
+            </li>
+        }
+    </ol>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid CaseId { get; set; }
+    [Parameter, EditorRequired] public Guid AssignmentId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<AssessmentProgress> items = [];
+    private int? offset = 0;
+    private bool busy => fetching || offset is null;
+    private bool fetching;
+    private bool read;
+    private ApiError? error;
+
+    private async Task LoadAsync()
+    {
+        if (fetching || offset is not { } start) return;
+        fetching = true;
+        try
+        {
+            var result = await Api.HistoryAsync(CaseId, AssignmentId, start, lifetime.Token);
+            error = result.Error;
+            if (result.Value is { } page)
+            {
+                read = true;
+                offset = page.NextOffset;
+                items.AddRange(page.Items);
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { fetching = false; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

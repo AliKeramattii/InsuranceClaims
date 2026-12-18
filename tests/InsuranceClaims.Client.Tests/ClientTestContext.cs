@@ -55,6 +55,7 @@ internal sealed class ScriptedServer : HttpMessageHandler
 
     internal bool CanReadCaseNav { get; set; } = true;
     internal bool CanReadMemberNav { get; set; } = true;
+    internal bool CanReadAssessmentNav { get; set; }
 
     internal Task? WaitForPostResponse { get; set; }
     internal Task? WaitForCaseListResponse { get; set; }
@@ -97,6 +98,7 @@ internal sealed class ScriptedServer : HttpMessageHandler
             {
                 ("/api/cases", "?limit=1") => CanReadCaseNav,
                 ("/api/members", "?pageSize=1") => CanReadMemberNav,
+                ("/api/assignments/mine", "?limit=1") => CanReadAssessmentNav,
                 _ => null,
             };
             if (allowed is bool capability)

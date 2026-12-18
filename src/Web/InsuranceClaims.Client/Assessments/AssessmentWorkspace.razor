@@ -1,0 +1,301 @@
+@using System.Globalization
+@using System.Net
+@implements IDisposable
+@inject AssessmentApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<Title Text="ارزیابی خسارت مالی" />
+<div class="toolbar">
+    <a class="button button-secondary" href="assessments">داشبورد ارزیاب</a>
+    <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی ارزیابی</button>
+</div>
+<ProblemAlert Error="error" Message="@(validation ?? AssessmentText.Error(error?.Code))" />
+@if (notice is not null)
+{
+    <StatusNotice Text="@notice" Dismiss="() => notice = null" />
+}
+@if (loading)
+{
+    <LoadingSkeleton InApplication="true" />
+}
+else if (report is { Assignment: { State: "Active", Case: { } facts } assignment })
+{
+    <section class="documents" aria-labelledby="assignment-facts">
+        <h2 id="assignment-facts">حادثه و پیشرفت</h2>
+        <StatusBadge Text="@AssessmentText.State(assignment.ProgressState)" />
+        <dl class="assessment-facts">
+            <dt>نوع حادثه</dt><dd>@CaseLabels.Accident(facts.AccidentKind)</dd>
+            <dt>نوع خسارت</dt><dd>@CaseLabels.Loss(facts.LossKind)</dd>
+            @if (facts.AccidentOccurredAt is { } when)
+            {
+                <dt>زمان حادثه</dt><dd>@PersianDate.Of(when, Zone.Offset)</dd>
+            }
+            @if (!string.IsNullOrEmpty(facts.Address))
+            {
+                <dt>نشانی</dt><dd>@facts.Address</dd>
+            }
+            @if (facts.VehicleModels.Count > 0)
+            {
+                <dt>خودروها</dt><dd>@string.Join("، ", facts.VehicleModels)</dd>
+            }
+        </dl>
+        @if (assignment.ReassessmentScope == "Financial")
+        {
+            <p>این تخصیص برای ارزیابی مجدد مالی است.</p>
+        }
+        @if (tag is not null)
+        {
+            <div class="toolbar">
+                @if (assignment.ProgressState == "Assigned")
+                {
+                    <button class="button button-secondary" disabled="@busy"
+                            @onclick='() => ChangeProgressAsync("InProgress", null)'>آغاز ارزیابی</button>
+                }
+                else
+                {
+                    <label for="assessment-progress-reason">دلیل تغییر پیشرفت</label>
+                    <input id="assessment-progress-reason" class="input" @bind="progressReason" @bind:event="oninput" maxlength="500" disabled="@busy" />
+                    @if (assignment.ProgressState == "AwaitingDocuments")
+                    {
+                        <button class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
+                                @onclick='() => ChangeProgressAsync("InProgress", progressReason.Trim())'>ادامه ارزیابی</button>
+                    }
+                    else if (assignment.ProgressState == "InProgress")
+                    {
+                        <button class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
+                                @onclick='() => ChangeProgressAsync("AwaitingDocuments", progressReason.Trim())'>ثبت انتظار مدارک</button>
+                    }
+                }
+            </div>
+        }
+    </section>
+    <CaseDocuments @key="AssignmentId" CaseId="assignment.CaseId" AssignmentId="AssignmentId" CanUpload="@(tag is not null)"
+                   FilesChanged="OnFilesChanged" SessionExpired="Session.RefreshAsync" />
+    <section class="documents" aria-labelledby="assessment-editor">
+        <h2 id="assessment-editor">پیش‌نویس برآورد</h2>
+        @if (Latest?.State == "CorrectionRequested")
+        {
+            <p class="assessment-notes">دلیل درخواست اصلاح: @Latest.CorrectionReason</p>
+        }
+        @if (facts.VehicleModels.Count > 0)
+        {
+            @if (facts.VehicleModels.Count > 1)
+            {
+                <label for="assessment-vehicle">خودرو برای ثبت شرح آسیب</label>
+                <select id="assessment-vehicle" class="input" @bind="vehicleIndex">
+                    @for (int index = 0; index < facts.VehicleModels.Count; index++)
+                    {
+                        <option value="@index">@VehicleLabel(facts, index)</option>
+                    }
+                </select>
+            }
+            <VehicleDamageGuide @key="vehicleIndex" VehicleLabel="@VehicleLabel(facts, vehicleIndex)"
+                                AddToNotes="AddZones" Disabled="@(busy || tag is null)" />
+        }
+        <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <fieldset class="assessment-editor" disabled="@(busy || tag is null)">
+                <label for="report-amount">برآورد ارزیاب (ریال)</label>
+                <input id="report-amount" class="input" dir="ltr" type="text" inputmode="numeric" maxlength="16"
+                       @bind="amount" @bind:event="oninput" aria-describedby="estimate-preview" />
+                <p id="estimate-preview" class="field-hint">
+                    @(AssessmentText.TryAmount(amount, out long value) ? AssessmentText.Amount(value) : "مبلغ را به ریال و با رقم کامل وارد کنید.")
+                </p>
+                <label for="report-notes">شرح خسارت، تعمیر یا تعویض و هزینه‌های پیشنهادی</label>
+                <textarea id="report-notes" class="input" maxlength="4000" rows="6" @bind="notes" @bind:event="oninput"></textarea>
+                <fieldset>
+                    <legend>پیوست‌های پیش‌نویس (حداکثر ۲۰)</legend>
+                    @foreach (AttachmentItem item in files)
+                    {
+                        <label class="damage-option" @key="item.AttachmentId">
+                            <input type="checkbox" checked="@selected.Contains(item.AttachmentId)"
+                                   disabled="@(item.State != "Available" && !selected.Contains(item.AttachmentId))"
+                                   @onchange="() => ToggleAttachment(item.AttachmentId)" />
+                            <bdi>@(item.FileName ?? item.AttachmentId.ToString())</bdi>
+                            @if (item.State != "Available") { <span>در انتظار تأیید فایل</span> }
+                        </label>
+                    }
+                    @foreach (Guid unavailable in selected.Except(files.Select(x => x.AttachmentId)).ToArray())
+                    {
+                        <label class="damage-option" @key="unavailable">
+                            <input type="checkbox" checked @onchange="() => ToggleAttachment(unavailable)" />
+                            <span>پیوست ذخیره‌شده در فهرست فعلی در دسترس نیست</span>
+                        </label>
+                    }
+                    @if (files.Count == 0 && selected.Count == 0) { <p>ابتدا مدرک یا عکس را بارگذاری کنید.</p> }
+                </fieldset>
+                <div class="toolbar">
+                    <button id="save-assessment" class="button" type="submit">ذخیره پیش‌نویس</button>
+                </div>
+            </fieldset>
+        </form>
+        @if (!Dirty && tag is not null && assignment.ProgressState == "InProgress"
+            && Latest is { State: "Draft", EstimatedFinancialAmountRials: not null })
+        {
+            <UiDialog Id="submit-assessment" Trigger="ارسال گزارش برای بررسی" Title="ارسال نسخه پیش‌نویس">
+                <p>نسخه @PersianDigits.Of(Latest.VersionNumber) با برآورد @AssessmentText.Amount(Latest.EstimatedFinancialAmountRials.Value) ارسال می‌شود.</p>
+                <p>ارسال گزارش، تخصیص فعال را پایان می‌دهد.</p>
+                <button class="button" disabled="@busy" @onclick="SubmitAsync">تأیید ارسال</button>
+            </UiDialog>
+        }
+        <ReportVersions Versions="report.Versions" />
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid AssignmentId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private AssessmentReport? report;
+    private AssessmentVersion? Latest => report?.Versions.MaxBy(x => x.VersionNumber);
+    private string? tag;
+    private string amount = "";
+    private string notes = "";
+    private string progressReason = "";
+    private int vehicleIndex;
+    private IReadOnlyList<AttachmentItem> files = [];
+    private readonly HashSet<Guid> selected = [];
+    private string savedAmount = "";
+    private string savedNotes = "";
+    private Guid[] savedAttachments = [];
+    private bool Dirty => amount != savedAmount || notes != savedNotes || !selected.SetEquals(savedAttachments);
+    private bool loading = true;
+    private bool busy;
+    private ApiError? error;
+    private string? validation;
+    private string? notice;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        loading = busy = true;
+        error = null;
+        validation = null;
+        notice = null;
+        report = null;
+        tag = null;
+        try
+        {
+            CaseResult<AssessmentReport> result = await Api.ReportAsync(AssignmentId, lifetime.Token);
+            if (result.Value is { Assignment.Case: not null }) Apply(result, resetEditor: true);
+            else await RefusedAsync(result);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally { loading = busy = false; }
+    }
+
+    private void OnFilesChanged(IReadOnlyList<AttachmentItem> items) => files = items;
+
+    private static string VehicleLabel(AssignmentFacts facts, int index) =>
+        $"خودروی {PersianDigits.Of(index + 1)} ({facts.VehicleModels[index]})";
+
+    private void ToggleAttachment(Guid id)
+    {
+        if (!selected.Add(id)) selected.Remove(id);
+    }
+
+    private void AddZones(string line)
+    {
+        string changed = string.IsNullOrWhiteSpace(notes) ? line : $"{notes.TrimEnd()}\n{line}";
+        if (changed.Length <= 4000) notes = changed;
+        else Invalid("شرح گزارش حداکثر ۴۰۰۰ نویسه است.");
+    }
+
+    private Task ChangeProgressAsync(string state, string? reason) =>
+        RunAsync((version, token) => Api.ProgressAsync(AssignmentId, state, reason, version, token), "پیشرفت ثبت شد.");
+
+    private Task SaveAsync()
+    {
+        long? rials = null;
+        if (!string.IsNullOrWhiteSpace(amount))
+        {
+            if (!AssessmentText.TryAmount(amount, out long parsed))
+            {
+                Invalid("برآورد باید عدد صحیح ریالی بین صفر و ۱٬۰۰۰٬۰۰۰٬۰۰۰٬۰۰۰٬۰۰۰ باشد.");
+                return Task.CompletedTask;
+            }
+            rials = parsed;
+        }
+        if (selected.Count > 20)
+        {
+            Invalid("حداکثر ۲۰ پیوست انتخاب کنید.");
+            return Task.CompletedTask;
+        }
+        return RunAsync((version, token) => Api.SaveAsync(AssignmentId, rials, string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+            [.. selected], version, token), "پیش‌نویس ذخیره شد.", resetEditor: true);
+    }
+
+    private Task SubmitAsync() => Dirty ? Task.CompletedTask :
+        RunAsync((version, token) => Api.SubmitAsync(AssignmentId, version, token), "گزارش برای بررسی کارگزاری ارسال شد.");
+
+    private async Task RunAsync(Func<string, CancellationToken, Task<CaseResult<AssessmentReport>>> send, string success,
+        bool resetEditor = false)
+    {
+        if (busy || tag is null) return;
+        busy = true;
+        error = null;
+        validation = null;
+        notice = null;
+        try
+        {
+            CaseResult<AssessmentReport> result = await send(tag, lifetime.Token);
+            if (result.Value is not null)
+            {
+                Apply(result, resetEditor);
+                progressReason = "";
+                notice = success;
+            }
+            else await RefusedAsync(result);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally { busy = false; }
+    }
+
+    private void Apply(CaseResult<AssessmentReport> result, bool resetEditor)
+    {
+        report = result.Value;
+        tag = result.ETag;
+        if (report?.Assignment is not { State: "Active", Case: not null })
+        {
+            report = null;
+            tag = null;
+            files = [];
+            resetEditor = true;
+        }
+        if (!resetEditor) return;
+        if (vehicleIndex >= (report?.Assignment.Case?.VehicleModels.Count ?? 0)) vehicleIndex = 0;
+        amount = savedAmount = Latest?.EstimatedFinancialAmountRials?.ToString(CultureInfo.InvariantCulture) ?? "";
+        notes = savedNotes = Latest?.Notes ?? "";
+        savedAttachments = Latest?.AttachmentIds.ToArray() ?? [];
+        selected.Clear();
+        selected.UnionWith(savedAttachments);
+    }
+
+    private async Task RefusedAsync(CaseResult<AssessmentReport> result)
+    {
+        error = result.Error ?? new ApiError("assignment_not_active");
+        if (result.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+            or HttpStatusCode.PreconditionFailed || error.Code is "assignment_not_active" or "assessor_ineligible" or "case_not_open")
+        {
+            Apply(new CaseResult<AssessmentReport>(null), resetEditor: true);
+        }
+        if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+    }
+
+    private void Invalid(string text)
+    {
+        validation = text;
+        error = new ApiError("validation_failed");
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

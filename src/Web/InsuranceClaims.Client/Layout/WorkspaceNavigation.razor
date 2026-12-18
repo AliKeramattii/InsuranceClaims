@@ -12,6 +12,10 @@
     {
         <NavLink class="nav-link" href="members"><Icon Name="IconName.Settings" />@InsuranceClaims.Client.Members.MemberText.Get("Members")</NavLink>
     }
+    @if (canReadAssignments)
+    {
+        <NavLink class="nav-link" href="assessments"><Icon Name="IconName.Folder" />داشبورد ارزیاب</NavLink>
+    }
 </nav>
 
 @code {
@@ -22,6 +26,7 @@
     private CancellationTokenSource? pending;
     private bool canReadCases;
     private bool canReadMembers;
+    private bool canReadAssignments;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -32,7 +37,7 @@
 
         checkedUser = User;
         Dispose();
-        canReadCases = canReadMembers = false;
+        canReadCases = canReadMembers = canReadAssignments = false;
         if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is not ("Password" or "Mfa"))
         {
             return;
@@ -42,11 +47,13 @@
         CancellationToken token = pending.Token;
         Task<bool> cases = CanReadAsync("api/cases?limit=1", token);
         Task<bool> members = CanReadAsync("api/members?pageSize=1", token);
-        await Task.WhenAll(cases, members);
+        Task<bool> assignments = CanReadAsync("api/assignments/mine?limit=1", token);
+        await Task.WhenAll(cases, members, assignments);
         if (!token.IsCancellationRequested)
         {
             canReadCases = await cases;
             canReadMembers = await members;
+            canReadAssignments = await assignments;
         }
     }
 

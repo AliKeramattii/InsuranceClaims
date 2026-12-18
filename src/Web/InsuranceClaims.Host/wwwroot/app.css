@@ -1316,3 +1316,74 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
         align-items: center;
     }
 }
+
+.assessment-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-assessment-card)), 1fr));
+    gap: var(--space-3);
+}
+
+.assessment-card {
+    min-inline-size: 0;
+    margin-block: var(--space-2);
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    overflow-wrap: anywhere;
+}
+
+.assessment-card h3,
+.assessment-card h4 {
+    margin-block: var(--space-2);
+}
+
+.assessment-editor {
+    display: grid;
+    gap: var(--space-2);
+    min-inline-size: 0;
+}
+
+.assessment-editor textarea {
+    inline-size: 100%;
+}
+
+.assessment-select {
+    inline-size: auto;
+}
+
+.damage-layout fieldset,
+.assessment-editor fieldset,
+fieldset.assessment-editor {
+    min-inline-size: 0;
+    margin-inline: 0;
+    padding: var(--space-3);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+}
+
+.assessment-facts dd {
+    margin-inline-start: 0;
+    margin-block-end: var(--space-2);
+    overflow-wrap: anywhere;
+}
+
+.assessment-notes {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.damage-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.damage-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--size-control);
+    overflow-wrap: anywhere;
+}

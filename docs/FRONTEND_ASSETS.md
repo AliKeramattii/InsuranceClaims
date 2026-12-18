@@ -1,5 +1,15 @@
 # فهرست دارایی‌های Frontend
 
+## FE-04
+
+| دارایی | منشأ و کاربرد |
+| --- | --- |
+| [مرجع داشبورد ارزیاب](../references/DASH/UI-DASH-006-assessor-desktop-ST-01-target-v01.png) | تصویر افزوده‌شده توسط مالک. الگوی عرضه‌ها، مهلت و صف تخصیص در طراحی استفاده شد. |
+| [شماتیک خودرو](../src/Web/InsuranceClaims.Client/Assessments/VehicleDamageGuide.razor) | هندسه SVG تألیفی همین پروژه با پنج نما. دکمه‌های HTML و چک‌لیست همگام، با صفحه‌کلید، اشاره‌گر و لمس. نام ناحیه‌ها در شرح گزارش ثبت می‌شود. |
+| [تصاویر آزمون](screenshots/fe-04) | Chromium روی Host واقعی با پاسخ‌های مصنوعی برای رابط و فرمان‌ها. اندازه‌ها ۳۶۰×۸۰۰، ۳۹۰×۸۴۴، ۷۶۸×۱۰۲۴ و ۱۴۴۰×۱۰۲۴ در ریشه و `/insuranceclaims`. |
+
+پوسته Industrial، آیکن‌های داخلی، توکن‌های طراحی و Vazirmatn موجود بازاستفاده شدند.
+
 | دارایی و مسیر | منبع و مجوز | کاربرد |
 |---|---|---|
 | [Vazirmatn.woff2](../src/Web/InsuranceClaims.Host/wwwroot/fonts/Vazirmatn.woff2) | Vazirmatn 33.003، SIL OFL 1.1؛ [متن مجوز](../src/Web/InsuranceClaims.Host/wwwroot/fonts/OFL.txt) | قلم فارسی متغیر و محلی تمام صفحه‌ها |

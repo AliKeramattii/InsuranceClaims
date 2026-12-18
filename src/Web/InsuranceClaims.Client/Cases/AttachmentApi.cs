@@ -17,14 +17,18 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    public static string ContentPath(Guid caseId, Guid attachmentId) =>
-        $"api/cases/{caseId}/attachments/{attachmentId}/content";
+    public static string ContentPath(Guid caseId, Guid attachmentId, Guid? assignmentId = null) =>
+        $"{CollectionPath(caseId, assignmentId)}/{attachmentId}/content";
 
-    public async Task<CaseResult<byte[]>> PreviewPdfAsync(Guid caseId, Guid attachmentId, CancellationToken token)
+    private static string CollectionPath(Guid caseId, Guid? assignmentId) => assignmentId is { } id
+        ? $"api/assignments/{id}/attachments"
+        : $"api/cases/{caseId}/attachments";
+
+    public async Task<CaseResult<byte[]>> PreviewPdfAsync(Guid caseId, Guid attachmentId, CancellationToken token, Guid? assignmentId = null)
     {
         try
         {
-            using HttpResponseMessage response = await http.GetAsync(ContentPath(caseId, attachmentId),
+            using HttpResponseMessage response = await http.GetAsync(ContentPath(caseId, attachmentId, assignmentId),
                 HttpCompletionOption.ResponseHeadersRead, token);
             if (response.StatusCode != HttpStatusCode.OK)
             {
@@ -47,11 +51,11 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
     }
 
     public async Task<CaseResult<IReadOnlyList<AttachmentItem>>> ListAsync(
-        Guid caseId, CancellationToken cancellationToken = default)
+        Guid caseId, CancellationToken cancellationToken = default, Guid? assignmentId = null)
     {
         try
         {
-            using HttpResponseMessage response = await http.GetAsync($"api/cases/{caseId}/attachments", cancellationToken);
+            using HttpResponseMessage response = await http.GetAsync(CollectionPath(caseId, assignmentId), cancellationToken);
             if (response.StatusCode != HttpStatusCode.OK)
             {
                 return await RefusedAsync<IReadOnlyList<AttachmentItem>>(response, cancellationToken);
@@ -69,7 +73,8 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
 
     /// <summary>Sends the file as the body: its type in Content-Type and its name in Content-Disposition.</summary>
     public async Task<CaseResult<AttachmentItem>> UploadAsync(
-        Guid caseId, string fileName, string mediaType, Stream content, CancellationToken cancellationToken = default)
+        Guid caseId, string fileName, string mediaType, Stream content, CancellationToken cancellationToken = default,
+        Guid? assignmentId = null)
     {
         try
         {
@@ -77,7 +82,7 @@ public sealed class AttachmentApi(HttpClient http, AuthApi auth)
             body.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
             body.Headers.ContentDisposition = new ContentDispositionHeaderValue("attachment") { FileNameStar = fileName };
             using HttpResponseMessage response = await auth.SendProtectedAsync(
-                HttpMethod.Post, $"api/cases/{caseId}/attachments", body, null, cancellationToken);
+                HttpMethod.Post, CollectionPath(caseId, assignmentId), body, null, cancellationToken);
             if (response.StatusCode != HttpStatusCode.Created)
             {
                 return await RefusedAsync<AttachmentItem>(response, cancellationToken);

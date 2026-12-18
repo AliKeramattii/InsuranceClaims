@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Assessment API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session; nothing in a request selects a tenant. Session, antiforgery token, ETag/If-Match and Idempotency-Key work as in cases.json. An assessor reaches a case only through an open offer or an own active assignment. The ETag of an assignment also covers its report. Every change is committed with its audit record. Nothing here has a financial or payment effect, and there is no bodily-injury estimate. Examples are invented."
   },
   "paths": {
@@ -2274,6 +2274,18 @@
       "CaseAssessment": {
         "type": "object",
         "properties": {
+          "permissions": {
+            "description": "Current command permissions in the brokerage. Resource state and eligibility are checked separately by each command.",
+            "type": "object",
+            "properties": {
+              "manageOffers": { "type": "boolean" },
+              "offerReassessment": { "type": "boolean" },
+              "assignReassessment": { "type": "boolean" },
+              "revokeAssignments": { "type": "boolean" },
+              "resolveRounds": { "type": "boolean" },
+              "reviewReports": { "type": "boolean" }
+            }
+          },
           "offers": {
             "type": "array",
             "items": {

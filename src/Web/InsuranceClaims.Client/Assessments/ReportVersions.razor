@@ -1,0 +1,56 @@
+@inject TimeZoneService Zone
+
+<section aria-label="نسخه‌های گزارش">
+    <h3>نسخه‌های گزارش</h3>
+    @if (Versions.Count == 0)
+    {
+        <p>گزارشی ثبت نشده است.</p>
+    }
+    @foreach (AssessmentVersion version in Versions.OrderByDescending(x => x.VersionNumber))
+    {
+        <details @key="version.VersionNumber" open="@(version.VersionNumber == Versions.Max(x => x.VersionNumber))">
+            <summary>نسخه @PersianDigits.Of(version.VersionNumber) · @AssessmentText.State(version.State)</summary>
+            <dl class="assessment-facts">
+                <dt>ثبت نسخه</dt><dd>@PersianDate.Of(version.CreatedAt, Zone.Offset)</dd>
+                @if (version.SubmittedAt is { } submitted)
+                {
+                    <dt>زمان ارسال</dt><dd>@PersianDate.Of(submitted, Zone.Offset)</dd>
+                }
+                @if (version.ReviewedAt is { } reviewed)
+                {
+                    <dt>زمان بررسی</dt><dd>@PersianDate.Of(reviewed, Zone.Offset)</dd>
+                }
+                @if (version.EstimatedFinancialAmountRials is { } rials)
+                {
+                    <dt>برآورد ارزیاب</dt><dd>@AssessmentText.Amount(rials)</dd>
+                }
+                @if (version.CorrectionReason is { } reason)
+                {
+                    <dt>دلیل اصلاح</dt><dd class="assessment-notes">@reason</dd>
+                }
+                @if (version.Notes is { } notes)
+                {
+                    <dt>شرح گزارش</dt><dd class="assessment-notes">@notes</dd>
+                }
+            </dl>
+            @if (version.AttachmentVersions.Count > 0)
+            {
+                <h4>مراجع ثابت پیوست</h4>
+                <ul>
+                    @foreach (EvidenceVersion evidence in version.AttachmentVersions)
+                    {
+                        <li>مدرک <bdi>@evidence.DocumentId</bdi><br />نسخه <bdi>@evidence.DocumentVersionId</bdi></li>
+                    }
+                </ul>
+            }
+            else if (version.AttachmentIds.Count > 0)
+            {
+                <p>پیوست‌های پیش‌نویس @PersianDigits.Of(version.AttachmentIds.Count)</p>
+            }
+        </details>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<AssessmentVersion> Versions { get; set; } = [];
+}

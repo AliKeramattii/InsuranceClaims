@@ -1,0 +1,82 @@
+<section class="damage-guide" aria-labelledby="damage-guide-title">
+    <h3 id="damage-guide-title">ناحیه‌های خودرو</h3>
+    <div class="toolbar">
+        <label for="damage-view">نمای خودرو</label>
+        <select id="damage-view" class="input assessment-select" @bind="view">
+            <option value="top">از بالا</option>
+            <option value="front">از جلو</option>
+            <option value="rear">از عقب</option>
+            <option value="left">از چپ</option>
+            <option value="right">از راست</option>
+        </select>
+    </div>
+    <div class="damage-layout">
+        <div class="damage-diagram @(view == "top" ? null : "damage-detail-view")" role="group" aria-label="شماتیک خودرو">
+            <svg viewBox="0 0 220 304" width="220" height="304" aria-hidden="true" focusable="false">
+                @if (view == "top")
+                {
+                    <rect x="34" y="136" width="22" height="45" rx="8" />
+                    <rect x="164" y="136" width="22" height="45" rx="8" />
+                    <rect x="34" y="212" width="22" height="45" rx="8" />
+                    <rect x="164" y="212" width="22" height="45" rx="8" />
+                    <path class="body" d="M56 70 Q60 24 110 24 Q160 24 164 70 L174 211 Q174 273 151 281 H69 Q46 273 46 211 Z" />
+                    <path class="glass" d="M75 100 Q110 84 145 100 L156 143 H64 Z M66 204 H154 L146 240 Q110 252 74 240 Z" />
+                    <path class="detail" d="M61 69 H159 M66 256 H154 M110 32 v18 M104 40 l6 -8 6 8" />
+                }
+                else if (view is "front" or "rear")
+                {
+                    <path class="body" d="M30 141 L45 129 L57 101 Q68 85 110 85 Q151 85 163 101 L175 129 L190 141 V198 H30 Z" />
+                    <path class="glass" d="M48 128 L62 103 Q110 85 158 103 L172 128 Z" />
+                    <path class="detail" d="M31 146 H66 V157 H31 M189 146 H154 V157 H189 M60 186 H160" />
+                    <path d="M40 198 H61 V211 H40 Z M159 198 H180 V211 H159 Z" />
+                }
+                else
+                {
+                    <g transform="@(view == "right" ? "translate(220 0) scale(-1 1)" : null)">
+                        <path class="body" d="M12 164 L22 148 L57 142 L81 114 Q115 102 145 117 L171 139 L198 145 L208 164 V187 H12 Z" />
+                        <path class="glass" d="M65 141 L86 119 Q118 110 142 122 L164 141 Z" />
+                        <circle cx="52" cy="187" r="15" /><circle cx="172" cy="187" r="15" />
+                    </g>
+                }
+            </svg>
+            @foreach (var zone in Zones.Where(x => view == "top" || x.Key == view))
+            {
+                <button type="button" class="@($"damage-zone zone-{zone.Key}")" data-zone="@zone.Key"
+                        aria-pressed="@Pressed(zone.Key)" @onclick="() => Toggle(zone.Key)">@zone.Label</button>
+            }
+        </div>
+        <fieldset>
+            <legend>چک‌لیست ناحیه‌ها</legend>
+            @foreach (var zone in Zones)
+            {
+                <label class="damage-option">
+                    <input type="checkbox" data-check-zone="@zone.Key" checked="@selected.Contains(zone.Key)"
+                           @onchange="() => Toggle(zone.Key)" />
+                    @zone.Label
+                </label>
+            }
+        </fieldset>
+    </div>
+    <p class="field-hint">ناحیه‌های انتخابی را می‌توانید به شرح گزارش اضافه کنید.</p>
+    <button type="button" class="button button-secondary" disabled="@(selected.Count == 0 || Disabled)"
+            @onclick="AddAsync">افزودن ناحیه‌ها به شرح</button>
+</section>
+@code {
+    private static readonly (string Key, string Label)[] Zones =
+        [("front", "جلو"), ("rear", "عقب"), ("left", "چپ خودرو"), ("right", "راست خودرو"), ("top", "سقف")];
+    private readonly HashSet<string> selected = [];
+    private string view = "top";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? VehicleLabel { get; set; }
+    [Parameter] public EventCallback<string> AddToNotes { get; set; }
+
+    private string Pressed(string key) => selected.Contains(key) ? "true" : "false";
+
+    private void Toggle(string key)
+    {
+        if (!selected.Add(key)) selected.Remove(key);
+    }
+
+    private Task AddAsync() =>
+        AddToNotes.InvokeAsync($"ناحیه‌های آسیب {VehicleLabel ?? "خودرو"}: {string.Join("، ", Zones.Where(x => selected.Contains(x.Key)).Select(x => x.Label))}");
+}

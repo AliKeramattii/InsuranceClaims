@@ -233,7 +233,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
     /// </summary>
     internal async Task<HttpClient> SignedInAsync(
         Guid accountId, Guid? membershipId, Guid? organizationId, string authLevel = AuthLevels.Mfa,
-        IPAddress? sourceAddress = null)
+        IPAddress? sourceAddress = null, CookieContainer? sessionCookies = null)
     {
         string reference;
         await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
@@ -249,7 +249,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
             .Get(SessionCookie.Scheme);
         string ticket = options.TicketDataFormat.Protect(
             new AuthenticationTicket(SessionCookie.TicketFor(reference), SessionCookie.Scheme));
-        CookieContainer cookies = new();
+        CookieContainer cookies = sessionCookies ?? new();
         cookies.Add(Address, new Cookie(SessionCookie.Name, ticket, "/") { Secure = true });
 
         HttpClient client = sourceAddress is null ? Anonymous(cookies) : AnonymousFromLoopback(sourceAddress, cookies);

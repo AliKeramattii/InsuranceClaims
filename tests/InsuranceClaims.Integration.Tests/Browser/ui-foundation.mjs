@@ -30,8 +30,11 @@ try {
         });
         page.on('response', response => {
             const url = new URL(response.url());
+            const anonymousSession = response.status() === 401 && url.pathname.endsWith('/api/auth/session');
+            const unavailableAssessmentNav = response.status() === 403
+                && url.pathname === mount + '/api/assignments/mine' && url.search === '?limit=1';
             if (!url.pathname.startsWith(mount + '/') || ![shared.origin, dedicated.origin].includes(url.origin)
-                || (response.status() >= 400 && !(response.status() === 401 && url.pathname.endsWith('/api/auth/session')))) {
+                || (response.status() >= 400 && !anonymousSession && !unavailableAssessmentNav)) {
                 failures.push(`${response.status()} ${url}`);
             }
         });
@@ -104,6 +107,8 @@ async function verifyPlatformPresentation(page, width, height) {
         [`/api/platform/feature-flags/${scope}`, { registryVersion: 1, items }],
         [`/api/platform/feature-flags/${scope}/${feature}`, items.find(item => item.feature === feature)],
     ];
+    await page.route(url => url.href === root + '/api/assignments/mine?limit=1',
+        route => route.fulfill({ status: 403, json: { code: 'permission_denied' } }));
     for (const [path, json] of answers) {
         await page.route(url => url.href === root + path, route => {
             assert.equal(route.request().method(), 'GET');

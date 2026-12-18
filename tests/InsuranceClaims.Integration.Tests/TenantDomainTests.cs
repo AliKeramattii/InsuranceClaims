@@ -21,10 +21,18 @@ public sealed class TenantDomainTests
     [Theory]
     [InlineData("")]
     [InlineData("/insuranceclaims")]
-    public async Task BrowserLoadsFoundationWithoutSql(string mount)
+    public Task BrowserLoadsFoundationWithoutSql(string mount) => RunBrowserAsync(mount, "IC_FE_SCREENSHOTS", "ui-foundation.mjs");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
+    public Task BrowserExercisesAssessmentPresentationWithoutSql(string mount) =>
+        RunBrowserAsync(mount, "IC_FE04_SCREENSHOTS", "ui-assessment.mjs");
+
+    private static async Task RunBrowserAsync(string mount, string outputSetting, string script)
     {
-        string? screenshots = Environment.GetEnvironmentVariable("IC_FE_SCREENSHOTS");
-        Assert.SkipWhen(string.IsNullOrWhiteSpace(screenshots), "Set IC_FE_SCREENSHOTS to an absolute artifact directory.");
+        string? screenshots = Environment.GetEnvironmentVariable(outputSetting);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(screenshots), $"Set {outputSetting} to an absolute artifact directory.");
         await using ApiTestHost host = await HostAsync(prefix: mount);
         ProcessStartInfo start = new("node")
         {
@@ -32,7 +40,7 @@ public sealed class TenantDomainTests
             CreateNoWindow = true,
             RedirectStandardError = true,
         };
-        foreach (string argument in new[] { Path.Combine(AppContext.BaseDirectory, "Browser", "ui-foundation.mjs"),
+        foreach (string argument in new[] { Path.Combine(AppContext.BaseDirectory, "Browser", script),
             host.Address.GetLeftPart(UriPartial.Authority), host.CertificatePin, DomainA, mount, screenshots! })
         {
             start.ArgumentList.Add(argument);
