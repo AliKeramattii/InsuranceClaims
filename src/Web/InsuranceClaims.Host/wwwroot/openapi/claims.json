@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Claim Request Drafts",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
   },
   "paths": {
@@ -62,7 +62,23 @@
                       "type": "object",
                       "properties": {
                         "manage": { "type": "boolean" }, "submit": { "type": "boolean" },
-                        "revise": { "type": "boolean" }, "replace": { "type": "boolean" }, "readFinance": { "type": "boolean" }
+                        "revise": { "type": "boolean" }, "replace": { "type": "boolean" }, "readFinance": { "type": "boolean" },
+                        "cancelDraft": { "type": "boolean" },
+                        "cancellationEvidenceConfigured": { "type": "boolean" },
+                        "object": { "type": "boolean" },
+                        "reviewObjection": { "type": "boolean" },
+                        "objectionEvidenceConfigured": { "type": "boolean" },
+                        "recordDisposition": { "type": "boolean" },
+                        "dispositionEvidenceConfigured": { "type": "boolean" },
+                        "recordPayment": { "type": "boolean" },
+                        "paymentEvidenceConfigured": { "type": "boolean" },
+                        "reportExternalPayment": { "type": "boolean" },
+                        "correctPayment": { "type": "boolean" },
+                        "voidPayment": { "type": "boolean" },
+                        "paymentChangeEvidenceConfigured": { "type": "boolean" },
+                        "reportDiscrepancy": { "type": "boolean" },
+                        "resolveDiscrepancy": { "type": "boolean" },
+                        "discrepancyEvidenceConfigured": { "type": "boolean" }
                       }
                     }
                   }
@@ -965,6 +981,7 @@
         "responses": {
           "200": {
             "description": "Audited financial summary",
+            "headers": { "ETag": { "description": "Strong claim version", "schema": { "type": "string" } } },
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FinancialSummary" } } }
           },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
@@ -2084,6 +2101,7 @@
           "balanceRials": { "type": ["string", "null"], "pattern": "^-?[0-9]+$" },
           "outstandingRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
           "overpaymentRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+          "cancellationBlockers": { "type": "array", "items": { "type": "string" } },
           "settlement": { "$ref": "#/components/schemas/SettlementReadiness" }
         }
       },

@@ -137,7 +137,25 @@ internal static partial class ClaimDraftEndpoints
             await AllowsAsync(TenantOperations.SubmitClaimRequests),
             await AllowsAsync(TenantOperations.ReviseClaimRequests),
             await AllowsAsync(TenantOperations.CreateClaimReplacements),
-            await AllowsAsync(TenantOperations.ReadClaimFinancials));
+            await AllowsAsync(TenantOperations.ReadClaimFinancials))
+        {
+            CancelDraft = await AllowsAsync(TenantOperations.CancelClaimDrafts),
+            CancellationEvidenceConfigured = http.RequestServices.GetService<IClaimCancellationAuthority>() is not null,
+            Object = await AllowsAsync(TenantOperations.RegisterClaimObjections),
+            ReviewObjection = await AllowsAsync(TenantOperations.ReviewClaimObjections),
+            ObjectionEvidenceConfigured = http.RequestServices.GetService<IObjectionDeterminationEvidence>() is not null,
+            RecordDisposition = await AllowsAsync(TenantOperations.RecordClaimDisposition),
+            DispositionEvidenceConfigured = http.RequestServices.GetService<IClaimDispositionEvidence>() is not null,
+            RecordPayment = await AllowsAsync(TenantOperations.RecordVerifiedExternalPayment),
+            PaymentEvidenceConfigured = http.RequestServices.GetService<IVerifiedExternalPaymentEvidence>() is not null,
+            ReportExternalPayment = await AllowsAsync(TenantOperations.ReportUnverifiedExternalPayments),
+            CorrectPayment = await AllowsAsync(TenantOperations.CorrectExternalPayments),
+            VoidPayment = await AllowsAsync(TenantOperations.VoidExternalPayments),
+            PaymentChangeEvidenceConfigured = http.RequestServices.GetService<IPaymentChangeEvidence>() is not null,
+            ReportDiscrepancy = await AllowsAsync(TenantOperations.ReportPaymentDiscrepancies),
+            ResolveDiscrepancy = await AllowsAsync(TenantOperations.ResolvePaymentDiscrepancies),
+            DiscrepancyEvidenceConfigured = http.RequestServices.GetService<IPaymentDiscrepancyEvidence>() is not null,
+        };
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new ClaimDraftList(items, permissions));
     }
@@ -488,7 +506,25 @@ internal sealed record ClaimDraftInput(string? ClaimKind, Guid? RecipientPartyId
 internal sealed record ClaimDraftSummary(Guid RequestId, string State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     int? VersionNumber);
 internal sealed record ClaimDraftList(IReadOnlyList<ClaimDraftSummary> Items, ClaimDraftPermissions Permissions);
-internal sealed record ClaimDraftPermissions(bool Manage, bool Submit, bool Revise, bool Replace, bool ReadFinance);
+internal sealed record ClaimDraftPermissions(bool Manage, bool Submit, bool Revise, bool Replace, bool ReadFinance)
+{
+    public bool CancelDraft { get; init; }
+    public bool CancellationEvidenceConfigured { get; init; }
+    public bool Object { get; init; }
+    public bool ReviewObjection { get; init; }
+    public bool ObjectionEvidenceConfigured { get; init; }
+    public bool RecordDisposition { get; init; }
+    public bool DispositionEvidenceConfigured { get; init; }
+    public bool RecordPayment { get; init; }
+    public bool PaymentEvidenceConfigured { get; init; }
+    public bool ReportExternalPayment { get; init; }
+    public bool CorrectPayment { get; init; }
+    public bool VoidPayment { get; init; }
+    public bool PaymentChangeEvidenceConfigured { get; init; }
+    public bool ReportDiscrepancy { get; init; }
+    public bool ResolveDiscrepancy { get; init; }
+    public bool DiscrepancyEvidenceConfigured { get; init; }
+}
 internal sealed record ClaimDraftDetail(Guid CaseId, Guid RequestId, string State, DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, int VersionNumber, string? ClaimKind, Guid? RecipientPartyId,
     Guid? AssessmentAssignmentId, int? AssessmentReportVersion,

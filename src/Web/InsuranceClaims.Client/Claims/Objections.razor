@@ -1,0 +1,53 @@
+@inject TimeZoneService Zone
+<h5>اعتراض به پاسخ نسخه @PersianDigits.Of(Outcome.ClaimVersionNumber)</h5>
+@if (Permissions.Object && Tag is not null)
+{
+    <FinancialCommandForm CaseId="CaseId" Command="Register" Completed="Changed" />
+}
+<FinanceList T="Objection" Path="@Path" Context="item" Empty="اعتراضی برای این پاسخ ثبت نشده است.">
+    <article class="assessment-card">
+        <p>@FinancialText.State(item.State) · @PersianDate.Of(item.RecordedAt, Zone.Offset) · @item.Reason</p>
+        <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
+        <FinanceList T="ObjectionReview" Path="@Reviews(item)" Context="review">
+            <p>@PersianDate.Of(review.RecordedAt, Zone.Offset) · @FinancialText.State(review.State) · @review.Reason</p>
+            <EvidenceReference DocumentId="review.EvidenceDocumentId" VersionId="review.EvidenceVersionId" />
+        </FinanceList>
+        @if (Tag is not null && Permissions.ReviewObjection)
+        {
+            @foreach (string state in Actions(item.State))
+            {
+                <FinancialCommandForm CaseId="CaseId" Command="@Review(item, state)" Completed="Changed" />
+            }
+            @if (!Permissions.ObjectionEvidenceConfigured && item.State is "UnderReview" or "ValidOpen")
+            {
+                <p>تصمیم نهایی به مرجع مجاز و شاهد حقوقی نیاز دارد.</p>
+            }
+        }
+    </article>
+</FinanceList>
+
+@code {
+    [Parameter] public Guid CaseId { get; set; }
+    [Parameter] public Guid RequestId { get; set; }
+    [Parameter] public string? Tag { get; set; }
+    [Parameter] public ClaimOutcome Outcome { get; set; } = default!;
+    [Parameter] public ClaimPermissions Permissions { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    private string Path => ClaimApi.RequestPath(CaseId, RequestId) + $"/responses/{Outcome.ClaimVersionNumber}/objections";
+    private string Reviews(Objection item) => $"{Path}/{item.ObjectionId}/reviews";
+    private FinancialCommand Register => new("ثبت اعتراض داخلی", Path, Tag,
+        x => new { x.Reason, x.EvidenceDocumentId, x.EvidenceVersionId }, EvidenceUse.Optional,
+        ExpectedStatus: System.Net.HttpStatusCode.Created);
+
+    private string[] Actions(string state) => state switch
+    {
+        "PendingValidation" => ["UnderReview"],
+        "UnderReview" when Permissions.ObjectionEvidenceConfigured => ["ValidOpen", "Invalid", "Resolved"],
+        "ValidOpen" when Permissions.ObjectionEvidenceConfigured => ["Resolved"],
+        _ => [],
+    };
+
+    private FinancialCommand Review(Objection item, string state) => new(FinancialText.State(state), Reviews(item), Tag,
+        x => new { State = state, x.Reason, x.EvidenceDocumentId, x.EvidenceVersionId },
+        state == "UnderReview" ? EvidenceUse.None : EvidenceUse.Required);
+}

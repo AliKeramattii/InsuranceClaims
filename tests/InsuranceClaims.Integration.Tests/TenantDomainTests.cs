@@ -38,6 +38,12 @@ public sealed class TenantDomainTests
     [Theory]
     [InlineData("")]
     [InlineData("/insuranceclaims")]
+    public Task BrowserExercisesFinanceWithoutSql(string mount) =>
+        RunBrowserAsync(mount, "IC_FE06_SCREENSHOTS", "ui-claims.mjs");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/insuranceclaims")]
     public async Task SessionFixtureObtainsCsrfAtTheConfiguredMount(string mount)
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
@@ -66,6 +72,7 @@ public sealed class TenantDomainTests
             start.ArgumentList.Add(argument);
         }
 
+        start.ArgumentList.Add(outputSetting);
         using Process browser = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
         try
         {

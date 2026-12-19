@@ -1,0 +1,130 @@
+@using System.Net
+@inject TimeZoneService Zone
+
+<h5>پرداخت‌های بیرونی</h5>
+@if (Version is not null && Claim.InsurerOrganizationId is not null && Claim.State != "Cancelled")
+{
+    <div class="toolbar">
+        @if (Permissions.RecordPayment && Claim.State == "Accepted")
+        {
+            @if (Permissions.PaymentEvidenceConfigured)
+            {
+                <FinancialCommandForm CaseId="Claim.CaseId" Command="Verified" Completed="Changed" />
+            }
+            else { <p>ثبت معتبر به احراز یکتایی رسید و استحقاق گیرنده نیاز دارد.</p> }
+        }
+        @if (Permissions.ReportExternalPayment)
+        {
+            <FinancialCommandForm CaseId="Claim.CaseId" Command="Report" Completed="Changed" />
+        }
+    </div>
+}
+<FinanceList T="PaymentRow" Path="@Path" Context="payment" Empty="پرداختی ثبت نشده است.">
+    <article class="assessment-card" @key="payment.PaymentId">
+        <table class="payment-table">
+            <thead><tr><th>تاریخ</th><th>مبلغ</th><th>نسخه</th><th>وضعیت</th></tr></thead>
+            <tbody><tr><td>@PersianDate.Of(payment.PaymentDate)</td><td>@FinancialText.Money(payment.AmountRials)</td>
+                <td>@PersianDigits.Of(payment.VersionNumber)</td><td>@FinancialText.State(payment.State)</td></tr></tbody>
+        </table>
+        <bdi>@payment.PaymentId</bdi>
+        @if (Version is not null)
+        {
+            <div class="toolbar">
+                @if (Permissions.ReportDiscrepancy)
+                {
+                    <FinancialCommandForm CaseId="Claim.CaseId" Command="@Dispute(payment)" Completed="Changed" />
+                }
+                @if (Permissions.PaymentChangeEvidenceConfigured && payment.State == "Valid")
+                {
+                    @if (Permissions.CorrectPayment)
+                    {
+                        <FinancialCommandForm CaseId="Claim.CaseId" Command="@Change(payment, false)" Completed="Changed" />
+                    }
+                    @if (Permissions.VoidPayment)
+                    {
+                        <FinancialCommandForm CaseId="Claim.CaseId" Command="@Change(payment, true)" Completed="Changed" />
+                    }
+                }
+                else if (Permissions.CorrectPayment || Permissions.VoidPayment)
+                {
+                    <p>تغییر پرداخت به نسخهٔ معتبر، اختیار سازمان ثبت‌کننده و شاهد مصوب نیاز دارد.</p>
+                }
+            </div>
+        }
+        <details><summary>نسخه‌های پرداخت و رسید</summary>
+            <FinanceList T="PaymentVersion" Path="@($"{Path}/{payment.PaymentId}/history")" Versions="true" Context="row">
+                <p>نسخه @PersianDigits.Of(row.VersionNumber) · @FinancialText.State(row.State) · @PersianDate.Of(row.PaymentDate)
+                    · @FinancialText.Money(row.AmountRials) · ثبت @PersianDate.Of(row.RecordedAt, Zone.Offset)</p>
+                @if (row.RecipientPartyId is { } party) { <p>گیرنده <bdi>@party</bdi></p> }
+                <p>@row.Reason</p>
+                <EvidenceReference DocumentId="row.ReceiptDocumentId" VersionId="row.ReceiptVersionId" />
+                <EvidenceReference DocumentId="row.ChangeEvidenceDocumentId" VersionId="row.ChangeEvidenceVersionId" />
+            </FinanceList>
+        </details>
+        <h6>رسیدگی به مغایرت‌ها</h6>
+        <FinanceList T="Discrepancy" Path="@($"{Path}/{payment.PaymentId}/discrepancies")" Context="issue">
+            <p>@FinancialText.State(issue.State) · نسخه @PersianDigits.Of(issue.PaymentVersionNumber)
+                · @PersianDate.Of(issue.ReportedAt, Zone.Offset) · @issue.Reason</p>
+            @if (issue.InvestigationStartedAt is { } start)
+            {
+                <p>آغاز بررسی @PersianDate.Of(start, Zone.Offset) · @issue.InvestigationReason</p>
+            }
+            @if (issue.ResolvedAt is { } end)
+            {
+                <p>رفع مغایرت @PersianDate.Of(end, Zone.Offset) · @issue.ResolutionReason</p>
+                <EvidenceReference DocumentId="issue.ResolutionEvidenceDocumentId" VersionId="issue.ResolutionEvidenceVersionId" />
+            }
+            @if (issue.State == "Open" && Version is not null)
+            {
+                @if (issue.InvestigationStartedAt is null && Permissions.ReportDiscrepancy)
+                {
+                    <FinancialCommandForm CaseId="Claim.CaseId" Command="@Investigate(payment, issue)" Completed="Changed" />
+                }
+                @if (Permissions.ResolveDiscrepancy && Permissions.DiscrepancyEvidenceConfigured)
+                {
+                    <FinancialCommandForm CaseId="Claim.CaseId" Command="@Resolve(payment, issue)" Completed="Changed" />
+                }
+            }
+        </FinanceList>
+    </article>
+</FinanceList>
+
+@code {
+    [Parameter, EditorRequired] public ClaimDetail Claim { get; set; } = default!;
+    [Parameter, EditorRequired] public ClaimPermissions Permissions { get; set; } = default!;
+    [Parameter] public string? Version { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private string Path => ClaimApi.RequestPath(Claim.CaseId, Claim.RequestId) + "/payments";
+
+    private FinancialCommand Verified => new("ثبت پرداخت انجام‌شده", Path + "/verified", Version,
+        x => new { x.AmountRials, x.PaymentDate, ReceiptDocumentId = x.EvidenceDocumentId, ReceiptVersionId = x.EvidenceVersionId },
+        EvidenceUse.Required, Reason: false, Amount: true, Idempotent: true,
+        Fresh: new("ClaimFinance.RecordVerifiedPayment", Version!, "") { RequestId = Claim.RequestId },
+        ExpectedStatus: HttpStatusCode.Created);
+
+    private FinancialCommand Report => new("گزارش پرداخت احرازنشده بدون اثر مالی", Path + "/unverified", Version,
+        x => new { x.AmountRials, x.PaymentDate, PayerOrganizationId = Claim.InsurerOrganizationId, x.Reason,
+            ReceiptDocumentId = x.EvidenceDocumentId, ReceiptVersionId = x.EvidenceVersionId },
+        EvidenceUse.Required, Amount: true, Idempotent: true,
+        Fresh: new("ClaimFinance.ReportExternalPayment", Version!, "") { CaseId = Claim.CaseId },
+        ExpectedStatus: HttpStatusCode.Created);
+
+    private FinancialCommand Dispute(PaymentRow row) => new("گزارش مغایرت", $"{Path}/{row.PaymentId}/discrepancies", null,
+        x => new { PaymentVersionNumber = row.VersionNumber, x.Reason }, Idempotent: true, ExpectedStatus: HttpStatusCode.Created);
+
+    private FinancialCommand Investigate(PaymentRow row, Discrepancy issue) => new("آغاز بررسی",
+        $"{Path}/{row.PaymentId}/discrepancies/{issue.DiscrepancyId}/investigation", Version, x => new { x.Reason });
+
+    private FinancialCommand Resolve(PaymentRow row, Discrepancy issue) => new("رفع بدون تعدیل مالی",
+        $"{Path}/{row.PaymentId}/discrepancies/{issue.DiscrepancyId}/resolution", Version,
+        x => new { x.Reason, x.EvidenceDocumentId, x.EvidenceVersionId }, EvidenceUse.Required,
+        Fresh: new("PaymentDiscrepancy.ResolveWithoutAdjustment", Version!, "") { DiscrepancyId = issue.DiscrepancyId });
+
+    private FinancialCommand Change(PaymentRow row, bool cancel) => new(cancel ? "ابطال پرداخت" : "اصلاح پرداخت",
+        $"{Path}/{row.PaymentId}/" + (cancel ? "void" : "correction"), Version,
+        x => cancel
+            ? new { PaymentVersionNumber = row.VersionNumber, x.Reason, x.EvidenceDocumentId, x.EvidenceVersionId }
+            : new { PaymentVersionNumber = row.VersionNumber, x.Reason, x.EvidenceDocumentId, x.EvidenceVersionId, x.AmountRials, x.PaymentDate },
+        EvidenceUse.Required, Amount: !cancel, Idempotent: true,
+        Fresh: new(cancel ? "ClaimFinance.VoidExternalPayment" : "ClaimFinance.CorrectExternalPayment", Version!, "") { PaymentId = row.PaymentId });
+}

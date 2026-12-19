@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
@@ -457,6 +457,168 @@
         }
       }
     },
+    "/api/cases/{caseId}/closure-history": {
+      "get": {
+        "operationId": "GetCaseClosureHistory",
+        "x-permission": "Case.Read+ClaimFinance.Read",
+        "x-roles": [
+          "Broker"
+        ],
+        "summary": "Read audited closure snapshots and reopening decisions",
+        "description": "Only closure and reopening entries for this case, newest first.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded versions at closure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "changeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "changeKind": {
+                            "type": "string"
+                          },
+                          "decisionReason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "actorAccountId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "snapshot": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "evidenceDocumentId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "evidenceVersionId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "caseVersion": {
+                                "type": "string"
+                              },
+                              "claims": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "requestId": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "claimVersionNumber": {
+                                      "type": "integer"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "disposition": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "approvedAmountVersion": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "payments": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "requestId": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "paymentId": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "paymentVersionNumber": {
+                                      "type": "integer"
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "nextOffset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
     "/api/cases/{caseId}/closure-readiness": {
       "get": {
         "operationId": "GetCaseClosureReadiness",
@@ -472,6 +634,8 @@
               "type": "object",
               "required": ["blockers"],
               "properties": {
+                "canClose": { "type": "boolean" },
+                "canReopen": { "type": "boolean" },
                 "blockers": { "type": "array", "uniqueItems": true, "items": { "enum": [
                   "case_not_open", "assessment_round_unresolved", "required_documents_open",
                   "claim_disposition_pending", "financial_discrepancy_open", "payment_outstanding", "payment_excess", "payment_basis_missing", "payment_basis_review_required",
@@ -2322,8 +2486,9 @@
       },
       "Attachment": {
         "type": "object",
-        "required": ["attachmentId", "state", "createdAt"],
+        "required": ["attachmentId", "state", "createdAt", "versionId"],
         "properties": {
+          "versionId": { "type": "string", "format": "uuid" },
           "attachmentId": { "type": "string", "format": "uuid" },
           "fileName": { "type": ["string", "null"], "maxLength": 200 },
           "mediaType": { "type": ["string", "null"], "enum": ["application/pdf", "image/jpeg", "image/png", null] },

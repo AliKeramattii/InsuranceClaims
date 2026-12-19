@@ -63,11 +63,7 @@ internal static partial class ClaimDraftEndpoints
         string? outcome;
         if (body.Outcome == Cancelled)
         {
-            if (claim.State is not ("Submitted" or "UnderReview" or "RequiresCorrection" or "AwaitingReassessment"
-                    or "CorrectableRejection" or "Revising" or "FinalRejection" or "Accepted")
-                || facts.OpenObjection || facts.OpenDiscrepancy || facts.Paid != 0 || facts.Approval?.AmountRials > 0
-                || await database.PaymentVersions.AnyAsync(x => x.CaseId == caseId && x.RequestId == requestId
-                    && x.State == "Valid", cancellationToken))
+            if ((await CancellationBlockersAsync(database, claim, facts, cancellationToken)).Count > 0)
             {
                 return Conflict("claim_disposition_blocked");
             }
@@ -119,6 +115,28 @@ internal static partial class ClaimDraftEndpoints
         SetETag(http, VersionOf(claim));
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(DispositionDetail(decision));
+    }
+
+    private static async Task<IReadOnlyList<string>> CancellationBlockersAsync(ClmDbContext database, ClaimRequest claim,
+        ClaimSettlementFacts facts, CancellationToken token)
+    {
+        List<string> blockers = [];
+        if (!facts.CaseOpen) blockers.Add("case_not_open");
+        if (facts.Disposed) blockers.Add("claim_already_disposed");
+        if (claim.State is not ("Submitted" or "UnderReview" or "RequiresCorrection" or "AwaitingReassessment"
+            or "CorrectableRejection" or "Revising" or "FinalRejection" or "Accepted"))
+        {
+            blockers.Add("claim_not_cancellable");
+        }
+        if (facts.OpenObjection) blockers.Add("claim_objection_pending");
+        if (facts.OpenDiscrepancy) blockers.Add("financial_discrepancy_open");
+        if (facts.Paid != 0 || facts.Approval?.AmountRials > 0
+            || await database.PaymentVersions.AnyAsync(x => x.CaseId == claim.CaseId && x.RequestId == claim.RequestId
+                && x.State == "Valid", token))
+        {
+            blockers.Add("claim_cancellation_financial_history");
+        }
+        return blockers;
     }
 
     private static async Task<IResult> GetDispositionAsync(Guid caseId, Guid requestId, HttpContext http,

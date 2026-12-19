@@ -1,5 +1,28 @@
 # Frontend handoff — علی
 
+## FE-06 · مالی، اعتراض و خاتمه
+
+- مبنای FE-05 و پاسخ زندهٔ origin روی شاخهٔ dev/atefeh-backend-continuation برابر `4e7a4950ed6b3b39aba9fbf246093ae9df31af5e` بود. دامنهٔ پیاده‌شده پذیرفته شد. مالک روی فضای کار پیش از کامیت SQL Claims برابر ۱۰ و مرورگر بدون SQL برابر ۲ PASS، هر دو صفر FAIL و SKIP گزارش کرد. SHA در خروجی این اجراها ثبت نشده بود.
+- تب مالی و خاتمه جمع دقیق ریال و تومان و تفکیک درخواست‌ها، وضعیت نامعلوم، موانع سرور، صف مغایرت و سابقهٔ نسخه‌های خاتمه و بازگشایی دارد. جمع از خواندن‌های جداگانهٔ حداکثر ۱۰۰ درخواست به دست می‌آید. کنترل نهایی در تراکنش سرور انجام می‌شود. در جزئیات درخواست، پرداخت و سوابق، بررسی اختلاف، اعتراض روی نسخهٔ پاسخ و تصمیم‌های مجاز فعال‌اند. claims 0.6.0 و cases 0.12.0 مجوزهای مستقل، آمادگی لغو، شناسهٔ نسخهٔ پیوست و تاریخچهٔ ممیزی‌شدهٔ خاتمه را اضافه می‌کنند.
+- مبلغ مطالبه و شناسهٔ تجاری قابل نمایش در DTO فعلی وجود ندارد. احراز رسید و گیرنده، اصلاح و ابطال، رفع نهایی، تعیین تکلیف، لغو و خاتمه تابع راستی‌آزماهای تخصصی‌اند. گزارش احرازنشده فقط مغایرت باز ایجاد می‌کند. چندگیرنده و مسیرهای تخصصی در [دفتر تصمیم‌های V1](../V1_OWNER_DECISIONS.md) پیگیری می‌شوند. بخش‌های مستقل FE-07 آمادهٔ شروع‌اند.
+- بازیابی قفل‌شده با ممیزی فعال و ساخت Release بدون خطا و هشدار انجام شد. Client برابر ۱۵۷، معماری ۴۳، Integration هدفمند بدون SQL برابر ۱۸۴ و مرورگر ۲ PASS، همه صفر FAIL و SKIP. مرورگر با پاسخ‌های کنترل‌شده، ریشه و پیشوند، چهار اندازه، نمایش صفر با مانع باز، سابقهٔ اصلاح و ارسال اعتراض به نسخهٔ دوم را پوشش داد. [تصاویر](../screenshots/fe-06) · [دارایی‌ها](../FRONTEND_ASSETS.md)
+- اسکریپت SQL پیش از اتصال به علت حساب جاری متوقف شد. اجرای زیر برای حساب IC_Developer و InsuranceClaims_Test است. فیلتر Claims اکنون SqlCaseReopenTests را هم اجرا می‌کند. شاهد SQL این برش باز است.
+
+```powershell
+Set-Location 'C:\Projects\InsuranceClaims'
+git -c safe.directory=C:/Projects/InsuranceClaims rev-parse HEAD
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Claims
+```
+
+بازآزمایی مستقل مرورگر با Chrome و Playwright نصب‌شده، روی دو مسیر نصب و با خروجی محلی
+
+```powershell
+Set-Location 'C:\Projects\InsuranceClaims'
+$env:IC_TEST_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:IC_FE06_SCREENSHOTS = Join-Path (Get-Location) 'artifacts\fe-06\screenshots'
+dotnet test --project tests/InsuranceClaims.Integration.Tests -c Release --no-restore -- --filter-method '*BrowserExercisesFinanceWithoutSql*'
+```
+
 ## FE-05 · ارجاع خسارت و پنل بیمه‌گر
 
 - مالک اجرای تغییرات FE-05 را در فضای کاری پیش از کامیت تأیید کرد. **SQL Claims برابر ۱۰ PASS** و **مرورگر بدون SQL برابر ۲ PASS** بود. هر دو اجرا صفر FAIL و SKIP داشتند. پس از تأیید مالک، فقط شواهد آزمون در هندآف و برنامهٔ تکمیل ثبت شدند.

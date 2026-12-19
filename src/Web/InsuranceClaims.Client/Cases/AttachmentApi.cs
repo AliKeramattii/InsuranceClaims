@@ -7,7 +7,8 @@ using InsuranceClaims.Client.Auth;
 namespace InsuranceClaims.Client.Cases;
 
 public sealed record AttachmentItem(
-    Guid AttachmentId, string? FileName, string? MediaType, long? SizeBytes, string State, DateTimeOffset CreatedAt);
+    Guid AttachmentId, string? FileName, string? MediaType, long? SizeBytes, string State, DateTimeOffset CreatedAt,
+    Guid? VersionId = null);
 
 /// <summary>The attachments of a case (wwwroot/openapi/cases.json in the host), called from the same origin.</summary>
 public sealed class AttachmentApi(HttpClient http, AuthApi auth)

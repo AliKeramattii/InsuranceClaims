@@ -1,0 +1,53 @@
+@typeparam T
+@implements IDisposable
+@inject ClaimApi Api
+@inject SessionAuthenticationStateProvider Session
+
+<ProblemAlert Error="error" Message="@FinancialText.Explain(error?.Code)" />
+@foreach (T item in rows)
+{
+    @ChildContent(item)
+}
+@if (busy) { <p role="status">در حال دریافت…</p> }
+else if (error is null && rows.Count == 0) { <p>@Empty</p> }
+@if (!busy && (next is not null || error is not null))
+{
+    <button type="button" class="button button-secondary" @onclick="LoadAsync">@(error is null ? "ادامهٔ فهرست" : "تلاش دوباره")</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment<T> ChildContent { get; set; } = default!;
+    [Parameter] public bool Versions { get; set; }
+    [Parameter] public string Empty { get; set; } = "سابقه‌ای ثبت نشده است.";
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<T> rows = [];
+    private ApiError? error;
+    private int? next;
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            string cursor = next is null ? "" : Versions ? $"?beforeVersion={next}" : $"?offset={next}";
+            var result = await Api.FinancialReadAsync<Page>(Path + cursor, lifetime.Token);
+            error = result.Error;
+            if (result.Value is { } page)
+            {
+                rows.AddRange(page.Items);
+                next = Versions ? page.NextBeforeVersion : page.NextOffset;
+            }
+            if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public sealed record Page(IReadOnlyList<T> Items, int? NextOffset, int? NextBeforeVersion);
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

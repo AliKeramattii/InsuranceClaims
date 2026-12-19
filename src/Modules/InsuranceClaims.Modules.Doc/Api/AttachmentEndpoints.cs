@@ -77,6 +77,7 @@ internal static partial class AttachmentEndpoints
             select new
             {
                 document.DocumentId,
+                version.VersionId,
                 version.DisplayName,
                 file.ValidatedMediaType,
                 file.ByteLength,
@@ -88,7 +89,7 @@ internal static partial class AttachmentEndpoints
 
         return new AttachmentListResponse([.. rows.Select(x => new AttachmentResponse(
             x.DocumentId, x.DisplayName, x.ValidatedMediaType, x.ByteLength,
-            StateOf(x.AvailabilityState), x.CreatedAt))]);
+            StateOf(x.AvailabilityState), x.CreatedAt, x.VersionId))]);
     }
 
     /// <summary>
@@ -183,7 +184,7 @@ internal static partial class AttachmentEndpoints
 
         return Results.Created($"{collection}/{upload.Document.DocumentId}/content",
             new AttachmentResponse(upload.Document.DocumentId, upload.Version.DisplayName, upload.File.ValidatedMediaType,
-                upload.Content.Length, StateOf(upload.File.AvailabilityState), upload.File.CreatedAt));
+                upload.Content.Length, StateOf(upload.File.AvailabilityState), upload.File.CreatedAt, upload.Version.VersionId));
     }
 
     internal static async Task<(StagedUpload? Upload, IResult? Refusal)> StageUploadAsync(
@@ -530,6 +531,7 @@ internal sealed record AttachmentResponse(
     string? MediaType,
     long? SizeBytes,
     string State,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid VersionId);
 
 internal sealed record AttachmentListResponse(IReadOnlyList<AttachmentResponse> Items);

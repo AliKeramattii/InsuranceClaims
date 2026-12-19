@@ -1,0 +1,147 @@
+@using System.Net
+@implements IDisposable
+@inject ClaimApi Api
+@inject SessionAuthenticationStateProvider Session
+@inject TimeZoneService Zone
+
+<section class="assessment-card" aria-labelledby="claim-finance-heading">
+    <h4 id="claim-finance-heading">وضعیت مالی درخواست</h4>
+    <p class="field-hint">مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود.</p>
+    <ProblemAlert Error="error" Message="@FinancialText.Explain(error?.Code)" />
+    @if (loading) { <LoadingSkeleton InApplication="true" /> }
+    @if (summary?.Value is { } finance)
+    {
+        <FinancialAmounts Summary="finance" />
+        @if (Version is not null && summary.ETag != Version)
+        {
+            <p role="alert">نسخهٔ مالی با درخواست هم‌خوان نیست. درخواست را بازخوانی کنید.</p>
+        }
+        <h5>موانع تعیین تکلیف مالی و حقوقی</h5>
+        <FinancialBlockers Blockers="@finance.Settlement?.Blockers" />
+        @if (finance.Settlement?.ApprovedAmountVersion is { } decision)
+        {
+            <p>نسخهٔ مبلغ مصوب @PersianDigits.Of(decision)</p>
+        }
+        @if (disposition is { } result)
+        {
+            <p>تعیین تکلیف نسخه @PersianDigits.Of(result.ClaimVersionNumber) · @FinancialText.State(result.Outcome)
+                · @PersianDate.Of(result.RecordedAt, Zone.Offset)</p>
+            <p class="assessment-notes">@result.Reason</p>
+            <EvidenceReference DocumentId="result.EvidenceDocumentId" VersionId="result.EvidenceVersionId" />
+        }
+        @if (Claim.State is not ("Draft" or "Cancelled") && CaseOpen)
+        {
+            <h5>آمادگی لغو پس از ارجاع</h5>
+            <FinancialBlockers Blockers="finance.CancellationBlockers" />
+            @if (Permissions.RecordDisposition)
+            {
+                <p class="field-hint">تعیین تکلیف و لغو ارجاع به دلیل، مدرک دقیق و احراز تازه نیاز دارند.</p>
+                @if (CanChange && Permissions.DispositionEvidenceConfigured)
+                {
+                    <div class="toolbar">
+                        @if (finance.Settlement is { Blockers.Count: 0, ProposedOutcome: not null })
+                        {
+                            <FinancialCommandForm CaseId="Claim.CaseId" Command="@DispositionCommand(false)" Completed="Changed" />
+                        }
+                        @if (finance.CancellationBlockers is { Count: 0 })
+                        {
+                            <FinancialCommandForm CaseId="Claim.CaseId" Command="@DispositionCommand(true)" Completed="Changed" />
+                        }
+                    </div>
+                }
+            }
+        }
+        <h5>سابقهٔ مبلغ مصوب</h5>
+        @if (amountVersions.Count > 0)
+        {
+            <ol class="financial-history">
+                @foreach (AmountVersion item in amountVersions)
+                {
+                    <li>
+                        نسخه @PersianDigits.Of(item.VersionNumber) · @FinancialText.Money(item.AmountRials)
+                        · درخواست نسخه @PersianDigits.Of(item.ClaimVersionNumber)
+                        · @PersianDate.Of(item.RecordedAt, Zone.Offset)
+                        <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
+                    </li>
+                }
+            </ol>
+        }
+        else if (readAmounts) { <p>مبلغ مصوبی در سابقه وجود ندارد.</p> }
+        @if (!readAmounts || beforeVersion is not null)
+        {
+            <button class="button button-secondary" type="button" disabled="@loading" @onclick="ReadAmountsAsync">
+                @(readAmounts ? "نسخه‌های قدیمی‌تر" : "خواندن نسخه‌های مبلغ مصوب")
+            </button>
+        }
+        <ClaimPayments Claim="Claim" Version="@(CanChange ? Version : null)" Permissions="Permissions" Changed="Changed" />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ClaimDetail Claim { get; set; } = default!;
+    [Parameter, EditorRequired] public ClaimPermissions Permissions { get; set; } = default!;
+    [Parameter] public string? Version { get; set; }
+    [Parameter] public bool CaseOpen { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<AmountVersion> amountVersions = [];
+    private CaseResult<FinancialSummary>? summary;
+    private Disposition? disposition;
+    private bool loading, readAmounts;
+    private int? beforeVersion;
+    private ApiError? error;
+    private bool CanChange => CaseOpen && Version is not null && summary?.ETag == Version
+        && summary.Value?.Settlement?.ClaimVersionNumber == Claim.VersionNumber;
+    private string Path => ClaimApi.RequestPath(Claim.CaseId, Claim.RequestId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        try
+        {
+            CancellationToken token = lifetime.Token;
+            summary = await Api.AmountsAsync(Claim.CaseId, Claim.RequestId, token);
+            error = summary.Error;
+            if (summary.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+            if (summary.Value is not null)
+            {
+                var result = await Api.FinancialReadAsync<Disposition>(Path + "/disposition", token);
+                disposition = result.Value;
+                if (result.Status != HttpStatusCode.NotFound) error = result.Error;
+                if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { loading = false; }
+    }
+
+    private async Task ReadAmountsAsync()
+    {
+        if (loading) return;
+        loading = true;
+        error = null;
+        try
+        {
+            string cursor = beforeVersion is { } before ? $"?beforeVersion={before}" : "";
+            var result = await Api.FinancialReadAsync<VersionPage<AmountVersion>>(Path + "/approved-amount/history" + cursor, lifetime.Token);
+            error = result.Error;
+            if (result.Value is { } page)
+            {
+                amountVersions.AddRange(page.Items);
+                beforeVersion = page.NextBeforeVersion;
+                readAmounts = true;
+            }
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { loading = false; }
+    }
+
+    private FinancialCommand DispositionCommand(bool cancel) =>
+        new(cancel ? "لغو ارجاع" : "ثبت تعیین تکلیف", Path + "/disposition", Version,
+            value => new { value.Reason, value.EvidenceDocumentId, value.EvidenceVersionId, Outcome = cancel ? "Cancelled" : null },
+            EvidenceUse.Required, Fresh: new("ClaimDisposition.Record", Version!, "") { RequestId = Claim.RequestId });
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

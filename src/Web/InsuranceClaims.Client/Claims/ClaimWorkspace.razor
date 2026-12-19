@@ -57,12 +57,7 @@
             {
                 <dt>دلیل اصلاح</dt><dd class="assessment-notes">@revision</dd>
             }
-            @if (amounts is { } finance)
-            {
-                <dt>مبلغ مصوب بیمه‌گر</dt>
-                <dd>@(finance.ApprovedAmountRials is { } amount ? ClaimText.Money(amount) : "ثبت نشده")</dd>
-                <dt>پرداخت‌های معتبر ثبت‌شده</dt><dd>@ClaimText.Money(finance.PaidAmountRials)</dd>
-            }
+            @if (claim.CancellationReason is { } cancellation) { <dt>دلیل لغو</dt><dd>@cancellation</dd> }
         </dl>
 
         @if (savedItems is { Count: > 0 })
@@ -233,7 +228,19 @@
                 </fieldset>
             </form>
         }
-        <ClaimHistoryPanel @key="historyRevision" CaseId="CaseId" RequestId="RequestId" Version="claim.VersionNumber" />
+        @if (Permissions is { ReadFinance: true } rights && !busy && claim.State != "Draft")
+        {
+            <ClaimFinance @key="(RequestId, historyRevision)" Claim="claim" Permissions="rights" Version="@tag" CaseOpen="CaseOpen" Changed="RefreshFinancialAsync" />
+        }
+        @if (claim.State == "Draft" && CanChange && Permissions?.CancelDraft == true)
+        {
+            @if (Permissions.CancellationEvidenceConfigured)
+            {
+                <FinancialCommandForm CaseId="CaseId" Command="DraftCancellation" Completed="RefreshFinancialAsync" />
+            }
+            else { <p>لغو پیش‌نویس به تأیید مرجع مجاز نیاز دارد.</p> }
+        }
+        <ClaimHistoryPanel Permissions="Permissions" Tag="@tag" CaseOpen="CaseOpen" Changed="RefreshFinancialAsync" @key="historyRevision" CaseId="CaseId" RequestId="RequestId" Version="claim.VersionNumber" />
     }
 </section>
 
@@ -252,7 +259,6 @@
     private IReadOnlyList<CaseParty> parties = [];
     private IReadOnlyList<CasePolicy> policies = [];
     private IReadOnlyList<ReportChoice> approved = [];
-    private ClaimFinancialAmounts? amounts;
     private readonly Dictionary<string, string> replacementKeys = [];
     private List<ItemEditor> editedItems = [];
     private string? tag;
@@ -280,6 +286,15 @@
 
     protected override Task OnInitializedAsync() => ReloadAsync();
 
+    private FinancialCommand DraftCancellation => new("لغو پیش‌نویس", ClaimApi.RequestPath(CaseId, RequestId) + "/cancel",
+        tag, input => new { input.Reason });
+
+    private async Task RefreshFinancialAsync()
+    {
+        await ReloadAsync();
+        await Changed.InvokeAsync(RequestId);
+    }
+
     private Task ReloadAsync() => RunAsync(LoadAsync);
 
     private async Task LoadAsync(CancellationToken token)
@@ -301,9 +316,7 @@
         Task<CaseResult<ClaimReadiness>>? getReadiness = Editable ? Api.ReadinessAsync(CaseId, RequestId, token) : null;
         Task<CaseResult<PartyList>>? getParties = Editable ? Review.GetPartiesAsync(CaseId, token) : null;
         Task<CaseResult<PolicyList>>? getPolicies = Editable ? Review.GetPoliciesAsync(CaseId, token) : null;
-        Task<CaseResult<ClaimFinancialAmounts>>? getAmounts = Permissions?.ReadFinance == true && !Editable
-            ? Api.AmountsAsync(CaseId, RequestId, token) : null;
-        await Task.WhenAll(new Task?[] { items, assessment, getDestination, getReadiness, getParties, getPolicies, getAmounts }.OfType<Task>());
+        await Task.WhenAll(new Task?[] { items, assessment, getDestination, getReadiness, getParties, getPolicies }.OfType<Task>());
         tag = result.ETag;
         savedItems = items.Result.Value?.Items;
         if (savedItems is not null && items.Result.ETag != tag)
@@ -318,7 +331,6 @@
         parties = getParties?.Result.Value?.Parties.Where(x => x.PartyId is not null).ToArray() ?? [];
         canReadPolicies = getPolicies?.Result.Value is not null;
         policies = getPolicies?.Result.Value?.Policies ?? [];
-        amounts = getAmounts?.Result.Value;
         approved = assessment.Result.Value?.Assignments.SelectMany(report => report.Versions
             .Where(version => version.State == "Approved").Select(version => new ReportChoice(report.Assignment.AssignmentId, version)))
             .ToArray() ?? [];

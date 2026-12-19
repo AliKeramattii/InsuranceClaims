@@ -244,6 +244,10 @@ else
         {
             <CaseReviewWorkspace @key="(caseId, section)" CaseId="caseId" Section="@section" />
         }
+        @if (section == "finance" && current is { } financeCase)
+        {
+            <CaseFinance @key="caseId" Case="financeCase" Version="@eTag" Changed="LoadAsync" />
+        }
         @if (section == "history")
         {
             <CaseHistory @key="caseId" CaseId="caseId" />
@@ -291,7 +295,7 @@ else
     [
         ("accident", "حادثه و خودروها"), ("parties", "طرفین"), ("policies", "بیمه‌نامه‌ها"),
         ("documents", "مدارک و تصاویر"), ("review", "بررسی اولیه"), ("assessment", "ارزیابی"),
-        ("claims", "درخواست‌های خسارت"), ("history", "تاریخچه"),
+        ("claims", "درخواست‌های خسارت"), ("finance", "مالی و خاتمه"), ("history", "تاریخچه"),
     ];
 
     private string? eTag;

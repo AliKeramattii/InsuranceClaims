@@ -78,6 +78,10 @@ internal static partial class CaseEndpoints
             .WithName("GetCaseClosureReadiness")
             .RequirePermission(TenantOperations.ReadCase)
             .RequirePermission(TenantOperations.ReadClaimFinancials);
+        cases.MapGet("{caseId:guid}/closure-history", GetClosureHistoryAsync)
+            .WithName("GetCaseClosureHistory")
+            .RequirePermission(TenantOperations.ReadCase)
+            .RequirePermission(TenantOperations.ReadClaimFinancials);
         MapDetails(cases);
         MapReview(cases);
         MapAddressLookup(cases);

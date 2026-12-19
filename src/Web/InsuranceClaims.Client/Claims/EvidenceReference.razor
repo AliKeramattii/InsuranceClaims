@@ -1,0 +1,15 @@
+@if (DocumentId is { } document && VersionId is { } version)
+{
+    <details class="financial-evidence">
+        <summary>مرجع نسخهٔ مدرک</summary>
+        <dl>
+            <dt>شناسهٔ مدرک</dt><dd><bdi>@document</bdi></dd>
+            <dt>شناسهٔ نسخه</dt><dd><bdi>@version</bdi></dd>
+        </dl>
+    </details>
+}
+
+@code {
+    [Parameter] public Guid? DocumentId { get; set; }
+    [Parameter] public Guid? VersionId { get; set; }
+}

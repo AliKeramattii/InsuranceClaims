@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { expectResponse, verifyBrowserSession } from './assessment-navigation.mjs';
 
 const [origin, pin, , mount, output] = process.argv.slice(2);
+const finance = process.argv.at(-1) === 'IC_FE06_SCREENSHOTS';
 const root = origin + mount;
 const browser = await chromium.launch({
     executablePath: process.env.IC_TEST_CHROME || undefined,
@@ -130,12 +131,37 @@ try {
             carrier.getByRole('button', { name: 'تأیید مبلغ مصوب' }).click(),
         ]);
         await carrier.getByText('۹۰۰٬۷۱۹٬۹۲۵٬۴۷۴٬۰۹۹٫۳ تومان', { exact: true }).waitFor();
+        if (finance) {
+            await workspace.getByRole('button', { name: 'بازخوانی درخواست', exact: true }).click();
+            await workspace.locator('.payment-table').waitFor();
+            await workspace.getByRole('button', { name: 'خواندن پاسخ نسخه' }).click();
+            await workspace.getByText('اعتراض ساختگی', { exact: false }).waitFor();
+            await workspace.locator('details').filter({ hasText: 'نسخه‌های پرداخت و رسید' }).locator('summary').first().click();
+            await workspace.getByText(/اصلاح ساختگی/).waitFor();
+            assert.equal(await workspace.getByRole('button', { name: 'ابطال پرداخت' }).count(), 0);
+            await capture(office, 'payment-' + variant + '-' + width + 'x' + height);
+            await workspace.getByRole('button', { name: 'ثبت اعتراض داخلی' }).click();
+            const dialog = workspace.locator('dialog[open]');
+            await dialog.getByLabel('دلیل اقدام').fill('بررسی مجدد تصمیم');
+            await Promise.all([
+                expectResponse(office, root, claimPath + '/responses/2/objections', 'POST', 201),
+                dialog.getByRole('button', { name: 'تأیید و ثبت' }).click(),
+            ]);
+            await dialog.waitFor({ state: 'detached' });
+            await office.locator('#case-tab-finance').click();
+            await office.getByText('جمع درخواست‌های نمایش‌داده‌شده').waitFor();
+            await office.locator('.case-finance').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).first().waitFor();
+            await office.getByText(/مغایرت مالی حل‌نشده/).first().waitFor();
+            assert.equal(await office.getByRole('button', { name: 'تأیید خاتمهٔ پرونده' }).count(), 0);
+            await capture(office, 'closure-' + variant + '-' + width + 'x' + height);
+        }
         assert.ok(fixture.claims.has(secondId));
         assert.deepEqual(errors, [], `Viewport ${width}×${height}`);
 
         await Promise.all([office.context().close(), carrier.context().close(), foreign.context().close()]);
 
         async function capture(page, name) {
+            if (finance && !/^(payment|closure)-/.test(name)) return;
             assert.ok(await page.evaluate(async () => {
                 await document.fonts.ready;
                 return document.documentElement.dir === 'rtl'
@@ -179,7 +205,7 @@ async function actor(fixture, role, viewport, errors) {
     const queuePath = '/api/insurer/claim-referrals';
     const collection = casePath + '/claims';
     const auth = { authLevel: 'Mfa', organizationName: role === 'broker' ? 'کارگزاری ساختگی' : 'بیمه‌گر ساختگی' };
-    const grant = { manage: true, submit: true, revise: true, replace: true, readFinance: true };
+    const grant = { manage: true, submit: true, revise: true, replace: true, readFinance: true, object: finance };
     const unavailable = { code: 'resource_unavailable' };
     const approvedReport = { versionNumber: 2, state: 'Approved', estimatedFinancialAmountRials: 120001,
         attachmentIds: [], attachmentVersions: [], createdAt: now, notes: 'برآورد ساختگی تأییدشده' };
@@ -262,7 +288,10 @@ async function actor(fixture, role, viewport, errors) {
             referral.counter++;
             return ok(row(referral), 'referral-' + referral.counter);
         }
+        if (role === 'broker' && path === '/api/claims/payment-discrepancies') return ok({ items: [] });
         if (role !== 'broker' || !path.startsWith(casePath)) return missing();
+        if (path === casePath + '/closure-readiness') return ok({ canClose: true, blockers: ['financial_discrepancy_open', 'claim_objection_pending'] });
+        if (path === casePath + '/closure-history') return ok({ items: [] });
         if (path === casePath) return ok({ caseId: fixture.caseId, state: 'Open', reviewReadiness: 'Ready',
             createdAt: now, accidentKind: 'SingleVehicle', lossKind: 'Financial', vehicles: [] }, 'case');
         if (path === casePath + '/assessment') return ok({ offers: [], assignments: [{
@@ -289,13 +318,37 @@ async function actor(fixture, role, viewport, errors) {
             if (action === 'referral-destination') return ok({ insurerOrganizationId: claim.insurerOrganizationId, availableInsurers: [insurer] }, tag);
             if (action === 'submission-readiness') return ok({ blockers: fixture.ready && claim.items.length && claim.policySlot
                 ? [] : ['coverage_evidence_unavailable', 'eligible_claim_items_unavailable'] }, tag);
-            if (action === 'financial-summary') return ok({ approvedAmountRials: null, paidAmountRials: '0' });
+            if (action === 'financial-summary') return ok(claim.state === 'Accepted' ? {
+                approvedAmountRials: '9007199254740993', paidAmountRials: '9007199254740993',
+                outstandingRials: '0', overpaymentRials: '0', balanceRials: '0',
+                settlement: { claimVersionNumber: 2, approvedAmountVersion: 1, blockers: ['financial_discrepancy_open', 'claim_objection_pending'] },
+                cancellationBlockers: ['claim_cancellation_financial_history'],
+            } : { approvedAmountRials: null, paidAmountRials: '0' }, tag);
+            if (action === 'payments') {
+                const row = { paymentId: fixture.fileId, state: 'Valid', versionNumber: 2, paymentDate: '2026-12-18', amountRials: '9007199254740993' };
+                if (path.endsWith('/history')) return ok({ items: [{ ...row, recordedAt: now, reason: 'اصلاح ساختگی' }] });
+                if (path.endsWith('/discrepancies')) return ok({ items: [{ discrepancyId: fixture.partyId,
+                    paymentVersionNumber: 2, reportedAt: now, reason: 'بررسی گیرنده', state: 'Open' }] });
+                return ok({ items: claim.state === 'Accepted' ? [row] : [] });
+            }
+            if (path.endsWith('/reviews')) return ok({ items: [] });
+            if (path.endsWith('/objections')) {
+                assert.equal(version, '2');
+                return ok({ items: [{ objectionId: fixture.partyId, claimVersionNumber: 2, state: 'PendingValidation',
+                    reason: 'اعتراض ساختگی', recordedAt: now }] });
+            }
             if (action === 'responses') return claim.responses.has(Number(version)) ? ok(claim.responses.get(Number(version))) : missing();
             if (action === 'history') return ok({ items: [], nextOffset: null });
             return missing();
         }
 
         assert.equal(request.headers()['if-match'], '"' + tag + '"');
+        if (path.endsWith('/responses/2/objections')) {
+            assert.equal(request.postDataJSON().reason, 'بررسی مجدد تصمیم');
+            claim.counter++;
+            return ok({ objectionId: randomUUID(), claimVersionNumber: 2, state: 'PendingValidation',
+                reason: request.postDataJSON().reason, recordedAt: now }, 'claim-' + claim.counter, 201);
+        }
         if (fixture.stale) {
             fixture.stale = false;
             claim.counter++;

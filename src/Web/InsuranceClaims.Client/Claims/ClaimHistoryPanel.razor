@@ -17,6 +17,11 @@
         <p>نسخه @PersianDigits.Of(outcome.ClaimVersionNumber) · @ClaimText.State(outcome.Outcome) · @PersianDate.Of(outcome.OccurredAt, Zone.Offset)</p>
         @if (outcome.Reason is { } reason) { <p class="assessment-notes">@reason</p> }
     }
+    @if (response is { } decision && Permissions is not null)
+    {
+        <Objections @key="decision.ClaimVersionNumber" CaseId="CaseId" RequestId="RequestId" Outcome="decision"
+                    Permissions="Permissions" Tag="@(CaseOpen ? Tag : null)" Changed="Changed" />
+    }
     @if (nextOffset is not null)
     {
         <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReadHistoryAsync">
@@ -36,6 +41,10 @@
 </section>
 
 @code {
+    [Parameter] public ClaimPermissions? Permissions { get; set; }
+    [Parameter] public string? Tag { get; set; }
+    [Parameter] public bool CaseOpen { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
     [Parameter, EditorRequired] public Guid CaseId { get; set; }
     [Parameter, EditorRequired] public Guid RequestId { get; set; }
     [Parameter, EditorRequired] public int Version { get; set; }
@@ -96,6 +105,8 @@
         "ClaimReferral.Revise" => "ایجاد نسخهٔ اصلاحی",
         "ClaimReplacement.Create" => "ایجاد درخواست جایگزین",
         "ClaimFinance.ApproveInitialAmount" => "ثبت مبلغ مصوب اولیه",
+        "ClaimDraft.Cancel" => "لغو پیش‌نویس",
+        "ClaimDisposition.Record" => "تعیین تکلیف درخواست",
         _ => code,
     };
 

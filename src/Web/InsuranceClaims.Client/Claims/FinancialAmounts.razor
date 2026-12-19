@@ -1,0 +1,11 @@
+<dl class="financial-amounts">
+    <div><dt>مبلغ مصوب بیمه‌گر</dt><dd>@FinancialText.Money(Summary.ApprovedAmountRials)</dd></div>
+    <div><dt>پرداخت‌های معتبر ثبت‌شده</dt><dd>@FinancialText.Money(Summary.PaidAmountRials)</dd></div>
+    <div><dt>ماندهٔ خالص</dt><dd>@FinancialText.Money(Summary.BalanceRials)</dd></div>
+    <div><dt>کسری پرداخت</dt><dd>@FinancialText.Money(Summary.OutstandingRials)</dd></div>
+    <div><dt>مازاد پرداخت</dt><dd>@FinancialText.Money(Summary.OverpaymentRials)</dd></div>
+</dl>
+
+@code {
+    [Parameter, EditorRequired] public FinancialSummary Summary { get; set; } = default!;
+}

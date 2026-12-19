@@ -6,13 +6,32 @@ using InsuranceClaims.Client.Cases;
 
 namespace InsuranceClaims.Client.Claims;
 
-public sealed record ClaimPermissions(bool Manage, bool Submit, bool Revise, bool Replace, bool ReadFinance);
+public sealed record ClaimPermissions(bool Manage, bool Submit, bool Revise, bool Replace, bool ReadFinance)
+{
+    public bool CancelDraft { get; init; }
+    public bool CancellationEvidenceConfigured { get; init; }
+    public bool Object { get; init; }
+    public bool ReviewObjection { get; init; }
+    public bool ObjectionEvidenceConfigured { get; init; }
+    public bool RecordDisposition { get; init; }
+    public bool DispositionEvidenceConfigured { get; init; }
+    public bool RecordPayment { get; init; }
+    public bool PaymentEvidenceConfigured { get; init; }
+    public bool ReportExternalPayment { get; init; }
+    public bool CorrectPayment { get; init; }
+    public bool VoidPayment { get; init; }
+    public bool PaymentChangeEvidenceConfigured { get; init; }
+    public bool ReportDiscrepancy { get; init; }
+    public bool ResolveDiscrepancy { get; init; }
+    public bool DiscrepancyEvidenceConfigured { get; init; }
+}
 public sealed record ClaimSummary(Guid RequestId, string State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int? VersionNumber);
 public sealed record ClaimList([property: JsonRequired] IReadOnlyList<ClaimSummary> Items, ClaimPermissions? Permissions);
 public sealed record PolicySlot(string Side, string Coverage);
 public sealed record ClaimDetail(Guid CaseId, Guid RequestId, string State, int VersionNumber, string? ClaimKind,
     Guid? RecipientPartyId, Guid? AssessmentAssignmentId, int? AssessmentReportVersion, Guid? InsurerOrganizationId,
-    PolicySlot? PolicySlot, string? RevisionReason, Guid? ReplacesRequestId, string? ReplacementReason);
+    PolicySlot? PolicySlot, string? RevisionReason, Guid? ReplacesRequestId, string? ReplacementReason,
+    string? CancellationReason = null);
 public sealed record ClaimInput(string? ClaimKind, Guid? RecipientPartyId, Guid? AssessmentAssignmentId, int? AssessmentReportVersion);
 public sealed record ClaimItem(Guid? ItemId, string Description, Guid? AffectedPartyId);
 public sealed record ClaimItems([property: JsonRequired] IReadOnlyList<ClaimItem> Items);
@@ -21,7 +40,6 @@ public sealed record ClaimDestination(Guid? InsurerOrganizationId, [property: Js
 public sealed record ClaimReadiness([property: JsonRequired] IReadOnlyList<string> Blockers);
 public sealed record ClaimActivity(string ActionCode, DateTimeOffset OccurredAt, string? ResourceVersion);
 public sealed record ClaimOutcome(int ClaimVersionNumber, string Outcome, string? Reason, DateTimeOffset OccurredAt);
-public sealed record ClaimFinancialAmounts(string? ApprovedAmountRials, string PaidAmountRials);
 public sealed record ReferralRow(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string? State);
 public sealed record ReferralPermissions(bool StartReview, bool Respond, bool ApproveInitialAmount, bool AmountEvidenceConfigured);
 public sealed record ReferralEvent(string Outcome, string? Reason, DateTimeOffset OccurredAt);
@@ -32,7 +50,7 @@ public sealed record ReferralDetail(Guid ReferralId, int ClaimVersionNumber, Dat
 public sealed record AmountInput(int ClaimVersionNumber, string AmountRials, Guid EvidenceDocumentId, Guid EvidenceVersionId);
 public sealed record ApprovedAmount(string AmountRials);
 
-public sealed class ClaimApi(HttpClient http, AuthApi auth)
+public sealed partial class ClaimApi(HttpClient http, AuthApi auth)
 {
     public Task<CaseResult<ClaimList>> ListAsync(Guid caseId, CancellationToken token) =>
         GetAsync<ClaimList>(Path(caseId), token);
@@ -58,8 +76,8 @@ public sealed class ClaimApi(HttpClient http, AuthApi auth)
     public Task<CaseResult<ClaimOutcome>> OutcomeAsync(Guid caseId, Guid id, int version, CancellationToken token) =>
         GetAsync<ClaimOutcome>(Path(caseId, id) + $"/responses/{version}", token);
 
-    public Task<CaseResult<ClaimFinancialAmounts>> AmountsAsync(Guid caseId, Guid id, CancellationToken token) =>
-        GetAsync<ClaimFinancialAmounts>(Path(caseId, id) + "/financial-summary", token);
+    public Task<CaseResult<FinancialSummary>> AmountsAsync(Guid caseId, Guid id, CancellationToken token) =>
+        GetAsync<FinancialSummary>(Path(caseId, id) + "/financial-summary", token);
 
     public Task<CaseResult<ClaimDetail>> SaveAsync(Guid caseId, Guid id, ClaimInput input, string tag, CancellationToken token) =>
         ChangeAsync<ClaimDetail>(HttpMethod.Put, Path(caseId, id), input, tag, token);
@@ -128,6 +146,10 @@ public sealed class ClaimApi(HttpClient http, AuthApi auth)
         {
             using JsonContent? content = body is null ? null : JsonContent.Create(body);
             using HttpResponseMessage answer = await auth.SendProtectedAsync(method, path, content, headers.Apply, token);
+            if (status == HttpStatusCode.NoContent && answer.StatusCode == status)
+            {
+                return new CaseResult<T>(default, Status: answer.StatusCode);
+            }
             return await CaseApi.ReadAsync<T>(answer, status, token);
         }
         catch (Exception error) when (AuthApi.IsTransportFailure(error, token))

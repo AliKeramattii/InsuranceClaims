@@ -4,6 +4,7 @@ using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Case.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -94,7 +95,7 @@ internal static partial class CaseEndpoints
 
     private static async Task<IResult> GetClosureReadinessAsync(Guid caseId, HttpContext http, CaseDbContext database, ICaseDirectory cases,
         IEnumerable<ICaseClosureCheck> checks, ICurrentTenant tenant, IDisclosureAudit audit,
-        CancellationToken cancellationToken)
+        IAuthorizationService authorization, CancellationToken cancellationToken)
     {
         List<string> blockers = [];
         await using (var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken))
@@ -127,8 +128,53 @@ internal static partial class CaseEndpoints
             AuditKind = "SensitiveAccess",
         }, cancellationToken);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { blockers });
+        async Task<bool> AllowsAsync(TenantOperation operation) =>
+            (await authorization.AuthorizeAsync(http.User, http, new TenantPermissionRequirement(operation))).Succeeded;
+
+        return Results.Ok(new
+        {
+            blockers,
+            canClose = await AllowsAsync(TenantOperations.CloseCases),
+            canReopen = await AllowsAsync(TenantOperations.ReopenCases),
+        });
     }
+
+    private static async Task<IResult> GetClosureHistoryAsync(Guid caseId, int? offset, int? limit, HttpContext http,
+        CaseDbContext database, ICaseDirectory cases, ICurrentTenant tenant, IDisclosureAudit audit, CancellationToken token)
+    {
+        Dictionary<string, string[]> errors = [];
+        ValidatePage(offset, limit, errors);
+        if (errors.Count > 0) return ApiProblem.InvalidFields(errors);
+
+        List<CaseHistory> events;
+        int start = offset ?? 0;
+        int size = limit ?? ListLimit;
+        await using (var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, token))
+        {
+            if (await cases.LockAsync(caseId, transaction.GetDbTransaction(), token) is null) return Unavailable();
+            events = await database.CaseHistory.AsNoTracking()
+                .Where(x => x.CaseId == caseId && (x.ChangeKind == "CaseClosed" || x.ChangeKind == "CaseReopened"))
+                .OrderByDescending(x => x.OccurredAt).ThenBy(x => x.ChangeId)
+                .Skip(start).Take(size + 1).ToListAsync(token);
+            await transaction.CommitAsync(token);
+        }
+
+        var items = events.Take(size).Select(x => new
+        {
+            x.ChangeId, x.ChangeKind, x.DecisionReason, x.ActorAccountId, x.OccurredAt,
+            snapshot = x.ChangeKind == "CaseClosed" && x.BeforeAfterFacts is { } json
+                ? JsonSerializer.Deserialize<ClosureSnapshot>(json)
+                : null,
+        }).ToArray();
+        TenantContext actor = Required(tenant);
+        await audit.RecordDisclosureAsync(new AuditEffect("Case.ReadClosureHistory", actor.AccountId,
+            actor.TenantId, actor.OrganizationId, ResourceKind, caseId) { AuditKind = "SensitiveAccess" }, token);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { items, nextOffset = events.Count > size ? (int?)checked(start + size) : null });
+    }
+
+    private sealed record ClosureSnapshot(Guid EvidenceDocumentId, Guid EvidenceVersionId, string CaseVersion,
+        IReadOnlyList<CaseClosureClaimVersion> Claims, IReadOnlyList<CaseClosurePaymentVersion> Payments);
 }
 
 internal sealed record CloseCaseInput(string? Reason, Guid EvidenceDocumentId, Guid EvidenceVersionId);

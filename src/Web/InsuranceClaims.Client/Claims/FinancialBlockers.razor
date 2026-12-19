@@ -1,0 +1,21 @@
+@if (Blockers is null)
+{
+    <p>وضعیت موانع در دسترس نیست.</p>
+}
+else if (Blockers.Count == 0)
+{
+    <StatusBadge Tone="success" Text="سرور مانعی گزارش نکرده است" />
+}
+else
+{
+    <ul class="financial-blockers">
+        @foreach (string blocker in Blockers)
+        {
+            <li>@FinancialText.Blocker(blocker)</li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<string>? Blockers { get; set; }
+}

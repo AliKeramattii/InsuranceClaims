@@ -1,0 +1,162 @@
+@using System.Net
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Forms
+@implements IDisposable
+@inject ClaimApi Api
+@inject AttachmentApi Attachments
+@inject SessionAuthenticationStateProvider Session
+
+<UiDialog Id="@dialogId" Trigger="@Command.Title" Title="@Command.Title">
+    <ProblemAlert Error="error" Message="@FinancialText.Explain(error?.Code)" />
+    <fieldset class="form form-wide" disabled="@(busy || retryOnly || stale)">
+        @if (Command.Reason)
+        {
+            <label class="field"><span>دلیل اقدام</span>
+                <input class="input" maxlength="500" @bind="reason" @bind:event="oninput" />
+            </label>
+        }
+        @if (Command.Amount)
+        {
+            <label class="field"><span>مبلغ به ریال</span>
+                <input class="input" dir="ltr" inputmode="numeric" maxlength="19" @bind="amount" @bind:event="oninput" />
+            </label>
+            <label class="field"><span>تاریخ پرداخت (جلالی، سال/ماه/روز)</span>
+                <input class="input" dir="ltr" maxlength="10" @bind="date" @bind:event="oninput" />
+            </label>
+        }
+        @if (Command.Evidence != EvidenceUse.None)
+        {
+            <p class="field-hint">نسخهٔ قابل دسترس پس از بررسی فایل انتخاب می‌شود. اعتبار شاهد برای همین اقدام در سرور بررسی می‌شود.</p>
+            <button type="button" class="button button-secondary" @onclick="ReadFilesAsync">بازخوانی مدارک پرونده</button>
+            <label class="field"><span>نسخهٔ مدرک @(Command.Evidence == EvidenceUse.Required ? " (الزامی)" : " (اختیاری)")</span>
+                <select class="input" @bind="selectedVersion">
+                    <option value="">انتخاب نشده</option>
+                    @foreach (AttachmentItem file in files.Where(IsSelectable))
+                    {
+                        <option value="@file.VersionId">@file.FileName · @file.VersionId</option>
+                    }
+                </select>
+            </label>
+            <FileUploadField @key="uploadRevision" Id="@(dialogId + "-file")" Label="بارگذاری مدرک خصوصی"
+                             Accept="application/pdf,image/jpeg,image/png" Changed="UploadAsync" Disabled="@busy" />
+            @if (uploadNotice is not null) { <p role="status">@uploadNotice</p> }
+        }
+    </fieldset>
+    @if (stale) { <p role="alert">نسخه تغییر کرد. پیش از تصمیم دوباره، اطلاعات را بازخوانی کنید.</p> }
+    @if (retryOnly)
+    {
+        <p role="status">نتیجهٔ ارسال مشخص نیست. تکرار همین فرمان با همان شناسهٔ ثبت انجام می‌شود.</p>
+    }
+    @if (Command.Fresh is { } fresh)
+    {
+        <FreshMfaForm Action="fresh" SubmitLabel="تأیید و ثبت" Confirmed="SendAsync" Disabled="@(!Valid || busy || stale)" />
+    }
+    else
+    {
+        <button type="button" class="button" disabled="@(!Valid || busy || stale)" @onclick="() => SendAsync(null)">تأیید و ثبت</button>
+    }
+</UiDialog>
+
+@code {
+    [Parameter, EditorRequired] public Guid CaseId { get; set; }
+    [Parameter, EditorRequired] public FinancialCommand Command { get; set; } = default!;
+    [Parameter] public EventCallback Completed { get; set; }
+
+    private readonly string dialogId = $"financial-action-{Guid.NewGuid():N}";
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<AttachmentItem> files = [];
+    private string reason = "", amount = "", date = "", selectedVersion = "";
+    private string? key, serializedInput, uploadNotice;
+    private ApiError? error;
+    private bool busy, stale, retryOnly;
+    private int uploadRevision;
+
+    private AttachmentItem? Selected => files.FirstOrDefault(x => x.VersionId?.ToString() == selectedVersion && IsSelectable(x));
+    private string Rials => PersianDigits.ToAscii(amount.Trim());
+    private bool Valid => (!Command.Reason || ClaimText.ValidReason(reason))
+        && (!Command.Amount || (ClaimText.ValidRials(Rials) && Rials.Any(c => c != '0') && PersianDate.TryParse(date, out _)))
+        && (Command.Evidence != EvidenceUse.Required || Selected is not null);
+
+    private static bool IsSelectable(AttachmentItem file) => file.State == "Available" && file.VersionId is { } version && version != Guid.Empty;
+
+    private async Task ReadFilesAsync()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Attachments.ListAsync(CaseId, lifetime.Token);
+            files = result.Value ?? [];
+            error = result.Error;
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        uploadNotice = null;
+        try
+        {
+            IBrowserFile file = args.File;
+            if (file.Size is <= 0 or > AttachmentApi.MaximumBytes)
+            {
+                uploadNotice = "اندازهٔ فایل باید بیشتر از صفر و حداکثر ۱۰ مگابایت باشد.";
+                return;
+            }
+            await using Stream data = file.OpenReadStream(AttachmentApi.MaximumBytes, lifetime.Token);
+            var result = await Attachments.UploadAsync(CaseId, file.Name, file.ContentType, data, lifetime.Token);
+            error = result.Error;
+            if (result.Value is { } added)
+            {
+                files = [added, .. files.Where(x => x.AttachmentId != added.AttachmentId)];
+                selectedVersion = IsSelectable(added) ? added.VersionId!.Value.ToString() : "";
+                uploadNotice = IsSelectable(added) ? "نسخهٔ فایل به فهرست اضافه شد." : "فایل تا پایان بررسی در قرنطینه است.";
+            }
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (IOException) { error = new ApiError(ApiError.Network); }
+        finally { uploadRevision++; busy = false; }
+    }
+
+    private async Task SendAsync(string? code)
+    {
+        if (busy || stale || !Valid || (Command.Fresh is not null && code is null)) return;
+        busy = true;
+        error = null;
+        try
+        {
+            PersianDate.TryParse(date, out DateOnly paymentDate);
+            var selected = Selected;
+            object payload = Command.BuildInput(new(reason.Trim(), Rials, paymentDate, selected?.AttachmentId, selected?.VersionId));
+            if (Command.Idempotent)
+            {
+                string json = JsonSerializer.Serialize(payload);
+                if (json != serializedInput)
+                {
+                    serializedInput = json;
+                    key = Guid.NewGuid().ToString("N");
+                }
+            }
+            var result = await Api.FinancialCommandAsync(Command, payload, key, code, lifetime.Token);
+            error = result.Error;
+            retryOnly = Command.Idempotent && (retryOnly || result.Error?.Code == ApiError.Network);
+            stale = result.Status == HttpStatusCode.PreconditionFailed;
+            if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+            if (result.Status == Command.ExpectedStatus && result.Error is null)
+            {
+                await Completed.InvokeAsync();
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

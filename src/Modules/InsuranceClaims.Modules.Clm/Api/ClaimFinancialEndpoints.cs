@@ -36,7 +36,17 @@ internal static partial class ClaimDraftEndpoints
             {
                 readiness = readiness with { Blockers = [.. readiness.Blockers, "claim_disposition_evidence_unavailable"] };
             }
-            summary = ClaimFinancialSummary.FromTotals(facts.Approval?.AmountRials, facts.Paid) with { Settlement = readiness };
+            IReadOnlyList<string> cancellation = await CancellationBlockersAsync(database, claim, facts, cancellationToken);
+            if (http.RequestServices.GetService<IClaimDispositionEvidence>() is null)
+            {
+                cancellation = [.. cancellation, "claim_disposition_evidence_unavailable"];
+            }
+            summary = ClaimFinancialSummary.FromTotals(facts.Approval?.AmountRials, facts.Paid) with
+            {
+                Settlement = readiness,
+                CancellationBlockers = cancellation,
+            };
+            SetETag(http, VersionOf(claim));
             await transaction.CommitAsync(cancellationToken);
         }
 
@@ -117,6 +127,7 @@ internal sealed record ClaimFinancialSummary(string? ApprovedAmountRials, string
     string? BalanceRials, string? OutstandingRials, string? OverpaymentRials)
 {
     public ClaimSettlementReadiness? Settlement { get; init; }
+    public IReadOnlyList<string>? CancellationBlockers { get; init; }
 
     internal static ClaimFinancialSummary FromTotals(decimal? approved, decimal paid)
     {

@@ -123,6 +123,7 @@ try {
     if ($Claims) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlClaimDraftTests',
             '--filter-class', 'InsuranceClaims.Integration.Tests.SqlClaimReviewCycleTests',
+            '--filter-class', 'InsuranceClaims.Integration.Tests.SqlCaseReopenTests',
             '--filter-class', 'InsuranceClaims.Integration.Tests.SqlOrganizationRelationshipTests', '--output', 'Detailed')
     }
     if ($BrowserAssessments) {
