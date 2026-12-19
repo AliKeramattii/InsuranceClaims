@@ -1,0 +1,91 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Globalization
+@inject TimeZoneService Zone
+
+<section class="portal-card">
+    <h2>آماده‌سازی اطلاعات حادثه</h2>
+    <p>کارگزاری این سایت · @Brand.ProductName</p>
+    <p class="portal-note">ثبت شخصی هنوز فعال نیست. اطلاعات فقط تا خروج از این فرم در مرورگر می‌مانند. هیچ مدرک یا اطلاعاتی ارسال نمی‌شود.</p>
+    @if (!review)
+    {
+        <form class="form" @onsubmit="Review" @onsubmit:preventDefault>
+            <div class="portal-grid">
+                <label class="field">نقش شما
+                    <select class="input" required @bind="side"><option value="">انتخاب کنید</option><option>زیان‌دیده</option><option>زیان‌زننده</option></select>
+                </label>
+                <label class="field">نوع خسارت
+                    <select class="input" required @bind="loss">
+                        <option value="">انتخاب کنید</option>
+                        @foreach (var code in new[] { "Financial", "Bodily", "Both" }) { <option value="@(code)">@CaseLabels.Loss(code)</option> }
+                    </select>
+                </label>
+                <label class="field">نوع حادثه
+                    <select class="input" required @bind="kind">
+                        <option value="">انتخاب کنید</option>
+                        @foreach (var code in new[] { "TwoVehicle", "SingleVehicle", "Pedestrian", "FixedObject", "ThirdPartyProperty" }) { <option value="@(code)">@CaseLabels.Accident(code)</option> }
+                    </select>
+                </label>
+                <label class="field">تاریخ و ساعت حادثه به وقت ایران
+                    <input class="input" dir="ltr" required placeholder="۱۴۰۵/۰۸/۲۱ ۱۲:۳۰" @bind="when" />
+                </label>
+                <label class="field">نام طرف حادثه (اختیاری)<input class="input" autocomplete="off" @bind="participant" /></label>
+                <label class="field">مدل خودرو<input class="input" maxlength="100" required @bind="vehicle" /></label>
+                @if (kind == "TwoVehicle")
+                {
+                    <label class="field">مدل خودروی دوم<input class="input" maxlength="100" required @bind="second" /></label>
+                }
+                <label class="field">بیمه‌گر و شمارهٔ بیمه‌نامه (اختیاری)<input class="input" autocomplete="off" @bind="policy" /></label>
+            </div>
+            <label class="field">نشانی محل حادثه<textarea class="input" maxlength="1000" required @bind="address"></textarea></label>
+            <label class="field">عکس و مدرک (اختیاری، فقط مرور نام فایل‌ها)
+                <InputFile multiple accept="image/png,image/jpeg,application/pdf" OnChange="Choose" />
+            </label>
+            @foreach (var name in files) { <bdi>@name</bdi> }
+            @if (error is not null) { <p role="alert">@error</p> }
+            <button class="button" type="submit">مرور اطلاعات</button>
+        </form>
+    }
+    else
+    {
+        <h3>مرور پیش از ثبت</h3>
+        <p>@side · @participant</p>
+        <p>@CaseLabels.Accident(kind) · @CaseLabels.Loss(loss) · <bdi>@PersianDigits.Of(when)</bdi></p>
+        <p>@address</p>
+        <p>خودرو @vehicle @(kind == "TwoVehicle" ? "و " + second : "")</p>
+        @if (policy.Length > 0) { <p>بیمه‌نامه @policy</p> }
+        @foreach (var name in files) { <bdi>@name</bdi> }
+        <div class="toolbar">
+            <button class="button button-secondary" @onclick="() => review = false">ویرایش</button>
+            <button class="button" disabled>ثبت نهایی در دسترس نیست</button>
+        </div>
+        <p>پرونده‌ای ایجاد نشده و کد پیگیری صادر نشده است.</p>
+    }
+</section>
+
+@code {
+    [CascadingParameter] public BrandSettings Brand { get; set; } = default!;
+    private string side = "", loss = "", kind = "", when = "", participant = "", vehicle = "", second = "", policy = "", address = "";
+    private string? error;
+    private string[] files = [];
+    private bool review;
+
+    private void Choose(InputFileChangeEventArgs e) =>
+        files = e.GetMultipleFiles(e.FileCount).Select(file => file.Name).ToArray();
+
+    private void Review()
+    {
+        var parts = PersianDigits.ToAscii(when).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2 || !PersianDate.TryParse(parts[0], out var date) ||
+            !TimeOnly.TryParseExact(parts[1], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ||
+            date.ToDateTime(time) > DateTimeOffset.UtcNow.ToOffset(Zone.Offset).DateTime)
+            error = "تاریخ شمسی و ساعت معتبر وارد کنید. زمان حادثه نمی‌تواند در آینده باشد.";
+        else if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(vehicle) ||
+            kind == "TwoVehicle" && string.IsNullOrWhiteSpace(second))
+            error = "نشانی و مدل خودروهای درگیر را کامل کنید.";
+        else
+        {
+            error = null;
+            review = true;
+        }
+    }
+}

@@ -1,0 +1,125 @@
+@implements IDisposable
+@using InsuranceClaims.Client.Claims
+@inject PortalApi Api
+@inject InsuranceClaims.Client.Admin.AdminApi Access
+
+<HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
+<section class="portal" aria-label="عملیات مجاز">
+    @if (loading) { <p role="status">@UiText.Loading</p> }
+    else
+    {
+        @if (Dashboard)
+        {
+            <div class="toolbar">
+                @foreach (var link in links)
+                {
+                    <a class="button button-secondary" href="@link.Address">@link.Text</a>
+                    @if (link.Address == "cases")
+                    {
+                        <a class="button button-secondary" href="cases/review">صف بررسی اولیه</a>
+                    }
+                }
+                @if (unread is int count)
+                {
+                    <a class="button" href="notifications">اعلان‌ها · @PersianDigits.Of(count) خوانده‌نشده</a>
+                }
+            </div>
+            @if (links.Length == 0 && allowed.Length == 0 && unread is null)
+            {
+                <p role="status">صف یا گزارشی برای این نشست در دسترس نیست.</p>
+            }
+            <div class="portal-grid">
+                @foreach (var (definition, data) in allowed)
+                {
+                    <a class="portal-card metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">
+                        <span>@definition.Label</span>
+                        <strong>@PersianDigits.Of(data.Total.ToString())</strong>
+                        @if (data.ValidAmountRials is string amount) { <span>پرداخت معتبر @FinancialText.Money(amount)</span> }
+                        @foreach (var group in data.Counts)
+                        {
+                            <small>@definition.State(group.State) · @PersianDigits.Of(group.Count.ToString())</small>
+                        }
+                        <span>مشاهدهٔ گزارش ←</span>
+                    </a>
+                }
+            </div>
+        }
+        else if (allowed.Length > 0)
+        {
+            <div class="toolbar">
+                @foreach (var pair in allowed)
+                {
+                    var definition = pair.Definition;
+                    <button class="button" aria-pressed="@(selected == definition ? "true" : "false")" data-report="@definition.Path"
+                            @onclick="() => selected = definition">@definition.Label</button>
+                }
+            </div>
+            @if (selected is not null)
+            {
+                <ReportResults @key="selected" Definition="selected" />
+            }
+            else
+            {
+                <p role="alert">گزارش درخواستی در دسترس نیست. از گزارش‌های مجاز انتخاب کنید.</p>
+            }
+        }
+        else if (legacyCases)
+        {
+            <CaseCounts WithTable="true" />
+        }
+        else { <p role="status">گزارشی در دسترس این نشست نیست.</p> }
+        @if (failed)
+        {
+            <p role="alert">دریافت بخشی از گزارش‌ها ممکن نشد.</p>
+            <button class="button button-secondary" @onclick="DiscoverAsync">بازخوانی گزارش‌ها</button>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public bool Dashboard { get; set; }
+    [Parameter] public string? View { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private bool loading, failed, legacyCases;
+    private int? unread;
+    private ReportDefinition? selected;
+    private (ReportDefinition Definition, OperationalReport Data)[] allowed = [];
+    private (string Address, string Text)[] links = [];
+    private static readonly (string Check, string Address, string Text)[] Queues =
+    [
+        ("api/platform/organizations", "platform", "ادارهٔ پلتفرم"),
+        ("api/members?pageSize=1", "members", "اعضای کارگزاری"),
+        ("api/insurer/members?pageSize=1", "insurer/members", "اعضای بیمه‌گر"),
+        ("api/cases?limit=1", "cases", "پرونده‌ها"),
+        ("api/assignments/mine?limit=1", "assessments", "صف ارزیابی"),
+        ("api/insurer/claim-referrals?limit=1", "insurer/claim-referrals", "صف ارجاع بیمه‌گر")
+    ];
+
+    protected override Task OnInitializedAsync() => DiscoverAsync();
+
+    private async Task DiscoverAsync()
+    {
+        loading = true;
+        var token = lifetime.Token;
+        // Session has no role list. Each report has its own server-side policy.
+        var reports = await Task.WhenAll(ReportDefinition.All.Select(async definition =>
+            (definition, result: await Api.ReadAsync<OperationalReport>(definition.Path + "?limit=1", token))));
+        failed = reports.Any(r => (int)r.result.Status >= 500);
+        allowed = reports.Where(r => r.result.Value is not null).Select(r => (r.definition, r.result.Value!)).ToArray();
+        if (Dashboard)
+        {
+            var checks = await Task.WhenAll(Queues.Select(async q => (q, visible: await Access.CanReadAsync(q.Check, token))));
+            links = checks.Where(x => x.visible).Select(x => (x.q.Address, x.q.Text)).ToArray();
+            unread = (await Api.ReadAsync<Unread>("api/notifications/unread-count", token)).Value?.UnreadCount;
+        }
+        else
+        {
+            selected = View is null ? allowed.FirstOrDefault().Definition
+                : allowed.Select(p => p.Definition).FirstOrDefault(x => x.Scope + x.Kind == View);
+            legacyCases = View is null && selected is null && await Access.CanReadAsync("api/cases?limit=1", token);
+        }
+        loading = false;
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

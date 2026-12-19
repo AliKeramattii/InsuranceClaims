@@ -1,5 +1,39 @@
 # Frontend handoff — علی
 
+## FE-07 · ۲۰۲۶-۱۲-۲۰
+
+- پذیرش مالک برای دامنهٔ پیاده‌شدهٔ FE-06 روی `6735461dfa5745b6e38b77d9fee412c90ce23057` ثبت شد. آزمون SQL مربوط به Claims، مالی و خاتمه ۱۴ PASS و مرورگر FE-06 بدون SQL دو PASS، مجموع ۱۶ PASS، صفر FAIL و صفر SKIP. این شواهد از مالک است و گیت‌های تخصصی را نمی‌بندد.
+- بر همین مبنا، auth 0.12.0 و cases 0.12.0 برای ورود و خروج برنددار، پیگیری Grant مستقیم، تأیید و لغو با احراز تازه و پاسخ مدرک با ETag متصل شدند. notifications 0.1.0 صندوق شخصی و کارگزاری و reporting 0.2.0 گزارش‌های مجاز و داشبورد عملیاتی را تأمین می‌کنند. نشست نقش اعلام نمی‌کند. رابط از پاسخ مجاز هر مسیر استفاده می‌کند. سقف ۱۰۰ درخواست یا خطای مالی مانع نمایش جمع FE-06 است.
+- بازیابی قفل‌شده با ممیزی فعال پس از دریافت تازهٔ دادهٔ NuGet و ساخت Release با صفر خطا و هشدار موفق بودند. ۱۶۹ Client، ۴۳ معماری، ۳۶ یکپارچگی بدون SQL و ۲ مرورگر، مجموع ۲۵۰ PASS و صفر FAIL و SKIP. مرورگر روی Host واقعی و API مصنوعی، ریشه و پیشوند، چهار اندازه، OTP، بازگشت به دامنهٔ اختصاصی، قرنطینه، قطع دسترسی، اعلان، مرور محلی و گزارش را بررسی کرد. [۲۴ تصویر نماینده](../screenshots/fe-07) · [دارایی‌ها](../FRONTEND_ASSETS.md)
+- اجرای SQL این برش پیش از اتصال به دلیل حساب جاری متوقف شد. برای FE-08 کار مستقل قابل شروع است. ثبت شخصی فقط آماده‌سازی محلی است. نمایندگی، دریافت فایل شخصی، افشای جزئیات، مقصد اعلان، نگاشت واقعی، کاتالوگ، نشان، خروجی و پذیرش مقصد در [پرسش‌نامه و دفتر تصمیم‌ها](../V1_OWNER_DECISIONS.md) بازند. هیچ پیامک واقعی ارسال نشد.
+
+### بازآزمایی FE-07
+
+در PowerShell از ریشهٔ پروژه، با Chrome و Playwright نصب‌شده، SHA شاخه و آزمون‌های بدون SQL را بررسی کنید.
+
+```powershell
+Set-Location 'C:\Projects\InsuranceClaims'
+git -c safe.directory=C:/Projects/InsuranceClaims rev-parse HEAD
+git -c safe.directory=C:/Projects/InsuranceClaims ls-remote origin refs/heads/dev/atefeh-backend-continuation
+dotnet restore InsuranceClaims.slnx --locked-mode --force --no-http-cache -p:NuGetAudit=true
+dotnet build InsuranceClaims.slnx -c Release --no-restore
+dotnet test --project tests/InsuranceClaims.Client.Tests -c Release --no-build --no-restore
+dotnet test --project tests/InsuranceClaims.Architecture.Tests -c Release --no-build --no-restore
+dotnet test --project tests/InsuranceClaims.Integration.Tests -c Release --no-build --no-restore -- --filter-class InsuranceClaims.Integration.Tests.PersonalCaseQueryTests --filter-class InsuranceClaims.Integration.Tests.PersonalDocumentResponseQueryTests --filter-class InsuranceClaims.Integration.Tests.InAppNotificationTests --filter-class InsuranceClaims.Integration.Tests.NotificationTests --filter-class InsuranceClaims.Integration.Tests.OptionalFeatureTests --filter-class InsuranceClaims.Integration.Tests.OperationalReportQueryTests
+$env:IC_TEST_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:IC_FE07_SCREENSHOTS = Join-Path (Get-Location) 'artifacts\fe-07\screenshots'
+dotnet test --project tests/InsuranceClaims.Integration.Tests -c Release --no-build --no-restore -- --filter-method '*BrowserExercisesPortalWithoutSql*'
+```
+
+برای پایگاه مستقل `InsuranceClaims_Test` در ترمینال حساب `IC_Developer` به‌ترتیب اجرا شود. Portal شامل ورود شخصی، پیوند مستقیم، پاسخ، قطع دسترسی، اعلان و جداسازی Tenant است. Claims گزارش پرداخت و ارجاع را نیز پوشش می‌دهد.
+
+```powershell
+Set-Location 'C:\Projects\InsuranceClaims'
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Portal
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -FeatureFlags
+.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet' -Claims
+```
+
 ## FE-06 · مالی، اعتراض و خاتمه
 
 - مبنای FE-05 و پاسخ زندهٔ origin روی شاخهٔ dev/atefeh-backend-continuation برابر `4e7a4950ed6b3b39aba9fbf246093ae9df31af5e` بود. دامنهٔ پیاده‌شده پذیرفته شد. مالک روی فضای کار پیش از کامیت SQL Claims برابر ۱۰ و مرورگر بدون SQL برابر ۲ PASS، هر دو صفر FAIL و SKIP گزارش کرد. SHA در خروجی این اجراها ثبت نشده بود.

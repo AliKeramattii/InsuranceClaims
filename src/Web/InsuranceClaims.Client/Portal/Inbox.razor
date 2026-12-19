@@ -1,0 +1,98 @@
+@implements IDisposable
+@inject PortalApi Api
+@inject TimeZoneService Zone
+
+<section class="portal" aria-label="صندوق اعلان‌ها">
+    <div class="toolbar">
+        <h2>صندوق اعلان‌ها @if (count is int n) { <span>· @PersianDigits.Of(n) خوانده‌نشده</span> }</h2>
+        <label><input type="checkbox" disabled="@busy" @bind="unreadOnly" @bind:after="FirstAsync" /> فقط خوانده‌نشده‌ها</label>
+        <button class="button button-secondary" disabled="@busy" @onclick="FirstAsync">بازخوانی</button>
+    </div>
+    <ProblemAlert Error="error" />
+    @if (busy) { <p role="status">@UiText.Loading</p> }
+    @if (page is { } data)
+    {
+        <p>تعداد نتایج @PersianDigits.Of(data.Total)</p>
+        @if (data.Items.Length == 0) { <p role="status">اعلانی برای نمایش وجود ندارد.</p> }
+        @foreach (var row in data.Items)
+        {
+            <article class="portal-card" data-notice="@row.NotificationId" data-unread="@(row.ReadAt is null ? "yes" : "no")">
+                <strong>@(row.ReadAt is null ? "خوانده‌نشده" : "خوانده‌شده")</strong>
+                <span>@PersianDate.Of(row.CreatedAt, Zone.Offset)</span>
+                <p>یک اعلان جدید در حساب کاربری شما ثبت شده است.</p>
+                @if (row.ReadAt is { } read)
+                {
+                    <small>زمان مشاهده @PersianDate.Of(read, Zone.Offset)</small>
+                }
+                else
+                {
+                    <button class="button" disabled="@busy" @onclick="() => MarkAsync(row.NotificationId)">علامت‌گذاری به‌عنوان خوانده‌شده</button>
+                }
+            </article>
+        }
+        <Pagination Label="اعلان‌ها" Page="@number" HasNext="@(number * Limit < data.Total)" Busy="@busy"
+                    Position="@PersianDigits.Of(number)" PageChanged="LoadAsync" />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+    [Parameter] public EventCallback Expired { get; set; }
+    [Parameter] public EventCallback<int?> CountChanged { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private const int Limit = 10;
+    private bool busy, unreadOnly;
+    private int number;
+    private int? count;
+    private InboxPage? page;
+    private ApiError? error;
+
+    protected override Task OnInitializedAsync() => FirstAsync();
+    private Task FirstAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int target)
+    {
+        busy = true;
+        error = null;
+        page = null;
+        count = null;
+        number = target;
+        var token = lifetime.Token;
+        var list = Api.ReadAsync<InboxPage>($"{Path}?offset={(target-1)*Limit}&limit={Limit}&unreadOnly={(unreadOnly ? "true" : "false")}", token);
+        var unread = Api.ReadAsync<Unread>(Path + "/unread-count", token);
+        await Task.WhenAll(list, unread);
+        if (token.IsCancellationRequested) return;
+        var result = await list;
+        var badge = await unread;
+        busy = false;
+        if (result.Status == System.Net.HttpStatusCode.Unauthorized || badge.Status == System.Net.HttpStatusCode.Unauthorized)
+        {
+            await Expired.InvokeAsync();
+            return;
+        }
+        error = result.Error ?? badge.Error;
+        page = result.Value;
+        count = badge.Value?.UnreadCount;
+        await CountChanged.InvokeAsync(count);
+    }
+
+    private async Task MarkAsync(Guid id)
+    {
+        if (busy) return;
+        busy = true;
+        var result = await Api.MarkAsync(Path, id, lifetime.Token);
+        if (lifetime.IsCancellationRequested) return;
+        if (result.Value) await LoadAsync(unreadOnly && page?.Items.Length == 1 ? Math.Max(1, number - 1) : number);
+        else
+        {
+            busy = false;
+            page = null;
+            count = null;
+            error = result.Error;
+            await CountChanged.InvokeAsync(null);
+            if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Expired.InvokeAsync();
+        }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

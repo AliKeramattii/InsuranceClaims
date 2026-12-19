@@ -6,7 +6,14 @@
     @if (canReadCases)
     {
         <NavLink class="nav-link" href="cases"><Icon Name="IconName.Folder" />@UiText.NavCases</NavLink>
+    }
+    @if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is "Password" or "Mfa")
+    {
         <NavLink class="nav-link" href="reports"><Icon Name="IconName.Chart" />@UiText.NavReports</NavLink>
+        @if (canReadInbox)
+        {
+            <NavLink class="nav-link" href="notifications"><Icon Name="IconName.Bell" />اعلان‌ها</NavLink>
+        }
     }
     @if (canReadMembers)
     {
@@ -32,6 +39,7 @@
     private bool canReadMembers;
     private bool canReadAssignments;
     private bool canReadReferrals;
+    private bool canReadInbox;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -42,7 +50,7 @@
 
         checkedUser = User;
         Dispose();
-        canReadCases = canReadMembers = canReadAssignments = canReadReferrals = false;
+        canReadCases = canReadMembers = canReadAssignments = canReadReferrals = canReadInbox = false;
         if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is not ("Password" or "Mfa"))
         {
             return;
@@ -54,13 +62,15 @@
         Task<bool> members = CanReadAsync("api/members?pageSize=1", token);
         Task<bool> assignments = CanReadAsync("api/assignments/mine?limit=1", token);
         Task<bool> referrals = CanReadAsync("api/insurer/claim-referrals?limit=1", token);
-        await Task.WhenAll(cases, members, assignments, referrals);
+        Task<bool> inbox = CanReadAsync("api/notifications/unread-count", token);
+        await Task.WhenAll(cases, members, assignments, referrals, inbox);
         if (!token.IsCancellationRequested)
         {
             canReadCases = await cases;
             canReadMembers = await members;
             canReadAssignments = await assignments;
             canReadReferrals = await referrals;
+            canReadInbox = await inbox;
         }
     }
 

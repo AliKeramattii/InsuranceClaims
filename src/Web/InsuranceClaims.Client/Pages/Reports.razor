@@ -1,5 +1,8 @@
 @page "/reports"
 
 <Title Text="@UiText.NavReports" />
-<p class="lead">@UiText.ReportsLead</p>
-<CaseCounts WithTable="true" />
+<Operations @key="View" View="@View" />
+
+@code {
+    [SupplyParameterFromQuery] public string? View { get; set; }
+}

@@ -30,9 +30,15 @@
         @if (!loading && positions.Count > 0)
         {
             <h3>جمع درخواست‌های نمایش‌داده‌شده</h3>
-            <FinancialAmounts Summary="Totals" />
+            @if (positions.Count >= 100 || positions.Any(x => x.Result.Value is null))
+            {
+                <p class="alert" role="status">جمع کامل پرونده قابل تأیید نیست. سقف فهرست ۱۰۰ درخواست است و باید همهٔ پاسخ‌های مالی در دسترس باشند.</p>
+            }
+            else
+            {
+                <FinancialAmounts Summary="Totals" />
+            }
             <p class="field-hint">کسری و مازاد هر درخواست مستقل است. معیار خاتمه، موانع اعلام‌شدهٔ سرور است.</p>
-            @if (positions.Count == 100) { <p>فهرست سرور به ۱۰۰ درخواست محدود است.</p> }
         }
         <h3>تعهدات به تفکیک درخواست</h3>
         @if (claims is { Items.Count: 0 }) { <p>درخواستی ثبت نشده است.</p> }

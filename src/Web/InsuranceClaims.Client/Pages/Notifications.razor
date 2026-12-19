@@ -1,0 +1,6 @@
+@page "/notifications"
+@inject SessionAuthenticationStateProvider Session
+
+<HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
+<Title Text="مرکز اعلان‌ها" />
+<Inbox Path="api/notifications" Expired="Session.RefreshAsync" />

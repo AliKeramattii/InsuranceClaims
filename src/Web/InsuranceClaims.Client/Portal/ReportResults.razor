@@ -1,0 +1,126 @@
+@implements IDisposable
+@using InsuranceClaims.Client.Claims
+@inject PortalApi Api
+@inject SessionAuthenticationStateProvider Session
+
+<section class="portal-card">
+    <h2>@Definition.Label</h2>
+    <p>بازهٔ روزهای شمسی بر اساس زمان ثبت در UTC است. روز پایان در نتیجه نمی‌آید.</p>
+    <form class="portal-grid" id="report-filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+        <label class="field">از تاریخ<input id="report-from" class="input" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" @bind="from" /></label>
+        <label class="field">قبل از تاریخ<input id="report-before" class="input" dir="ltr" @bind="before" /></label>
+        <label class="field">وضعیت
+            <select id="report-state" class="input" @bind="state">
+                <option value="">همه</option>
+                @foreach (string code in Definition.States) { <option value="@(code)">@Definition.State(code)</option> }
+            </select>
+        </label>
+        <label class="field">شناسهٔ ردیف<input class="input" dir="ltr" @bind="id" /></label>
+        @if (Definition.Platform)
+        {
+            <label class="field">شناسهٔ سازمان کارگزاری<input class="input" dir="ltr" @bind="brokerage" /></label>
+        }
+        @if (Definition.CanFilterInsurer)
+        {
+            <label class="field">شناسهٔ سازمان بیمه‌گر<input class="input" dir="ltr" @bind="insurer" /></label>
+        }
+        <button class="button" disabled="@busy" type="submit">اعمال فیلتر</button>
+        <button class="button button-secondary" disabled="@busy" type="button" @onclick="ClearAsync">پاک کردن</button>
+    </form>
+    @if (invalid) { <p role="alert">بازهٔ تاریخ شمسی و شناسه‌ها را بررسی کنید.</p> }
+    <ProblemAlert Error="error" />
+    @if (busy) { <p role="status">@UiText.Loading</p> }
+    else if (report is { } data)
+    {
+        <h3>کل نتایج فیلتر اعمال‌شده · @PersianDigits.Of(data.Total.ToString())</h3>
+        <small>زمان گزارش @PersianDate.Of(data.GeneratedAt, TimeSpan.Zero) UTC</small>
+        @if (data.ValidAmountRials is string amount)
+        {
+            <strong>جمع پرداخت‌های معتبر @FinancialText.Money(amount)</strong>
+        }
+        @foreach (var group in data.Counts)
+        {
+            <label class="portal-bar">
+                <span>@Definition.State(group.State) · @PersianDigits.Of(group.Count.ToString())</span>
+                <meter min="0" max="@Math.Max(1, data.Total)" value="@group.Count"></meter>
+            </label>
+        }
+        @if (data.Items.Length == 0) { <p role="status">ردیفی در این صفحه وجود ندارد.</p> }
+        else
+        {
+            <div class="portal-table" tabindex="0" role="region" aria-label="@Definition.Label">
+                <table class="table">
+                    <thead><tr><th>شناسه</th><th>وضعیت</th><th>ثبت (UTC)</th>
+                        @if (Definition.Platform) { <th>شناسهٔ مستأجر مالک</th> }
+                        @if (Definition.Kind == "payments") { <th>تاریخ پرداخت</th><th>مبلغ معتبر</th> }
+                    </tr></thead>
+                    <tbody>
+                        @foreach (var row in data.Items)
+                        {
+                            <tr data-record="@row.Id">
+                                <td><bdi class="portal-id">@row.Id</bdi></td>
+                                <td>@Definition.State(row.State)</td>
+                                <td>@PersianDate.Of(row.RecordedAt, TimeSpan.Zero)</td>
+                                @if (Definition.Platform) { <td><bdi class="portal-id">@row.OwnerTenantId</bdi></td> }
+                                @if (Definition.Kind == "payments")
+                                {
+                                    <td>@(row.PaymentDate is { } d ? PersianDate.Of(d) : "—")</td>
+                                    <td>@(row.AmountRials is null ? "—" : FinancialText.Money(row.AmountRials))</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <Pagination Label="نتایج گزارش" Page="@(offset / Limit + 1)" HasNext="@(data.NextOffset is not null)"
+                    NextId="report-next" Position="@PersianDigits.Of(offset / Limit + 1)"
+                    PageChanged="p => LoadAsync((p-1)*Limit)" />
+    }
+    <p class="field-hint">خروجی Excel و PDF هنوز برای این گزارش فعال نیست.</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ReportDefinition Definition { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private const int Limit = 20;
+    private string from = "", before = "", state = "", id = "", brokerage = "", insurer = "", applied = "";
+    private int offset;
+    private OperationalReport? report;
+    private ApiError? error;
+    private bool busy, invalid;
+
+    protected override Task OnInitializedAsync() => ApplyAsync();
+
+    private Task ClearAsync()
+    {
+        from = before = state = id = brokerage = insurer = "";
+        return ApplyAsync();
+    }
+
+    private Task ApplyAsync()
+    {
+        if (busy) return Task.CompletedTask;
+        report = null;
+        error = null;
+        var query = Definition.Filter(from, before, state, id, brokerage, insurer);
+        invalid = query is null;
+        if (query is null) return Task.CompletedTask;
+        applied = query.Length == 0 ? "" : "&" + query;
+        return LoadAsync(0);
+    }
+
+    private async Task LoadAsync(int start)
+    {
+        busy = true;
+        offset = start;
+        report = null;
+        var result = await Api.ReadAsync<OperationalReport>($"{Definition.Path}?offset={start}&limit={Limit}{applied}", lifetime.Token);
+        report = result.Value;
+        error = result.Error;
+        busy = false;
+        if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

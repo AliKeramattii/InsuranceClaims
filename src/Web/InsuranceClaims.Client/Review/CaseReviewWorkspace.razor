@@ -99,6 +99,12 @@ else if (caseResult.Value is { } item)
                 <ReviewPartyEditor Data="partyData" VehicleCount="@(item.Vehicles?.Count ?? 0)"
                                    CanEdit="@(canEdit && parties?.ETag is not null && !needsRefresh)"
                                    Busy="Busy" Save="SavePartiesAsync" />
+                @if (item.State != CaseLabels.DraftState && caseResult.ETag is { } version && !needsRefresh
+                    && partyData.Parties.Count > 0)
+                {
+                    <DirectGrantForm @key="version" CaseId="CaseId" Version="@version" Parties="partyData.Parties"
+                                     Busy="Busy" Confirmed="ChangeGrantAsync" />
+                }
             </ReviewSection>
             }
 
@@ -346,6 +352,11 @@ else if (caseResult.Value is { } item)
 
     private static string CaseError(CaseResult<CaseItem> result) =>
         result.Status == HttpStatusCode.NotFound ? UiText.CaseNotFoundHelp : ReviewText.Failure(result);
+
+    private Task ChangeGrantAsync(GrantDecision decision) => caseResult?.ETag is { } version
+        ? ChangeAsync(token => ReviewApi.ChangeGrantAsync(CaseId, decision, version, token),
+            decision.Revoke ? "دسترسی مستقیم لغو شد." : "ارتباط مستند تأیید شد.")
+        : Task.CompletedTask;
 
     private Task SavePartiesAsync(PartyList body) => parties?.ETag is { } tag
         ? ChangeAsync(token => ReviewApi.ReplacePartiesAsync(CaseId, body, tag, token), "اطلاعات طرفین ذخیره شد.")

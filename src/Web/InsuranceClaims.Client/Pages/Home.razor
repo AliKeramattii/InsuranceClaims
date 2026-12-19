@@ -7,9 +7,10 @@
 
 <header class="home-intro">
     <Title Text="@UiText.NavHome" />
-    <p class="lead">@UiText.HomeLead</p>
+    <p class="lead">صف‌های کاری و گزارش‌های در دسترس شما</p>
 </header>
 
+<Operations Dashboard="true" />
 <section class="home-results" aria-label="@UiText.SummaryByState" tabindex="-1" @ref="results">
     @if (state == LoadState.Loading)
     {
@@ -49,23 +50,18 @@
             </div>
         }
     }
-    else if (state is LoadState.Failed or LoadState.Denied)
+    else if (state is LoadState.Failed)
     {
-        bool denied = state == LoadState.Denied;
-
         <div class="alert home-message" role="alert">
-            <Icon Name="@(denied ? IconName.Lock : IconName.Alert)" />
+            <Icon Name="IconName.Alert" />
             <div class="home-message-body">
-                <h2>@(denied ? UiText.AccessDeniedTitle : ReadFailedTitle)</h2>
-                <p>@(denied ? UiText.AccessDenied : ErrorMessage)</p>
+                <h2>@ReadFailedTitle</h2>
+                <p>@ErrorMessage</p>
                 @if (error?.TraceId is string traceId)
                 {
                     <p class="home-error-reference">@UiText.ErrorReference <bdi dir="ltr">@traceId</bdi></p>
                 }
-                @if (!denied)
-                {
-                    <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
-                }
+                <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
             </div>
         </div>
     }

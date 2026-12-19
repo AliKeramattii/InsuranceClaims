@@ -57,6 +57,7 @@ internal sealed class ScriptedServer : HttpMessageHandler
     internal bool CanReadMemberNav { get; set; } = true;
     internal bool CanReadAssessmentNav { get; set; }
     internal bool CanReadReferralNav { get; set; }
+    internal bool CanReadInboxNav { get; set; } = true;
 
     internal Task? WaitForPostResponse { get; set; }
     internal Task? WaitForCaseListResponse { get; set; }
@@ -101,12 +102,14 @@ internal sealed class ScriptedServer : HttpMessageHandler
                 ("/api/members", "?pageSize=1") => CanReadMemberNav,
                 ("/api/assignments/mine", "?limit=1") => CanReadAssessmentNav,
                 ("/api/insurer/claim-referrals", "?limit=1") => CanReadReferralNav,
+                ("/api/notifications/unread-count", "") when !answers.ContainsKey(path) => CanReadInboxNav,
                 _ => null,
             };
             if (allowed is bool capability)
             {
                 return Response(!SignedIn ? HttpStatusCode.Unauthorized
-                    : capability ? HttpStatusCode.OK : HttpStatusCode.Forbidden, null);
+                    : capability ? HttpStatusCode.OK : HttpStatusCode.Forbidden,
+                    capability && path == "/api/notifications/unread-count" ? """{"unreadCount":0}""" : null);
             }
         }
 

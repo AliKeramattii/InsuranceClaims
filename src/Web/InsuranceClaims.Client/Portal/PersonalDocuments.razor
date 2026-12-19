@@ -1,0 +1,156 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Net
+@implements IDisposable
+@inject PortalApi Api
+@inject TimeZoneService Zone
+
+<h2>درخواست‌های مدرک</h2>
+<ProblemAlert Error="error" />
+@if (message is not null) { <p role="status">@message</p> }
+@if (busy) { <p role="status">@UiText.Loading</p> }
+@if (request is { } selected)
+{
+    <button class="button button-secondary" disabled="@busy" @onclick="() => ListAsync(offset)">همهٔ درخواست‌ها</button>
+    <ol class="portal-history">
+        <li>درخواست مدرک · @PersianDate.Of(selected.CreatedAt, Zone.Offset)</li>
+        @foreach (var response in selected.Items.Where(x => x.SubmittedAt.HasValue).OrderBy(x => x.SubmittedAt))
+        {
+            <li>ارسال @response.Description · @PersianDate.Of(response.SubmittedAt!.Value, Zone.Offset)</li>
+        }
+        <li>@(selected.State == "Open" ? "درخواست باز است" : "درخواست لغو شده است")</li>
+    </ol>
+    <p>فایل PDF، JPEG یا PNG تا ۱۰ مگابایت. هر فایل پیش از بررسی در قرنطینه قرار می‌گیرد.</p>
+    @foreach (var item in selected.Items)
+    {
+        <article @key="item.ItemId" class="portal-card" data-item="@item.ItemId">
+            <h3>@item.Description</h3>
+            <p>@item.Category @(item.IsRequired switch { true => "ضروری", false => "اختیاری", _ => "" })</p>
+            <StatusBadge Text="@ResponseLabel(item.ResponseState)" />
+            @if (item.SubmittedAt is { } time) { <p>زمان ارسال @PersianDate.Of(time, Zone.Offset)</p> }
+            @if (Active && version is not null && selected.State == "Open" &&
+                item.ResponseState is "AwaitingResponse" or "CorrectionRequired" or "Rejected")
+            {
+                <FileUploadField Id="@($"upload-{item.ItemId}")" Accept="application/pdf,image/jpeg,image/png"
+                    Label="انتخاب مدرک" Disabled="@busy" Changed="e => Pick(item.ItemId, e.File)" FileName="@(fileItem == item.ItemId ? file?.Name : null)" />
+                @if (fileItem == item.ItemId && file is not null)
+                {
+                    <button class="button" disabled="@busy" @onclick="() => SendAsync(selected.RequestId, item.ItemId)">ارسال مدرک</button>
+                }
+            }
+        </article>
+    }
+}
+else if (requests is { } page)
+{
+    @if (page.Items.Length == 0) { <p>درخواستی برای شما وجود ندارد.</p> }
+    <ol class="portal-history">
+        @foreach (var entry in page.Items)
+        {
+            <li>
+                <span>@PersianDate.Of(entry.CreatedAt, Zone.Offset) · @(entry.State == "Open" ? "باز" : "لغوشده")</span>
+                <button class="button button-secondary" data-request="@entry.RequestId" @onclick="() => OpenAsync(entry.RequestId)">مشاهدهٔ اقلام و پاسخ</button>
+            </li>
+        }
+    </ol>
+    <Pagination Label="درخواست‌ها" Page="@(1 + offset / 100)" HasNext="@(page.NextOffset is not null)"
+                Position="@PersianDigits.Of(1 + offset / 100)" PageChanged="p => ListAsync((p-1)*100)" />
+}
+else if (!busy) { <button class="button" @onclick="() => ListAsync(offset)">بازخوانی درخواست‌ها</button> }
+
+@code {
+    [Parameter, EditorRequired] public string CasePath { get; set; } = "";
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public EventCallback Expired { get; set; }
+    [Parameter] public EventCallback Unavailable { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private string Path => CasePath + "/document-requests";
+    private int offset;
+    private bool busy;
+    private ApiError? error;
+    private string? message, version;
+    private Slice<RequestRow>? requests;
+    private AddressedRequest? request;
+    private IBrowserFile? file;
+    private Guid fileItem;
+
+    protected override Task OnInitializedAsync() => ListAsync(0);
+
+    private void Reset()
+    {
+        busy = true;
+        request = null;
+        requests = null;
+        error = null;
+        message = version = null;
+        file = null;
+    }
+
+    private async Task CheckAsync<T>(CaseResult<T> result)
+    {
+        busy = false;
+        error = result.Error;
+        if (result.Status == HttpStatusCode.Unauthorized) await Expired.InvokeAsync();
+        else if (result.Status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) await Unavailable.InvokeAsync();
+    }
+
+    private async Task ListAsync(int start)
+    {
+        Reset();
+        offset = start;
+        var result = await Api.ReadAsync<Slice<RequestRow>>($"{Path}?offset={offset}", lifetime.Token);
+        requests = result.Value;
+        await CheckAsync(result);
+    }
+
+    private async Task OpenAsync(Guid id)
+    {
+        Reset();
+        var result = await Api.ReadAsync<AddressedRequest>($"{Path}/{id}", lifetime.Token);
+        if (result.Value?.RequestId == id)
+        {
+            request = result.Value;
+            version = result.ETag;
+            if (version is null) message = "نسخهٔ معتبر دریافت نشد. درخواست را دوباره باز کنید.";
+        }
+        await CheckAsync(result);
+    }
+
+    private void Pick(Guid id, IBrowserFile selected)
+    {
+        fileItem = id;
+        file = PortalApi.ValidFile(selected) ? selected : null;
+        message = file is null ? "نوع یا اندازهٔ فایل معتبر نیست." : null;
+    }
+
+    private async Task SendAsync(Guid id, Guid item)
+    {
+        if (busy || file is null || fileItem != item || version is null) return;
+        busy = true;
+        var result = await Api.UploadAsync($"{Path}/{id}", item, version, file, lifetime.Token);
+        if (lifetime.IsCancellationRequested) return;
+        Reset();
+        if (result.Value)
+        {
+            await OpenAsync(id);
+            message = "مدرک برای اسکن ارسال شد. پذیرش مدرک به نتیجهٔ بررسی بستگی دارد.";
+        }
+        else
+        {
+            message = result.Status switch
+            {
+                HttpStatusCode.PreconditionFailed => "نسخه تغییر کرده است. درخواست را دوباره باز کنید.",
+                HttpStatusCode.ServiceUnavailable => "پیش از ارسال مجدد وضعیت پاسخ را بررسی کنید.",
+                _ => null
+            };
+            await CheckAsync(result);
+        }
+    }
+
+    private static string ResponseLabel(string state) => state switch
+    {
+        "AwaitingResponse" => "منتظر پاسخ شما", "Quarantined" => "در قرنطینه", "Submitted" => "ارسال‌شده",
+        "Accepted" => "پذیرفته‌شده", "CorrectionRequired" => "نیازمند اصلاح", "Rejected" => "ردشده", _ => "نامشخص"
+    };
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

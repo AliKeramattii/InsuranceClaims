@@ -2,7 +2,7 @@
 @inject AuthApi Api
 @inject NavigationManager Navigation
 
-<Title Text="ورود شخصی با پیامک" />
+<Title Text="@(signedIn ? "پنل شخصی" : "ورود شخصی با پیامک")" />
 @if (!Available || destinationUnavailable)
 {
     <StatePanel Icon="IconName.Lock" Heading="مقصد کارگزاری در دسترس نیست"
@@ -17,7 +17,11 @@ else
     <ProblemAlert Error="error" />
     @if (signedIn)
     {
-        <p role="status">نشست شخصی شما در این کارگزاری فعال است.</p>
+        <PersonalPortal Prefix="@(ScopeKey is null ? "api/personal" : $"b/{ScopeKey}/api/personal")"
+                        Expired="Expire" />
+        <details class="portal-profile">
+        <summary>حساب و نشست</summary>
+        <p role="status">نشست شخصی شما در این کارگزاری فعال است. روش ورود شما رمز یک‌بارمصرف پیامکی است.</p>
         <div class="toolbar">
             <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => SignOutAsync(false)">خروج از این نشست</button>
             <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmAll = true">خروج از همهٔ نشست‌ها</button>
@@ -28,6 +32,7 @@ else
             <button type="button" class="button" disabled="@busy" @onclick="() => SignOutAsync(true)">تأیید خروج از همه</button>
             <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmAll = false">انصراف</button>
         }
+        </details>
     }
     else
     {
@@ -55,7 +60,10 @@ else
         </form>
     }
 }
-<button type="button" class="button button-secondary" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
+@if (!signedIn)
+{
+    <button type="button" class="button button-secondary" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
+}
 
 @code {
     [CascadingParameter] public BrandSettings Brand { get; set; } = default!;
@@ -164,6 +172,13 @@ else
     }
 
     private void OpenStaff() => Navigation.NavigateTo(Brand.SignInPath, forceLoad: true);
+
+    private void Expire()
+    {
+        signedIn = confirmAll = false;
+        ChangeMobile();
+        error = new ApiError("authentication_required");
+    }
 
     public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 }

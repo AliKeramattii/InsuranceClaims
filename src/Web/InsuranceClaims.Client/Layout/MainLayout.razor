@@ -6,11 +6,17 @@
 
 <AuthorizeView>
     <Authorized>
-        @{
+        @if (context.User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value == "Otp")
+        {
+            <LayoutView Layout="typeof(SignInLayout)">
+                <PersonalSignIn />
+            </LayoutView>
+        }
+        else
+        {
             // The brokerage of the session decides, whatever address the user came in by.
             BrandSettings brand = Session.Brand ?? PlatformBrand;
             string? organization = context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value;
-        }
         <CascadingValue Value="brand">
             <div class="shell" data-brand style="@brand.Colors">
                 <a class="skip-link" data-behind-drawer href="@(Navigation.Uri.Split('#')[0] + "#content")">@UiText.SkipToContent</a>
@@ -63,6 +69,7 @@
                 </div>
             </div>
         </CascadingValue>
+        }
     </Authorized>
     <NotAuthorized>
         <div class="plain">

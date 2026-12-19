@@ -5,6 +5,7 @@ public enum IconName
     Home,
     Folder,
     Chart,
+    Bell,
     Settings,
     Menu,
     Close,

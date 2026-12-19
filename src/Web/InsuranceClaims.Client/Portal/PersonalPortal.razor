@@ -1,0 +1,149 @@
+@implements IDisposable
+@inject PortalApi Api
+
+<HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
+<section class="portal personal" aria-label="خدمات شخصی">
+    <nav class="toolbar" aria-label="پنل شخصی">
+        <button class="button" aria-pressed="@(view == 0 ? "true" : "false")" disabled="@busy" @onclick="() => CasesAsync(0)"><Icon Name="IconName.Folder" />پرونده‌های من</button>
+        <button class="button" aria-pressed="@(view == 1 ? "true" : "false")" disabled="@busy" @onclick="OpenInbox">
+            <Icon Name="IconName.Bell" />اعلان‌ها @if (unread is int n) { <span>@PersianDigits.Of(n) خوانده‌نشده</span> }
+        </button>
+        <button class="button" aria-pressed="@(view == 2 ? "true" : "false")" disabled="@busy" @onclick="() => Select(2)">ثبت حادثه</button>
+    </nav>
+    @if (view == 1)
+    {
+        <Inbox Path="@(Prefix + "/notifications")" Expired="Expired" CountChanged="n => unread = n" />
+    }
+    else if (view == 2)
+    {
+        <AccidentPreparation />
+    }
+    else
+    {
+        <ProblemAlert Error="error" />
+        @if (busy) { <p role="status">@UiText.Loading</p> }
+        else if (detail is { } current)
+        {
+            <button class="button button-secondary" @onclick="() => CasesAsync(offset)">بازگشت به فهرست</button>
+            <h2>پیگیری پرونده</h2>
+            @Card(current)
+            <PersonalDocuments @key="current.CaseId" CasePath="@($"{Prefix}/cases/{current.CaseId}")"
+                               Active="@(current.Status == "InProgress")" Expired="Expired" Unavailable="ClearAccess" />
+        }
+        else if (cases is { } page)
+        {
+            <h2>پرونده‌های من</h2>
+            @if (page.Items.Length > 0)
+            {
+                <div class="portal-stats" aria-label="وضعیت پرونده‌های همین صفحه">
+                    <div>در این صفحه <strong>@PersianDigits.Of(page.Items.Length)</strong></div>
+                    @foreach (var group in page.Items.GroupBy(row => row.Status))
+                    {
+                        <div>@Status(group.Key) <strong>@PersianDigits.Of(group.Count())</strong></div>
+                    }
+                </div>
+            }
+            <p class="field-hint">فقط پرونده‌هایی نمایش داده می‌شوند که ارتباط شما با آن‌ها تأیید شده و هنوز معتبر است.</p>
+            @if (page.Items.Length == 0) { <p role="status">پرونده‌ای برای نمایش وجود ندارد.</p> }
+            <div class="portal-grid">
+                @foreach (var row in page.Items)
+                {
+                    <article class="portal-card" @key="row.CaseId">
+                        @Card(row)
+                        <button class="button" data-tracking="@row.CaseId" @onclick="() => OpenAsync(row.CaseId)">پیگیری و مدارک</button>
+                    </article>
+                }
+            </div>
+            <Pagination Label="پرونده‌ها" Page="@(1 + offset / 50)" HasNext="@(page.NextOffset is not null)"
+                        Position="@PersianDigits.Of(1 + offset / 50)" PageChanged="p => CasesAsync((p-1)*50)" />
+        }
+        else
+        {
+            <button class="button" @onclick="() => CasesAsync(0)">بازخوانی فهرست</button>
+        }
+        <p class="field-hint">برای دسترسی به‌عنوان نماینده، اعتبار و حدود نمایندگی باید جداگانه احراز شود. خدمات نمایندگی در این پنل فعال نیست.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Prefix { get; set; } = "";
+    [Parameter] public EventCallback Expired { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private Slice<Tracking>? cases;
+    private Tracking? detail;
+    private ApiError? error;
+    private int offset, view;
+    private int? unread;
+    private bool busy;
+
+    protected override Task OnInitializedAsync() => Task.WhenAll(CasesAsync(0), CountAsync());
+
+    private async Task CountAsync()
+    {
+        var result = await Api.ReadAsync<Unread>(Prefix + "/notifications/unread-count", lifetime.Token);
+        if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Expired.InvokeAsync();
+        else if (view != 1) unread = result.Value?.UnreadCount;
+    }
+
+    private void OpenInbox() => Select(1);
+    private void Select(int tab)
+    {
+        view = tab;
+        cases = null;
+        detail = null;
+        error = null;
+    }
+
+    private void ClearAccess()
+    {
+        Select(0);
+        error = new ApiError("resource_unavailable");
+    }
+
+    private async Task CasesAsync(int start)
+    {
+        Select(0);
+        busy = true;
+        offset = start;
+        var result = await Api.ReadAsync<Slice<Tracking>>($"{Prefix}/cases?offset={offset}", lifetime.Token);
+        if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Expired.InvokeAsync();
+        cases = result.Value;
+        error = result.Error;
+        busy = false;
+    }
+
+    private async Task OpenAsync(Guid id)
+    {
+        Select(0);
+        busy = true;
+        var result = await Api.ReadAsync<Tracking>($"{Prefix}/cases/{id}", lifetime.Token);
+        if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Expired.InvokeAsync();
+        if (result.Value?.CaseId == id) detail = result.Value;
+        else ClearAccess();
+        error = result.Error ?? error;
+        busy = false;
+    }
+
+    private static RenderFragment Card(Tracking row) => @<div class="tracking">
+        <StatusBadge Text="@Status(row.Status)" Tone="@(row.Status == "InProgress" ? "warning" : "neutral")" />
+        <p>شناسهٔ پرونده <bdi class="portal-id">@row.CaseId</bdi></p>
+        @foreach (var party in row.Parties)
+        {
+            <p>@Label(party.Side) · @string.Join("، ", party.Roles.Select(Label))</p>
+        }
+    </div>;
+
+    private static string Status(string code) => code switch
+    {
+        "InProgress" => "در جریان", "Closed" => "مختومه", "Inactive" => "غیرفعال", _ => "نامشخص"
+    };
+
+    private static string Label(string? value) => value switch
+    {
+        "InjuredParty" => "زیان‌دیده", "AtFaultParty" => "زیان‌زننده", "Driver" => "راننده",
+        "Owner" => "مالک", "Injured" => "مصدوم", "Pedestrian" => "عابر", "PropertyOwner" => "مالک مال",
+        _ => "طرف پرونده"
+    };
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

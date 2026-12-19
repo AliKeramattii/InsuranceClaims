@@ -64,6 +64,9 @@ internal static class ReviewText
         _ => result.Error?.Code switch
         {
             "invalid_request" => "ورودی‌ها پذیرفته نشدند. اطلاعات فرم را بررسی کنید.",
+            "personal_case_evidence_unavailable" => "شاهد معتبر ارتباط برای این طرف و نسخهٔ پرونده تأیید نشد.",
+            "personal_case_grant_conflict" => "تعارض در دسترسی یا شاهد ثبت‌شده وجود دارد. دوباره بررسی کنید.",
+            "direct_case_party_required" => "فقط طرف مستقیم پرونده می‌تواند از این مسیر دسترسی بگیرد.",
             "case_not_editable" => "ویرایش این پرونده در وضعیت فعلی ممکن نیست.",
             "case_not_open" => "این عملیات فقط برای پروندهٔ باز مجاز است.",
             "case_not_accepting_documents" => "درخواست مدرک در وضعیت فعلی پرونده مجاز نیست.",

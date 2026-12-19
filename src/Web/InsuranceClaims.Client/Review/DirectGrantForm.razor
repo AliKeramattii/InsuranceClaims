@@ -1,0 +1,51 @@
+<details class="documents">
+    <summary>بررسی دسترسی مستقیم به پنل شخصی</summary>
+    <p>این اقدام مخصوص کارگزار یا اپراتور دارای اختیار است. شمارهٔ همراه برای تأیید کافی نیست. برای نمایندهٔ قانونی از این فرم استفاده نکنید.</p>
+    <p>سمت و شناسهٔ طرف را با تصمیم ثبت‌شده تطبیق دهید. تغییر اطلاعات طرف می‌تواند دسترسی او را لغو کند.</p>
+    <label class="field">طرف ثبت‌شده
+        <select class="input" id="grant-party" @bind="partyId" @bind:after="ClearReference" disabled="@Busy">
+            <option value="">انتخاب کنید</option>
+            @foreach (var party in Parties.Where(Direct))
+            {
+                <option value="@party.PartyId">@party.FullName · @party.PartyId</option>
+            }
+        </select>
+    </label>
+    <label class="field">تصمیم
+        <select class="input" id="grant-operation" @bind="operation" @bind:after="ClearReference" disabled="@Busy">
+            <option value="">انتخاب کنید</option>
+            <option value="Approve">تأیید ارتباط مستند</option>
+            <option value="Revoke">لغو دسترسی مستقیم</option>
+        </select>
+    </label>
+    @if (operation.Length > 0 && partyId is Guid id && Parties.Any(x => Direct(x) && x.PartyId == id))
+    {
+        bool revoke = operation == "Revoke";
+        <label class="field">@(revoke ? "شناسهٔ تصمیم مستند لغو" : "شناسهٔ شاهد احرازشده برای همین طرف و نسخهٔ پرونده")
+            <input class="input" id="grant-reference" autocomplete="off" dir="ltr" disabled="@Busy"
+                   maxlength="36" @bind="reference" @bind:event="oninput" />
+        </label>
+        @if (Guid.TryParse(reference, out var evidence) && evidence != Guid.Empty)
+        {
+            <FreshMfaForm @key="(id, operation, evidence, Version)"
+                          Action="@(new FreshAction("Case.PersonalGrant." + operation, Version, "") { CaseId = CaseId })"
+                          Disabled="@Busy" SubmitLabel="@(revoke ? "تأیید لغو دسترسی" : "ثبت تأیید ارتباط")"
+                          Confirmed="code => Confirmed.InvokeAsync(new GrantDecision(id, revoke, evidence, code))" />
+        }
+        else if (reference.Length > 0) { <p role="alert">شناسهٔ معتبر وارد کنید.</p> }
+    }
+</details>
+
+@code {
+    [Parameter] public Guid CaseId { get; set; }
+    [Parameter, EditorRequired] public string Version { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<CaseParty> Parties { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<GrantDecision> Confirmed { get; set; }
+    private Guid? partyId;
+    private string operation = "", reference = "";
+    private void ClearReference() => reference = "";
+
+    private static bool Direct(CaseParty party) => party.PartyId.HasValue && party.Roles.Any(role =>
+        role is "Driver" or "Owner" or "Injured" or "Pedestrian" or "PropertyOwner");
+}

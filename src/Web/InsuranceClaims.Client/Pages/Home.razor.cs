@@ -103,7 +103,7 @@ public partial class Home
         finally
         {
             focusResults = !cancellationToken.IsCancellationRequested
-                && (state is LoadState.Denied or LoadState.Failed || (state == LoadState.Ready && retry));
+                && (state == LoadState.Failed || (state == LoadState.Ready && retry));
         }
     }
 
