@@ -68,6 +68,9 @@ internal static partial class AssessmentEndpoints
         offers.MapGet("mine", MyOffersAsync)
             .WithName("ListMyAssessmentOffers")
             .RequirePermission(TenantOperations.RespondToAssessmentOffers);
+        offers.MapPost("{offerId:guid}/decline", DeclineAsync)
+            .WithName("DeclineAssessmentOffer")
+            .RequirePermission(TenantOperations.RespondToAssessmentOffers);
         offers.MapPost("{offerId:guid}/accept", AcceptAsync)
             .WithName("AcceptAssessmentOffer")
             .RequirePermission(TenantOperations.RespondToAssessmentOffers);
@@ -344,10 +347,12 @@ internal static partial class AssessmentEndpoints
     }
 
     private static async Task<IResult> MyOffersAsync(
-        ICaseDirectory cases, AsmDbContext database, TimeProvider clock, CancellationToken cancellationToken)
+        ICaseDirectory cases, AsmDbContext database, ICurrentTenant tenant, TimeProvider clock, CancellationToken cancellationToken)
     {
         DateTimeOffset now = clock.GetUtcNow();
+        Guid account = Required(tenant).AccountId;
         List<AssessmentOffer> offers = await database.Offers.AsNoTracking()
+            .Where(x => !database.Declines.Any(d => d.CaseId == x.CaseId && d.OfferId == x.OfferId && d.AccountId == account))
             .Where(x => x.State == Open && x.ExpiresAt > now)
             .OrderBy(x => x.ExpiresAt).ThenBy(x => x.OfferId)
             .Take(ListLimit)
@@ -367,6 +372,58 @@ internal static partial class AssessmentEndpoints
         }
 
         return Results.Ok(new OfferListResponse(items));
+    }
+
+    // A decline belongs only to the responding account. Serialize it with acceptance and revocation.
+    private static async Task<IResult> DeclineAsync(Guid offerId, HttpContext http, ICaseDirectory cases,
+        AsmDbContext database, ICurrentTenant tenant, IOperationLedger ledger, IAuditTrail audit,
+        IAssessorEligibility eligibility, TimeProvider clock, CancellationToken token)
+    {
+        if (KeyProblem(http, out string key) is { } invalid) return invalid;
+        var actor = Required(tenant);
+        var scope = new IdempotencyScope("AssessmentOffer.Decline", ContractVersion, actor, $"offer:{offerId:N}", key);
+        await using var transaction = await database.Database.BeginTransactionAsync(token);
+        var shared = transaction.GetDbTransaction();
+        var caseId = await database.Offers.Where(x => x.OfferId == offerId).Select(x => (Guid?)x.CaseId).SingleOrDefaultAsync(token);
+        if (caseId is null) return Unavailable();
+        var parent = await cases.LockAsync(caseId.Value, shared, token);
+        var offer = await database.Offers.FromSql($"""
+            SELECT * FROM dbo.Asm_AssessmentOffer WITH (UPDLOCK)
+            WHERE OwnerTenantId = {actor.TenantId} AND CaseId = {caseId.Value} AND OfferId = {offerId}
+            """).SingleOrDefaultAsync(token);
+        if (offer is null || parent is null) return Unavailable();
+        if (!await eligibility.HasEligibleAssessorAsync(actor.TenantId, actor.AccountId, shared, token))
+            return Conflict("assessor_ineligible");
+        if (http.Request.Headers.IfMatch.Count == 0) return new ApiProblem(StatusCodes.Status428PreconditionRequired);
+        byte[] fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes(http.Request.Headers.IfMatch.ToString()));
+        var result = new { offerId, declined = true };
+        if (await ledger.FindReceiptAsync(scope, token) is { } receipt)
+        {
+            if (!CryptographicOperations.FixedTimeEquals(receipt.Fingerprint, fingerprint))
+                return Conflict("idempotency_conflict");
+            http.Response.Headers[ReplayedHeader] = "true";
+            return Results.Ok(result);
+        }
+        if (Precondition(http, offer.RowVersion) is { } stale) return stale;
+        var now = clock.GetUtcNow();
+        if (parent.State != Open || parent.LossKind == "Bodily" || offer.State != Open
+            || await database.Declines.AnyAsync(x => x.CaseId == caseId && x.OfferId == offerId && x.AccountId == actor.AccountId, token))
+            return Conflict("offer_not_open");
+        if (offer.ExpiresAt <= now) return Conflict("offer_expired");
+
+        var decline = new OfferDecline
+        {
+            OwnerTenantId = actor.TenantId, CaseId = caseId.Value, OfferId = offerId,
+            AccountId = actor.AccountId, DeclinedAt = now,
+        };
+        database.Declines.Add(decline);
+        await database.SaveChangesAsync(token);
+        await RecordAsync(shared, actor, scope.OperationCode, "AssessmentOffer.Declined", OfferKind,
+            offerId, decline.RowVersion, audit, ledger, token);
+        if (!await ledger.TryRecordReceiptAsync(shared, scope, new(fingerprint, OfferKind, offerId,
+            VersionOf(decline.RowVersion)), token)) return Conflict("operation_in_progress");
+        await transaction.CommitAsync(token);
+        return Results.Ok(result);
     }
 
     /// <summary>The first acceptance wins; anyone after it is told the offer is no longer open.</summary>
@@ -450,6 +507,11 @@ internal static partial class AssessmentEndpoints
                 return Conflict("assessor_ineligible");
             }
 
+            if (await database.Declines.AnyAsync(d => d.CaseId == caseId && d.OfferId == offerId
+                && d.AccountId == actor.AccountId, cancellationToken))
+            {
+                return Conflict("offer_not_open");
+            }
             Assignment assignment = NewAssignment(offer, actor.AccountId, now);
             offer.State = Accepted;
             database.Assignments.Add(assignment);

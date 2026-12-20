@@ -64,6 +64,7 @@ public static class IamModule
         services.AddScoped<IStaffEnrollment, StaffEnrollment>();
         services.AddScoped<IStaffPasswordReset, StaffPasswordReset>();
         services.AddScoped<IStaffAccountDirectory, StaffAccountDirectory>();
+        services.AddScoped<IPersonalAudience, PersonalAudience>();
         services.AddScoped<IPlatformStaffAccountDirectory, StaffAccountDirectory>();
         services.TryAddSingleton(_ => new DevConsole(Console.Out));
         services.TryAddSingleton<IOtpDelivery>(provider => DevProviders.ChooseOtpDelivery(

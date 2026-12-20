@@ -1,18 +1,37 @@
 @using Microsoft.AspNetCore.Components.Forms
 @using System.Globalization
 @inject TimeZoneService Zone
+@inject PortalApi Api
+@implements IDisposable
 
 <section class="portal-card">
     <h2>آماده‌سازی اطلاعات حادثه</h2>
-    <p>کارگزاری این سایت · @Brand.ProductName</p>
-    <p class="portal-note">ثبت شخصی هنوز فعال نیست. اطلاعات فقط تا خروج از این فرم در مرورگر می‌مانند. هیچ مدرک یا اطلاعاتی ارسال نمی‌شود.</p>
-    @if (!review)
+    @if (Destination is null)
+    {
+        <p>کارگزاری این سایت · @Brand.ProductName</p>
+        <p class="portal-note">ثبت به تأیید هویت و سمت شما نیاز دارد. پیگیری و ارسال مدارک پس از تأیید دسترسی پرونده ممکن است.</p>
+    }
+    else { <p>کارگزاری مقصد · @Destination.BrokerageName</p> }
+    @if (receipt != null)
+    {
+        <p role="status">@(receipt.State == "Registered" ? "حادثه ثبت شد" : "رسید ارسال دریافت شد. نتیجه را در سوابق تحویل بررسی کنید.")</p>
+        <p>شناسهٔ رسید <bdi dir="ltr">@receipt.IntakeId</bdi></p>
+        @if (receipt.RegisteredCaseId is Guid id) { <p>شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p> }
+    }
+    else if (!review)
     {
         <form class="form" @onsubmit="Review" @onsubmit:preventDefault>
             <div class="portal-grid">
+                @if (Destination is null)
+                {
                 <label class="field">نقش شما
                     <select class="input" required @bind="side"><option value="">انتخاب کنید</option><option>زیان‌دیده</option><option>زیان‌زننده</option></select>
                 </label>
+                }
+                else
+                {
+                    <label class="field">موبایل ثبت‌کننده یا طرف مرتبط<input class="input" dir="ltr" type="tel" required maxlength="11" @bind="mobile" /></label>
+                }
                 <label class="field">نوع خسارت
                     <select class="input" required @bind="loss">
                         <option value="">انتخاب کنید</option>
@@ -28,19 +47,24 @@
                 <label class="field">تاریخ و ساعت حادثه به وقت ایران
                     <input class="input" dir="ltr" required placeholder="۱۴۰۵/۰۸/۲۱ ۱۲:۳۰" @bind="when" />
                 </label>
-                <label class="field">نام طرف حادثه (اختیاری)<input class="input" autocomplete="off" @bind="participant" /></label>
+                @if (Destination is null) { <label class="field">نام شما (اختیاری)<input maxlength="200" class="input" autocomplete="off" @bind="participant" /></label> }
                 <label class="field">مدل خودرو<input class="input" maxlength="100" required @bind="vehicle" /></label>
                 @if (kind == "TwoVehicle")
                 {
                     <label class="field">مدل خودروی دوم<input class="input" maxlength="100" required @bind="second" /></label>
                 }
-                <label class="field">بیمه‌گر و شمارهٔ بیمه‌نامه (اختیاری)<input class="input" autocomplete="off" @bind="policy" /></label>
+                @if (Destination is null)
+                {
+                    <label class="field">شمارهٔ بیمه‌نامه (اختیاری)<input class="input" maxlength="100" autocomplete="off" @bind="policy" /></label>
+                    @if (!string.IsNullOrWhiteSpace(policy))
+                    {
+                        <label class="field">پوشش<select class="input" @bind="coverage" required>
+                            <option value="">انتخاب کنید</option><option value="ThirdParty">شخص ثالث</option><option value="Body">بدنه</option>
+                        </select></label>
+                    }
+                }
             </div>
             <label class="field">نشانی محل حادثه<textarea class="input" maxlength="1000" required @bind="address"></textarea></label>
-            <label class="field">عکس و مدرک (اختیاری، فقط مرور نام فایل‌ها)
-                <InputFile multiple accept="image/png,image/jpeg,application/pdf" OnChange="Choose" />
-            </label>
-            @foreach (var name in files) { <bdi>@name</bdi> }
             @if (error is not null) { <p role="alert">@error</p> }
             <button class="button" type="submit">مرور اطلاعات</button>
         </form>
@@ -48,17 +72,27 @@
     else
     {
         <h3>مرور پیش از ثبت</h3>
-        <p>@side · @participant</p>
+        @if (Destination is null)
+        {
+            <p>@side · @participant</p>
+            <label class="field">سمت مستقیم شما در حادثه
+                <select class="input" @bind="role" disabled="@busy">
+                    <option value="">انتخاب کنید</option><option value="Driver">راننده</option><option value="Owner">مالک</option>
+                    <option value="Pedestrian">عابر</option><option value="Injured">مصدوم</option><option value="PropertyOwner">مالک مال</option>
+                </select>
+            </label>
+        }
+        else { <p>موبایل <bdi>@PersianDigits.Of(mobile)</bdi></p> }
         <p>@CaseLabels.Accident(kind) · @CaseLabels.Loss(loss) · <bdi>@PersianDigits.Of(when)</bdi></p>
         <p>@address</p>
         <p>خودرو @vehicle @(kind == "TwoVehicle" ? "و " + second : "")</p>
         @if (policy.Length > 0) { <p>بیمه‌نامه @policy</p> }
-        @foreach (var name in files) { <bdi>@name</bdi> }
         <div class="toolbar">
-            <button class="button button-secondary" @onclick="() => review = false">ویرایش</button>
-            <button class="button" disabled>ثبت نهایی در دسترس نیست</button>
+            <button class="button button-secondary" disabled="@busy" @onclick="Edit">ویرایش</button>
+            <button class="button" disabled="@(busy || (Destination == null && role.Length == 0))" @onclick="SubmitAsync">ثبت نهایی</button>
         </div>
-        <p>پرونده‌ای ایجاد نشده و کد پیگیری صادر نشده است.</p>
+        @if (error != null) { <p role="alert">@error</p> }
+        <p>تا دریافت رسید، کد پیگیری صادر نشده است.</p>
     }
 </section>
 
@@ -66,11 +100,60 @@
     [CascadingParameter] public BrandSettings Brand { get; set; } = default!;
     private string side = "", loss = "", kind = "", when = "", participant = "", vehicle = "", second = "", policy = "", address = "";
     private string? error;
-    private string[] files = [];
-    private bool review;
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+    [Parameter] public Destination? Destination { get; set; }
+    [Parameter] public EventCallback Submitted { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private string mobile = "", role = "", coverage = "";
+    private bool review, busy;
+    private string key = Guid.NewGuid().ToString("N");
+    private DateTimeOffset occurred;
+    private IntakeReceipt? receipt;
 
-    private void Choose(InputFileChangeEventArgs e) =>
-        files = e.GetMultipleFiles(e.FileCount).Select(file => file.Name).ToArray();
+    private void Edit()
+    {
+        review = false;
+        error = null;
+        key = Guid.NewGuid().ToString("N");
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy || !review || receipt != null) return;
+        busy = true;
+        error = null;
+        try
+        {
+            var result = await Api.IntakeAsync(Path, new
+            {
+                facts = new
+                {
+                    accidentKind = kind, lossKind = loss, accidentOccurredAt = occurred, manualAddress = address.Trim(),
+                    registrantMobile = Destination == null ? null : PersianDigits.ToAscii(mobile),
+                    vehicles = (kind == "TwoVehicle" ? new[] { vehicle, second } : [vehicle]).Select(vehicleModel => new { vehicleModel }),
+                },
+                relationshipId = Destination?.RelationshipId, proposalVersionId = Destination?.ProposalVersionId,
+                side = Destination != null ? null : side == "زیان‌دیده" ? "InjuredParty" : "AtFaultParty",
+                role = Destination == null ? role : null, participant = string.IsNullOrWhiteSpace(participant) ? null : participant.Trim(),
+                policyNumber = string.IsNullOrWhiteSpace(policy) ? null : policy.Trim(),
+                coverage = string.IsNullOrWhiteSpace(policy) ? null : coverage,
+            }, key, null, lifetime.Token);
+            if (result.Value is { } saved)
+            {
+                receipt = saved;
+                await Submitted.InvokeAsync();
+            }
+            else error = result.Error?.Code == "catalog_value_unavailable"
+                ? "یکی از انواع حادثه یا خسارت برای این کارگزاری فعال نیست. انتخاب را بازبینی کنید."
+                : result.Error?.Code == "registration_evidence_unavailable"
+                ? "تأیید معتبر هویت و سمت شما در دسترس نیست. ثبت انجام نشد."
+                : "رسید دریافت نشد. وضعیت دسترسی و اطلاعات را بررسی کنید. برای تکرار همان درخواست دوباره ثبت نهایی را بزنید.";
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 
     private void Review()
     {
@@ -85,6 +168,7 @@
         else
         {
             error = null;
+            occurred = new DateTimeOffset(date.ToDateTime(time), Zone.Offset);
             review = true;
         }
     }

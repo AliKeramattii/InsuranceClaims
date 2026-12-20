@@ -124,6 +124,8 @@ internal sealed class DocDbContext(DbContextOptions<DocDbContext> options, ICurr
             request.Property(x => x.CancellationReason).HasMaxLength(500);
             request.Property(x => x.RowVersion).IsRowVersion();
             request.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.CreatedAt });
+            request.HasIndex(x => new { x.OwnerTenantId, x.CaseId, x.SourceAssignmentId })
+                .HasFilter("[SourceAssignmentId] IS NOT NULL");
             // The foreign key to the case crosses the module boundary, so the migration adds it by hand.
             request.ToTable(t => t.HasCheckConstraint(
                 "CK_Doc_DocumentRequest_State",

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Notifications API",
-    "version": "0.1.0",
-    "description": "Tenant-bound in-app notifications. Responses contain no source identifiers or sensitive details. All successful responses use Cache-Control: no-store."
+    "version": "0.2.0",
+    "description": "Tenant-bound in-app notifications. Current direct participants for closure and addressed open requests, the authorized submitter of an exact reviewed version under the same grant, the currently authorized personal or brokerage registrant, brokerage claim readers for insurer responses and financial readers for external payment updates, eligible assessors for offers, the assigned assessor and authorized brokerage viewers for assignment, authorized report reviewers for submission and the responsible assessor for correction. Delivery requires the internal outbox worker. Responses contain no source identifiers or sensitive details. All successful responses use Cache-Control: no-store."
   },
   "paths": {
     "/api/notifications": {

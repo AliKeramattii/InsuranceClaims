@@ -29,6 +29,46 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task DeclineIsPrivateAndCannotBeReversedByAcceptingTheSameOffer()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        using var broker = await s.BrokerAsync(s.Data.A);
+        using var assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using var other = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        Guid offer = await OfferAsync(broker, caseId);
+        var item = Assert.Single(await ItemsAsync(assessor, "/api/assessment-offers/mine"));
+        string tag = $"\"{item.GetProperty("version").GetString()}\"";
+        string path = $"/api/assessment-offers/{offer}/decline";
+        string key = NewKey();
+        using var missing = await assessor.PostWithKeyAsync(path, new { }, key);
+        Assert.Equal(HttpStatusCode.PreconditionRequired, missing.StatusCode);
+        assessor.DefaultRequestHeaders.IfMatch.Add(new EntityTagHeaderValue(tag));
+        using var declined = await assessor.PostWithKeyAsync(path, new { }, key);
+        using var replay = await assessor.PostWithKeyAsync(path, new { }, key);
+        Assert.Equal(HttpStatusCode.OK, declined.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
+        assessor.DefaultRequestHeaders.IfMatch.Clear();
+        Assert.Empty(await ItemsAsync(assessor, "/api/assessment-offers/mine"));
+        using var blocked = await assessor.PostWithKeyAsync(Accept(offer), new { }, NewKey());
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "offer_not_open");
+        using var accepted = await other.PostWithKeyAsync(Accept(offer), new { }, NewKey());
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        string requests = $"/api/assignments/{id}/document-requests";
+        using var denied = await assessor.GetAsync(requests, Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        using var context = await other.GetAsync(requests, Cancel);
+        Assert.Equal(HttpStatusCode.OK, context.StatusCode);
+        using var unknown = await other.PostWithKeyAsync(requests, new
+        {
+            items = new[] { new { description = "Synthetic", recipientPartyId = Guid.NewGuid() } },
+        }, NewKey());
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+    }
+
+    [Fact]
     public async Task AssignmentQueueFiltersAndPagesWithinTheCurrentAssessor()
     {
         await using Scenario s = await Scenario.StartAsync(schema);

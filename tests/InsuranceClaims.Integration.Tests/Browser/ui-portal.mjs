@@ -34,6 +34,10 @@ try {
             const cases = api + '/personal/cases';
             const requests = cases + '/' + caseId + '/document-requests';
             const item = requests + '/' + requestId;
+            const destination = { relationshipId: randomUUID(), proposalVersionId: randomUUID(), brokerageName: 'کارگزاری آزمایشی' };
+            const handoff = { intakeId: randomUUID(), state: 'Pending', submittedAt: now, relationshipId: destination.relationshipId,
+                registeredCaseId: null, insurerName: 'بیمه‌گر آزمایشی', version: 'v1', accidentKind: 'SingleVehicle', lossKind: 'Financial', accidentOccurredAt: now };
+            let sent = false;
             const inbox = api + (personal ? '/personal' : '') + '/notifications';
 
             await page.route(url => url.pathname.includes('/api/'), async route => {
@@ -58,6 +62,17 @@ try {
                     preview: 'UNTRUSTED', destination: '/cases/' + randomUUID() }], offset: 0, limit: 10, total: 1 });
                 if (path === inbox + '/' + notice + '/read') { read = true; return empty(); }
                 if (personal) {
+                    if (path === api + '/personal/registrations') {
+                        assert.equal(req.method(), 'POST');
+                        assert.match(req.headers()['idempotency-key'], /^[a-f0-9]{32}$/);
+                        const input = req.postDataJSON();
+                        assert.equal(input.side, 'InjuredParty');
+                        assert.equal(input.role, 'Driver');
+                        assert.equal(input.facts.vehicles.length, 1);
+                        assert.ok(!input.tenantId && !input.organizationId && !input.relationshipId && !input.facts.registrantMobile);
+                        return route.fulfill({status: 409, contentType: 'application/problem+json',
+                            body: JSON.stringify({code: 'registration_evidence_unavailable', status: 409})});
+                    }
                     if (path === cases) return send({ items: [tracking], nextOffset: null });
                     if (path === cases + '/' + caseId) return revoked ? send({ code: 'resource_unavailable' }, 404) : send(tracking);
                     if (path === requests) return send({ items: [request], nextOffset: null });
@@ -73,6 +88,39 @@ try {
                     }
                     errors.push('unexpected personal request ' + path);
                 } else {
+                    if (path === '/api/organization/catalogs/AccidentKind') {
+                        const save = req.method() === 'PUT';
+                        if (save) {
+                            assert.equal(req.headers()['if-match'], '"v1"');
+                            assert.equal(req.postDataJSON().publication, 1);
+                            assert.deepEqual(req.postDataJSON().codes, ['SingleVehicle']);
+                        }
+                        const selected = save ? ['SingleVehicle'] : ['SingleVehicle', 'TwoVehicle'];
+                        return send({ publication: 1, selected, allowed: ['SingleVehicle', 'TwoVehicle'],
+                            history: [{ revision: save ? 2 : 1, publication: 1, effectiveFrom: now, codes: selected }] },
+                            200, { etag: save ? '"v2"' : '"v1"' });
+                    }
+                    if (path === '/api/insurer/intakes/destinations') return send({ items: [destination] });
+                    if (path === '/api/insurer/intakes' && req.method() === 'POST') {
+                        const input = req.postDataJSON();
+                        assert.equal(input.relationshipId, destination.relationshipId);
+                        assert.equal(input.proposalVersionId, destination.proposalVersionId);
+                        assert.equal(input.facts.vehicles.length, 1);
+                        assert.ok(!input.tenantId && !input.side && !input.role);
+                        assert.match(req.headers()['idempotency-key'], /^[a-f0-9]{32}$/);
+                        sent = true;
+                        return send(handoff, 201);
+                    }
+                    if (path === '/api/intakes/' + handoff.intakeId + '/decision') {
+                        assert.equal(req.headers()['if-match'], '"v1"');
+                        assert.deepEqual(req.postDataJSON(), { outcome: 'Accepted', reason: 'آزمایشی' });
+                        handoff.state = 'Accepted';
+                        handoff.registeredCaseId = caseId;
+                        handoff.version = 'v2';
+                        return send(handoff);
+                    }
+                    if (path === '/api/intakes' || path === '/api/insurer/intakes')
+                        return send({ items: sent && !url.searchParams.has('probe') ? [handoff] : [] });
                     if (path === '/api/cases/summary') return send({ total: 3, byState: [{ state: 'Open', count: 3 }] });
                     if (path === '/api/cases') return send({ items: [] });
                     if (path === '/api/reports/payments') {
@@ -139,6 +187,11 @@ try {
                 await local.locator('button[type=submit]').click();
                 await page.getByText(/کد پیگیری صادر نشده/).waitFor();
                 assert.ok(await page.getByRole('button', { name: /ثبت نهایی/ }).isDisabled());
+                await page.getByLabel('سمت مستقیم شما در حادثه').selectOption('Driver');
+                await page.getByRole('button', { name: 'ثبت نهایی' }).click();
+                await page.getByText(/تأیید معتبر هویت و سمت/).waitFor();
+                assert.equal(await page.getByText(/شناسهٔ رسید/).count(), 0);
+                await capture('registration-gate');
             } else {
                 await page.goto(root + '/');
                 const metric = page.locator('.metric[href="reports?view=payments"]');
@@ -158,6 +211,32 @@ try {
                 assert.match(await page.locator('.portal-table').innerText(), /۱۲٬۳۴۵٬۶۷۸٬۹۰۱٬۲۳۴٬۵۶۷/);
                 assert.equal(await page.locator('[download]').count(), 0);
                 await capture('report');
+                await page.goto(root + '/administration/catalogs');
+                await page.locator('fieldset input[type=checkbox]').nth(1).uncheck();
+                await page.getByRole('button', { name: 'ثبت انتخاب' }).click();
+                await page.getByText('نسخه ثبت شد.').waitFor();
+                await capture('catalog');
+                await page.goto(root + '/insurer/intakes');
+                await page.getByLabel(/کارگزاری دارای رابطه/).selectOption(destination.relationshipId);
+                const form = page.locator('.portal-card form');
+                await form.getByLabel(/موبایل ثبت/).fill('09000000000');
+                await form.getByLabel('نوع خسارت').selectOption('Financial');
+                await form.getByLabel('نوع حادثه').selectOption('SingleVehicle');
+                await form.getByLabel(/تاریخ و ساعت/).fill('۱۴۰۴/۱۰/۱۱ ۱۰:۰۰');
+                await form.getByLabel('مدل خودرو').fill('خودروی آزمایشی');
+                await form.getByLabel('نشانی محل حادثه').fill('نشانی آزمایشی');
+                await form.locator('button[type=submit]').click();
+                await page.getByRole('button', { name: 'ثبت نهایی' }).click();
+                await page.locator('article').filter({ hasText: handoff.intakeId }).waitFor();
+                await capture('sent');
+                await page.goto(root + '/intakes');
+                await page.getByRole('button', { name: 'بررسی و تصمیم' }).click();
+                await page.locator('article select').selectOption('Accepted');
+                await page.getByLabel('دلیل و مرجع بررسی').fill('آزمایشی');
+                await capture('decision');
+                await page.getByRole('button', { name: 'ثبت تصمیم' }).click();
+                await page.getByText(/رسید پذیرش/).waitFor();
+                assert.equal(handoff.state, 'Accepted');
             }
             assert.deepEqual(errors, []);
             await page.close();

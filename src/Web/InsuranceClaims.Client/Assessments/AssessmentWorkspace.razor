@@ -70,6 +70,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             </div>
         }
     </section>
+    <AssignmentRequests @key="(AssignmentId, true)" AssignmentId="AssignmentId" Disabled="busy" />
     <CaseDocuments @key="AssignmentId" CaseId="assignment.CaseId" AssignmentId="AssignmentId" CanUpload="@(tag is not null)"
                    FilesChanged="OnFilesChanged" SessionExpired="Session.RefreshAsync" />
     <section class="documents" aria-labelledby="assessment-editor">

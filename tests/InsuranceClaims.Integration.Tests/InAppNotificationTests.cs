@@ -34,11 +34,15 @@ public sealed class InAppNotificationTests
     }
 
     [Fact]
-    public async Task TheDefaultRegistrationHasNoApprovedMappings()
+    public async Task OnlyApprovedAndImplementedEventMappingsAreRegistered()
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync();
         await using var scope = host.Services.CreateAsyncScope();
         var consumer = scope.ServiceProvider.GetRequiredService<IInAppNotificationConsumer>();
-        Assert.Empty(consumer.EventTypes);
+        Assert.Equal(["AssessmentOffer.Created", "Assignment.Created", "Case.Closed", "Case.Registered",
+            "ClaimResponseRecorded", "DocumentRequest.Created", "DocumentResponse.Reviewed",
+            "ExternalPaymentCorrected", "ExternalPaymentHeld", "ExternalPaymentRecorded", "ExternalPaymentReported",
+            "ExternalPaymentVoided", "Report.CorrectionRequested", "Report.Submitted"],
+            consumer.EventTypes.Order(StringComparer.Ordinal));
     }
 }

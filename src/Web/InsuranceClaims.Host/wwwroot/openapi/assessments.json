@@ -2,10 +2,317 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Assessment API",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session; nothing in a request selects a tenant. Session, antiforgery token, ETag/If-Match and Idempotency-Key work as in cases.json. An assessor reaches a case only through an open offer or an own active assignment. The ETag of an assignment also covers its report. Every change is committed with its audit record. Nothing here has a financial or payment effect, and there is no bodily-injury estimate. Examples are invented."
   },
   "paths": {
+    "/api/assessment-offers/{offerId}/decline": {
+      "post": {
+        "operationId": "DeclineAssessmentOffer",
+        "summary": "AssessmentOffer.Respond. Decline only for this assessor. Use the quoted offer version.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "declined": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "offerId",
+                    "declined"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "412": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "428": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      }
+    },
+    "/api/assignments/{assignmentId}/document-requests": {
+      "get": {
+        "operationId": "GetAssignmentDocumentRequests",
+        "summary": "Assignment.Work on own active financial assignment. Current unambiguous recipients and policy positions only.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recipients": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "partyId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "side": {
+                            "type": "string"
+                          },
+                          "vehiclePosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "partyId",
+                          "side",
+                          "vehiclePosition"
+                        ]
+                      }
+                    },
+                    "policies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "side": {
+                            "type": "string"
+                          },
+                          "coverage": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "side",
+                          "coverage"
+                        ]
+                      }
+                    },
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "requestId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "responded": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "description",
+                                "responded"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "requestId",
+                          "state",
+                          "createdAt",
+                          "items"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "recipients",
+                    "policies",
+                    "requests"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      },
+      "post": {
+        "operationId": "CreateAssignmentDocumentRequest",
+        "summary": "Assignment.Work on own active assignment. No classification of necessity or automatic change of progress.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignmentId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "recipientPartyId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "description": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        }
+                      },
+                      "required": [
+                        "recipientPartyId",
+                        "description"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "requestId"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted resource version"
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      }
+    },
     "/api/cases/{caseId}/assessment-offers": {
       "post": {
         "operationId": "CreateAssessmentOffer",

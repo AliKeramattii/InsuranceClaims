@@ -14,6 +14,8 @@ public static class PlatformOrganizationAccess
     public const string Reactivate = "PlatformOrganization.Reactivate";
     public const string RecordSubscription = "PlatformOrganization.RecordSubscription";
     public const string BrandPrefix = "PlatformOrganization.Brand.";
+    public static bool IsCatalogPublication(string? operation) =>
+        operation is "Catalog.Publish.AccidentKind" or "Catalog.Publish.LossKind";
 
     public static bool IsAllowed(ClaimsPrincipal user, HttpContext http) =>
         http.Features.Get<TenantRequestContext>() is null

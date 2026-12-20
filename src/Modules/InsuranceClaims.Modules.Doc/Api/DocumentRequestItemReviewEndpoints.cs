@@ -117,6 +117,11 @@ internal static partial class DocumentRequestEndpoints
 
         await RecordEffectAsync(shared, request, TenantOperations.ReviewDocumentRequestItems.Code,
             "DocumentRequest.ItemReviewed", actor, audit, ledger, token);
+        // The aggregate event cannot distinguish submitters on a multi-recipient request.
+        if (await database.DocumentRequestSubmissions.AnyAsync(s => s.CaseId == caseId && s.RequestId == requestId
+            && s.ItemId == itemId && s.DocumentId == body.DocumentId && s.VersionId == body.VersionId, token))
+            await ledger.EnqueueAsync(shared, new OutboxMessage(actor.TenantId, "DocumentResponse", body.VersionId,
+                System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(request.RowVersion), "DocumentResponse.Reviewed"), token);
         await transaction.CommitAsync(token);
         SetETag(http, VersionOf(request));
         http.Response.Headers.CacheControl = "no-store";

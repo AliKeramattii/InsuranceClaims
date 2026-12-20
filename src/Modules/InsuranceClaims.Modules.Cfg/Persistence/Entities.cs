@@ -1,5 +1,19 @@
 namespace InsuranceClaims.Modules.Cfg.Persistence;
 
+/// <summary>Scope is empty for central publication, otherwise the selecting brokerage's tenant.</summary>
+internal sealed class CatalogRevision
+{
+    public Guid ScopeId { get; set; }
+    public required string Catalog { get; set; }
+    public int Revision { get; set; }
+    public int Publication { get; set; }
+    public required string Codes { get; set; }
+    public DateTimeOffset EffectiveFrom { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+    public Guid ActorAccountId { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
 internal sealed class FeatureRevision
 {
     public Guid ScopeId { get; set; }

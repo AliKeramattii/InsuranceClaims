@@ -223,7 +223,8 @@ internal static partial class CaseEndpoints
         // New assessment rounds and claim drafts lock the same case before writing.
         // Keep the case active when existing work needs a human disposition under Q-013.
         var shared = transaction.GetDbTransaction();
-        if (await assessments.HasHistoryAsync(caseId, shared, cancellationToken)
+        if (await database.CaseDuplicates.AnyAsync(x => x.OriginalCaseId == caseId, cancellationToken)
+            || await assessments.HasHistoryAsync(caseId, shared, cancellationToken)
             || await claims.HasHistoryAsync(caseId, shared, cancellationToken))
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "duplicate_history_requires_review");

@@ -27,6 +27,7 @@ public static class OrgModule
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<TenantContextAccessor>());
         services.AddScoped<ITenantDomainDirectory, TenantDomainDirectory>();
         services.AddScoped<IBrokerageActivity, BrokerageActivity>();
+        services.AddScoped<INotificationAudience, NotificationAudience>();
         services.AddScoped<InsurerContextAccessor>();
         services.AddScoped<ICurrentInsurer>(provider => provider.GetRequiredService<InsurerContextAccessor>());
         services.AddScoped<StaffMembershipDirectory>();

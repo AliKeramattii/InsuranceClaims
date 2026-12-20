@@ -34,6 +34,10 @@
     {
         <h3>کل نتایج فیلتر اعمال‌شده · @PersianDigits.Of(data.Total.ToString())</h3>
         <small>زمان گزارش @PersianDate.Of(data.GeneratedAt, TimeSpan.Zero) UTC</small>
+        @if (data.WithinExportLimits == false)
+        {
+            <p>برای قرار گرفتن در محدودهٔ خروجی رسمی، هر دو تاریخ را انتخاب کنید و نتیجه را به حداکثر ۳۱ روز و ۱٬۰۰۰ ردیف محدود کنید. نمایش گزارش ادامه دارد.</p>
+        }
         @if (data.ValidAmountRials is string amount)
         {
             <strong>جمع پرداخت‌های معتبر @FinancialText.Money(amount)</strong>

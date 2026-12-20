@@ -1,0 +1,109 @@
+@implements IDisposable
+@inject AssessmentApi Api
+@inject TimeZoneService Zone
+
+<section class="documents" aria-labelledby="assignment-requests">
+    <h2 id="assignment-requests">بیمه‌نامه‌ها و درخواست مدرک</h2>
+    <button type="button" class="button button-secondary" disabled="@(busy || Disabled)" @onclick="LoadAsync">
+        @(data is null ? "مشاهده و درخواست مدرک" : "به‌روزرسانی درخواست‌ها")
+    </button>
+    <ProblemAlert Error="error" />
+    @if (created) { <p role="status">درخواست مدرک ثبت شد.</p> }
+    @if (data is not null)
+    {
+        @foreach (var policy in data.Policies)
+        {
+            <p>@Side(policy.Side) · @(policy.Coverage == "Body" ? "بدنه" : "شخص ثالث")</p>
+        }
+        @if (data.Recipients.Length == 0)
+        {
+            <p>مخاطب مجاز و قابل تشخیص برای درخواست مدرک وجود ندارد.</p>
+        }
+        else
+        {
+            <form @onsubmit="SendAsync" @onsubmit:preventDefault>
+                <label class="field">مخاطب
+                    <select class="input" @bind="recipient" required disabled="@(busy || Disabled)">
+                        <option value="">انتخاب مخاطب</option>
+                        @foreach (var party in data.Recipients)
+                        {
+                            <option value="@party.PartyId">@Side(party.Side) @(party.VehiclePosition is int n ? "· خودروی " + PersianDigits.Of(n) : "")</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">مدرک مورد نیاز
+                    <textarea class="input" maxlength="500" required @bind="description" disabled="@(busy || Disabled)"></textarea>
+                </label>
+                <p class="field-hint">فقط مدرک لازم برای ارزیابی مالی را توضیح دهید. اطلاعات هویتی یا پزشکی وارد نکنید.</p>
+                <button class="button" disabled="@(busy || Disabled)">ثبت درخواست مدرک</button>
+            </form>
+        }
+        @foreach (var request in data.Requests)
+        {
+            <article class="assessment-card">
+                <h3>@PersianDate.Of(request.CreatedAt, Zone.Offset) · @(request.State == "Open" ? "باز" : "پایان‌یافته")</h3>
+                @foreach (var item in request.Items)
+                {
+                    <p>@item.Description · @(item.Responded ? "پاسخ ثبت شده" : "بدون پاسخ")</p>
+                }
+            </article>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public Guid AssignmentId { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private AssignmentDocuments? data;
+    private ApiError? error;
+    private bool busy, created;
+    private Guid? recipient;
+    private string description = "";
+    private (Guid Recipient, string Text, string Key)? attempt;
+    private static string Side(string side) => side == "InjuredParty" ? "زیان‌دیده" : "زیان‌زننده";
+
+    private async Task LoadAsync()
+    {
+        if (busy || Disabled) return;
+        busy = true;
+        data = null;
+        try
+        {
+            var response = await Api.DocumentsAsync(AssignmentId, lifetime.Token);
+            data = response.Value;
+            error = response.Error;
+            if (data?.Recipients.Any(x => x.PartyId == recipient) != true) recipient = null;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private async Task SendAsync()
+    {
+        if (busy || Disabled || recipient is not Guid id || string.IsNullOrWhiteSpace(description)) return;
+        created = false;
+        busy = true;
+        try
+        {
+            string text = description.Trim();
+            if (attempt?.Recipient != id || attempt?.Text != text) attempt = (id, text, Guid.NewGuid().ToString("N"));
+            var result = await Api.RequestAsync(AssignmentId, id, text, attempt.Value.Key, lifetime.Token);
+            error = result.Error;
+            if (result.Value is null || result.Value.RequestId == Guid.Empty)
+            {
+                if (result.Status is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden
+                    or System.Net.HttpStatusCode.Unauthorized) data = null;
+                return;
+            }
+            created = true;
+            description = "";
+            attempt = null;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        finally { busy = false; }
+        await LoadAsync();
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

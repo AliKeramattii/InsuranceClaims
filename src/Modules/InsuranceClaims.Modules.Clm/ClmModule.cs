@@ -1,5 +1,6 @@
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Clm.Api;
+using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Shared.Persistence;
@@ -19,6 +20,7 @@ public static class ClmModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<ClmDbContext>(ClmDbContext.TablePrefix);
         services.AddScoped<ICaseClosureCheck, ClaimClosureCheck>();
+        services.AddScoped<IClaimAudience, ClaimAudience>();
         services.AddScoped<ICaseClosureFinancialSnapshot, ClaimClosureCheck>();
         services.AddKeyedScoped<ICaseDuplicateCheck, ClaimClosureCheck>(CaseDuplicateDependency.Claim);
         services.AddKeyedScoped<IOperationalReportSource, ReferralOperationalReport>(OperationalReportKind.Referrals);

@@ -45,9 +45,22 @@ try {
         if (width === 1440)
             await page.screenshot({path: join(output, `dashboard-${variant}-${width}x${height}.png`), animations: 'disabled'});
 
+        const declined = page.locator(`[data-offer="${outsiderId}"]`);
+        await declined.getByRole('button', { name: 'رد عرضه', exact: true }).click();
+        await declined.getByRole('button', { name: 'تأیید رد عرضه' }).click();
+        await declined.waitFor({ state: 'detached' });
         await offer.getByRole('button', { name: 'پذیرش عرضه', exact: true }).click();
         await page.waitForURL(root + '/assessments/' + assignmentId);
         await page.locator('#report-notes').waitFor();
+        const panel = page.locator('section[aria-labelledby="assignment-requests"]');
+        await panel.getByText('مشاهده و درخواست مدرک').click();
+        await panel.locator('select').selectOption(outsiderId);
+        await panel.locator('textarea').fill('تصویر آزمایشی خودرو');
+        await panel.getByRole('button', {name:'ثبت درخواست مدرک'}).click();
+        await panel.getByText('درخواست مدرک ثبت شد.').waitFor();
+        await panel.getByText(/بدون پاسخ/).waitFor();
+        await withinViewport(page);
+        await panel.screenshot({ path: join(output, `request-${variant}-${width}x${height}.png`), animations:'disabled' });
         const diagram = page.locator('[data-zone="front"]');
         const checkbox = page.locator('[data-check-zone="front"]');
         await diagram.focus();
@@ -225,7 +238,8 @@ async function installFixture(page) {
         if (path === '/api/insurer/claim-referrals') return forbid();
         if (path === '/api/assessment-offers/mine') {
             const minimal = { accidentKind: facts.accidentKind, lossKind: facts.lossKind, vehicleModels: facts.vehicleModels };
-            return ok({ items: state ? [] : [{ ...baseOffer, state: 'Open', case: minimal }] });
+            const open = { ...baseOffer, state: 'Open', case: minimal };
+            return ok({ items: state ? [] : fixture.declined ? [open] : [open, { ...open, offerId: outsiderId }] });
         }
         if (path === '/api/assignments/mine') {
             return fixture.role === 'assessor' ? ok({ items: state ? [assignment()] : [] }) : forbid();
@@ -245,6 +259,20 @@ async function installFixture(page) {
                 permissions: { manageOffers: true, reviewReports: fixture.review, offerReassessment: true, assignReassessment: true },
             }) : missing();
         }
+        if (path === assignmentPath + '/document-requests') {
+            if (method === 'GET') return ok({
+                recipients: [{ partyId: outsiderId, side: 'InjuredParty', vehiclePosition: 1 }],
+                policies: [{ side: 'InjuredParty', coverage: 'ThirdParty' }],
+                requests: fixture.requested ? [{ requestId: caseId, createdAt: acceptedAt, state: 'Open',
+                    items: [{description: 'تصویر آزمایشی خودرو', responded: false}] }] : [],
+            });
+            assert.equal(method, 'POST');
+            assert.equal(request.headers()['x-csrf-token'], 'fixture-csrf');
+            assert.match(request.headers()['idempotency-key'], /^[a-f0-9]{32}$/);
+            assert.deepEqual(request.postDataJSON().items, [{recipientPartyId: outsiderId, description: 'تصویر آزمایشی خودرو'}]);
+            fixture.requested = true;
+            return ok({requestId: caseId}, 'document-1', 201);
+        }
         if (path === assignmentPath + '/attachments') return ok({ items: [evidence] });
         if (method === 'GET' && path === assignmentPath + '/report') {
             return fixture.role === 'assessor' && state === 'Active' ? ok(report(), assignment().version) : missing();
@@ -253,6 +281,12 @@ async function installFixture(page) {
 
         const headers = request.headers();
         assert.equal(headers['x-csrf-token'], 'fixture-csrf');
+        if (path === `/api/assessment-offers/${outsiderId}/decline` && method === 'POST') {
+            assert.equal(headers['if-match'], '"offer-0"');
+            assert.match(headers['idempotency-key'], /^[a-f0-9]{32}$/);
+            fixture.declined = true;
+            return ok({ offerId: outsiderId, declined: true });
+        }
         if (path === `/api/assessment-offers/${offerId}/accept` && method === 'POST') {
             assert.match(headers['idempotency-key'], /^[a-f0-9]{32}$/);
             assert.equal(headers['if-match'], undefined);

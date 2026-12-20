@@ -282,14 +282,15 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Doc_DocumentVersion WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_Document WHERE OwnerTenantId = @tenant;
             DELETE dbo.Doc_FileObject WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Doc_DocumentRequestItem WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Doc_DocumentRequest WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Asm_OfferDecline WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_Assignment WHERE OwnerTenantId = @tenant;
             DELETE dbo.Asm_AssessmentOffer WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ntf_InAppNotification WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_OutboxEvent WHERE OwnerTenantId = @tenant;
             DELETE dbo.Ops_TechnicalReceipt WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseDuplicate WHERE OwnerTenantId = @tenant;
-            DELETE dbo.Doc_DocumentRequestItem WHERE OwnerTenantId = @tenant;
-            DELETE dbo.Doc_DocumentRequest WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseReview WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseInsurancePolicy WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_PersonalCaseGrant WHERE OwnerTenantId = @tenant;
@@ -297,6 +298,9 @@ internal sealed class TwoTenants : IAsyncDisposable
             DELETE dbo.Case_CaseParty WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseVehicle WHERE OwnerTenantId = @tenant;
             DELETE dbo.Case_CaseHistory WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_IntakeDecision WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Case_Intake WHERE OwnerTenantId = @tenant;
+            DELETE dbo.Cfg_CatalogRevision WHERE ScopeId = @tenant;
             DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant;
             DELETE dbo.Org_MembershipRoleGrant WHERE OrganizationId = @organization
                 OR MembershipId IN (SELECT MembershipId FROM dbo.Org_Membership WHERE AccountId = @account);

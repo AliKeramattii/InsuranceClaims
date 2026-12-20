@@ -35,6 +35,8 @@ public sealed record CasePolicySlot(string Side, string Coverage)
 /// <summary>What other modules may ask about a case. Only cases of the current tenant exist here.</summary>
 public interface ICaseDirectory
 {
+    Task<AssignmentContext> AssignmentContextAsync(Guid caseId, DateTimeOffset now, DbTransaction transaction,
+        CancellationToken token);
     /// <summary>Null for a case that does not exist or belongs to another tenant.</summary>
     Task<CaseStatus?> FindAsync(Guid caseId, CancellationToken cancellationToken);
 
@@ -55,3 +57,6 @@ public interface ICaseDirectory
     /// <summary>Checks presence in the current tenant. Mutations must hold the case lock while using this fact.</summary>
     Task<bool> HasPolicySlotAsync(Guid caseId, CasePolicySlot slot, CancellationToken cancellationToken);
 }
+
+public sealed record AssignmentParty(Guid PartyId, string Side, int? VehiclePosition);
+public sealed record AssignmentContext(AssignmentParty[] Recipients, CasePolicySlot[] Policies);

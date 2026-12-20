@@ -1,0 +1,151 @@
+@page "/intakes"
+@page "/insurer/intakes"
+@using InsuranceClaims.Client.Portal
+@implements IDisposable
+@inject PortalApi Api
+@inject NavigationManager Navigation
+@inject TimeZoneService Zone
+
+<HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
+<Title Text="@(sender ? "ثبت و تحویل حادثه" : "بررسی تحویل حادثه")" />
+<div class="portal">
+    <ProblemAlert Error="error" />
+    @if (sender && destinations.Length > 0)
+    {
+        <label class="field">کارگزاری دارای رابطهٔ فعال
+            <select class="input" @bind="target" disabled="@busy">
+                <option value="">انتخاب کارگزاری</option>
+                @foreach (var destination in destinations)
+                {
+                    <option value="@destination.RelationshipId">@destination.BrokerageName</option>
+                }
+            </select>
+        </label>
+        @if (destinations.SingleOrDefault(x => x.RelationshipId == target) is { } selected)
+        {
+            <AccidentPreparation @key="selected" Destination="selected" Path="@Path" Submitted="LoadAsync" />
+        }
+    }
+    else if (sender && !busy && error == null) { <p>مقصد فعالی در دسترس نیست.</p> }
+    <h2>سوابق تحویل</h2>
+    <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی صف</button>
+    @if (rows.Length == 0 && !busy && error == null) { <p>تحویلی برای نمایش وجود ندارد.</p> }
+    @foreach (var row in rows)
+    {
+        <article class="portal-card" @key="row.IntakeId">
+            <h3>@Status(row.State) · @PersianDate.Of(row.SubmittedAt, Zone.Offset)</h3>
+            <p>شناسهٔ تحویل <bdi dir="ltr">@row.IntakeId</bdi></p>
+            <p>مسئول پیگیری @(row.State == "Accepted" ? "کارگزاری" : "بیمه‌گر فرستنده")</p>
+            @if (sender)
+            {
+                <p>@destinations.FirstOrDefault(x => x.RelationshipId == row.RelationshipId)?.BrokerageName</p>
+                @if (row.DecidedAt is { } decisionTime) { <p>آخرین تصمیم · @PersianDate.Of(decisionTime, Zone.Offset)</p> }
+            }
+            else
+            {
+                <p>بیمه‌گر فرستنده · @row.InsurerName</p>
+                <p>@CaseLabels.Accident(row.AccidentKind) · @CaseLabels.Loss(row.LossKind)
+                    @if (row.AccidentOccurredAt is { } time) { @PersianDate.Of(time, Zone.Offset) }
+                </p>
+                @foreach (var decision in row.Decisions ?? [])
+                {
+                    <p>@Status(decision.Outcome) · @PersianDate.Of(decision.RecordedAt, Zone.Offset) · @decision.Reason</p>
+                }
+            }
+            @if (row.RegisteredCaseId is Guid id)
+            {
+                <p>رسید پذیرش · شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p>
+            }
+            else if (!sender && row.Version != null && row.State is "Pending" or "DestinationReview")
+            {
+                @if (current != row.IntakeId)
+                {
+                    <button class="button" disabled="@busy" @onclick="() => Begin(row)">بررسی و تصمیم</button>
+                }
+                else
+                {
+                    <form class="form" @onsubmit="() => DecideAsync(row)" @onsubmit:preventDefault>
+                        <label class="field">نتیجه
+                            <select class="input" required @bind="outcome" disabled="@busy">
+                                <option value="">انتخاب نتیجه</option>
+                                <option value="Accepted">پذیرش و ثبت پرونده</option>
+                                <option value="Rejected">رد تحویل</option>
+                                @if (row.State == "Pending") { <option value="DestinationReview">بررسی مقصد اشتباه</option> }
+                            </select>
+                        </label>
+                        <label class="field">دلیل و مرجع بررسی<input class="input" maxlength="500" required @bind="reason" disabled="@busy" /></label>
+                        <button class="button" disabled="@busy">ثبت تصمیم</button>
+                    </form>
+                }
+            }
+        </article>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private bool sender, busy;
+    private Guid? target, current;
+    private string outcome = "", reason = "";
+    private ApiError? error;
+    private Destination[] destinations = [];
+    private IntakeRow[] rows = [];
+    private string Path => sender ? "api/insurer/intakes" : "api/intakes";
+    private static string Status(string code) => code switch
+    {
+        "Accepted" => "پذیرفته شد", "Rejected" => "رد شد", "DestinationReview" => "بررسی مقصد",
+        "Pending" => "در انتظار پذیرش", _ => "نامشخص",
+    };
+
+    protected override Task OnParametersSetAsync()
+    {
+        sender = Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("insurer/", StringComparison.OrdinalIgnoreCase);
+        target = null;
+        return LoadAsync();
+    }
+
+    private void Begin(IntakeRow row)
+    {
+        current = row.IntakeId;
+        outcome = reason = "";
+    }
+
+    private async Task LoadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        current = null;
+        rows = [];
+        try
+        {
+            if (sender)
+            {
+                var list = await Api.ReadAsync<IntakeList<Destination>>(Path + "/destinations", lifetime.Token);
+                destinations = list.Value?.Items ?? [];
+                if (list.Error != null) { error = list.Error; return; }
+            }
+            var result = await Api.ReadAsync<IntakeList<IntakeRow>>(Path, lifetime.Token);
+            rows = result.Value?.Items ?? [];
+            error = result.Error;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private async Task DecideAsync(IntakeRow row)
+    {
+        if (busy || row.IntakeId != current || string.IsNullOrWhiteSpace(reason)) return;
+        busy = true;
+        try
+        {
+            var result = await Api.IntakeAsync($"{Path}/{row.IntakeId}/decision", new { outcome, reason },
+                null, $"\"{row.Version}\"", lifetime.Token);
+            if (result.Error != null) { error = result.Error; rows = []; return; }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        finally { busy = false; }
+        await LoadAsync();
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

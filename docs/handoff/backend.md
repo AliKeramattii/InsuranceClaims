@@ -1,5 +1,14 @@
 # Backend handoff — عاطفه
 
+## V1-F01 · ۲۰۲۶-۱۲-۲۱
+
+مبنای شاخهٔ `dev/atefeh-backend-continuation` برابر `e3a558865028f751b9f51510ad00e8b8706131c0` است. شناسهٔ تحویل را از commit همین بخش بخوانید. [ماتریس پذیرش](../V1_RELEASE_READINESS.md) و [اجرای آزمون](frontend.md) وضعیت جاری هستند.
+
+- قراردادهای جدید `intakes.json` و `catalogs.json` در `src/Web/InsuranceClaims.Host/wwwroot/openapi` هستند. تغییرات همراه در assessments، cases، auth، delegations، notifications و reporting ثبت شد. تفویض مدت‌دار Intake.Submit برای InsuranceClaimsOperator، Intake.Decide برای Broker و Catalog.Select برای BrokerageAdmin مستقل است. انتشار مرکزی با MFA تازه مقید به عملیات و ETag روی دامنهٔ سراسری انجام می‌شود.
+- ثبت شخصی به IPersonalRegistrationEvidence مستقل نیاز دارد. پیاده‌سازی واقعی تأییدکننده در Host وجود ندارد. ارسال و ثبت با کلید تکرار، تصمیم تحویل با If-Match، تراکنش و ممیزی انجام می‌شوند. پذیرش در رابطهٔ فعلی نسخهٔ پیشنهاد را کنترل می‌کند. رسید دسترسی خودکار به پرونده نمی‌دهد.
+- مهاجرت‌های `AddCatalogHistory`، `AddCaseIntake`، `AddOfferDeclines` و `LinkAssignmentRequests` به ترتیب وابستگی Host اعمال می‌شوند. تاریخچهٔ فهرست، اصل و تصمیم تحویل، انصراف و پیوند درخواست به تخصیص ذخیره می‌شوند. مدل، اسکریپت آفلاین، قراردادها و مجوزها در اجرای Integration با ۶۶۸ PASS، صفر FAIL و ۳۶۶ SKIP بررسی شدند. اعمال، برگشت و کنترل FK روی SQL واقعی باز هستند. اجرای واقعی فقط بر Dev/Test مستقل.
+- مصرف اعلان در تراکنش Outbox با `Outbox:DispatchEnabled` و بررسی دوبارهٔ مجوز انجام می‌شود. هیچ ارائه‌دهندهٔ واقعی فعال نشد. `withinExportLimits` با تعداد همهٔ ردیف‌های مجاز و دو مرز تاریخ UTC سنجیده می‌شود. صدور فایل همچنان غیرفعال است.
+
 ## نقطه شروع (از گزارش‌های در دسترس)
 - زیرساخت IAM/ORG/CASE/DOC/AUD موجود است؛ Git واقعی مقدم بر ZIP. طبق START-HERE در ZIP، API اعضا و CSP به phase-06-backend رسیده‌اند (`b73cd91`)، در فایل HANDOFF قدیمی‌تر هنوز feat/backend-members بدون commit توصیف شده بود. عاطفه آخرین SHA و کار جدید خود را اعلام کند.
 - قرارداد `src/Web/InsuranceClaims.Host/wwwroot/openapi/members.json`: GET list/detail، POST افزودن حساب موجود، PUT roles، POST deactivate. نقش Broker/Operator/Assessor؛ ادمین از این مسیر تغییر نمی‌کند. CSRF، Idempotency-Key، ETag/If-Match، 412. ساخت حساب واقعی/دعوت، reactivation و تفویض مدیر هنوز نیازمند احراز/تصمیم مرتبط. فرمان‌های Dev ایجاد حساب و Grant موجودند.

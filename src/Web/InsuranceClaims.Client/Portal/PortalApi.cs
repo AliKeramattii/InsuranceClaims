@@ -19,6 +19,15 @@ internal sealed record Notice(Guid NotificationId, DateTimeOffset CreatedAt, Dat
 internal sealed record InboxPage(Notice[] Items, int Total);
 internal sealed record Unread(int UnreadCount);
 
+internal sealed record IntakeReceipt(Guid IntakeId, string State, Guid? RegisteredCaseId, DateTimeOffset SubmittedAt);
+public sealed record Destination(Guid RelationshipId, Guid ProposalVersionId, string BrokerageName);
+internal sealed record IntakeHistory(string Outcome, DateTimeOffset RecordedAt, string Reason);
+internal sealed record IntakeRow(Guid IntakeId, string State, Guid? RegisteredCaseId, DateTimeOffset SubmittedAt,
+    Guid? RelationshipId = null, string? Version = null, string? AccidentKind = null, string? LossKind = null,
+    DateTimeOffset? AccidentOccurredAt = null, IntakeHistory[]? Decisions = null,
+    string? InsurerName = null, DateTimeOffset? DecidedAt = null);
+internal sealed record IntakeList<T>(T[] Items);
+
 internal sealed class PortalApi(HttpClient http, AuthApi auth)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -37,6 +46,39 @@ internal sealed class PortalApi(HttpClient http, AuthApi auth)
             return data is null ? Offline<T>() : new(data, CommandHeaders.ReadVersion(response));
         }
         catch (Exception e) when (AuthApi.IsTransportFailure(e, token)) { return Offline<T>(); }
+    }
+
+    internal async Task<CaseResult<IntakeReceipt>> IntakeAsync(string path, object input, string? key, string? tag,
+        CancellationToken token)
+    {
+        try
+        {
+            using var content = JsonContent.Create(input);
+            using var response = await auth.SendProtectedAsync(HttpMethod.Post, path, content,
+                new CommandHeaders(Version: tag, IdempotencyKey: key).Apply, token);
+            if (response.StatusCode != (key == null ? HttpStatusCode.OK : HttpStatusCode.Created))
+                return await Failure<IntakeReceipt>(response, token);
+            var receipt = await response.Content.ReadFromJsonAsync<IntakeReceipt>(Json, token);
+            if (receipt == null || receipt.IntakeId == Guid.Empty || receipt.SubmittedAt == default ||
+                receipt.RegisteredCaseId == Guid.Empty || !ValidReceipt(path, receipt))
+                return Offline<IntakeReceipt>();
+            return new(receipt);
+        }
+        catch (Exception e) when (AuthApi.IsTransportFailure(e, token)) { return Offline<IntakeReceipt>(); }
+    }
+
+    internal static bool ValidReceipt(string path, IntakeReceipt receipt)
+    {
+        if (path.EndsWith("/personal/registrations", StringComparison.Ordinal))
+            return receipt.State == "Registered" && receipt.RegisteredCaseId != null;
+        if (path.EndsWith("/decision", StringComparison.Ordinal)
+            && !path.EndsWith($"/{receipt.IntakeId}/decision", StringComparison.Ordinal)) return false;
+        return receipt.State switch
+        {
+            "Accepted" => receipt.RegisteredCaseId != null,
+            "Pending" or "Rejected" or "DestinationReview" => receipt.RegisteredCaseId == null,
+            _ => false,
+        };
     }
 
     internal Task<CaseResult<bool>> MarkAsync(string inbox, Guid id, CancellationToken token) =>

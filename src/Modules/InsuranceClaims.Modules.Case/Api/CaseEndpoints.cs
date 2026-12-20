@@ -530,6 +530,7 @@ internal static partial class CaseEndpoints
     /// </summary>
     private static async Task<IResult> RegisterAsync(
         Guid caseId,
+        IRegistrationCatalog catalog,
         HttpContext http,
         CaseDbContext database,
         ICurrentTenant tenant,
@@ -600,6 +601,9 @@ internal static partial class CaseEndpoints
         {
             return new ApiProblem(StatusCodes.Status403Forbidden, "tenant_context_unavailable");
         }
+        if (!await catalog.AllowsAsync(actor.TenantId, record.AccidentKind!, record.LossKind!, now,
+            transaction.GetDbTransaction(), cancellationToken))
+            return new ApiProblem(409, "catalog_value_unavailable");
         try
         {
             await database.SaveChangesAsync(cancellationToken);

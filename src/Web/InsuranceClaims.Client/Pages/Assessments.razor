@@ -48,6 +48,17 @@ else
                             <p>مهلت پذیرش <time datetime="@offer.ExpiresAt.ToString("O")">@PersianDate.Of(offer.ExpiresAt, Zone.Offset)</time></p>
                             <button class="button" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
                                     @onclick="() => AcceptAsync(offer.OfferId)">پذیرش عرضه</button>
+                            @if (confirmDecline == offer.OfferId)
+                            {
+                                <p>پس از رد، دیگر نمی‌توانید این عرضه را بپذیرید.</p>
+                                <button class="button" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد عرضه</button>
+                                <button class="button button-secondary" disabled="@busy" @onclick="() => confirmDecline = null">انصراف</button>
+                            }
+                            else
+                            {
+                                <button class="button button-secondary" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
+                                        @onclick="() => confirmDecline = offer.OfferId">رد عرضه</button>
+                            }
                         </article>
                     }
                 }
@@ -144,6 +155,32 @@ else
     {
         page = next;
         return RefreshAsync();
+    }
+
+    private Guid? confirmDecline;
+    private readonly Dictionary<Guid, string> declineKeys = [];
+
+    private async Task DeclineAsync(AssessmentOffer offer)
+    {
+        if (busy || confirmDecline != offer.OfferId) return;
+        busy = true;
+        try
+        {
+            if (!declineKeys.TryGetValue(offer.OfferId, out string? key))
+                declineKeys.Add(offer.OfferId, key = Guid.NewGuid().ToString("N"));
+            var result = await Api.DeclineAsync(offer, key, lifetime.Token);
+            if (result.Value is not { Declined: true } value || value.OfferId != offer.OfferId)
+            {
+                error = result.Error ?? new ApiError("offer_not_open");
+                if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+                return;
+            }
+            confirmDecline = null;
+            rejectedOffers.Add(offer.OfferId);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+        finally { busy = false; }
+        await RefreshAsync();
     }
 
     private async Task AcceptAsync(Guid offer)

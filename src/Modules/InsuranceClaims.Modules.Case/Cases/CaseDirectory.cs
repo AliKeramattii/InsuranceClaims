@@ -56,6 +56,25 @@ internal sealed class CaseDirectory(CaseDbContext database, ICurrentTenant tenan
             record.ManualAddress, models);
     }
 
+    public async Task<AssignmentContext> AssignmentContextAsync(Guid caseId, DateTimeOffset now,
+        DbTransaction transaction, CancellationToken token)
+    {
+        await using var source = CaseDbContext.Create(transaction.Connection!, tenant);
+        await source.Database.UseTransactionAsync(transaction, token);
+        var recipients = await source.CaseParties.Where(p => p.CaseId == caseId
+            && (p.Side == "InjuredParty" || p.Side == "AtFaultParty")
+            && source.PersonalCaseGrants.Any(g => g.CaseId == caseId && g.PartyId == p.PartyId
+                && g.RevokedAt == null && g.EffectiveFrom <= now && (g.ExpiresAt == null || g.ExpiresAt > now))
+            && source.CasePartyRoles.Any(r => r.CaseId == caseId && r.PartyId == p.PartyId
+                && r.Role != PersonalCaseAccess.RepresentativeRole))
+            .Select(p => new AssignmentParty(p.PartyId, p.Side!, p.VehiclePosition)).ToArrayAsync(token);
+        var policies = await source.CaseInsurancePolicies.Where(p => p.CaseId == caseId)
+            .Select(p => new CasePolicySlot(p.Side, p.Coverage)).ToArrayAsync(token);
+        // Withhold indistinguishable recipients instead of disclosing identity to disambiguate them.
+        return new(recipients.GroupBy(p => (p.Side, p.VehiclePosition)).Where(g => g.Count() == 1)
+            .Select(g => g.Single()).ToArray(), policies);
+    }
+
     public async Task<bool> AreAllPartiesAsync(
         Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken)
     {

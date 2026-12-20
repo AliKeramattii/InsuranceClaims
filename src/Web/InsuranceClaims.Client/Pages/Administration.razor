@@ -27,6 +27,11 @@
         </nav>
     }
 }
+else if (Section is "catalogs" or "central-catalogs")
+{
+    <a href="administration">بازگشت به مدیریت</a>
+    <CatalogEditor @key="Section" Central="@(Section == "central-catalogs")" />
+}
 else if (TenantScreens.Find(Section, Id) is { } screen)
 {
     <a href="administration">بازگشت به مدیریت</a>
@@ -54,6 +59,8 @@ else
         ("api/insurer/members?pageSize=1", new("اعضای شرکت بیمه", "insurer/members")),
         ("api/organization/domains?limit=1", new("دامنه‌های کارگزاری", "administration/domains")),
         ("api/brand", new("تنظیمات برند", "settings")),
+        ("api/organization/catalogs/AccidentKind", new("انتخاب کدهای کارگزاری", "administration/catalogs")),
+        ("api/platform/catalogs/00000000-0000-0000-0000-000000000000/AccidentKind", new("انتشار کاتالوگ", "administration/central-catalogs")),
         ("api/organization/delegations", new("تفویض اختیار کارگزاری", "administration/brokerage-delegations")),
         ("api/insurer/organization-delegations", new("تفویض اختیار بیمه‌گر", "administration/insurer-delegations")),
         ("api/organization/relationships?limit=1", new("روابط کارگزاری", "administration/brokerage-relationships")),

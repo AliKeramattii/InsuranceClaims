@@ -59,6 +59,8 @@ export function observeJourney({ origin, mount, width, height }) {
     let navigation = [];
     let http = [];
     let errors = [];
+    let runtime;
+    const started = performance.now();
     const describe = value => safeUrl(value, origin, mount);
 
     return {
@@ -67,6 +69,7 @@ export function observeJourney({ origin, mount, width, height }) {
             navigation = [];
             http = [];
             errors = [];
+            runtime = { received: 0, failed: 0, verifierChanges: 0 };
             lastHttpCheck = undefined;
             const noteNavigation = (event, url) => {
                 if (page === current) append(navigation, { event, url: describe(url) }, 12);
@@ -79,6 +82,7 @@ export function observeJourney({ origin, mount, width, height }) {
             current.on('response', response => {
                 if (page !== current) return;
                 const url = describe(response.url());
+                if (url.endsWith('/_framework/[runtime asset]')) runtime.received++;
                 if (response.status() >= 400 || response.request().resourceType() === 'document' || url.includes('/api/auth/')
                     || url.includes('/api/cases/:id') || url.includes('/api/assignment') || url.includes('/api/assessment-offers')) {
                     append(http, { method: methodOf(response.request()), url, status: response.status() }, 20);
@@ -87,6 +91,11 @@ export function observeJourney({ origin, mount, width, height }) {
             current.on('requestfailed', request => {
                 if (page !== current) return;
                 const text = request.failure()?.errorText;
+                if (describe(request.url()).endsWith('/_framework/[runtime asset]')) runtime.failed++;
+                if (text === 'net::ERR_CERT_VERIFIER_CHANGED') {
+                    runtime.verifierChanges++;
+                    runtime.firstChangeMs ??= Math.round(performance.now() - started);
+                }
                 const reason = /^net::ERR_[A-Z0-9_]{1,48}$/.test(text ?? '') ? text : 'request-failed';
                 append(http, { method: methodOf(request), url: describe(request.url()), reason }, 20);
             });
@@ -119,7 +128,7 @@ export function observeJourney({ origin, mount, width, height }) {
                 step, width, height, mount: mount || '/', type, location: location?.slice(2).join(':'),
                 expectedUrl: describe(expectedUrl), actualUrl: describe(page?.url()),
                 urlMatches: expectedUrl === page?.url(),
-                lastHttpCheck, navigation, http, errors,
+                lastHttpCheck, navigation, http, errors, runtime,
             };
         },
     };

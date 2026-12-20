@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using InsuranceClaims.Host.Messaging;
+using InsuranceClaims.Modules.Ntf.Contracts;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,7 +15,7 @@ namespace InsuranceClaims.Integration.Tests;
 
 /// <summary>
 /// Every error has one shape and says nothing about the inside of the application (AC-T032-07), and
-/// the outbox dispatcher does nothing without a provider. No database server is needed.
+/// the dispatcher does nothing without either delivery route. No database server is needed.
 /// </summary>
 public sealed class ProblemDetailsTests
 {
@@ -113,9 +115,12 @@ public sealed class ProblemDetailsTests
     /// sent while there is nowhere to send it.
     /// </summary>
     [Fact]
-    public async Task WithoutAPublisher_TheDispatcherDoesNothingAndSaysSo()
+    public async Task WithoutAPublisherOrInternalPolicy_TheDispatcherDoesNothingAndSaysSo()
     {
-        await using ApiTestHost host = await ApiTestHost.StartAsync();
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(ConnectionString: null)
+        {
+            ConfigureServices = services => services.RemoveAll<IInAppNotificationPolicy>(),
+        });
         await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
 
         Assert.False(scope.ServiceProvider.GetRequiredService<IOutboxPublisher>().IsConfigured);

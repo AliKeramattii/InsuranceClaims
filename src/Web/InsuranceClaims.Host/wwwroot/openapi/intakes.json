@@ -1,0 +1,785 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Intake",
+    "version": "0.1.0",
+    "description": "Personal registration is authorized only by verified branded destination and current independent direct identity evidence. No case access is granted by a receipt. For insurer handoffs the validated relationship selects the owner. The sender remains responsible until acceptance. Decision creates a case only on acceptance. All responses are private."
+  },
+  "paths": {
+    "/api/personal/registrations": {
+      "post": {
+        "operationId": "RegisterPersonalAccident",
+        "summary": "Personal OTP and independent registration evidence. Both submissions enforce active catalogs (409 catalog_value_unavailable). Contact resolved from verified evidence only. Returns 409 registration_evidence_unavailable without evidence.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{8,128}$"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/insurer/intakes/destinations": {
+      "get": {
+        "operationId": "ListIntakeDestinations",
+        "summary": "Intake.Submit. Currently active relationships.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "relationshipId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "proposalVersionId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "brokerageName": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "relationshipId",
+                          "proposalVersionId",
+                          "brokerageName"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/insurer/intakes": {
+      "get": {
+        "operationId": "ListSentIntakes",
+        "summary": "Intake.Submit. Own receipts under current relationship.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "intakeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "decidedAt": { "type": ["string", "null"], "format": "date-time" },
+                          "submittedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "state": {
+                            "enum": [
+                              "Registered",
+                              "Pending",
+                              "DestinationReview",
+                              "Rejected",
+                              "Accepted"
+                            ]
+                          },
+                          "registeredCaseId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "relationshipId": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "required": [
+                          "intakeId",
+                          "submittedAt",
+                          "state",
+                          "registeredCaseId",
+                          "relationshipId"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "SubmitInsurerIntake",
+        "summary": "Intake.Submit. Submit to the current approved destination.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{8,128}$"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsurerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/intakes": {
+      "get": {
+        "operationId": "ListReceivedIntakes",
+        "summary": "Intake.Decide. Current brokerage queue and evidence history.",
+        "parameters": [{"name":"probe","in":"query","description":"Check authorization only and return an empty list.","schema":{"type":"boolean"}}],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Received"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/intakes/{intakeId}/decision": {
+      "post": {
+        "operationId": "DecideIntake",
+        "summary": "Intake.Decide. Require current quoted version and reason. DestinationReview can only transition to Accepted or Rejected.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "intakeId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "enum": [
+                      "Accepted",
+                      "Rejected",
+                      "DestinationReview"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "description": "Only with invalid_request: the rule each field broke",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "intakeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "Registered",
+              "Pending",
+              "DestinationReview",
+              "Rejected",
+              "Accepted"
+            ]
+          },
+          "registeredCaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "intakeId",
+          "submittedAt",
+          "state",
+          "registeredCaseId"
+        ]
+      },
+      "Facts": {
+        "type": "object",
+        "properties": {
+          "accidentKind": {
+            "enum": [
+              "TwoVehicle",
+              "SingleVehicle",
+              "Pedestrian",
+              "FixedObject",
+              "ThirdPartyProperty"
+            ]
+          },
+          "lossKind": {
+            "enum": [
+              "Financial",
+              "Bodily",
+              "Both"
+            ]
+          },
+          "accidentOccurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "manualAddress": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "vehicles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "vehicleModel": {
+                  "type": "string",
+                  "maxLength": 100
+                }
+              },
+              "required": [
+                "vehicleModel"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "accidentKind",
+          "lossKind",
+          "accidentOccurredAt",
+          "manualAddress",
+          "vehicles"
+        ]
+      },
+      "PersonalInput": {
+        "type": "object",
+        "properties": {
+          "facts": {
+            "$ref": "#/components/schemas/Facts"
+          },
+          "side": {
+            "enum": [
+              "InjuredParty",
+              "AtFaultParty"
+            ]
+          },
+          "role": {
+            "enum": [
+              "Driver",
+              "Owner",
+              "Injured",
+              "Pedestrian",
+              "PropertyOwner"
+            ]
+          },
+          "participant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "coverage": {
+            "enum": [
+              "Body",
+              "ThirdParty",
+              null
+            ]
+          },
+          "policyNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "facts",
+          "side",
+          "role"
+        ]
+      },
+      "InsurerInput": {
+        "type": "object",
+        "properties": {
+          "relationshipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposalVersionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "facts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Facts"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "registrantMobile": {
+                    "type": "string",
+                    "pattern": "^09[0-9]{9}$"
+                  }
+                },
+                "required": [
+                  "registrantMobile"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "relationshipId",
+          "proposalVersionId",
+          "facts"
+        ]
+      },
+      "Received": {
+        "type": "object",
+        "properties": {
+          "intakeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "Registered",
+              "Pending",
+              "DestinationReview",
+              "Rejected",
+              "Accepted"
+            ]
+          },
+          "registeredCaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "accidentKind": {
+            "enum": [
+              "TwoVehicle",
+              "SingleVehicle",
+              "Pedestrian",
+              "FixedObject",
+              "ThirdPartyProperty"
+            ]
+          },
+          "lossKind": {
+            "enum": [
+              "Financial",
+              "Bodily",
+              "Both"
+            ]
+          },
+          "accidentOccurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          },
+          "insurerName": { "type": ["string", "null"] },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outcome": {
+                  "enum": [
+                    "Accepted",
+                    "Rejected",
+                    "DestinationReview"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "recordedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "outcome",
+                "reason",
+                "recordedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "intakeId",
+          "submittedAt",
+          "state",
+          "registeredCaseId",
+          "accidentKind",
+          "lossKind",
+          "accidentOccurredAt",
+          "version",
+          "decisions"
+        ]
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Problem Details",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    }
+  }
+}

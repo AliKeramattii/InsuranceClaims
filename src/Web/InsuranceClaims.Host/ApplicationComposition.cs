@@ -47,6 +47,12 @@ internal static class ApplicationComposition
         services.AddScoped<IOperationLedger, OperationLedger>();
         services.TryAddSingleton<IOutboxPublisher, UnconfiguredOutboxPublisher>();
         services.AddScoped<OutboxDispatcher>();
+        foreach (string type in new[] { "AssessmentOffer.Created", "Assignment.Created", "Report.Submitted", "Report.CorrectionRequested",
+            "ClaimResponseRecorded", "ExternalPaymentRecorded", "ExternalPaymentReported", "ExternalPaymentHeld",
+            "ExternalPaymentCorrected", "ExternalPaymentVoided" })
+            services.AddScoped<Modules.Ntf.Contracts.IInAppNotificationPolicy>(sp => new StaffNoticePolicy(type, sp));
+        foreach (string type in new[] { "DocumentRequest.Created", "DocumentResponse.Reviewed", "Case.Closed", "Case.Registered" })
+            services.AddScoped<Modules.Ntf.Contracts.IInAppNotificationPolicy>(sp => new PersonalNoticePolicy(type, sp));
         services.AddHostedService<OutboxDispatchWorker>();
         services.AddHealthChecks().AddCheck<ProviderReadinessCheck>("provider-configuration");
         services.AddSingleton<SafeApiExceptionHandler>();

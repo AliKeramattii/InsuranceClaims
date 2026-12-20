@@ -263,6 +263,7 @@ let browser;
 try {
     console.log('Viewport ' + width + ' | mount ' + (mount || '/'));
     browser = await launchChromium(['--ignore-certificate-errors-spki-list=' + fixture.pin]);
+    console.log('Chromium ' + browser.version() + ' | Node ' + process.version);
     const options = { viewport: { width, height: 900 }, acceptDownloads: true };
     const a = await browser.newContext(options);
     const pageA = await a.newPage();

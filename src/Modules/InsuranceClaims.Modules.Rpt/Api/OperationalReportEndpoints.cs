@@ -135,8 +135,14 @@ internal static class OperationalReportEndpoints
             payments ? Rials(totals.Sum(x => x.ValidAmountRials ?? 0)) : null,
             page.Take(limit).Select(x => new ReportItem(x.Id, x.State, x.RecordedAt, x.PaymentDate,
                 Rials(x.ValidAmountRials), platform ? x.OwnerTenantId : null)).ToArray(),
-            page.Count > limit ? offset + limit : null));
+            page.Count > limit ? offset + limit : null,
+            WithinExportLimits(from, before, totals.Sum(x => x.Count))));
     }
+
+    // A size check on the full authorized result. It never grants permission to generate a file.
+    internal static bool WithinExportLimits(DateTimeOffset? from, DateTimeOffset? before, long count) =>
+        from is { } start && before is { } end && start < end && end - start <= TimeSpan.FromDays(31)
+        && count is >= 0 and <= 1_000;
 
     internal static IQueryable<OperationalReportFact> Filter(IQueryable<OperationalReportFact> source,
         DateTimeOffset? from, DateTimeOffset? before, string? state, Guid? id = null)
@@ -193,4 +199,4 @@ internal sealed record StateCount(string State, long Count);
 internal sealed record ReportItem(Guid Id, string State, DateTimeOffset RecordedAt, DateOnly? PaymentDate,
     string? AmountRials, Guid? OwnerTenantId);
 internal sealed record OperationalReportResponse(DateTimeOffset GeneratedAt, IReadOnlyList<StateCount> Counts,
-    string? ValidAmountRials, IReadOnlyList<ReportItem> Items, int? NextOffset);
+    string? ValidAmountRials, IReadOnlyList<ReportItem> Items, int? NextOffset, bool WithinExportLimits);

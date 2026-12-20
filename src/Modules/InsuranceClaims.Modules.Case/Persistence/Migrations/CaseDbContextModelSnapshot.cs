@@ -359,6 +359,117 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.Intake", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IntakeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EvidenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("InsurerOrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Original")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ProposalVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RegisteredCaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RelationshipId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SenderAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("SubmissionKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OwnerTenantId", "IntakeId");
+
+                    b.HasIndex("EvidenceId")
+                        .IsUnique()
+                        .HasFilter("[EvidenceId] IS NOT NULL");
+
+                    b.HasIndex("OwnerTenantId", "RegisteredCaseId");
+
+                    b.HasIndex("OwnerTenantId", "SenderAccountId", "InsurerOrganizationId", "SubmissionKey")
+                        .IsUnique();
+
+                    b.ToTable("Case_Intake", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_Intake_Route", "([InsurerOrganizationId] IS NULL AND [EvidenceId] IS NOT NULL AND [RelationshipId] IS NULL\r\n AND [ProposalVersionId] IS NULL AND [State] = 'Registered')\r\nOR ([InsurerOrganizationId] IS NOT NULL AND [EvidenceId] IS NULL\r\n AND [RelationshipId] IS NOT NULL AND [ProposalVersionId] IS NOT NULL AND [State] <> 'Registered')");
+
+                            t.HasCheckConstraint("CK_Case_Intake_State", "([State] IN ('Registered','Accepted') AND [RegisteredCaseId] IS NOT NULL)\r\nOR ([State] IN ('Pending','DestinationReview','Rejected') AND [RegisteredCaseId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Case_Intake_SubmittedAt_Utc", "DATEPART(tzoffset, [SubmittedAt]) = 0");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.IntakeDecision", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IntakeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("OwnerTenantId", "IntakeId", "Sequence");
+
+                    b.ToTable("Case_IntakeDecision", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_IntakeDecision_Outcome", "[Outcome] IN ('Accepted','Rejected','DestinationReview') AND [Sequence] IN (1,2) AND LEN([Reason]) > 0");
+
+                            t.HasCheckConstraint("CK_Case_IntakeDecision_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.PersonalCaseGrant", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -487,6 +598,23 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.Intake", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "RegisteredCaseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.IntakeDecision", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.Intake", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "IntakeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

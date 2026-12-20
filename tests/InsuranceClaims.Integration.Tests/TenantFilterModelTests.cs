@@ -49,10 +49,10 @@ public sealed class TenantFilterModelTests
 
         Assert.Equal(
             [
-                "Asm_AssessmentOffer", "Asm_Assignment", "Asm_AssignmentProgressChange", "Asm_ReportAttachment", "Asm_ReportVersion",
+                "Asm_AssessmentOffer", "Asm_Assignment", "Asm_AssignmentProgressChange", "Asm_OfferDecline", "Asm_ReportAttachment", "Asm_ReportVersion",
                 "Aud_AuditEnvelope", "Case_CaseDuplicate", "Case_CaseHistory", "Case_CaseInsurancePolicy", "Case_CaseParty",
                 "Case_CasePartyRole", "Case_CaseRecord", "Case_CaseReview",
-                "Case_CaseVehicle", "Case_PersonalCaseGrant", "Cfg_BrandProfile", "Cfg_BrandPublication", "Clm_ClaimAmountDecision", "Clm_ClaimDisposition",
+                "Case_CaseVehicle", "Case_Intake", "Case_IntakeDecision", "Case_PersonalCaseGrant", "Cfg_BrandProfile", "Cfg_BrandPublication", "Clm_ClaimAmountDecision", "Clm_ClaimDisposition",
                 "Clm_ClaimDraftItem",
                 "Clm_ClaimObjection", "Clm_ClaimObjectionReview", "Clm_ClaimPayment", "Clm_ClaimPaymentDiscrepancy",
                 "Clm_ClaimPaymentDiscrepancyInvestigation", "Clm_ClaimPaymentDiscrepancyResolution", "Clm_ClaimPaymentVersion", "Clm_ClaimReferral",
@@ -84,6 +84,7 @@ public sealed class TenantFilterModelTests
         [
             asm.Offers.ToQueryString(),
             asm.Assignments.ToQueryString(),
+            asm.Declines.ToQueryString(),
             asm.AssignmentProgressChanges.ToQueryString(),
             asm.ReportVersions.ToQueryString(),
             asm.ReportAttachments.ToQueryString(),
@@ -92,6 +93,8 @@ public sealed class TenantFilterModelTests
             cases.CaseVehicles.ToQueryString(),
             cases.CaseParties.ToQueryString(),
             cases.CasePartyRoles.ToQueryString(),
+            cases.Intakes.ToQueryString(),
+            cases.IntakeDecisions.ToQueryString(),
             cases.PersonalCaseGrants.ToQueryString(),
             cases.CaseInsurancePolicies.ToQueryString(),
             cases.CaseReviews.ToQueryString(),

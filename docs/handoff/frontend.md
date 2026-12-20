@@ -1,5 +1,60 @@
 # Frontend handoff — علی
 
+## V1-F01 · ۲۰۲۶-۱۲-۲۱
+
+مبنای محلی و راه‌دور پیش از تغییر `e3a558865028f751b9f51510ad00e8b8706131c0` روی `dev/atefeh-backend-continuation` بود. شناسهٔ تحویل همان commit حاوی این بخش است. طبق تأیید صریح مالک، UI-VISUAL-REVIEW-01 تا V1-F04 باز است. [مرز قابلیت‌ها و مراحل بعد](../V1_RELEASE_READINESS.md) و [قراردادها](backend.md) را ببینید.
+
+### شواهد محلی
+
+| مجموعه | PASS | FAIL | SKIP |
+|---|---:|---:|---:|
+| Client | 169 | 0 | 0 |
+| Architecture | 43 | 0 | 0 |
+| Setup | 4 | 0 | 0 |
+| Integration بدون SQL، شامل ۱۰ آزمون مرورگر | 668 | 0 | 366 |
+| جمع | 884 | 0 | 366 |
+
+نتیجهٔ بالا مربوط به اجرای نهایی است. در اجرای قبلی آزمون بدون ناشر پس از اضافه شدن مسیر داخلی به اتصال DB نیاز پیدا کرد. در آزمون نبود هر دو مسیر، سیاست داخلی نیز از محیط همان آزمون خارج شد. ثبت سیاست‌های واقعی جداگانه بررسی می‌شود. در مرورگر، کلید تکراری مؤلفهٔ Blazor رفع و نوع محتوای خطای کنترل‌شده به application/problem+json اصلاح شد. آزمون‌های وابسته به SQL و سفرهای واقعی SQL در این محیط اجرا نشدند. پذیرش تأمین‌کنندگان و اجرای کامل نامزد نیز NOT RUN هستند.
+
+Restore قفل‌شده با NuGetAudit و Build در Release گذشتند. آزمون‌های مرورگر از Host محلی HTTPS با Chrome و دادهٔ ساختگی استفاده می‌کنند. در ریشه و `/insuranceclaims`، اندازه‌های ۳۶۰×۸۰۰، ۳۹۰×۸۴۴، ۷۶۸×۱۰۲۴ و ۱۴۴۰×۱۰۲۴ پوشش داده شدند. نمونه‌ها در [فهرست دارایی‌ها](../FRONTEND_ASSETS.md) هستند. سناریوهای جدید شامل نبود مدرک هویت و ندادن رسید، ارسال و تصمیم تحویل، انتخاب کد، درخواست ارزیاب و انصراف از عرضه‌اند. صدور واقعی مدرک و تأیید نهایی طراحی آزموده نشده‌اند.
+
+### خطای مرورگر SQL
+
+در اجرای گزارش‌شدهٔ مالک، خطای `net::ERR_CERT_VERIFIER_CHANGED` برای فایل‌های Blazor پیش از هدایت ناشناس رخ داد. در مسیر SQL برای عرض‌های ۱۲۸۰ و ۳۶۰ هر بار یک Host و گواهی موقت جدید ساخته می‌شود. گواهی تا پایان همان Host باقی می‌ماند. دو عضویت در context جدا هستند. pin محدود به همان کلید آزمون از قبل وجود دارد. تداخل تغییر verifier با بارگیری اولیه فرضیه است. در این اجرا خطای مالک بازتولید نشد. خطای دسترسی حساب محدود هنگام بارگیری PKCS#12 در شروع Host محلی جداگانه بود و با اجرای مجاز بیرون sandbox برطرف شد.
+
+در صورت شکست، نسخهٔ Chrome و Node، مرحله، مسیر نصب، عرض، تعداد دریافت و شکست runtime و زمان اولین تغییر verifier را از گزارش آزمون مقایسه کنید. دادهٔ نشست یا کد ورود را ارسال نکنید. کنترل HTTPS و انتظار هدایت حفظ شده‌اند. تغییر مهلت، تکرار خودکار و توقف زمان‌دار اضافه نشده است.
+
+### بازآزمایی هدفمند
+
+در PowerShell تازهٔ IC_Developer با Node و Chrome نصب‌شده، دستورات را جدا و سریالی اجرا کنید. ابتدا فقط دو سفر اول برای خطای گواهی کافی است. SQLSERVER2019 نمونهٔ مبنای پروژه است. در صورت استفاده از نمونهٔ جایگزین مصوب نام آن را به SQLEXPRESS تغییر دهید. پایگاه آزمون فقط InsuranceClaims_Test است.
+
+```powershell
+Set-Location C:\Projects\InsuranceClaims
+$env:IC_TEST_CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$sql = @{ Server = 'lpc:localhost\SQLSERVER2019'; DotnetRoot = 'C:\Program Files\dotnet' }
+.\scripts\Test-SqlIntegration.ps1 @sql -Browser
+.\scripts\Test-SqlIntegration.ps1 @sql -Browser -BrowserMount
+.\scripts\Test-SqlIntegration.ps1 @sql -Portal
+.\scripts\Test-SqlIntegration.ps1 @sql -Claims
+.\scripts\Test-SqlIntegration.ps1 @sql -Assessments
+.\scripts\Test-SqlIntegration.ps1 @sql -BrowserAssessments
+.\scripts\Test-SqlIntegration.ps1 @sql -BrowserAssessments -BrowserMount
+```
+
+برای اجرای کامل SQL شامل آزمون تکراری از `.\scripts\Test-SqlIntegration.ps1 @sql` در مرحلهٔ پذیرش استفاده کنید. اجرای کامل نامزد پس از تثبیت با `.\scripts\Test-V1Candidate.ps1 -ExpectedSha $sha` و SHA تأییدشدهٔ تحویل انجام می‌شود.
+
+### بازبینی محلی
+
+در پنجرهٔ جداگانهٔ IC_Developer روی محیط از قبل آماده‌شدهٔ InsuranceClaims_Dev، پس از کنترل مقصد و نسخهٔ پشتیبان Dev از دستورهای زیر استفاده کنید. برای نصب نخست، گام Secrets پیش از Migrate و Bootstrap پس از آن در Invoke-DevSetup لازم است. نبود گواهی محلی را با `dotnet dev-certs https --check --trust` بررسی کنید.
+
+```powershell
+Set-Location C:\Projects\InsuranceClaims
+.\scripts\Invoke-DevSetup.ps1 -Step Migrate -DotnetRoot 'C:\Program Files\dotnet'
+.\scripts\Start-DevApp.ps1 -DotnetRoot 'C:\Program Files\dotnet' -TestBrands
+```
+
+ورود عادی در https://localhost:7443/sign-in و برندهای آزمایشی در https://localhost:7443/b/test-a/sign-in و https://localhost:7443/b/test-b/sign-in هستند. برند مصنوعی به تنهایی شاهد مجوز ثبت نیست. کد ورود فقط در پنجرهٔ محلی باقی بماند. توقف با Ctrl+C است.
+
 ## FE-08-R01 · بازآزمایی ساخت درخواست دوم
 
 - نتیجهٔ محلی پس از اصلاح در Release برابر **۴۰ PASS، ۰ FAIL، ۰ SKIP** در مجموعهٔ هدفمند مالی، ارجاع، نشست و CSRF، جمع مالی و اعتبارسنجی پاسخ بود. هر دو سفر مالی و ارجاع در ریشه و `/insuranceclaims` با Chrome، Host محلی و API مصنوعی در 360×800، 390×844، 768×1024 و 1440×1024 گذشتند. اجرای کامل Integration بدون SQL برابر **۶۶۲ PASS، ۰ FAIL، ۳۶۲ SKIP** شد. آزمون‌های هدفمند در این تعداد هم حضور دارند. پذیرش FE-08 باز است. برای بازآزمایی مالک، دستور بخش «بازآزمایی FE-08» را با SHA تأییدشدهٔ R01 اجرا کنید.

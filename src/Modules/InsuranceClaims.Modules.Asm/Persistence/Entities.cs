@@ -30,6 +30,16 @@ internal sealed class AssessmentOffer
     public byte[] RowVersion { get; set; } = [];
 }
 
+internal sealed class OfferDecline
+{
+    public Guid OwnerTenantId { get; set; }
+    public Guid CaseId { get; set; }
+    public Guid OfferId { get; set; }
+    public Guid AccountId { get; set; }
+    public DateTimeOffset DeclinedAt { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
 /// <summary>The responsibility of one assessor for a case, from an accepted offer.</summary>
 internal sealed class Assignment
 {

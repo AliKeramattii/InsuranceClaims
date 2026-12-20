@@ -18,7 +18,8 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
     public async Task<IReadOnlyList<InsurerRelationshipAccess>> ListActiveRelationshipsForInsurerAsync(
         Guid insurerOrganizationId, CancellationToken cancellationToken) =>
         await ActiveRelationships(currentDatabase, brokerageTenantId: null, insurerOrganizationId, lockForOperation: false)
-            .Select(x => new InsurerRelationshipAccess(x.BrokerageTenantId, x.RelationshipId, x.ProposalVersionId))
+            .Select(x => new InsurerRelationshipAccess(x.BrokerageTenantId, x.RelationshipId, x.ProposalVersionId)
+                { BrokerageName = x.BrokerageName })
             .ToListAsync(cancellationToken);
 
     public async Task<OrganizationRelationshipEvidence?> LockActiveAsync(
@@ -36,7 +37,7 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
     internal IQueryable<OrganizationRelationshipEvidence> LockedEvidenceQuery(
         OrgDbContext database, Guid brokerageTenantId, Guid insurerOrganizationId) =>
         ActiveRelationships(database, brokerageTenantId, insurerOrganizationId, lockForOperation: true)
-            .Select(x => new OrganizationRelationshipEvidence(x.RelationshipId, x.ProposalVersionId));
+            .Select(x => new OrganizationRelationshipEvidence(x.RelationshipId, x.ProposalVersionId) { InsurerName = x.DisplayName });
 
     private IQueryable<ActiveRelationship> ActiveRelationships(
         OrgDbContext database, Guid? brokerageTenantId, Guid? insurerOrganizationId, bool lockForOperation)
@@ -84,6 +85,7 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
                 ProposalVersionId = relationship.ProposalVersionId,
                 InsurerOrganizationId = insurer.OrganizationId,
                 DisplayName = insurer.DisplayName,
+                BrokerageName = brokerage.DisplayName,
             };
     }
 
@@ -94,5 +96,6 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
         public Guid ProposalVersionId { get; init; }
         public Guid InsurerOrganizationId { get; init; }
         public required string DisplayName { get; init; }
+        public required string BrokerageName { get; init; }
     }
 }

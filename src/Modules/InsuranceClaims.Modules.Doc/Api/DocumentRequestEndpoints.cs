@@ -191,21 +191,7 @@ internal static partial class DocumentRequestEndpoints
             CreatedAt = clock.GetUtcNow(),
             CreatedByAccountId = actor.AccountId,
         };
-        List<DocumentRequestItem> items =
-        [
-            .. wanted.Select((x, index) => new DocumentRequestItem
-            {
-                OwnerTenantId = actor.TenantId,
-                CaseId = caseId,
-                RequestId = request.RequestId,
-                ItemId = Guid.NewGuid(),
-                Position = index + 1,
-                Description = x.Description!.Trim(),
-                Category = x.Category,
-                RecipientPartyId = x.RecipientPartyId,
-                IsRequired = x.IsRequired,
-            }),
-        ];
+        List<DocumentRequestItem> items = BuildItems(request, wanted);
 
         await using (IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken))
@@ -228,7 +214,6 @@ internal static partial class DocumentRequestEndpoints
             database.DocumentRequests.Add(request);
             database.DocumentRequestItems.AddRange(items);
             await database.SaveChangesAsync(cancellationToken);
-
             await RecordEffectAsync(
                 shared, request, CreateAction, "DocumentRequest.Created", actor, audit, ledger, cancellationToken);
             IdempotencyReceipt receipt = new(fingerprint, ResourceKind, request.RequestId, VersionOf(request));
@@ -238,7 +223,6 @@ internal static partial class DocumentRequestEndpoints
                 return Created(http, caseId, ToResponse(request, items), VersionOf(request));
             }
 
-            // A concurrent request with the same key committed first: undo all of this one.
             await transaction.RollbackAsync(cancellationToken);
         }
 
@@ -247,6 +231,22 @@ internal static partial class DocumentRequestEndpoints
             ? await ReplayAsync(winner, fingerprint, caseId, http, database, cancellationToken)
             : new ApiProblem(StatusCodes.Status409Conflict, "operation_in_progress");
     }
+
+    private static List<DocumentRequestItem> BuildItems(DocumentRequest request, DocumentRequestItemInput[] wanted) =>
+        [
+            .. wanted.Select((x, index) => new DocumentRequestItem
+            {
+                OwnerTenantId = request.OwnerTenantId,
+                CaseId = request.CaseId,
+                RequestId = request.RequestId,
+                ItemId = Guid.NewGuid(),
+                Position = index + 1,
+                Description = x.Description!.Trim(),
+                Category = x.Category,
+                RecipientPartyId = x.RecipientPartyId,
+                IsRequired = x.IsRequired,
+            }),
+        ];
 
     /// <summary>The answer of the original creation, also if the request was cancelled since.</summary>
     private static async Task<IResult> ReplayAsync(

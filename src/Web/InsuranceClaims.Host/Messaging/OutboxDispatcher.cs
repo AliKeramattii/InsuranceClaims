@@ -43,7 +43,7 @@ internal sealed partial class OutboxDispatcher(
     private const string Unknown = "Unknown";
     private const string Dispatched = "Dispatched";
 
-    internal bool HasDeliveryRoute => publisher.IsConfigured || inbox.EventTypes.Count != 0;
+    internal bool HasExternalPublisher => publisher.IsConfigured;
 
     internal async Task<DispatchResult> DispatchPendingAsync(int limit, CancellationToken cancellationToken)
     {

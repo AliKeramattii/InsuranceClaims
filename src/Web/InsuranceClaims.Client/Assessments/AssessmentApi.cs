@@ -7,6 +7,13 @@ using InsuranceClaims.Client.Cases;
 namespace InsuranceClaims.Client.Assessments;
 
 public sealed record OfferFacts(string? AccidentKind, string? LossKind, IReadOnlyList<string> VehicleModels);
+public sealed record DeclinedOffer(Guid OfferId, bool Declined);
+public sealed record AssignmentRecipient(Guid PartyId, string Side, int? VehiclePosition);
+public sealed record AssignmentPolicy(string Side, string Coverage);
+public sealed record RequestedItem(string Description, bool Responded);
+public sealed record AssignmentRequest(Guid RequestId, string State, DateTimeOffset CreatedAt, RequestedItem[] Items);
+public sealed record AssignmentDocuments(AssignmentRecipient[] Recipients, AssignmentPolicy[] Policies, AssignmentRequest[] Requests);
+public sealed record DocumentReceipt(Guid RequestId);
 public sealed record AssignmentFacts(string? AccidentKind, string? LossKind, IReadOnlyList<string> VehicleModels,
     DateTimeOffset? AccidentOccurredAt, string? Address);
 public sealed record RoundResolution(string Outcome, string Reason, DateTimeOffset ResolvedAt, Guid ResolvedByAccountId);
@@ -52,6 +59,18 @@ public sealed class AssessmentApi(HttpClient http, AuthApi auth)
 
     public Task<CaseResult<CasePage<AssessmentProgress>>> HistoryAsync(Guid caseId, Guid assignmentId, int offset, CancellationToken token) =>
         GetAsync<CasePage<AssessmentProgress>>($"api/cases/{caseId}/assessment/assignments/{assignmentId}/progress-history?offset={offset}", token);
+
+    public Task<CaseResult<DeclinedOffer>> DeclineAsync(AssessmentOffer offer, string key, CancellationToken token) =>
+        SendAsync<DeclinedOffer>(HttpMethod.Post, $"api/assessment-offers/{offer.OfferId}/decline", null,
+            new(Version: $"\"{offer.Version}\"", IdempotencyKey: key), HttpStatusCode.OK, token);
+
+    public Task<CaseResult<AssignmentDocuments>> DocumentsAsync(Guid assignment, CancellationToken token) =>
+        GetAsync<AssignmentDocuments>($"api/assignments/{assignment}/document-requests", token);
+
+    public Task<CaseResult<DocumentReceipt>> RequestAsync(Guid assignment, Guid recipient, string description,
+        string key, CancellationToken token) =>
+        CreateAsync<DocumentReceipt>($"api/assignments/{assignment}/document-requests",
+            new { items = new[] { new { recipientPartyId = recipient, description } } }, key, token);
 
     public Task<CaseResult<AssessmentAssignment>> AcceptAsync(Guid offer, string key, CancellationToken token) =>
         CreateAsync<AssessmentAssignment>($"api/assessment-offers/{offer}/accept", null, key, token);

@@ -3,8 +3,14 @@ using System.Data.Common;
 namespace InsuranceClaims.Modules.Org.Contracts;
 
 /// <summary>Evidence for a new operation based on a bilateral organization relationship.</summary>
-public sealed record OrganizationRelationshipEvidence(Guid RelationshipId, Guid ProposalVersionId);
-public sealed record InsurerRelationshipAccess(Guid BrokerageTenantId, Guid RelationshipId, Guid ProposalVersionId);
+public sealed record OrganizationRelationshipEvidence(Guid RelationshipId, Guid ProposalVersionId)
+{
+    public string? InsurerName { get; init; }
+}
+public sealed record InsurerRelationshipAccess(Guid BrokerageTenantId, Guid RelationshipId, Guid ProposalVersionId)
+{
+    public string? BrokerageName { get; init; }
+}
 
 public sealed record RelatedInsurer(Guid OrganizationId, string DisplayName);
 

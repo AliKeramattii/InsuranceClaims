@@ -99,6 +99,9 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("SourceAssignmentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -108,6 +111,9 @@ namespace InsuranceClaims.Modules.Doc.Persistence.Migrations
                     b.HasKey("OwnerTenantId", "CaseId", "RequestId");
 
                     b.HasIndex("OwnerTenantId", "CaseId", "CreatedAt");
+
+                    b.HasIndex("OwnerTenantId", "CaseId", "SourceAssignmentId")
+                        .HasFilter("[SourceAssignmentId] IS NOT NULL");
 
                     b.ToTable("Doc_DocumentRequest", "dbo", t =>
                         {

@@ -21,6 +21,7 @@ public static class AsmModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<AsmDbContext>(AsmDbContext.TablePrefix);
         services.AddScoped<IAssignmentAccess, AssignmentAccess>();
+        services.AddScoped<IAssessmentNotices, AssessmentNotices>();
         services.AddScoped<IApprovedAssessmentReports, ApprovedAssessmentReports>();
         services.AddScoped<ICaseClosureCheck, AssessmentClosureCheck>();
         services.AddKeyedScoped<ICaseDuplicateCheck, AssessmentClosureCheck>(CaseDuplicateDependency.Assessment);

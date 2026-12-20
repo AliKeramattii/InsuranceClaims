@@ -50,7 +50,8 @@ internal sealed class NotificationInbox(NtfDbContext database, IEnumerable<IInAp
             .Where(x => x.OwnerTenantId == recipient.TenantId && x.AccountId == recipient.AccountId
                 && x.MembershipId == recipient.MembershipId);
         IQueryable<InAppNotification>? visible = null;
-        foreach (var policy in policies)
+        var present = await owned.Select(x => x.EventType).Distinct().ToArrayAsync(token);
+        foreach (var policy in policies.Where(x => present.Contains(x.EventType, StringComparer.Ordinal)))
         {
             Guid[] sources = await policy.VisibleSourceIdsAsync(recipient, token);
             if (sources.Length == 0)

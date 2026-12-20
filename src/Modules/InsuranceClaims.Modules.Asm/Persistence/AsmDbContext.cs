@@ -12,6 +12,7 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
     internal const string TablePrefix = "Asm_";
 
     public DbSet<AssessmentOffer> Offers => Set<AssessmentOffer>();
+    public DbSet<OfferDecline> Declines => Set<OfferDecline>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<AssignmentProgressChange> AssignmentProgressChanges => Set<AssignmentProgressChange>();
     public DbSet<ReportVersion> ReportVersions => Set<ReportVersion>();
@@ -42,6 +43,15 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<OfferDecline>(decline =>
+        {
+            decline.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.OfferId, x.AccountId });
+            decline.HasOne<AssessmentOffer>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.OfferId });
+            decline.Property(x => x.RowVersion).IsRowVersion();
+            decline.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+        });
+
         modelBuilder.Entity<AssessmentOffer>(offer =>
         {
             offer.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.OfferId });

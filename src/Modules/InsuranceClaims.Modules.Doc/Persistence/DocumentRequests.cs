@@ -9,6 +9,7 @@ internal sealed class DocumentRequest
     public required string State { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid CreatedByAccountId { get; set; }
+    public Guid? SourceAssignmentId { get; set; }
     public DateTimeOffset? CancelledAt { get; set; }
     public Guid? CancelledByAccountId { get; set; }
     public string? CancellationReason { get; set; }

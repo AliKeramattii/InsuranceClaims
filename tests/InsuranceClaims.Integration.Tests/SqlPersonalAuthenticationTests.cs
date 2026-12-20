@@ -351,6 +351,70 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
     public Task PersonalAccess_CannotBeApprovedWithoutAnEvidenceVerifier() =>
         CheckPersonalAccessAsync(verifierAvailable: false);
 
+    private static async Task BindPersonalPhoneAsync(string connection, ApiTestHost host, TwoTenants data, string mobile)
+    {
+        await using (IamDbContext iam = IamDbContext.Create(connection))
+        {
+            Guid phoneId = Guid.NewGuid();
+            var phones = host.Services.GetRequiredService<PhoneProtector>();
+            string normalized = PersonalSignIn.NormalizeMobile(mobile)!;
+            DateTimeOffset now = host.Clock.GetUtcNow();
+            iam.PhoneCredentials.Add(new PhoneCredential
+            {
+                PhoneCredentialId = phoneId, AccountId = data.B.Broker.AccountId,
+                ProtectedPhone = phones.Protect(phoneId, normalized), NormalizedPhoneKey = phones.LookupKey(normalized),
+                BindingState = "Current", VerifiedAt = now, ValidFrom = now,
+            });
+            await iam.SaveChangesAsync(Cancel);
+        }
+    }
+
+    [Fact]
+    public async Task PersonalIntake_RequiresIndependentAuthorityAndOnlyRegistersAtTheBrandedDestination()
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        var approval = new RegistrationEvidence();
+        await using ApiTestHost host = await HostAsync(connection, data, configure: services =>
+            services.AddSingleton<IPersonalRegistrationEvidence>(approval));
+        const string mobile = "09000000002";
+        await BindPersonalPhoneAsync(connection, host, data, mobile);
+        using var client = await BrowserAsync(host, new CookieContainer(), ScopeA);
+        using var started = await StartAsync(client, mobile, ScopeA);
+        await AssertAcceptedAsync(started);
+        using var signed = await CompleteAsync(client, mobile, host.Codes.Latest, ScopeA);
+        Assert.Equal(HttpStatusCode.NoContent, signed.StatusCode);
+        await ApiTestHost.AddCsrfTokenAsync(client, ScopeA + "/api/auth/antiforgery");
+        const string path = ScopeA + "/api/personal/registrations";
+        var input = new
+        {
+            side = "InjuredParty", role = "Owner",
+            facts = new { accidentKind = "SingleVehicle", lossKind = "Financial", accidentOccurredAt = host.Clock.GetUtcNow(),
+                manualAddress = "Test", vehicles = new[] { new { vehicleModel = "Synthetic" } } },
+        };
+        using var denied = await client.PostWithKeyAsync(path, input, "personal-test");
+        Assert.Equal(HttpStatusCode.Conflict, denied.StatusCode);
+        Assert.Equal(1, await data.CaseCountAsync(data.A));
+        approval.Authority = new(Guid.NewGuid(), data.A.Broker.AccountId, mobile, host.Clock.GetUtcNow().AddMinutes(5));
+        using var saved = await client.PostWithKeyAsync(path, input, "personal-test");
+        Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
+        var id = (await ReadBodyAsync(saved)).GetProperty("registeredCaseId").GetGuid();
+        using var replay = await client.PostWithKeyAsync(path, input, "personal-test");
+        Assert.Equal(id, (await ReadBodyAsync(replay)).GetProperty("registeredCaseId").GetGuid());
+        Assert.Equal(2, await data.CaseCountAsync(data.A));
+        Assert.Equal(1, await data.CaseCountAsync(data.B));
+        Assert.Equal("CaseRegistered", Assert.Single(await data.HistoryAsync(id)).ChangeKind);
+        using var noGrant = await client.GetAsync($"{ScopeA}/api/personal/cases/{id}", Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, noGrant.StatusCode);
+    }
+
+    private sealed class RegistrationEvidence : IPersonalRegistrationEvidence
+    {
+        internal RegistrationAuthority? Authority { get; set; }
+        public Task<RegistrationAuthority?> VerifyAsync(PersonalSessionScope session, string side, string role,
+            DbTransaction transaction, CancellationToken token) => Task.FromResult(Authority);
+    }
+
     [Fact]
     public async Task DirectDocumentResponse_IsBoundToTheAddressedPartyAndRequiresScanAndHumanReview()
     {
@@ -389,20 +453,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
                 new CasePartyRole { OwnerTenantId = owner, CaseId = caseId, PartyId = otherParty, Role = "Driver" });
             await cases.SaveChangesAsync(Cancel);
         }
-        await using (IamDbContext iam = IamDbContext.Create(connection))
-        {
-            Guid phoneId = Guid.NewGuid();
-            var phones = host.Services.GetRequiredService<PhoneProtector>();
-            string normalized = PersonalSignIn.NormalizeMobile(mobile)!;
-            DateTimeOffset now = host.Clock.GetUtcNow();
-            iam.PhoneCredentials.Add(new PhoneCredential
-            {
-                PhoneCredentialId = phoneId, AccountId = data.B.Broker.AccountId,
-                ProtectedPhone = phones.Protect(phoneId, normalized), NormalizedPhoneKey = phones.LookupKey(normalized),
-                BindingState = "Current", VerifiedAt = now, ValidFrom = now,
-            });
-            await iam.SaveChangesAsync(Cancel);
-        }
+        await BindPersonalPhoneAsync(connection, host, data, mobile);
         using HttpClient personal = await PersonalAsync(ScopeA);
         using HttpClient otherTenant = await PersonalAsync(ScopeB);
         await data.GrantRoleAsync(data.A.Broker, RoleTypes.Broker, TenantOperations.ManagePersonalCaseGrants,

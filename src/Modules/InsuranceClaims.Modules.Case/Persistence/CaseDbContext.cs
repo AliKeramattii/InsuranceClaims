@@ -13,6 +13,8 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
 
     private const string States = "('Draft','Open','DestinationReview','Duplicate','Cancelled','Closed')";
 
+    public DbSet<Intake> Intakes => Set<Intake>();
+    public DbSet<IntakeDecision> IntakeDecisions => Set<IntakeDecision>();
     public DbSet<CaseRecord> CaseRecords => Set<CaseRecord>();
     public DbSet<CaseHistory> CaseHistory => Set<CaseHistory>();
     public DbSet<CaseVehicle> CaseVehicles => Set<CaseVehicle>();
@@ -27,7 +29,11 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
     public DbSet<CaseDuplicate> CaseDuplicates => Set<CaseDuplicate>();
 
     /// <summary>Null until a tenant is established; queries then return nothing and saves are refused.</summary>
-    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId;
+    private Guid? IntakeTenantId { get; init; }
+    private Guid? CurrentTenantId => currentTenant?.Context?.TenantId ?? IntakeTenantId;
+
+    internal static CaseDbContext ForIntake(DbContextOptions<CaseDbContext> options, Guid authorizedTenant) =>
+        new(options, null) { IntakeTenantId = authorizedTenant };
 
     /// <summary>A context without a tenant, for migrations and checks that need none.</summary>
     internal static CaseDbContext Create(string connectionString, ICurrentTenant? tenant = null) =>
@@ -51,6 +57,42 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Intake>(row =>
+        {
+            row.HasKey(x => new { x.OwnerTenantId, x.IntakeId });
+            row.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            row.Property(x => x.State).IsCode(32);
+            row.Property(x => x.SubmissionKey).IsCode(128).UseCollation("Latin1_General_100_BIN2");
+            row.Property(x => x.RowVersion).IsRowVersion();
+            row.HasIndex(x => new { x.OwnerTenantId, x.SenderAccountId, x.InsurerOrganizationId, x.SubmissionKey })
+                .IsUnique().HasFilter(null);
+            row.HasIndex(x => x.EvidenceId).IsUnique().HasFilter("[EvidenceId] IS NOT NULL");
+            row.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.RegisteredCaseId });
+            row.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Case_Intake_Route", """
+                    ([InsurerOrganizationId] IS NULL AND [EvidenceId] IS NOT NULL AND [RelationshipId] IS NULL
+                     AND [ProposalVersionId] IS NULL AND [State] = 'Registered')
+                    OR ([InsurerOrganizationId] IS NOT NULL AND [EvidenceId] IS NULL
+                     AND [RelationshipId] IS NOT NULL AND [ProposalVersionId] IS NOT NULL AND [State] <> 'Registered')
+                    """);
+                t.HasCheckConstraint("CK_Case_Intake_State", """
+                    ([State] IN ('Registered','Accepted') AND [RegisteredCaseId] IS NOT NULL)
+                    OR ([State] IN ('Pending','DestinationReview','Rejected') AND [RegisteredCaseId] IS NULL)
+                    """);
+            });
+        });
+        modelBuilder.Entity<IntakeDecision>(row =>
+        {
+            row.HasKey(x => new { x.OwnerTenantId, x.IntakeId, x.Sequence });
+            row.HasOne<Intake>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.IntakeId });
+            row.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            row.Property(x => x.Outcome).IsCode(32);
+            row.Property(x => x.Reason).HasMaxLength(500);
+            row.ToTable(t => t.HasCheckConstraint("CK_Case_IntakeDecision_Outcome",
+                "[Outcome] IN ('Accepted','Rejected','DestinationReview') AND [Sequence] IN (1,2) AND LEN([Reason]) > 0"));
+        });
+
         modelBuilder.Entity<CaseRecord>(record =>
         {
             record.HasKey(x => new { x.OwnerTenantId, x.CaseId });

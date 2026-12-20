@@ -13,7 +13,7 @@ namespace InsuranceClaims.Integration.Tests;
 /// </summary>
 public sealed class OpenApiContractTests
 {
-    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "claims", "delegations", "feature-flags", "health", "insurer-claims", "members", "notifications", "organizations", "reporting", "setup"];
+    private static readonly string[] Documents = ["assessments", "auth", "branding", "cases", "catalogs", "claims", "delegations", "feature-flags", "health", "insurer-claims", "intakes", "members", "notifications", "organizations", "reporting", "setup"];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -60,7 +60,7 @@ public sealed class OpenApiContractTests
             Assert.Equal(endpoint.Method != "GET", headers.Contains("X-CSRF-TOKEN"));
             bool versioned = endpoint.Method == "PUT" || endpoint.Name is "RegisterCase" or "DeactivateMember" or "DeactivateInsurerMember"
                 or "ConfirmCaseReview" or "MarkCaseDuplicate" or "CancelDocumentRequest" or "RevokeAssessmentOffer"
-                or "RevokeAssignment" or "SubmitReport" or "ApproveReportVersion" or "RequestReportCorrection"
+                or "DecideIntake" or "DeclineAssessmentOffer" or "RevokeAssignment" or "SubmitReport" or "ApproveReportVersion" or "RequestReportCorrection"
                 or "CancelClaimDraft" or "PreviewBrandDraft" or "PublishBrandDraft" or "RollbackBrand" or "ResetBrand"
                 or "ResolveAssessmentRound" or "CloseCase" or "ReopenCase" or "SubmitClaimRequest" or "ReviseClaimRequest"
                 or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
@@ -77,6 +77,7 @@ public sealed class OpenApiContractTests
             Assert.Equal(versioned, headers.Contains("If-Match"));
             Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "AddInsurerMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
+                    or "SubmitInsurerIntake" or "RegisterPersonalAccident" or "CreateAssignmentDocumentRequest" or "DeclineAssessmentOffer"
                     or "AcceptAssessmentOffer" or "ReportClaimPaymentDiscrepancy" or "ReportUnverifiedExternalPayment"
                     or "RecordVerifiedExternalPayment" or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment"
                     or "CreateClaimReplacement",
@@ -95,6 +96,7 @@ public sealed class OpenApiContractTests
                 || endpoint.Path.StartsWith("/api/insurer", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/organization", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/organizations", StringComparison.Ordinal)
+                || endpoint.Path.StartsWith("/api/platform/catalogs", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/feature-flags", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/accounts", StringComparison.Ordinal)
                 || endpoint.Path.StartsWith("/api/platform/role-grants", StringComparison.Ordinal)
@@ -162,11 +164,13 @@ public sealed class OpenApiContractTests
         using HttpClient client = host.Anonymous();
 
         foreach (Operation operation in (await OperationsAsync(host))
-            .Where(x => x.Document is "assessments" or "branding" or "cases" or "claims" or "delegations" or "insurer-claims" or "members" or "organizations" or "reporting"))
+            .Where(x => x.Document is "assessments" or "branding" or "cases" or "catalogs" or "claims" or "delegations" or "insurer-claims" or "intakes" or "members" or "organizations" or "reporting"))
         {
             using HttpRequestMessage request = new(
                 new HttpMethod(operation.Method),
                 operation.Path
+                    .Replace("{catalog}", "AccidentKind", StringComparison.Ordinal)
+                    .Replace("{intakeId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{offerId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{assignmentId}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
                     .Replace("{v}", "1", StringComparison.Ordinal)
@@ -190,7 +194,8 @@ public sealed class OpenApiContractTests
 
             using HttpResponseMessage response = await client.SendAsync(request, Cancel);
 
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized,
+                $"{operation.Method} {operation.Path}: expected 401, got {(int)response.StatusCode}.");
             Assert.Contains("401", operation.Statuses);
         }
     }

@@ -1,0 +1,123 @@
+@using InsuranceClaims.Client.Auth
+@implements IDisposable
+@inject AdminApi Api
+@inject TimeZoneService Zone
+
+<Title Text="@(Central ? "انتشار کاتالوگ مرکزی" : "انتخاب کدهای کارگزاری")" />
+<div class="toolbar">
+    <label class="field">کاتالوگ
+        <select class="input" @bind="catalog" @bind:after="LoadAsync" disabled="@busy">
+            <option value="AccidentKind">نوع حادثه</option>
+            <option value="LossKind">نوع خسارت</option>
+        </select>
+    </label>
+    <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی</button>
+</div>
+<ProblemAlert Error="error" />
+@if (saved) { <p role="status">نسخه ثبت شد.</p> }
+@if (view is not null && version is not null)
+{
+    <section class="documents">
+        <h2>مقادیر فعال</h2>
+        <p>@(view.Selected.Length == 0 ? "انتخاب فعالی وجود ندارد." : Names(view.Selected))</p>
+        @if (view.Allowed.Length == 0)
+        {
+            <p>هنوز نسخهٔ مرکزی قابل انتخابی منتشر نشده است.</p>
+        }
+        else
+        {
+            <fieldset disabled="@busy">
+                <legend>مقادیر نسخهٔ بعدی</legend>
+                @foreach (var code in view.Allowed)
+                {
+                    <label class="toolbar">
+                        <input type="checkbox" checked="@chosen.Contains(code)" @onchange="e => Toggle(code, e.Value is true)" />
+                        @Name(code)
+                    </label>
+                }
+                @if (Central)
+                {
+                    <p>با حذف تیک، کد در نسخهٔ بعدی غیرفعال می‌شود. سوابق حفظ می‌شوند.</p>
+                    <label class="field">شروع اعتبار به وقت جهانی (اختیاری، پیش‌فرض اکنون)
+                        <input class="input" type="datetime-local" dir="ltr" @bind="start" />
+                    </label>
+                }
+            </fieldset>
+            @if (Central)
+            {
+                <FreshMfaForm @key="(catalog, version)" Disabled="@(busy || chosen.Count == 0)"
+                    Action="@(new FreshAction("Catalog.Publish." + catalog, version, "") { OrganizationId = Guid.Empty })"
+                    SubmitLabel="انتشار نسخه" Confirmed="SaveAsync" />
+            }
+            else
+            {
+                <button class="button" disabled="@(busy || chosen.Count == 0)" @onclick="() => SaveAsync(null)">ثبت انتخاب</button>
+            }
+        }
+    </section>
+    <section class="documents">
+        <h2>تاریخچهٔ نسخه‌ها</h2>
+        @foreach (var row in view.History)
+        {
+            <article class="assessment-card">
+                <h3>نسخهٔ @PersianDigits.Of(row.Revision) · انتشار مرکزی @PersianDigits.Of(row.Publication)</h3>
+                <p>شروع اعتبار @PersianDate.Of(row.EffectiveFrom, Zone.Offset)</p>
+                <p>@Names(row.Codes)</p>
+            </article>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public bool Central { get; set; }
+    private sealed record CatalogEntry(int Revision, int Publication, DateTimeOffset EffectiveFrom, string[] Codes);
+    private sealed record Catalog(int? Publication, string[] Selected, string[] Allowed, CatalogEntry[] History);
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly HashSet<string> chosen = [];
+    private string catalog = "AccidentKind";
+    private string Path => Central ? $"api/platform/catalogs/{Guid.Empty}/{catalog}" : $"api/organization/catalogs/{catalog}";
+    private Catalog? view;
+    private ApiError? error;
+    private string? version;
+    private DateTime? start;
+    private bool busy, saved;
+    private string Name(string code) => catalog == "LossKind" ? CaseLabels.Loss(code) : CaseLabels.Accident(code);
+    private string Names(string[] codes) => string.Join("، ", codes.Select(Name));
+    private void Toggle(string code, bool include)
+    {
+        saved = false;
+        if (include) chosen.Add(code);
+        else chosen.Remove(code);
+    }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task LoadAsync() => ExecuteAsync(false, null);
+    private Task SaveAsync(string? code) => ExecuteAsync(true, code);
+
+    private async Task ExecuteAsync(bool save, string? code)
+    {
+        if (busy || (save && (version is null || chosen.Count == 0))) return;
+        busy = true;
+        saved = false;
+        try
+        {
+            var result = save ? await Api.WriteAsync<Catalog>(HttpMethod.Put, Path, new
+            {
+                codes = chosen.ToArray(), publication = Central ? null : view?.Publication,
+                effectiveFrom = start is DateTime date ? new DateTimeOffset(date, TimeSpan.Zero) : (DateTimeOffset?)null,
+            }, version!, code, lifetime.Token) : await Api.ReadAsync<Catalog>(Path, lifetime.Token);
+            error = result.Error;
+            view = result.Value;
+            version = result.Version;
+            saved = save && view != null;
+            chosen.Clear();
+            if (view != null) chosen.UnionWith(view.Selected);
+            start = null;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

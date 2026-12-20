@@ -25,7 +25,7 @@ internal sealed class ProviderReadinessCheck(
         {
             missing.Add("neshan");
         }
-        if (configuration.GetValue<bool>("Outbox:DispatchEnabled") && !outbox.HasDeliveryRoute)
+        if (configuration.GetValue<bool>("Outbox:DispatchEnabled") && !outbox.HasExternalPublisher)
         {
             missing.Add("outbox-delivery");
         }

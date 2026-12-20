@@ -26,6 +26,7 @@ public static class DocModule
         ArgumentNullException.ThrowIfNull(services);
         services.AddModuleDbContext<DocDbContext>(DocDbContext.TablePrefix);
         services.AddScoped<IAssessmentFiles, AssessmentFiles>();
+        services.AddScoped<IRequestAudience, RequestAudience>();
         services.AddScoped<ICaseDocumentVersions, CaseDocumentVersions>();
         services.AddScoped<ICaseClosureCheck, DocumentClosureCheck>();
         services.TryAddSingleton<IPrivateFileStore>(provider => DevFileProviders.ChooseStore(
@@ -61,6 +62,8 @@ public static class DocModule
             endpoints.MapGroup("/api/cases/{caseId:guid}/attachments").RequireTenantContext());
         AttachmentEndpoints.MapForAssessor(
             endpoints.MapGroup("/api/assignments/{assignmentId:guid}/attachments").RequireTenantContext());
+        DocumentRequestEndpoints.MapAssignment(
+            endpoints.MapGroup("/api/assignments/{assignmentId:guid}/document-requests").RequireTenantContext());
         DocumentRequestEndpoints.Map(
             endpoints.MapGroup("/api/cases/{caseId:guid}/document-requests").RequireTenantContext());
         DocumentRequestEndpoints.MapPersonal(endpoints.MapGroup("/api/personal/cases/{caseId:guid}/document-requests"));

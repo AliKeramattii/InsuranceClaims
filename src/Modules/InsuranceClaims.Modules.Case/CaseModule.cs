@@ -23,6 +23,7 @@ public static class CaseModule
         services.AddModuleDbContext<CaseDbContext>(CaseDbContext.TablePrefix);
         services.AddScoped<ICaseDirectory, CaseDirectory>();
         services.AddScoped<IPersonalCaseAccess, PersonalCaseAccess>();
+        services.AddScoped<ICaseAudience, CaseAudience>();
         services.AddKeyedScoped<IOperationalReportSource, CaseOperationalReport>(OperationalReportKind.Cases);
         return services;
     }
@@ -33,6 +34,7 @@ public static class CaseModule
         ArgumentNullException.ThrowIfNull(endpoints);
         CaseEndpoints.Map(endpoints.MapGroup("/api/cases").RequireTenantContext());
         PersonalCaseEndpoints.Map(endpoints);
+        CaseEndpoints.MapIntake(endpoints);
         return endpoints;
     }
 

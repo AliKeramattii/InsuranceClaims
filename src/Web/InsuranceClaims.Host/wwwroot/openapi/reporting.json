@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Operational Reporting API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Read-only operational summaries and pages. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. Reports include no files, party details, or bank details."
   },
   "paths": {
@@ -612,7 +612,8 @@
           "counts",
           "validAmountRials",
           "items",
-          "nextOffset"
+          "nextOffset",
+          "withinExportLimits"
         ],
         "properties": {
           "generatedAt": {
@@ -698,6 +699,10 @@
                 }
               }
             }
+          },
+          "withinExportLimits": {
+            "type": "boolean",
+            "description": "Both UTC date boundaries supplied, at most 31 days and at most 1000 rows across all pages. This does not authorize or enable exports."
           },
           "nextOffset": {
             "type": [

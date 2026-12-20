@@ -6,10 +6,11 @@ namespace InsuranceClaims.Modules.Org.Tenancy;
 internal static class DelegationPermissions
 {
     private static readonly TenantOperation[] Brokerage =
-        [TenantOperations.ReadBranding, TenantOperations.ManageBranding, TenantOperations.PublishBranding];
+        [TenantOperations.DecideIntake, TenantOperations.SelectCatalog,
+            TenantOperations.ReadBranding, TenantOperations.ManageBranding, TenantOperations.PublishBranding];
 
     private static readonly TenantOperation[] Insurer =
-        [TenantOperations.ReadInsurerClaimReferrals, TenantOperations.StartInsurerClaimReviews,
+        [TenantOperations.SubmitInsurerIntake, TenantOperations.ReadInsurerClaimReferrals, TenantOperations.StartInsurerClaimReviews,
             TenantOperations.RespondToInsurerClaimReferrals, TenantOperations.ReadInsurerMembers,
             TenantOperations.ManageInsurerMembers, TenantOperations.AssignInsurerMemberRoles];
 

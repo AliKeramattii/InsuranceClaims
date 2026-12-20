@@ -37,6 +37,14 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
     private void CheckChanges()
     {
         TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        foreach (var entry in ChangeTracker.Entries<CatalogRevision>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted
+                || entry.State == EntityState.Added && entry.Entity.ScopeId != (CurrentTenantId ?? Guid.Empty))
+            {
+                throw new InvalidOperationException("Catalog history is append-only within its authorized scope.");
+            }
+        }
         if (ChangeTracker.Entries<BrandPublication>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Brand publication history is append-only.");
@@ -47,8 +55,19 @@ internal sealed class CfgDbContext(DbContextOptions<CfgDbContext> options, ICurr
         }
     }
 
+    public DbSet<CatalogRevision> CatalogRevisions => Set<CatalogRevision>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<CatalogRevision>(entry =>
+        {
+            entry.HasKey(x => new { x.ScopeId, x.Catalog, x.Revision });
+            entry.Property(x => x.Catalog).IsCode(32);
+            entry.Property(x => x.Codes).HasMaxLength(512);
+            entry.Property(x => x.RowVersion).IsRowVersion();
+            entry.ToTable(t => t.HasCheckConstraint("CK_Cfg_CatalogRevision_Version",
+                "[Revision] > 0 AND [Publication] > 0 AND [EffectiveFrom] >= [RecordedAt]"));
+        });
         modelBuilder.Entity<BrandProfile>(profile =>
         {
             profile.HasKey(x => x.OwnerTenantId);

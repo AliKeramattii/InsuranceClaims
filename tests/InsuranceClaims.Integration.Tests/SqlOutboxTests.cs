@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using InsuranceClaims.Modules.Ntf.Contracts;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Net;
 using InsuranceClaims.Host.Messaging;
 using InsuranceClaims.Host.Persistence;
@@ -17,7 +19,10 @@ public sealed class SqlOutboxTests(SqlSchemaFixture schema)
     public async Task WithoutAPublisher_TheEventStaysPending()
     {
         await using TwoTenants data = await TwoTenants.SeedAsync(schema.RequireConnectionString());
-        await using ApiTestHost host = await ApiTestHost.StartAsync(schema.RequireConnectionString());
+        await using ApiTestHost host = await ApiTestHost.StartAsync(new ApiTestHost.Settings(schema.RequireConnectionString())
+        {
+            ConfigureServices = services => services.RemoveAll<IInAppNotificationPolicy>(),
+        });
         await CreateEventAsync(host, data);
 
         DispatchResult result = await DispatchAsync(host);

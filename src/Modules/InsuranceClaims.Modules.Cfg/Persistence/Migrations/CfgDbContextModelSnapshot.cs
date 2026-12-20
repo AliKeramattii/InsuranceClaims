@@ -66,30 +66,6 @@ namespace InsuranceClaims.Modules.Cfg.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("InsuranceClaims.Modules.Cfg.Persistence.FeatureRevision", b =>
-                {
-                    b.Property<Guid>("ScopeId").HasColumnType("uniqueidentifier");
-                    b.Property<string>("Feature").HasMaxLength(32).IsUnicode(false).HasColumnType("varchar(32)");
-                    b.Property<int>("Revision").HasColumnType("int");
-                    b.Property<Guid>("ActorAccountId").HasColumnType("uniqueidentifier");
-                    b.Property<Guid>("DecisionReference").HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset>("EffectiveAt").HasColumnType("datetimeoffset");
-                    b.Property<bool?>("Enabled").HasColumnType("bit");
-                    b.Property<bool?>("PreviousValue").HasColumnType("bit");
-                    b.Property<string>("Reason").IsRequired().HasMaxLength(32).IsUnicode(false).HasColumnType("varchar(32)");
-                    b.Property<int>("RegistryVersion").HasColumnType("int");
-                    b.Property<byte[]>("RowVersion").IsConcurrencyToken().IsRequired()
-                        .ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
-
-                    b.HasKey("ScopeId", "Feature", "Revision");
-                    b.ToTable("Cfg_FeatureRevision", "dbo", t =>
-                        {
-                            t.HasCheckConstraint("CK_Cfg_FeatureRevision_EffectiveAt_Utc", "DATEPART(tzoffset, [EffectiveAt]) = 0");
-                            t.HasCheckConstraint("CK_Cfg_FeatureRevision_Revision", "[Revision] > 0 AND [RegistryVersion] > 0");
-                            t.HasCheckConstraint("CK_Cfg_FeatureRevision_Scope", "[Enabled] IS NOT NULL OR [ScopeId] <> '00000000-0000-0000-0000-000000000000'");
-                        });
-                });
-
             modelBuilder.Entity("InsuranceClaims.Modules.Cfg.Persistence.BrandPublication", b =>
                 {
                     b.Property<Guid>("OwnerTenantId")
@@ -134,6 +110,109 @@ namespace InsuranceClaims.Modules.Cfg.Persistence.Migrations
                             t.HasCheckConstraint("CK_Cfg_BrandPublication_PublishedAt_Utc", "DATEPART(tzoffset, [PublishedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Cfg_BrandPublication_Version", "[Version] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Cfg.Persistence.CatalogRevision", b =>
+                {
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Catalog")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Codes")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<DateTimeOffset>("EffectiveFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Publication")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("ScopeId", "Catalog", "Revision");
+
+                    b.ToTable("Cfg_CatalogRevision", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Cfg_CatalogRevision_EffectiveFrom_Utc", "DATEPART(tzoffset, [EffectiveFrom]) = 0");
+
+                            t.HasCheckConstraint("CK_Cfg_CatalogRevision_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Cfg_CatalogRevision_Version", "[Revision] > 0 AND [Publication] > 0 AND [EffectiveFrom] >= [RecordedAt]");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Cfg.Persistence.FeatureRevision", b =>
+                {
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Feature")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorAccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DecisionReference")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool?>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("PreviousValue")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("RegistryVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("ScopeId", "Feature", "Revision");
+
+                    b.ToTable("Cfg_FeatureRevision", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Cfg_FeatureRevision_EffectiveAt_Utc", "DATEPART(tzoffset, [EffectiveAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Cfg_FeatureRevision_Revision", "[Revision] > 0 AND [RegistryVersion] > 0");
+
+                            t.HasCheckConstraint("CK_Cfg_FeatureRevision_Scope", "[Enabled] IS NOT NULL OR [ScopeId] <> '00000000-0000-0000-0000-000000000000'");
                         });
                 });
 

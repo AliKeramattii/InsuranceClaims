@@ -133,6 +133,12 @@ public static class TenantOperations
     public static TenantOperation ReadClaimFinancials { get; } =
         new("ClaimFinance.Read", "ClaimRequest", Contracts.RoleTypes.Broker);
 
+    public static TenantOperation SubmitInsurerIntake { get; } =
+        new("Intake.Submit", "Intake", Contracts.RoleTypes.InsuranceClaimsOperator);
+
+    public static TenantOperation DecideIntake { get; } =
+        new("Intake.Decide", "Intake", Contracts.RoleTypes.Broker);
+
     public static TenantOperation ReadInsurerClaimReferrals { get; } =
         new("ClaimReferral.Read", "ClaimReferral", Contracts.RoleTypes.InsuranceClaimsOperator);
 
@@ -197,6 +203,9 @@ public static class TenantOperations
 
     public static TenantOperation PublishBranding { get; } =
         new("Brand.Publish", "Brand", Contracts.RoleTypes.BrokerageAdmin);
+
+    public static TenantOperation SelectCatalog { get; } =
+        new("Catalog.Select", "Catalog", Contracts.RoleTypes.BrokerageAdmin);
 
     public static TenantOperation ReadDomains { get; } =
         new("TenantDomain.Read", "TenantDomain", Contracts.RoleTypes.BrokerageAdmin);

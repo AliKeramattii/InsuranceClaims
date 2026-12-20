@@ -30,7 +30,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
             or PlatformOrganizationAccess.BrandPrefix + "SaveDraft" or PlatformOrganizationAccess.BrandPrefix + "Preview"
             or PlatformOrganizationAccess.BrandPrefix + "Publish" or PlatformOrganizationAccess.BrandPrefix + "Rollback"
             or PlatformOrganizationAccess.BrandPrefix + "Reset" => "organizationId",
-        _ when PlatformFeatureActions.IsAction(operation) => "organizationId",
+        _ when PlatformFeatureActions.IsAction(operation) || PlatformOrganizationAccess.IsCatalogPublication(operation) => "organizationId",
         _ => null,
     };
 
@@ -76,6 +76,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
             or PlatformOrganizationAccess.RecordSubscription
             || operation == PlatformOrganizationAccess.BrandPrefix + "SaveDraft"
             || operation == PlatformOrganizationAccess.BrandPrefix + "Reset"
+            || PlatformOrganizationAccess.IsCatalogPublication(operation)
             || PlatformFeatureActions.IsAction(operation)));
 
     internal static byte[] Binding(PendingChallenge pending, FreshActor actor, string operation, Guid resourceId, string version,

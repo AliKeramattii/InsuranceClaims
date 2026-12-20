@@ -1,0 +1,604 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InsuranceClaims Catalogs",
+    "version": "0.1.0",
+    "description": "Immutable revisions. Omit retired codes from the next publication. AccidentKind uses TwoVehicle, SingleVehicle, Pedestrian, FixedObject and ThirdPartyProperty. LossKind uses Financial, Bodily and Both. Selection binds to the current publication. Initial ETag is quoted zero."
+  },
+  "paths": {
+    "/api/platform/catalogs/{organizationId}/{catalog}": {
+      "get": {
+        "operationId": "GetCentralCatalog",
+        "summary": "Read effective values and revision history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organizationId",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "const": "00000000-0000-0000-0000-000000000000"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "catalog",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AccidentKind",
+                "LossKind"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publication": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "selected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "publication": {
+                            "type": "integer"
+                          },
+                          "effectiveFrom": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "codes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true
+                          }
+                        },
+                        "required": [
+                          "revision",
+                          "publication",
+                          "effectiveFrom",
+                          "recordedAt",
+                          "codes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "publication",
+                    "allowed",
+                    "selected",
+                    "history"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted resource version"
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      },
+      "put": {
+        "operationId": "PublishCentralCatalog",
+        "summary": "Super Admin with fresh Catalog.Publish.{catalog} MFA. UTC instant or immediate.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organizationId",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "const": "00000000-0000-0000-0000-000000000000"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "catalog",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AccidentKind",
+                "LossKind"
+              ]
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "X-Fresh-MFA-Code",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "effectiveFrom": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "codes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publication": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "selected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "publication": {
+                            "type": "integer"
+                          },
+                          "effectiveFrom": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "codes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true
+                          }
+                        },
+                        "required": [
+                          "revision",
+                          "publication",
+                          "effectiveFrom",
+                          "recordedAt",
+                          "codes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "publication",
+                    "allowed",
+                    "selected",
+                    "history"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted resource version"
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "412": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "428": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      }
+    },
+    "/api/organization/catalogs/{catalog}": {
+      "get": {
+        "operationId": "GetBrokerageCatalog",
+        "summary": "Read effective values and revision history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AccidentKind",
+                "LossKind"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publication": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "selected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "publication": {
+                            "type": "integer"
+                          },
+                          "effectiveFrom": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "codes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true
+                          }
+                        },
+                        "required": [
+                          "revision",
+                          "publication",
+                          "effectiveFrom",
+                          "recordedAt",
+                          "codes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "publication",
+                    "allowed",
+                    "selected",
+                    "history"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted resource version"
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      },
+      "put": {
+        "operationId": "SelectBrokerageCatalog",
+        "summary": "BrokerageAdmin with Catalog.Select. Subset of effective publication only.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AccidentKind",
+                "LossKind"
+              ]
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "publication": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "codes",
+                  "publication"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publication": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "allowed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "selected": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "publication": {
+                            "type": "integer"
+                          },
+                          "effectiveFrom": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "recordedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "codes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "minItems": 1,
+                            "uniqueItems": true
+                          }
+                        },
+                        "required": [
+                          "revision",
+                          "publication",
+                          "effectiveFrom",
+                          "recordedAt",
+                          "codes"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "publication",
+                    "allowed",
+                    "selected",
+                    "history"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted resource version"
+              }
+            }
+          },
+          "400": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "401": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "403": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "404": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "409": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "412": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "428": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}},
+          "default": {"description":"Problem Details","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "description": "Only with invalid_request: the rule each field broke",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

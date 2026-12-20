@@ -92,6 +92,12 @@ public sealed class SqlReviewCommandTests(SqlSchemaFixture schema)
             Duplicate(copy), Of(original), version);
         await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
 
+        Guid third = await s.AddOpenCaseAsync(s.Data.A);
+        using HttpResponseMessage chain = await client.PostWithHeaderIfMatchAsync(
+            Duplicate(original), Of(third), await s.CaseETagAsync(client, original));
+        await AssertProblemAsync(chain, HttpStatusCode.Conflict, "duplicate_history_requires_review");
+        Assert.Equal("Open", (await s.CaseAsync(client, original)).GetProperty("state").GetString());
+
         // The duplicate cannot be the original of another case.
         using HttpResponseMessage reverse = await client.PostWithHeaderIfMatchAsync(
             Duplicate(original), Of(copy), await s.CaseETagAsync(client, original));
