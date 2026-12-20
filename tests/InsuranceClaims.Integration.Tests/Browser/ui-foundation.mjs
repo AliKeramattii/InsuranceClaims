@@ -104,6 +104,7 @@ async function verifyPlatformPresentation(page, width, height) {
         ['/api/auth/session', { authLevel: 'Mfa', organizationName: null, brand: null }],
         ['/api/cases?limit=1', { items: [] }],
         ['/api/members?pageSize=1', { items: [] }],
+        ['/api/notifications/unread-count', { unreadCount: 0 }],
         [`/api/platform/feature-flags/${scope}`, { registryVersion: 1, items }],
         [`/api/platform/feature-flags/${scope}/${feature}`, items.find(item => item.feature === feature)],
     ];

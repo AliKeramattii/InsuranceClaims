@@ -88,6 +88,7 @@ internal sealed class ReportVersion
     public long? EstimatedFinancialAmountRials { get; set; }
 
     public string? Notes { get; set; }
+    public string? DamageItemsJson { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? SubmittedAt { get; set; }
     public Guid? SubmittedByAccountId { get; set; }

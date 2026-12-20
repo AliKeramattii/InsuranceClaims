@@ -301,7 +301,7 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         using HttpClient broker = await s.BrokerAsync(s.Data.A);
         Member assessor = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
         using HttpClient client = await s.SignedInAsync(assessor);
-        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A, withVehicle: true);
 
         using HttpResponseMessage offered = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
         Assert.Equal(HttpStatusCode.Created, offered.StatusCode);
@@ -324,7 +324,8 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         Guid photo = await UploadedAsync(client, id);
         string first = accepted.Headers.ETag!.Tag;
         using HttpResponseMessage saved = await client.PutIfMatchAsync(
-            Report(id), Draft(1000, photo), first);
+            Report(id), new { estimatedFinancialAmountRials = 1000, notes = "Synthetic note", attachmentIds = new[] { photo },
+                damageItems = new[] { new { vehiclePosition = 1, description = "Rear", attachmentIds = new[] { photo } } } }, first);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         using HttpResponseMessage stale = await client.PutIfMatchAsync(Report(id), Draft(2000), first);
         await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
@@ -388,6 +389,9 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
             ["CorrectionRequested", "Approved"], versions.Select(x => x.GetProperty("state").GetString()));
         Assert.Equal(1000, versions[0].GetProperty("estimatedFinancialAmountRials").GetInt64());
         Assert.Equal(photo, Assert.Single(versions[0].GetProperty("attachmentIds").EnumerateArray().ToArray()).GetGuid());
+        var damage = Assert.Single(versions[0].GetProperty("damageItems").EnumerateArray());
+        Assert.Equal("Rear", damage.GetProperty("description").GetString());
+        Assert.Equal(photo, Assert.Single(damage.GetProperty("attachmentIds").EnumerateArray()).GetGuid());
         Assert.All(versions, version =>
         {
             Assert.Equal(assessor.AccountId, version.GetProperty("submittedByAccountId").GetGuid());
@@ -899,11 +903,16 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
             return record.CaseId;
         }
 
-        internal async Task<Guid> AddReviewedCaseAsync(SeededTenant tenant)
+        internal async Task<Guid> AddReviewedCaseAsync(SeededTenant tenant, bool withVehicle = false)
         {
             Guid caseId = await AddOpenCaseAsync(tenant);
             await using CaseDbContext cases =
                 CaseDbContext.Create(connectionString, TestTenant.For(tenant.Broker.TenantId));
+            if (withVehicle)
+            {
+                cases.Add(new CaseVehicle { CaseId = caseId, OwnerTenantId = tenant.Broker.TenantId,
+                    VehicleId = Guid.NewGuid(), Position = 1, VehicleModel = "Synthetic" });
+            }
             cases.Add(new CaseReview
             {
                 OwnerTenantId = tenant.Broker.TenantId,

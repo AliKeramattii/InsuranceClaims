@@ -7,6 +7,18 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class AssessmentValidationTests
 {
     [Fact]
+    public void VehicleDamageUsesOnlyDistinctEvidenceInThisReport()
+    {
+        Guid id = Guid.NewGuid();
+        var item = new VehicleDamageItem(1, "Synthetic", [id]);
+        var draft = new ReportDraftRequest(null, null, [id], [item]);
+        Assert.Empty(AssessmentEndpoints.ValidateDraft(draft));
+        foreach (var invalid in new[] { item with { VehiclePosition = 3 }, item with { Description = " " },
+            item with { AttachmentIds = [id, id] }, item with { AttachmentIds = [Guid.NewGuid()] } })
+            Assert.Contains("damageItems", AssessmentEndpoints.ValidateDraft(draft with { DamageItems = [invalid] }).Keys);
+    }
+
+    [Fact]
     public void AnEmptyDraft_AndAFullOne_AreAccepted()
     {
         Assert.Empty(AssessmentEndpoints.ValidateDraft(new ReportDraftRequest(null, null, null)));

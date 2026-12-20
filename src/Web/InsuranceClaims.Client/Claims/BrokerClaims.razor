@@ -43,6 +43,8 @@
                 }
             </ul>
         }
+        <Pagination Label="درخواست‌های خسارت" Page="@(offset / 100 + 1)" Position="@PersianDigits.Of(offset / 100 + 1)"
+                    HasNext="@(data.NextOffset is not null)" Busy="busy" PageChanged="ChangePageAsync" />
         @if (selected is { } id)
         {
             <ClaimWorkspace @key="id" CaseId="Case.CaseId" RequestId="id" Permissions="data.Permissions"
@@ -59,6 +61,15 @@
     private ApiError? error;
     private string? creationKey;
     private bool busy;
+    private int offset;
+
+    private Task ChangePageAsync(int page)
+    {
+        selected = null;
+        list = null;
+        offset = (page - 1) * 100;
+        return RefreshAsync();
+    }
 
     protected override Task OnInitializedAsync() => RefreshAsync();
 
@@ -66,8 +77,9 @@
 
     private async Task LoadAsync(CancellationToken token)
     {
-        var result = await Api.ListAsync(Case.CaseId, token);
+        var result = await Api.ListAsync(Case.CaseId, token, offset);
         list = result.Value;
+        if (list?.Items.Any(x => x.RequestId == selected) != true) selected = null;
         error = result.Error;
         if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
     }
@@ -80,6 +92,7 @@
         if (result.Value is { } created)
         {
             creationKey = null;
+            offset = 0;
             selected = created.RequestId;
             await LoadAsync(token);
         }

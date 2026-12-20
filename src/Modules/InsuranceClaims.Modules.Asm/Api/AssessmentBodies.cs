@@ -10,7 +10,10 @@ internal sealed record DirectFinancialReassessmentRequest(
     Guid? PreviousAssignmentId, int? PreviousReportVersion, string? Reason, Guid? AssessorAccountId);
 
 internal sealed record ReportDraftRequest(
-    long? EstimatedFinancialAmountRials, string? Notes, IReadOnlyList<Guid>? AttachmentIds);
+    long? EstimatedFinancialAmountRials, string? Notes, IReadOnlyList<Guid>? AttachmentIds,
+    IReadOnlyList<VehicleDamageItem>? DamageItems = null);
+
+internal sealed record VehicleDamageItem(int VehiclePosition, string Description, IReadOnlyList<Guid> AttachmentIds);
 
 /// <summary>The least an assessor needs to decide (BR-051): no names, numbers or address.</summary>
 internal sealed record OfferCase(string? AccidentKind, string? LossKind, IReadOnlyList<string> VehicleModels);
@@ -73,7 +76,7 @@ internal sealed record ReportVersionResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CorrectionReason,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SubmittedByAccountId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReviewedByAccountId,
-    IReadOnlyList<ReportAttachmentVersion> AttachmentVersions);
+    IReadOnlyList<ReportAttachmentVersion> AttachmentVersions, IReadOnlyList<VehicleDamageItem> DamageItems);
 
 internal sealed record ReportAttachmentVersion(Guid DocumentId, Guid DocumentVersionId);
 

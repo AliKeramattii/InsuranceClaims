@@ -80,7 +80,7 @@ internal static class ExpectedSchema
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Asm_"] = ["InitialAsmSchema", "LinkFinancialReassessmentToReport", "AddDirectFinancialReassessment",
-                "AddAssignmentProgress", "AddAssessmentRoundResolution", "PinReportAttachmentVersions"],
+                "AddAssignmentProgress", "AddAssessmentRoundResolution", "PinReportAttachmentVersions", "AddVehicleDamageItems"],
             ["Aud_"] = ["InitialAudSchema"],
             ["Case_"] = ["InitialCaseSchema", "AddRegistrantMobileAndVehicles", "AddCasePartiesAndPolicies",
                 "AddCaseReview", "AddCaseDuplicate", "AddCaseReopenHistory", "AddPersonalCaseGrants"],

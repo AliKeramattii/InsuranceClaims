@@ -122,6 +122,7 @@ public sealed class AuthorizationPolicyTests
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid} -> ClaimDraft.Read",
             "PUT /api/cases/{caseId:guid}/claims/{requestId:guid} -> ClaimDraft.Manage",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/history -> ClaimDraft.Read",
+            "GET /api/cases/{caseId:guid}/claims/financial-summary -> ClaimFinance.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/financial-summary -> ClaimFinance.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/approved-amount/history -> ClaimFinance.Read",
             "GET /api/cases/{caseId:guid}/claims/{requestId:guid}/disposition -> ClaimFinance.Read",

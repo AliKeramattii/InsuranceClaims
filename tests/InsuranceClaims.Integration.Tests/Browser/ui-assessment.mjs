@@ -74,6 +74,9 @@ try {
         await page.locator('#report-amount').fill('۱۲۳۴۵۶۷۸۹۰۱۲۳۴۵');
         await page.getByText('۱۲,۳۴۵,۶۷۸,۹۰۱,۲۳۴.۵ تومان', { exact: true }).waitFor();
         await page.getByLabel(evidence.fileName, { exact: true }).check();
+        await page.locator('#add-damage').click();
+        await page.locator('.damage-description').fill('آسیب سپر عقب');
+        await page.locator('.damage-photo').check();
         await page.locator('#save-assessment').click();
         await page.getByText('پیش‌نویس ذخیره شد.', { exact: true }).waitFor();
         await withinViewport(page);
@@ -127,7 +130,8 @@ try {
             await openBrokerAssessment(page, root, '/cases/' + caseId);
         }
         await page.getByRole('button', { name: 'درخواست اصلاح', exact: true }).waitFor();
-        assert.ok(await page.getByText(evidenceVersionId, { exact: true }).isVisible());
+        assert.ok(await page.locator('span').getByText(evidenceVersionId, { exact: true }).isVisible());
+        assert.ok(await page.getByRole('listitem').getByText(evidenceVersionId, { exact: true }).isVisible());
 
         fixture.review = false;
         await page.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
@@ -217,6 +221,7 @@ async function installFixture(page) {
         if (path === '/api/auth/antiforgery') return ok({ headerName: 'X-CSRF-TOKEN', token: 'fixture-csrf' });
         if (path === '/api/cases' && method === 'GET') return fixture.role === 'broker' ? ok({ items: [] }) : forbid();
         if (path === '/api/members') return forbid();
+        if (path === '/api/notifications/unread-count') return ok({ unreadCount: 0 });
         if (path === '/api/insurer/claim-referrals') return forbid();
         if (path === '/api/assessment-offers/mine') {
             const minimal = { accidentKind: facts.accidentKind, lossKind: facts.lossKind, vehicleModels: facts.vehicleModels };
@@ -260,6 +265,8 @@ async function installFixture(page) {
             lastSaved = request.postDataJSON();
             assert.equal(lastSaved.estimatedFinancialAmountRials, 123456789012345);
             assert.deepEqual(lastSaved.attachmentIds, [evidenceId]);
+            assert.deepEqual(lastSaved.damageItems[0].attachmentIds, [evidenceId]);
+            assert.equal(lastSaved.damageItems[0].description, 'آسیب سپر عقب');
             const versionNumber = versions.length + 1;
             versions.push({ ...lastSaved, versionNumber, state: 'Draft', createdAt: acceptedAt, attachmentVersions: [] });
             version++;

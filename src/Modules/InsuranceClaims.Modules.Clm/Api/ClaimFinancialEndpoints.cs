@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Numerics;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
@@ -14,6 +15,31 @@ namespace InsuranceClaims.Modules.Clm.Api;
 
 internal static partial class ClaimDraftEndpoints
 {
+    private static async Task<IResult> GetCaseFinancialSummaryAsync(Guid caseId, HttpContext http,
+        ClmDbContext database, ICaseDirectory cases, ICurrentTenant tenant, IDisclosureAudit audit, CancellationToken token)
+    {
+        ClaimFinancialSummary summary;
+        await using (var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, token))
+        {
+            if (await cases.LockAsync(caseId, transaction.GetDbTransaction(), token) is null) return Unavailable();
+            var requests = await database.Requests.AsNoTracking().Where(x => x.CaseId == caseId)
+                .Select(x => x.RequestId).ToListAsync(token);
+            var approvals = await database.CurrentAmountDecisions(caseId).AsNoTracking()
+                .ToDictionaryAsync(x => x.RequestId, x => x.AmountRials, token);
+            var payments = await database.CurrentPaymentVersions(caseId).Where(x => x.State == "Valid")
+                .GroupBy(x => x.RequestId).Select(g => new { Id = g.Key, Paid = g.Sum(x => x.AmountRials) })
+                .ToDictionaryAsync(x => x.Id, x => x.Paid, token);
+            summary = ClaimFinancialSummary.Aggregate(requests.Select(id =>
+                (approvals.TryGetValue(id, out decimal amount) ? (decimal?)amount : null, payments.GetValueOrDefault(id))));
+            await transaction.CommitAsync(token);
+        }
+        var actor = Tenant(tenant);
+        await audit.RecordDisclosureAsync(new AuditEffect(TenantOperations.ReadClaimFinancials.Code,
+            actor.AccountId, actor.TenantId, actor.OrganizationId, "Case", caseId) { AuditKind = "SensitiveAccess" }, token);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(summary);
+    }
+
     private static async Task<IResult> GetFinancialSummaryAsync(Guid caseId, Guid requestId, HttpContext http,
         ClmDbContext database, ICaseDirectory cases, ICurrentTenant tenant, IDisclosureAudit audit,
         CancellationToken cancellationToken)
@@ -128,6 +154,23 @@ internal sealed record ClaimFinancialSummary(string? ApprovedAmountRials, string
 {
     public ClaimSettlementReadiness? Settlement { get; init; }
     public IReadOnlyList<string>? CancellationBlockers { get; init; }
+
+    internal static ClaimFinancialSummary Aggregate(IEnumerable<(decimal? Approved, decimal Paid)> rows)
+    {
+        BigInteger approved = 0, paid = 0, outstanding = 0, excess = 0;
+        bool known = true;
+        foreach (var row in rows)
+        {
+            paid += new BigInteger(row.Paid);
+            if (row.Approved is not decimal amount) { known = false; continue; }
+            approved += new BigInteger(amount);
+            outstanding += new BigInteger(Math.Max(0, amount - row.Paid));
+            excess += new BigInteger(Math.Max(0, row.Paid - amount));
+        }
+        string? IfKnown(BigInteger value) => known ? value.ToString(CultureInfo.InvariantCulture) : null;
+        return new(IfKnown(approved), paid.ToString(CultureInfo.InvariantCulture), IfKnown(approved - paid),
+            IfKnown(outstanding), IfKnown(excess));
+    }
 
     internal static ClaimFinancialSummary FromTotals(decimal? approved, decimal paid)
     {

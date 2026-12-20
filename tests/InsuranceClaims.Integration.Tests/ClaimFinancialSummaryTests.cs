@@ -8,6 +8,23 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class ClaimFinancialSummaryTests
 {
     [Theory]
+    [InlineData(99)]
+    [InlineData(100)]
+    [InlineData(101)]
+    public void CompleteTotalsPreserveSeparateShortfallAndExcess(int count)
+    {
+        var rows = Enumerable.Repeat(((decimal?)100m, 100m), count - 2).Append((100m, 75m)).Append((100m, 125m));
+        var total = ClaimFinancialSummary.Aggregate(rows);
+        Assert.Equal((count * 100).ToString(), total.PaidAmountRials);
+        Assert.Equal("0", total.BalanceRials);
+        Assert.Equal("25", total.OutstandingRials);
+        Assert.Equal("25", total.OverpaymentRials);
+        var incomplete = ClaimFinancialSummary.Aggregate(rows.Append((null, 1m)));
+        Assert.Null(incomplete.BalanceRials);
+        Assert.Equal((count * 100 + 1).ToString(), incomplete.PaidAmountRials);
+    }
+
+    [Theory]
     [InlineData("1000000000000000000", true)]
     [InlineData("10000000000000000000", false)]
     [InlineData("1.0", false)]

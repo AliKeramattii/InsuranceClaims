@@ -34,6 +34,9 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Guid requestId = (await ReadBodyAsync(created)).GetProperty("requestId").GetGuid();
         string claimPath = created.Headers.Location!.OriginalString;
         string path = claimPath + "/financial-summary";
+        string totals = $"/api/cases/{data.A.CaseId}/claims/financial-summary";
+        using (var refusal = await broker.GetAsync(totals, Cancel))
+            await AssertProblemAsync(refusal, HttpStatusCode.Forbidden, "permission_denied");
         string amountHistory = claimPath + "/approved-amount/history";
         using HttpResponseMessage denied = await broker.GetAsync(path, Cancel);
         await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "permission_denied");
@@ -44,12 +47,16 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         using HttpClient passwordOnly = await host.SignedInAsync(owner.AccountId, owner.MembershipId,
             owner.OrganizationId, AuthLevels.Password);
         using HttpResponseMessage needsMfa = await passwordOnly.GetAsync(path, Cancel);
+        using (var refusal = await passwordOnly.GetAsync(totals, Cancel))
+            await AssertProblemAsync(refusal, HttpStatusCode.Forbidden, "mfa_required");
         await AssertProblemAsync(needsMfa, HttpStatusCode.Forbidden, "mfa_required");
         using HttpResponseMessage historyNeedsMfa = await passwordOnly.GetAsync(amountHistory, Cancel);
         await AssertProblemAsync(historyNeedsMfa, HttpStatusCode.Forbidden, "mfa_required");
         await data.GrantRoleAsync(data.B.Broker, RoleTypes.Broker, TenantOperations.ReadClaimFinancials);
         using HttpClient outsider = await SignInAsync(host, data.B);
         using HttpResponseMessage foreign = await outsider.GetAsync(path, Cancel);
+        using (var refusal = await outsider.GetAsync(totals, Cancel))
+            await AssertProblemAsync(refusal, HttpStatusCode.NotFound, "resource_unavailable");
         await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
         using HttpResponseMessage foreignHistory = await outsider.GetAsync(amountHistory, Cancel);
         await AssertProblemAsync(foreignHistory, HttpStatusCode.NotFound, "resource_unavailable");
@@ -67,6 +74,11 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         broker.DefaultRequestHeaders.Remove("If-Match");
 
         await SeedFinancialVersionsAsync(connectionString, data.A, requestId);
+        using (var aggregate = await broker.GetAsync(totals, Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, aggregate.StatusCode);
+            Assert.Equal("125", (await ReadBodyAsync(aggregate)).GetProperty("paidAmountRials").GetString());
+        }
         using HttpResponseMessage response = await broker.GetAsync(path, Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var summary = await ReadBodyAsync(response);

@@ -1,5 +1,26 @@
 # Frontend handoff — علی
 
+## FE-08 · ۲۰۲۶-۱۲-۲۰
+
+- **پذیرش FE-07 توسط مالک** روی `84489f5eda3fb8946e29cd6179af331208beffbd` شامل SQL Portal با ۳۷ PASS، SQL FeatureFlags با ۱ PASS، SQL Claims با ۱۴ PASS و مرورگر Portal بدون SQL با ۲ PASS بود. هر چهار مجموعه صفر FAIL و صفر SKIP دارند. مجموع **۵۴ PASS، ۰ FAIL، ۰ SKIP** است. فقط دامنهٔ پیاده‌شدهٔ FE-07 پذیرفته شد.
+- بر همین مبنا، assessments 0.4.0 اقلام خودرو و پیوند به پیوست گزارش نسخه‌دار را با مهاجرت `20261220010000_AddVehicleDamageItems` اضافه می‌کند. claims 0.7.0 صفحه‌بندی و `GET /api/cases/{caseId}/claims/financial-summary` را با حق مالی، قفل پرونده و ثبت افشا اضافه می‌کند. جمع از صفحهٔ فهرست مستقل است.
+- بازیابی قفل‌شده با NuGetAudit، ساخت Release با صفر خطا و هشدار، publish محلی و تولید SQL موفق بود. Client با ۱۶۹، Architecture با ۴۳ و Setup با ۴ PASS، هر سه صفر FAIL و SKIP داشتند.
+- اجرای نهایی Integration بدون SQL از ۱۰۲۴ مورد، **۶۶۲ PASS، ۰ FAIL، ۳۶۲ SKIP** داشت. ۱۰ آزمون مرورگر در همین تعداد محسوب شده‌اند. پوسته، ارزیابی، ارجاع، مالی و پورتال با Host محلی و API مصنوعی در ریشه و `/insuranceclaims` و اندازه‌های 360×800، 390×844، 768×1024 و 1440×1024 اجرا شدند. مجموع چهار پروژه **۸۷۸ PASS، ۰ FAIL، ۳۶۲ SKIP** است. شکست‌های اولیهٔ توکن طراحی، شمارندهٔ اعلان و انتخاب مرجع تکراری عکس اصلاح و دو timeout در اجرای نهایی تکرار نشدند.
+- اجرای SQL به دلیل کنترل حساب پیش از اتصال رد شد. SQL کامل، مرورگر SQL در ریشه و پیشوند و تأمین‌کنندهٔ واقعی برای این نسخه **NOT RUN** هستند. [گزارش و شروط انتشار](../V1_RELEASE_READINESS.md) · [تصاویر](../screenshots/fe-08/) · [پرسش‌های باز و شواهد](../V1_OWNER_DECISIONS.md)
+
+### بازآزمایی FE-08
+
+در PowerShell تازهٔ IC_Developer با SDK پروژه، Node، Playwright، Chrome و دسترسی خواندن origin، SHA کامل تأییدشدهٔ پیام تحویل را وارد کنید. بررسی‌کننده هم‌خوانی SHA محلی و دور و پاکی فایل‌های رهگیری‌شده را می‌سنجد. از محیط تست مستقل و فقط InsuranceClaims_Test استفاده کنید.
+
+```powershell
+Set-Location 'C:\Projects\InsuranceClaims'
+$sha = Read-Host 'Verified FE-08 commit SHA'
+powershell.exe -NoProfile -File .\scripts\Test-V1Candidate.ps1 -ExpectedSha $sha
+if ($LASTEXITCODE) { throw 'Candidate verification failed' }
+```
+
+[اسکریپت](../../scripts/Test-V1Candidate.ps1) ابتدا restore، build و چهار پروژهٔ آزمون را بدون SQL اجرا می‌کند. سپس Test-SqlIntegration.ps1 روی SQLSERVER2019 را به ترتیب بدون فیلتر، با Browser، با Browser و BrowserMount، با BrowserAssessments و در آخر با BrowserAssessments و BrowserMount اجرا می‌کند. برای هر مرحله SHA، تعداد PASS، FAIL و SKIP و علت موارد اجرا نشده را جدا ثبت کنید. آزمون تأمین‌کننده‌ها و تمرین بازگشت مستقل‌اند.
+
 ## FE-07 · ۲۰۲۶-۱۲-۲۰
 
 - پذیرش مالک برای دامنهٔ پیاده‌شدهٔ FE-06 روی `6735461dfa5745b6e38b77d9fee412c90ce23057` ثبت شد. آزمون SQL مربوط به Claims، مالی و خاتمه ۱۴ PASS و مرورگر FE-06 بدون SQL دو PASS، مجموع ۱۶ PASS، صفر FAIL و صفر SKIP. این شواهد از مالک است و گیت‌های تخصصی را نمی‌بندد.

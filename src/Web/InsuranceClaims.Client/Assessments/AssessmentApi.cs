@@ -21,10 +21,11 @@ public sealed record AssessmentAssignment(Guid AssignmentId, Guid CaseId, Guid O
     string ProgressState, string? RevocationReason, DateTimeOffset? RevokedAt, string? ReassessmentScope);
 
 public sealed record EvidenceVersion(Guid DocumentId, Guid DocumentVersionId);
+public sealed record VehicleDamageItem(int VehiclePosition, string Description, IReadOnlyList<Guid> AttachmentIds);
 public sealed record AssessmentVersion(int VersionNumber, string State, long? EstimatedFinancialAmountRials,
     string? Notes, IReadOnlyList<Guid> AttachmentIds, IReadOnlyList<EvidenceVersion> AttachmentVersions,
     DateTimeOffset CreatedAt, DateTimeOffset? SubmittedAt, DateTimeOffset? ReviewedAt, string? CorrectionReason,
-    Guid? SubmittedByAccountId, Guid? ReviewedByAccountId);
+    Guid? SubmittedByAccountId, Guid? ReviewedByAccountId, IReadOnlyList<VehicleDamageItem>? DamageItems = null);
 
 public sealed record AssessmentReport(AssessmentAssignment Assignment, [property: JsonRequired] IReadOnlyList<AssessmentVersion> Versions);
 public sealed record AssessmentPermissions(bool ManageOffers, bool OfferReassessment, bool AssignReassessment,
@@ -81,9 +82,9 @@ public sealed class AssessmentApi(HttpClient http, AuthApi auth)
         ChangeAsync<AssessmentReport>(HttpMethod.Put, $"api/assignments/{id}/progress", new { state, reason }, tag, token);
 
     public Task<CaseResult<AssessmentReport>> SaveAsync(Guid id, long? estimatedFinancialAmountRials, string? notes,
-        IReadOnlyList<Guid> attachmentIds, string tag, CancellationToken token) =>
+        IReadOnlyList<Guid> attachmentIds, string tag, CancellationToken token, IReadOnlyList<VehicleDamageItem>? damageItems = null) =>
         ChangeAsync<AssessmentReport>(HttpMethod.Put, $"api/assignments/{id}/report",
-            new { estimatedFinancialAmountRials, notes, attachmentIds }, tag, token);
+            new { estimatedFinancialAmountRials, notes, attachmentIds, damageItems }, tag, token);
 
     public Task<CaseResult<AssessmentReport>> SubmitAsync(Guid id, string tag, CancellationToken token) =>
         ChangeAsync<AssessmentReport>(HttpMethod.Post, $"api/assignments/{id}/report/submit", null, tag, token);

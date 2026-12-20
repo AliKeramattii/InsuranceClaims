@@ -33,6 +33,20 @@
                     <dt>شرح گزارش</dt><dd class="assessment-notes">@notes</dd>
                 }
             </dl>
+            @foreach (var item in version.DamageItems ?? [])
+            {
+                <article class="assessment-card">
+                    <strong>آسیب خودروی @PersianDigits.Of(item.VehiclePosition)</strong>
+                    <p class="assessment-notes">@item.Description</p>
+                    @foreach (var id in item.AttachmentIds)
+                    {
+                        var pinned = version.AttachmentVersions.FirstOrDefault(x => x.DocumentId == id);
+                        <p>پیوست قلم <bdi>@id</bdi>
+                            @if (pinned is not null) { <span>نسخه <bdi>@pinned.DocumentVersionId</bdi></span> }
+                        </p>
+                    }
+                </article>
+            }
             @if (version.AttachmentVersions.Count > 0)
             {
                 <h4>مراجع ثابت پیوست</h4>
