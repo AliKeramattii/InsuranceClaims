@@ -63,7 +63,8 @@ try {
         await workspace.getByLabel('شرح قلم').fill('تعمیر قطعه در پروندهٔ ساختگی');
         await workspace.getByLabel('طرف مرتبط').selectOption(fixture.partyId);
         await clickFor(office, claimPath + '/items', 'PUT', 200, '#save-claim');
-        await office.locator('#claim-blockers').getByText(/شاهد مصوب پوشش/).waitFor();
+        // The previous blockers remain visible while saving items and refreshing the parent list.
+        await office.locator('.claim-workspace[aria-busy="false"] #claim-blockers').getByText(/شاهد مصوب پوشش/).waitFor();
         assert.equal(await office.locator('[data-open-dialog="send-claim"]').count(), 0);
         await capture(office, `broker-${variant}-${width}x${height}`);
 
