@@ -1,7 +1,6 @@
 @implements IDisposable
-@using InsuranceClaims.Client.Assessments
-@using System.Numerics
 @using System.Globalization
+@using InsuranceClaims.Client.Assessments
 @inject AssessmentApi Assessments
 @inject ClaimApi Api
 @inject TimeZoneService Zone
@@ -27,17 +26,10 @@
                 <FinancialCommandForm CaseId="Case.CaseId" Command="Reopen" Completed="Changed" />
             }
         </section>
-        @if (!loading && positions.Count > 0)
+        @if (totals is not null)
         {
-            <h3>جمع درخواست‌های نمایش‌داده‌شده</h3>
-            @if (positions.Count >= 100 || positions.Any(x => x.Result.Value is null))
-            {
-                <p class="alert" role="status">جمع کامل پرونده قابل تأیید نیست. سقف فهرست ۱۰۰ درخواست است و باید همهٔ پاسخ‌های مالی در دسترس باشند.</p>
-            }
-            else
-            {
-                <FinancialAmounts Summary="Totals" />
-            }
+            <h3>جمع کل درخواست‌های پرونده</h3>
+            <div id="case-total"><FinancialAmounts Summary="totals" /></div>
             <p class="field-hint">کسری و مازاد هر درخواست مستقل است. معیار خاتمه، موانع اعلام‌شدهٔ سرور است.</p>
         }
         <h3>تعهدات به تفکیک درخواست</h3>
@@ -56,6 +48,8 @@
                 }
             </article>
         }
+        <Pagination Label="تعهدات" Page="@(offset / 100 + 1)" Position="@PersianDigits.Of(offset / 100 + 1)"
+                    HasNext="@(claims?.NextOffset is not null)" Busy="loading" PageChanged="LoadPageAsync" />
         <h3>تاریخچهٔ خاتمه و بازگشایی</h3>
         <FinanceList T="ClosureEvent" Path="@(Path + "/closure-history")" Context="change">
             <article class="assessment-card">
@@ -93,21 +87,8 @@
     [Parameter] public EventCallback Changed { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<(ClaimSummary Claim, CaseResult<FinancialSummary> Result, string? Estimate)> positions = [];
-    private FinancialSummary Totals => new(Sum(x => x.ApprovedAmountRials), Sum(x => x.PaidAmountRials),
-        Sum(x => x.BalanceRials), Sum(x => x.OutstandingRials), Sum(x => x.OverpaymentRials), null, null);
-
-    private string? Sum(Func<FinancialSummary, string?> select)
-    {
-        BigInteger total = 0;
-        foreach (var position in positions)
-        {
-            if (position.Result.Value is not { } summary ||
-                !BigInteger.TryParse(select(summary), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value))
-                return null;
-            total += value;
-        }
-        return total.ToString(CultureInfo.InvariantCulture);
-    }
+    private FinancialSummary? totals;
+    private int offset;
     private string Path => $"api/cases/{Case.CaseId}";
     private ClosureReadiness? ready;
     private ClaimList? claims;
@@ -119,8 +100,15 @@
     private FinancialCommand Reopen => new("بازگشایی پرونده", Path + "/reopen", Version, x => new { x.Reason },
         Fresh: new("Case.Reopen", Version!, "") { CaseId = Case.CaseId });
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadPageAsync(1);
+
+    private async Task LoadPageAsync(int page)
     {
+        positions.Clear();
+        claims = null;
+        totals = null;
+        ready = null;
+        offset = (page - 1) * 100;
         loading = true;
         try
         {
@@ -130,10 +118,15 @@
             error = result.Error;
             if (result.Status == System.Net.HttpStatusCode.Unauthorized) await Session.RefreshAsync();
             if (ready is null) return;
-            var list = await Api.ListAsync(Case.CaseId, token);
+            var list = await Api.ListAsync(Case.CaseId, token, offset);
             claims = list.Value;
             error = list.Error;
             if (claims?.Permissions?.ReadFinance != true) return;
+            var total = await Api.FinancialReadAsync<FinancialSummary>(Path + "/claims/financial-summary", token);
+            totals = total.Value;
+            error = total.Error;
+            if (total.Status == System.Net.HttpStatusCode.Unauthorized) await Session.RefreshAsync();
+            if (totals is null) return;
             var reports = await Assessments.CaseAsync(Case.CaseId, token);
             foreach (var request in claims.Items)
             {

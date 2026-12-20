@@ -98,6 +98,12 @@ internal static partial class AssessmentEndpoints
 
         TenantContext actor = Required(tenant);
         Guid[] attachments = [.. (body.AttachmentIds ?? []).Distinct()];
+        if (body.DamageItems is { Count: > 0 } items)
+        {
+            var facts = await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken);
+            if (facts is null || facts.LossKind == "Bodily" || items.Any(x => x.VehiclePosition > facts.VehicleModels.Count))
+                return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["damageItems"] = ["Invalid vehicle."] });
+        }
         if (!await files.AreAllUploadedByAsync(assignment.CaseId, assignmentId, attachments, actor.AccountId, cancellationToken))
         {
             return ApiProblem.InvalidFields(new Dictionary<string, string[]>
@@ -127,6 +133,11 @@ internal static partial class AssessmentEndpoints
             database.ReportVersions.Add(latest);
         }
 
+        // An older client must not silently erase associations or orphan their attachments.
+        if (body.DamageItems is null && latest.DamageItemsJson is not null)
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["damageItems"] = ["Include the existing items."] });
+        latest.DamageItemsJson = body.DamageItems is { Count: > 0 }
+            ? System.Text.Json.JsonSerializer.Serialize(body.DamageItems) : null;
         latest.EstimatedFinancialAmountRials = body.EstimatedFinancialAmountRials;
         latest.Notes = body.Notes?.Trim();
         List<ReportAttachment> stored = await database.ReportAttachments
@@ -454,7 +465,8 @@ internal static partial class AssessmentEndpoints
                 [.. attachments[x.VersionNumber].Select(a => a.DocumentId).Order()], x.CreatedAt, x.SubmittedAt, x.ReviewedAt,
                 x.CorrectionReason, includeActors ? x.SubmittedByAccountId : null, includeActors ? x.ReviewedByAccountId : null,
                 [.. attachments[x.VersionNumber].Where(a => a.DocumentVersionId.HasValue)
-                    .Select(a => new ReportAttachmentVersion(a.DocumentId, a.DocumentVersionId!.Value))])),
+                    .Select(a => new ReportAttachmentVersion(a.DocumentId, a.DocumentVersionId!.Value))],
+                x.DamageItemsJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<VehicleDamageItem[]>(x.DamageItemsJson)!)),
         ];
     }
 
@@ -471,6 +483,15 @@ internal static partial class AssessmentEndpoints
             errors["notes"] = [$"1 to {MaximumNotes} characters when present."];
         }
 
+        if (body.DamageItems is { } items && (items.Count > MaximumNotes ||
+            items.Any(x => x is null || x.VehiclePosition is < 1 or > 2 || string.IsNullOrWhiteSpace(x.Description)
+                || !IsText(x.Description, MaximumNotes) || x.AttachmentIds is null || x.AttachmentIds.Count > MaximumAttachments
+                || x.AttachmentIds.Distinct().Count() != x.AttachmentIds.Count
+                || x.AttachmentIds.Any(id => id == Guid.Empty || body.AttachmentIds?.Contains(id) != true))
+            || items.Sum(x => x.Description.Length) > MaximumNotes))
+        {
+            errors["damageItems"] = ["Use existing vehicles, up to 4000 description characters and distinct report attachments."];
+        }
         if (body.AttachmentIds is { Count: > MaximumAttachments })
         {
             errors["attachmentIds"] = [$"At most {MaximumAttachments}."];

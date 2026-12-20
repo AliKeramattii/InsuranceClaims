@@ -124,6 +124,45 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                     }
                     @if (files.Count == 0 && selected.Count == 0) { <p>ابتدا مدرک یا عکس را بارگذاری کنید.</p> }
                 </fieldset>
+                @if (facts.VehicleModels.Count > 0)
+                {
+                    <fieldset>
+                        <legend>اقلام آسیب خودرو</legend>
+                        <p class="field-hint">برای هر آسیب، عکس‌های مجاز را از پیوست‌های انتخابی گزارش مشخص کنید. مجموع شرح اقلام تا ۴۰۰۰ نویسه است.</p>
+                        @foreach (var row in damage)
+                        {
+                            <article class="assessment-card" @key="row">
+                                <label class="field">خودروی آسیب‌دیده
+                                    <select class="input" @bind="row.Position">
+                                        @for (int index = 0; index < facts.VehicleModels.Count; index++)
+                                        {
+                                            <option value="@(index + 1)">@VehicleLabel(facts, index)</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label class="field">شرح قلم آسیب
+                                    <textarea class="input damage-description" @bind="row.Text" @bind:event="oninput" maxlength="4000"></textarea>
+                                </label>
+                                @foreach (var photo in files.Where(x => selected.Contains(x.AttachmentId) && x.State == "Available"
+                                    && x.MediaType is "image/jpeg" or "image/png"))
+                                {
+                                    <label class="damage-option">
+                                        <input type="checkbox" class="damage-photo" checked="@row.Links.Contains(photo.AttachmentId)"
+                                               @onchange="() => row.Toggle(photo.AttachmentId)" />
+                                        عکس این قلم · <bdi>@photo.FileName</bdi>
+                                    </label>
+                                }
+                                @foreach (var id in row.Links.Where(id => !selected.Contains(id) ||
+                                    !files.Any(x => x.AttachmentId == id && x.State == "Available" && x.MediaType is "image/jpeg" or "image/png")).ToArray())
+                                {
+                                    <button type="button" class="button button-secondary" @onclick="() => row.Toggle(id)">حذف پیوند پیوست ناموجود <bdi>@id</bdi></button>
+                                }
+                                <button type="button" class="button button-secondary" @onclick="() => damage.Remove(row)">حذف قلم</button>
+                            </article>
+                        }
+                        <button id="add-damage" type="button" class="button button-secondary" @onclick="() => damage.Add(new(vehicleIndex + 1))">افزودن قلم آسیب</button>
+                    </fieldset>
+                }
                 <div class="toolbar">
                     <button id="save-assessment" class="button" type="submit">ذخیره پیش‌نویس</button>
                 </div>
@@ -157,7 +196,19 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private string savedAmount = "";
     private string savedNotes = "";
     private Guid[] savedAttachments = [];
-    private bool Dirty => amount != savedAmount || notes != savedNotes || !selected.SetEquals(savedAttachments);
+    private sealed class DamageRow(int position)
+    {
+        public int Position { get; set; } = position;
+        public string Text { get; set; } = "";
+        public HashSet<Guid> Links { get; init; } = [];
+        public void Toggle(Guid id) { if (!Links.Add(id)) Links.Remove(id); }
+    }
+
+    private readonly List<DamageRow> damage = [];
+    private IReadOnlyList<VehicleDamageItem> savedDamage = [];
+    private bool Dirty => amount != savedAmount || notes != savedNotes || !selected.SetEquals(savedAttachments)
+        || damage.Count != savedDamage.Count || damage.Where((row, i) => row.Position != savedDamage[i].VehiclePosition
+            || row.Text != savedDamage[i].Description || !row.Links.SetEquals(savedDamage[i].AttachmentIds)).Any();
     private bool loading = true;
     private bool busy;
     private ApiError? error;
@@ -209,6 +260,12 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
 
     private Task SaveAsync()
     {
+        if (damage.Any(x => string.IsNullOrWhiteSpace(x.Text) || !x.Links.IsSubsetOf(selected))
+            || damage.Sum(x => x.Text.Length) > 4000)
+        {
+            Invalid("شرح اقلام و سقف ۴۰۰۰ نویسه را بررسی کنید. عکس‌های مرتبط باید جزو پیوست‌های گزارش باشند.");
+            return Task.CompletedTask;
+        }
         long? rials = null;
         if (!string.IsNullOrWhiteSpace(amount))
         {
@@ -225,7 +282,8 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             return Task.CompletedTask;
         }
         return RunAsync((version, token) => Api.SaveAsync(AssignmentId, rials, string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
-            [.. selected], version, token), "پیش‌نویس ذخیره شد.", resetEditor: true);
+            [.. selected], version, token, damage.Select(x => new VehicleDamageItem(x.Position, x.Text.Trim(), [.. x.Links])).ToArray()),
+            "پیش‌نویس ذخیره شد.", resetEditor: true);
     }
 
     private Task SubmitAsync() => Dirty ? Task.CompletedTask :
@@ -272,6 +330,9 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
         amount = savedAmount = Latest?.EstimatedFinancialAmountRials?.ToString(CultureInfo.InvariantCulture) ?? "";
         notes = savedNotes = Latest?.Notes ?? "";
         savedAttachments = Latest?.AttachmentIds.ToArray() ?? [];
+        savedDamage = Latest?.DamageItems ?? [];
+        damage.Clear();
+        damage.AddRange(savedDamage.Select(x => new DamageRow(x.VehiclePosition) { Text = x.Description, Links = [.. x.AttachmentIds] }));
         selected.Clear();
         selected.UnionWith(savedAttachments);
     }

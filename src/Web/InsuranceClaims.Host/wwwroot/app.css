@@ -1415,14 +1415,14 @@ fieldset.assessment-editor {
 }
 
 .case-finance, .case-finance article, .claim-workspace, .financial-evidence { min-width: 0; overflow-wrap: anywhere; }
-.financial-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
-.financial-amounts > div { padding: 1rem; border: 1px solid var(--border, #ced9df); border-radius: .6rem; }
-.financial-amounts dd { margin: .5rem 0 0; font-weight: 700; }
-.financial-blockers { border-inline-start: .25rem solid #c47e20; padding-inline-start: 1.6rem; line-height: 2; }
-.payment-table { width: 100%; table-layout: fixed; font-size: .9rem; text-align: start; }
-.payment-table th, .payment-table td { padding: .4rem; text-align: start; overflow-wrap: anywhere; }
-.claim-workspace summary, .case-finance summary { cursor: pointer; padding-block: .75rem; }
+.financial-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-financial-card)), 1fr)); gap: var(--space-3); }
+.financial-amounts > div { padding: var(--space-4); border: var(--border-width) solid var(--color-divider); border-radius: var(--radius-card); }
+.financial-amounts dd { margin: var(--space-2) 0 0; font-weight: 700; }
+.financial-blockers { border-inline-start: var(--space-1) solid var(--color-link); padding-inline-start: var(--space-5); line-height: 2; }
+.payment-table { width: 100%; table-layout: fixed; font-size: var(--font-payment); text-align: start; }
+.payment-table th, .payment-table td { padding: var(--space-payment); text-align: start; overflow-wrap: anywhere; }
+.claim-workspace summary, .case-finance summary { cursor: pointer; padding-block: var(--space-3); }
 @media (max-width: 600px) {
-    .payment-table { font-size: .78rem; }
-    .payment-table th, .payment-table td { padding: .12rem; }
+    .payment-table { font-size: var(--font-payment-compact); }
+    .payment-table th, .payment-table td { padding: var(--space-payment-compact); }
 }

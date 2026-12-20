@@ -53,6 +53,11 @@
     --space-6: 2rem;
     --space-7: 3rem;
     --size-assessment-card: 16rem;
+    --size-financial-card: 15rem;
+    --font-payment: .9rem;
+    --font-payment-compact: .78rem;
+    --space-payment: .4rem;
+    --space-payment-compact: .12rem;
 
     /* Shape */
     --radius-control: .375rem;

@@ -79,6 +79,8 @@ internal static partial class ClaimDraftEndpoints
             .WithName("SetClaimReferralDestination").RequirePermission(TenantOperations.ManageClaimDrafts);
         claims.MapPut("{requestId:guid}/policy-slot", SetPolicySlotAsync)
             .WithName("SetClaimPolicySlot").RequirePermission(TenantOperations.ManageClaimDrafts);
+        claims.MapGet("financial-summary", GetCaseFinancialSummaryAsync)
+            .WithName("GetCaseFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapGet("{requestId:guid}/financial-summary", GetFinancialSummaryAsync)
             .WithName("GetClaimFinancialSummary").RequirePermission(TenantOperations.ReadClaimFinancials);
         claims.MapGet("{requestId:guid}/approved-amount/history", GetApprovedAmountHistoryAsync)
@@ -112,7 +114,7 @@ internal static partial class ClaimDraftEndpoints
             .RequirePermission(TenantOperations.ResolvePaymentDiscrepancies);
     }
 
-    private static async Task<IResult> ListAsync(Guid caseId, ICaseDirectory cases, ClmDbContext database,
+    private static async Task<IResult> ListAsync(Guid caseId, int? offset, ICaseDirectory cases, ClmDbContext database,
         HttpContext http, IAuthorizationService authorization,
         CancellationToken cancellationToken)
     {
@@ -121,10 +123,13 @@ internal static partial class ClaimDraftEndpoints
             return Unavailable();
         }
 
+        int skip = offset ?? 0;
+        if (skip < 0 || skip > int.MaxValue - ListLimit)
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["offset"] = ["Invalid offset."] });
         List<ClaimDraftSummary> items = await database.Requests.AsNoTracking()
             .Where(x => x.CaseId == caseId)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.RequestId)
-            .Take(ListLimit)
+            .Skip(skip).Take(ListLimit + 1)
             .Select(x => new ClaimDraftSummary(x.RequestId, x.State, x.CreatedAt, x.UpdatedAt,
                 database.Versions.Where(v => v.OwnerTenantId == x.OwnerTenantId && v.CaseId == caseId && v.RequestId == x.RequestId)
                     .Max(v => (int?)v.VersionNumber)))
@@ -157,7 +162,8 @@ internal static partial class ClaimDraftEndpoints
             DiscrepancyEvidenceConfigured = http.RequestServices.GetService<IPaymentDiscrepancyEvidence>() is not null,
         };
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new ClaimDraftList(items, permissions));
+        return Results.Ok(new ClaimDraftList(items.Take(ListLimit).ToArray(), permissions,
+            items.Count > ListLimit ? skip + ListLimit : null));
     }
 
     private static async Task<IResult> GetAsync(Guid caseId, Guid requestId, HttpContext http, ClmDbContext database,
@@ -505,7 +511,7 @@ internal sealed record ClaimDraftInput(string? ClaimKind, Guid? RecipientPartyId
     int? AssessmentReportVersion);
 internal sealed record ClaimDraftSummary(Guid RequestId, string State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     int? VersionNumber);
-internal sealed record ClaimDraftList(IReadOnlyList<ClaimDraftSummary> Items, ClaimDraftPermissions Permissions);
+internal sealed record ClaimDraftList(IReadOnlyList<ClaimDraftSummary> Items, ClaimDraftPermissions Permissions, int? NextOffset);
 internal sealed record ClaimDraftPermissions(bool Manage, bool Submit, bool Revise, bool Replace, bool ReadFinance)
 {
     public bool CancelDraft { get; init; }

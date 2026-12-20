@@ -26,7 +26,7 @@ public sealed record ClaimPermissions(bool Manage, bool Submit, bool Revise, boo
     public bool DiscrepancyEvidenceConfigured { get; init; }
 }
 public sealed record ClaimSummary(Guid RequestId, string State, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, int? VersionNumber);
-public sealed record ClaimList([property: JsonRequired] IReadOnlyList<ClaimSummary> Items, ClaimPermissions? Permissions);
+public sealed record ClaimList([property: JsonRequired] IReadOnlyList<ClaimSummary> Items, ClaimPermissions? Permissions, int? NextOffset = null);
 public sealed record PolicySlot(string Side, string Coverage);
 public sealed record ClaimDetail(Guid CaseId, Guid RequestId, string State, int VersionNumber, string? ClaimKind,
     Guid? RecipientPartyId, Guid? AssessmentAssignmentId, int? AssessmentReportVersion, Guid? InsurerOrganizationId,
@@ -52,8 +52,8 @@ public sealed record ApprovedAmount(string AmountRials);
 
 public sealed partial class ClaimApi(HttpClient http, AuthApi auth)
 {
-    public Task<CaseResult<ClaimList>> ListAsync(Guid caseId, CancellationToken token) =>
-        GetAsync<ClaimList>(Path(caseId), token);
+    public Task<CaseResult<ClaimList>> ListAsync(Guid caseId, CancellationToken token, int offset = 0) =>
+        GetAsync<ClaimList>(Path(caseId) + (offset == 0 ? "" : $"?offset={offset}"), token);
 
     public Task<CaseResult<ClaimDetail>> CreateAsync(Guid caseId, string key, CancellationToken token) =>
         WriteAsync<ClaimDetail>(HttpMethod.Post, Path(caseId), null, new(IdempotencyKey: key), HttpStatusCode.Created, token);

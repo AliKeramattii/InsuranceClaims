@@ -149,7 +149,8 @@ try {
             ]);
             await dialog.waitFor({ state: 'detached' });
             await office.locator('#case-tab-finance').click();
-            await office.getByText('جمع درخواست‌های نمایش‌داده‌شده').waitFor();
+            await office.getByText('جمع کل درخواست‌های پرونده').waitFor();
+            await office.locator('#case-total').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).waitFor();
             await office.locator('.case-finance').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).first().waitFor();
             await office.getByText(/مغایرت مالی حل‌نشده/).first().waitFor();
             assert.equal(await office.getByRole('button', { name: 'تأیید خاتمهٔ پرونده' }).count(), 0);
@@ -300,6 +301,10 @@ async function actor(fixture, role, viewport, errors) {
         if (path === casePath + '/parties') return ok({ parties: [{ partyId: fixture.partyId, fullName: 'گیرنده ساختگی', roles: [] }] }, 'parties');
         if (path === casePath + '/insurance-policies') return ok({ policies: [{ side: 'InjuredParty', coverage: 'ThirdParty', insurerName: 'بیمه‌گر نمونه' }] }, 'policies');
         if (method !== 'GET') assert.equal(request.headers()['x-csrf-token'], 'fe05-fixture');
+        if (path === collection + '/financial-summary') return ok({
+            approvedAmountRials: null, paidAmountRials: '9007199254740993',
+            balanceRials: null, outstandingRials: null, overpaymentRials: null,
+        });
         if (path === collection) {
             if (method === 'GET') return ok({ items: [...fixture.claims.values()].map(view), permissions: grant });
             assert.match(request.headers()['idempotency-key'], /^[a-f0-9]{32}$/);

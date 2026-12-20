@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Claim Request Drafts",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "Drafts belong to the brokerage and case of the current membership. They store a proposed claim kind, case party and exact approved report reference. Draft edits do not refer the request to an insurer or determine entitlement."
   },
   "paths": {
@@ -46,8 +46,10 @@
         "x-permission": "ClaimDraft.Read",
         "x-roles": ["Broker"],
         "summary": "List up to 100 requests in the case, newest first",
-        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" },
+          { "in": "query", "name": "offset", "schema": { "type": "integer", "minimum": 0, "maximum": 2147483547, "default": 0 } }],
         "responses": {
+          "400": { "$ref": "#/components/responses/BadRequest" },
           "200": {
             "description": "Draft summaries",
             "content": {
@@ -57,6 +59,7 @@
                   "required": ["items"],
                   "properties": {
                     "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Summary" } },
+                    "nextOffset": { "type": ["integer", "null"], "minimum": 1 },
                     "permissions": {
                       "description": "Current brokerage operation permissions. Commands recheck the selected case, request state and evidence.",
                       "type": "object",
@@ -960,6 +963,32 @@
             }
           } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/Unavailable" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/cases/{caseId}/claims/financial-summary": {
+      "get": {
+        "operationId": "GetCaseFinancialSummary",
+        "x-permission": "ClaimFinance.Read",
+        "x-roles": ["Broker"],
+        "summary": "Audited MFA-protected totals across all requests in the current brokerage case",
+        "description": "Exact rial strings in a serializable read. Only current Valid payments count. Missing approval makes all fields except paid unknown. Shortfall and excess are summed independently per request.",
+        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "responses": {
+          "200": { "description": "Complete position", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["approvedAmountRials", "paidAmountRials", "balanceRials", "outstandingRials", "overpaymentRials"],
+            "properties": {
+              "approvedAmountRials": { "type": ["string","null"], "pattern": "^[0-9]+$" },
+              "paidAmountRials": { "type": "string", "pattern": "^[0-9]+$" },
+              "balanceRials": { "type": ["string","null"], "pattern": "^-?[0-9]+$" },
+              "outstandingRials": { "type": ["string","null"], "pattern": "^[0-9]+$" },
+              "overpaymentRials": { "type": ["string","null"], "pattern": "^[0-9]+$" }
+            }
+          } } } },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/Unavailable" },

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Assessment API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session; nothing in a request selects a tenant. Session, antiforgery token, ETag/If-Match and Idempotency-Key work as in cases.json. An assessor reaches a case only through an open offer or an own active assignment. The ETag of an assignment also covers its report. Every change is committed with its audit record. Nothing here has a financial or payment effect, and there is no bodily-injury estimate. Examples are invented."
   },
   "paths": {
@@ -2152,9 +2152,22 @@
           "items"
         ]
       },
+      "VehicleDamageItems": {
+        "type": "array", "maxItems": 4000,
+        "description": "One-based case vehicle position. Up to 4000 description characters combined. Evidence IDs must belong to this version's attachments. On submission resolve through attachmentVersions. No financial effect. Send [] to remove all draft items.",
+        "items": {
+          "type": "object", "required": ["vehiclePosition", "description", "attachmentIds"],
+          "properties": {
+            "vehiclePosition": { "type": "integer", "minimum": 1, "maximum": 2 },
+            "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
+            "attachmentIds": { "type": "array", "uniqueItems": true, "maxItems": 20, "items": { "type": "string", "format": "uuid" } }
+          }
+        }
+      },
       "ReportDraft": {
         "type": "object",
         "properties": {
+          "damageItems": { "$ref": "#/components/schemas/VehicleDamageItems" },
           "estimatedFinancialAmountRials": {
             "type": [
               "integer",
@@ -2183,6 +2196,7 @@
       "ReportVersion": {
         "type": "object",
         "properties": {
+          "damageItems": { "$ref": "#/components/schemas/VehicleDamageItems" },
           "versionNumber": {
             "type": "integer",
             "minimum": 1
