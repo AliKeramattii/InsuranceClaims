@@ -1,5 +1,70 @@
 # استقرار و بازیابی Backend
 
+## F03
+
+[چک‌لیست واحد مالک](V1_F03_OWNER_CHECKLIST.md) کلیدها، گزینه‌ها و شواهد لازم را مشخص می‌کند. اینجا قرارداد فنی پیاده‌شده و روش اجرای تیم استقرار است. قرارداد درگاه متعلق به این محصول است و سازگاری مستقیم فروشنده با آن احراز نشده است.
+
+### قرارداد خصوصی
+
+همهٔ فراخوانی‌ها HTTPS از سرور، Bearer مستقل، بدون cookie و redirect و proxy خودکار، بدون ثبت بدنه، سقف اتصال ۳ ثانیه، پاسخ JSON منفرد بدون کلید تکراری تا ۱۶ KiB، مهلت ۵ ثانیه جز فایل و اسکن ۲۰ ثانیه. درگاه باید با مقصد ثابت و محدودیت egress و منع لاگ payload و tracing حساس اجرا شود. تکرار خودکار در سطح برنامه نداریم. لغو درخواست به I/O منتقل می‌شود. درخواست‌های POST جز اسکن از JSON با نام‌های camelCase استفاده می‌کنند و فقط HTTP 200 با رسید معتبر پذیرفته است. برای سامانهٔ اختصاصی فقط حساب سرویس همان محیط مجاز است.
+
+| قابلیت | درخواست به مبدأ همان خدمت | تأیید لازم |
+|---|---|---|
+| OTP | POST /v1/otp، destination بین‌المللی، code، expires دارای offset، Idempotency-Key تصادفی در قالب Guid N | status برابر accepted یا delivered. مصرف و TTL و نرخ در IAM باقی است. خطا یا قطع بدون ارسال مجدد، درخواست بعدی تنها طبق سیاست challenge. |
+| اعلان | POST /v1/notices، destination محلی ۱۱ رقم، text عمومی ثابت، Idempotency-Key برابر NotificationId در قالب N | status یکی از accepted، delivered، rejected. نگاشت Accepted، Delivered، Failed. حمل‌ونقل مبهم یا پاسخ دیگر Unknown. فروشنده باید کلید را در تمام طول دورهٔ نگهداری یکتا بداند و جست‌وجوی رسید ممکن باشد. تغییر خودکار Accepted پس از پاسخ، polling یا webhook فروشنده پیاده نشده. |
+| CAPTCHA | POST /v1/captcha/consume، response، action برابر signin یا fresh و host از مسیریابی معتبر | status برابر consumed، host و action دقیق و issuedAt با offset در پنج دقیقهٔ گذشته. صدور و مصرف اتمیک توکن تک‌استفادهٔ مقید به چالش، دامنه و عمل در مرجع مشترک اجباری است. درگاه باید بازپخش هم‌زمان روی دو Host را رد کند. [محدودیت‌های نمونهٔ Turnstile](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) را هنگام بررسی تطبیق دهید. |
+| مخزن | PUT /v1/objects/{tenantN}/{fileN} با If-None-Match ستاره و بایت رمز‌شده، GET و DELETE همان مسیر. شناسه‌های ۳۲رقمی hex کوچک | ایجاد انحصاری ۲۰۱، خواندن ۲۰۰ حداکثر ۱۱ MiB، حذف مجاز ۲۰۴. خطای عدم دسترسی یا مفقودی نباید محتوا برگرداند. رمزگشایی مقید به مسیر و سپس تطبیق یکپارچگی در DOC. حذف تحت Retention و Legal Hold مخزن محدود شود. |
+| اسکن | POST /v1/scan با بدنهٔ خام و نوع PDF/PNG/JPEG حداکثر ۱۰ MiB فقط در محیط خصوصی تأییدشده | status برابر clean یا infected، sha256 بزرگ ۶۴رقمی، evidence شناسهٔ UUID غیرصفر بدون خط تیره. ورودی پاک فقط با شاهد منطبق، بقیه غیرقابل دریافت. اسکنر باید سند نسخهٔ موتور و امضا و زمان را زیر همین مرجع نگه دارد. |
+| مجوز خروجی | POST /v1/report-authority شامل nonce جدید و release با accountId، organizationId، kind، scope، feature و template. kind به ترتیب Cases/Assessments/Referrals/Payments برابر ۰ تا ۳، audience به ترتیب Brokerage/Assessor/Insurer/Platform برابر ۰ تا ۳. scope دارای ownerTenantId، insurerOrganizationId، assessorAccountId و asOf است. | پاسخ authorized در status و تطابق nonce و template، بدون Cache. مرجع باید حق جاری همان حساب و رابطه و نسخه، قالب و دامنه را در هر بار احراز کند. قرارداد مرجع نهایی و آزمون ابطال زنده هنوز لازم است. |
+
+**تحویل اعلان**. مصرف داخلی Outbox و ایجاد اعلان یکتا با هم Commit می‌شوند. نبود SMS مانع صندوق نیست. برای مسیرهای مجاز و درگاه تنظیم‌شده، SmsState از Pending به Unknown پیش از تماس خارجی تغییر می‌کند. Worker هر ۱۵ ثانیه تا ۲۵ کلید را بررسی می‌کند. فقط مالک فعال و عضویت یا پیوند جاری همان مخاطب و همان منبع، شمارهٔ جاری احراز‌شده و پرچم معتبر از زمان رخداد قابل ارسال‌اند. سلب حق یا تغییر مؤثر تنظیم از زمان رویداد به Suppressed می‌رسد. هیچ متن رویداد، مبلغ یا شناسهٔ پرونده منتقل نمی‌شود. خطای داخل تراکنش صندوق تابع زمان‌بندی Outbox پیشین است. Unknown حتی در قطع بین تصاحب و ارسال نیازمند تطبیق دستی است. برای توقف، پرچم را ببندید، مصرف‌کننده را متوقف و با مرجع Vendor تطبیق دهید. هرگز با UPDATE عمومی صف را Pending نکنید.
+
+**سرویس‌های شاهد**. در IAM کلید و OTP، IFreshMfaEvidence و نشست با شواهد هویتی تخصصی یکسان نیستند. پورت‌های IPersonalRegistrationEvidence، IPersonalCaseEvidence، IRepresentationEvidence، IBodilyEvidence، IDocumentRequestReviewEvidence، IRelationshipApprovalEvidence، IInitialInsurerAdministratorEvidence، IOrganizationReactivationEvidence، IClaimReferralEvidence، IClaimCancellationAuthority، IClaimDispositionEvidence، IApprovedAmountEvidence، IAllocatedAmountEvidence، ICurrentRecipientEvidence، IVerifiedExternalPaymentEvidence، IPaymentChangeEvidence، IPaymentDiscrepancyEvidence، IObjectionDeterminationEvidence و ICaseClosureEvidence طبق قرارداد ماژول خود باقی‌اند. هیچ قبول عمومی یا مرجع جعلی برای آن‌ها اضافه نشده است. IOutboxPublisher عمومی نیز انتخاب نشده است. مصرف محلی IInAppNotificationConsumer، ISmsGateway و IOtpDelivery سه مسیر مستقل‌اند.
+
+### قاب‌ها و دادهٔ مکان
+
+برنامه در CSP فقط frame-src مبدأ مجاز را اضافه می‌کند. برای هر نصب از مبادی مستقل با HTTPS معتبر، بدون Cookie مشترک، frame-ancestors محدود به مبدأ نصب و Referrer-Policy برابر no-referrer استفاده کنید. مبدأ برنامه و مبدأ قاب‌ها نباید یکسان باشند. فرم CAPTCHA در ریشهٔ FrameOrigin با #signin یا #fresh باز می‌شود. قاب فقط به مبدأ دقیق والد با postMessage پیام‌های {action,type:"ready"}، {action,type:"proof",token} یا {action,type:"error"} بدهد. توکن در URL نباشد. شاهد دریافت‌شده در سرور مصرف می‌شود. widget و endpoint واقعی باید توسط ارائه‌دهنده تطبیق داده شوند.
+
+[راهنمای منتشرشدهٔ SDK نشان](https://www.npmjs.com/package/%40neshan-maps-platform/mapbox-gl?activeTab=readme) نمونهٔ Map، mapKey و neshanVector را دارد. بستهٔ ۱٫۱٫۵ و مثال CDN نسخهٔ ۱٫۱٫۳ یکسان نیستند. دسترسی مستقیم به پرتال رسمی برای راستی‌آزمایی تعرفه، API، مجوز و دامنه‌های tile میسر نشد. تا حصول شاهد، نصب نکنید. پس از تأیید، فایل‌های [قاب](../tools/NeshanFrame/) را همراه index.js و index.css نسخهٔ مصوب و settings.json شامل appOrigin بدون اسلش آخر و mapKey عمومی محدودشده در ریشهٔ مبدأ مستقل میزبانی کنید. برای هر مبدأ والد تنظیم مستقل لازم است. در قاب script-src فقط self، style-src و worker-src محدود به نیاز نسخهٔ بازبینی‌شده، connect-src و img-src فقط self و فهرست دقیق سرورهای رسمی tile مصوب باشد. از wildcard، دسترسی geolocation و کلید REST در مرورگر اجتناب کنید. appOrigin و قرارداد دامنهٔ SDK باید با حساب واقعی منطبق باشند.
+
+فقط مختصات مرکز و عبارت مکان یا نقطهٔ انتخابی مجاز به خروج از سرور به api.neshan.org هستند. قرارداد موجود GET /v3/search با q و GET /v5/reverse با lat و lng و هدر Api-Key را پیش از فعال‌سازی روی حساب مصوب تطبیق دهید. سقف هر پردازه با restart بازنشانی می‌شود و مصرف SDK مرورگر را پوشش نمی‌دهد. هزینهٔ اضافی باید در حساب بسته باشد. متن را بدون نام و اطلاعات پرونده وارد کنید. فقط پیش‌نویس کارگزاری با مجوز Case.UpdateDraft، CSRF، ممیزی و محدودیت ۲۰ درخواست در دقیقه قاب می‌گیرد. رکورد جدید ابتدا دستی یا ناقص ذخیره می‌شود. در تغییر پیش‌نویس، point شامل latitude از ۹۰- تا ۹۰ و longitude از ۱۸۰- تا ۱۸۰ حداکثر شش اعشار است. هنگام PUT حذف point مختصات را پاک می‌کند. ویرایش دستی نشانی نیز آن را پاک می‌کند. ثبت با نقطهٔ معتبر مستقل از تبدیل معکوس ممکن است. ورودی شخصی و بیمه‌گر همچنان دستی است.
+
+### PDF و بازیابی امن
+
+کارگر جداگانهٔ Windows در [tools/PrivatePdf](../tools/PrivatePdf/) را خارج از webroot و با ACL فقط خواندن و اجرا نصب کنید. مجوز پوشهٔ کل انتشار و مرورگر، فایل‌های جانبی و manifest امضاشده را علاوه بر SHA فایل exe احراز کنید. بررسی فایل exe به‌تنهایی تمام DLLها را پوشش نمی‌دهد. [مرورگر متناظر Playwright](https://playwright.dev/dotnet/docs/browsers) و قلم محلی را روی حساب سرویس فراهم کنید. با policy سیستم‌عامل خروجی شبکهٔ worker و فرزندان و دسترسی به فایل حساس، profile مشترک، dump و دسترسی کاربران دیگر به temp را ببندید. محدودیت CPU، حافظه و فرایند و پاک‌سازی temp را روی مقصد آزمایش کنید. یک رندر هم‌زمان در هر Host، stdin حداکثر ۲ MiB، مهلت ۳۰ ثانیه و خروجی حداکثر ۱۶ MiB است. sandbox فعال، اجرای JS صفحه و service worker و درخواست شبکه غیرفعال‌اند. HTML تنها از قالب escape شدهٔ سرور است. دسترسی شبکه در سطح OS، استخراج درست فارسی و مجوز تجاری و فونت هنوز شاهد مقصد می‌خواهند.
+
+```powershell
+dotnet restore tools/PrivatePdf --locked-mode -p:NuGetAudit=true
+dotnet publish tools/PrivatePdf -c Release --no-restore -o artifacts/f03-worker
+$env:PLAYWRIGHT_SKIP_BROWSER_GC='1'
+& .\artifacts\f03-worker\playwright.ps1 install chromium --only-shell
+$env:IC_PDF_WORKER=(Resolve-Path .\artifacts\f03-worker\PrivatePdf.exe).Path
+Get-FileHash $env:IC_PDF_WORKER -Algorithm SHA256
+dotnet test --project tests/InsuranceClaims.Integration.Tests -c Release --filter-class InsuranceClaims.Integration.Tests.ReportFileTests --filter-class InsuranceClaims.Integration.Tests.ProviderIntegrationTests
+.\scripts\Test-ReportSamples.ps1
+```
+
+دستورها را با کنترل کد خروج هر مرحله اجرا کنید. [Data Protection](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0) با پوشهٔ محافظت‌شده، دامنهٔ جداگانه برای هر محیط و گواهی معتبر اجرا شود. گواهی رمزگذاری مخزن از TLS سرویس مجزا باشد. حذف کلید قدیم می‌تواند همهٔ نسخه‌های قدیمی را غیرقابل بازیابی کند. ابتدا بازیابی با کلید و گواهی آزمایشی قبلی را ثابت کنید. مسیر داده و ACL را روی هر گره یکسان و جدا از سایت نگه دارید. پیش از تغییر نام برنامه یا محل کلیدها، نشست‌ها و دسترسی به آرشیو را روی کپی ایزوله بسنجید.
+
+### اجرای محدود و واکنش
+
+```powershell
+# Fresh IC_Developer terminal, SQL Server 2019 test only
+.\scripts\Test-V1F03.ps1 -ExpectedSha '<delivery SHA>' -Sql
+# Approved staging only, valid normal OS trust, use actual test hosts
+.\scripts\Test-V1F03.ps1 -ExpectedSha '<delivery SHA>' -Staging 'https://shared.example.invalid/','https://shared.example.invalid/insuranceclaims','https://tenant.example.invalid/insuranceclaims'
+```
+
+آزمون SQL به ترتیب Providers، FeatureFlags، Browser و BrowserMounted را با کنترل‌های موجود اجرا می‌کند. SQL واقعی، نصب و Restore در این تحویل محلی اجرا نشده‌اند. آزمون HTTPS بدون redirect و بدون استثنای اعتماد است. پاسخ ۲۰۰ Degraded رد می‌شود. بررسی دستی مرورگر واقعی مقصد بدون SPKI و با پروتکل معمول، نگاشت Tenant اشتباه، دامنهٔ غیرفعال، هدر جعلی، CSRF و نشست متقاطع جداگانه لازم است. [پیکربندی پراکسی](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0) را با سیاست سخت‌گیرانهٔ Host تطبیق دهید.
+
+```sql
+SELECT SmsState, COUNT_BIG(*) AS Total, MIN(COALESCE(SmsUpdatedAt, CreatedAt)) AS OldestUtc
+FROM dbo.Ntf_InAppNotification WHERE SmsState IS NOT NULL GROUP BY SmsState;
+SELECT AvailabilityState, COUNT_BIG(*) AS Total FROM dbo.Doc_FileObject GROUP BY AvailabilityState;
+```
+
+در هر Unknown، خرابی اسکن یا شکست سلامت به مسئول نوبت هشدار بدهید. بدون چاپ پیام، توکن، فایل یا متن استثنا زمان UTC، SHA، شمار وضعیت‌ها و TraceId داخلی را ثبت کنید. در احتمال افشا، ترافیک یا مسیر خروجی و Worker متأثر را متوقف، مدارک را در مخزن محافظت‌شده حفظ و امنیت و مالک داده را مطلع کنید. بازگشایی به کنترل دسترسی، ممیزی و تطبیق صف نیاز دارد. بازگشت دو Migration جدید پس از درج داده، مختصات یا وضعیت تحویل را حذف می‌کند. پس از نوشتن، اصلاح رو به جلو یا بازیابی سازگار طبق [راهنمای Restore](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/restore-and-recovery-overview-sql-server?view=sql-server-ver15) و رویهٔ بالا تحت کنترل DBA انجام شود. در M7 زمان واقعی بازیابی، فاصلهٔ آخرین نقطهٔ سالم، شمار فایل و صحت digest، کنترل نسخه و لغو، تأیید امنیت، نتیجهٔ بار و آزمون گواهی را کنار SHA وارد کنید.
+
 این راهنما رویهٔ آماده‌شده برای SQL Server 2019، Host و خدمات بیرونی را ثبت می‌کند. نتیجهٔ آزمون واقعی مقصد و تأیید عملیات در [بستهٔ تسک ۳۰](handoff/backend-task-30-owner-input.md) ثبت می‌شود.
 
 ## انتشار، Migration و بررسی اولیه

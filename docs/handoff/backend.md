@@ -1,5 +1,9 @@
 # Backend handoff — عاطفه
 
+## V1-F03 · ۲۰۲۶-۱۲-۲۱
+
+کد `8052bc470477f12bf07aab99b9be75f7f2f04f83` روی dev/atefeh-backend-continuation. دو Migration در Case و Ntf، قرارداد cases و feature-flags، درگاه‌های مستقل و رندرر محلی. Release و ۴۰۳ آزمون منتخب غیرمرورگری Integration موفق شدند. SQL و سرویس واقعی F03 و بازیابی NOT RUN هستند. [شواهد، پذیرش R01 و محدودیت‌ها](../V1_RELEASE_READINESS.md) و [اقدام مالک](../V1_F03_OWNER_CHECKLIST.md).
+
 ## V1-F02 · ۲۰۲۶-۱۲-۲۱
 
 مالک اصلاح‌های R01 بر مبنای `831e70744c639987fb4ee65c597297a1e471cc2d` را پذیرفت. در SQL Server 2019 با IC_Developer، Claims برابر ۱۶ و Assessments برابر ۱۷، مجموع ۳۳ PASS، صفر FAIL و صفر SKIP، شامل هر چهار رگرسیون قبلی بود. لاگ مالک SHA checkout را مستقلاً چاپ نکرد. این شاهد به F02 یا کل نامزد تعمیم نمی‌یابد.
