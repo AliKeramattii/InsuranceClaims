@@ -1,0 +1,90 @@
+@implements IDisposable
+@inject PortalApi Api
+@inject TimeZoneService Zone
+
+<section class="portal-card">
+    <h2>درخواست نمایندگی قانونی</h2>
+    <p>فقط شناسه و نسخهٔ مدرک خصوصی ثبت‌شده نزد مرجع رسیدگی را وارد کنید. ثبت درخواست یا تأیید تلفن همراه اجازهٔ مشاهدهٔ پرونده نمی‌دهد.</p>
+    <form class="form" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+        <label class="field">شناسهٔ مدرک<input required class="input" dir="ltr" @bind="evidence" disabled="@busy" /></label>
+        <label class="field">شناسهٔ نسخهٔ مدرک<input required class="input" dir="ltr" @bind="version" disabled="@busy" /></label>
+        <button class="button" disabled="@busy">ثبت درخواست پیگیری</button>
+    </form>
+    @if (receipt.HasValue) { <p role="status">رسید درخواست را نگه دارید · <bdi>@receipt</bdi></p> }
+    <h2>پیگیری درخواست نمایندگی</h2>
+    <form class="form" @onsubmit="TrackAsync" @onsubmit:preventDefault>
+        <label class="field">شناسهٔ درخواست<input required class="input" dir="ltr" @bind="tracking" @bind:after="Clear" disabled="@busy" /></label>
+        <button class="button button-secondary" disabled="@busy">بررسی وضعیت نمایندگی</button>
+    </form>
+    <ProblemAlert Error="error" />
+    @if (busy) { <p role="status">@UiText.Loading</p> }
+    @if (state != null)
+    {
+        <p role="status">@Label(state.State)</p>
+        @if (state.State == "Active" && state.Status != null) { <p>وضعیت پرونده · @Label(state.Status)</p> }
+        @if (state.EffectiveFrom is { } from && state.ExpiresAt is { } until)
+        {
+            <p>بازهٔ اختیار پیگیری از @PersianDate.Of(from, Zone.Offset) تا @PersianDate.Of(until, Zone.Offset)</p>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+    private readonly CancellationTokenSource lifetime = new();
+    private string evidence = "", version = "", tracking = "";
+    private (Guid Evidence, Guid Version) input;
+    private Guid key;
+    private Guid? receipt;
+    private bool busy;
+    private ApiError? error;
+    private RepresentationState? state;
+
+    private static string Label(string code) => code switch
+    {
+        "Active" => "پیگیری وضعیت مجاز است", "Pending" => "در انتظار بررسی", "Rejected" => "رد شده",
+        "Expired" => "منقضی", "Scheduled" => "پیش از شروع اعتبار", "Revoked" => "لغو شده",
+        "Closed" => "بسته", "InProgress" => "در حال رسیدگی", "Inactive" => "غیرفعال",
+        _ => "اختیار پیگیری احراز نشد",
+    };
+
+    private void Clear() { state = null; error = null; }
+
+    private async Task ApplyAsync()
+    {
+        if (busy) return;
+        Clear();
+        receipt = null;
+        if (!Guid.TryParse(evidence, out var id) || id == Guid.Empty || !Guid.TryParse(version, out var v) || v == Guid.Empty)
+        { error = new("invalid_request"); return; }
+        if (input != (id, v)) { input = (id, v); key = Guid.NewGuid(); }
+        busy = true;
+        try
+        {
+            var result = await Api.ApplyAsync(Path, id, v, key, lifetime.Token);
+            error = result.Error;
+            receipt = result.Value?.RequestId;
+            if (receipt != null) tracking = receipt.ToString()!;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private async Task TrackAsync()
+    {
+        if (busy) return;
+        Clear();
+        if (!Guid.TryParse(tracking, out var id) || id == Guid.Empty) { error = new("invalid_request"); return; }
+        busy = true;
+        try
+        {
+            var result = await Api.ReadAsync<RepresentationState>($"{Path}/{id}", lifetime.Token);
+            error = result.Error;
+            state = result.Value;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

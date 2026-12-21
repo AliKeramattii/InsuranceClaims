@@ -75,6 +75,16 @@ internal sealed class CaseDirectory(CaseDbContext database, ICurrentTenant tenan
             .Select(g => g.Single()).ToArray(), policies);
     }
 
+    public async Task<bool> AreAllAuthorizedPartiesAsync(Guid ownerTenantId, Guid caseId, Guid[] parties,
+        DbTransaction transaction, CancellationToken token)
+    {
+        await using var locked = CaseDbContext.Create(transaction.Connection!, tenant);
+        await locked.Database.UseTransactionAsync(transaction, token);
+        return parties.Length > 0 && await locked.CaseParties.IgnoreQueryFilters([TenantIsolation.FilterName])
+            .CountAsync(p => p.OwnerTenantId == ownerTenantId && p.CaseId == caseId && parties.Contains(p.PartyId), token)
+            == parties.Length;
+    }
+
     public async Task<bool> AreAllPartiesAsync(
         Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken)
     {

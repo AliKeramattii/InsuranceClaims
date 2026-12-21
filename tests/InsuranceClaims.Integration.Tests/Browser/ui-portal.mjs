@@ -62,6 +62,15 @@ try {
                     preview: 'UNTRUSTED', destination: '/cases/' + randomUUID() }], offset: 0, limit: 10, total: 1 });
                 if (path === inbox + '/' + notice + '/read') { read = true; return empty(); }
                 if (personal) {
+                    if (path === api + '/personal/representations') {
+                        const id = req.headers()['idempotency-key'];
+                        assert.match(id, /^[a-f0-9]{32}$/);
+                        assert.deepEqual(Object.keys(req.postDataJSON()).sort(), ['evidenceId', 'evidenceVersionId']);
+                        return send({requestId: id.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5')}, 201);
+                    }
+                    if (path.startsWith(api + '/personal/representations/'))
+                        return send({state:'Pending', status:null, effectiveFrom:null, expiresAt:null});
+                    if (path === api + '/personal/registrations/options') return send({"accidentKinds":["TwoVehicle","SingleVehicle","Pedestrian","FixedObject","ThirdPartyProperty"],"lossKinds":["Financial","Bodily","Both"]});
                     if (path === api + '/personal/registrations') {
                         assert.equal(req.method(), 'POST');
                         assert.match(req.headers()['idempotency-key'], /^[a-f0-9]{32}$/);
@@ -99,6 +108,12 @@ try {
                         return send({ publication: 1, selected, allowed: ['SingleVehicle', 'TwoVehicle'],
                             history: [{ revision: save ? 2 : 1, publication: 1, effectiveFrom: now, codes: selected }] },
                             200, { etag: save ? '"v2"' : '"v1"' });
+                    }
+                    if (path === '/api/insurer/intakes/options') {
+                        assert.equal(url.searchParams.get('relationshipId'), destination.relationshipId);
+                        assert.equal(url.searchParams.get('proposalVersionId'), destination.proposalVersionId);
+                        return send({ accidentKinds: ['TwoVehicle','SingleVehicle','Pedestrian','FixedObject','ThirdPartyProperty'],
+                            lossKinds: ['Financial','Bodily','Both'] });
                     }
                     if (path === '/api/insurer/intakes/destinations') return send({ items: [destination] });
                     if (path === '/api/insurer/intakes' && req.method() === 'POST') {
@@ -192,6 +207,15 @@ try {
                 await page.getByText(/تأیید معتبر هویت و سمت/).waitFor();
                 assert.equal(await page.getByText(/شناسهٔ رسید/).count(), 0);
                 await capture('registration-gate');
+                await page.getByRole('button', {name:'نمایندگی قانونی'}).click();
+                await page.getByLabel('شناسهٔ مدرک', {exact:true}).fill(randomUUID());
+                await page.getByLabel('شناسهٔ نسخهٔ مدرک').fill(randomUUID());
+                await page.getByRole('button', {name:'ثبت درخواست پیگیری'}).click();
+                await page.getByText(/رسید درخواست را نگه دارید/).waitFor();
+                await page.getByRole('button', {name:'بررسی وضعیت نمایندگی'}).click();
+                await page.getByText('در انتظار بررسی', {exact:true}).waitFor();
+                assert.equal(await page.getByText(/وضعیت پرونده ·/).count(), 0);
+                await capture('representation');
             } else {
                 await page.goto(root + '/');
                 const metric = page.locator('.metric[href="reports?view=payments"]');
@@ -237,6 +261,12 @@ try {
                 await page.getByRole('button', { name: 'ثبت تصمیم' }).click();
                 await page.getByText(/رسید پذیرش/).waitFor();
                 assert.equal(handoff.state, 'Accepted');
+                handoff.decisions = [{ outcome: 'DestinationReview', recordedAt: now }, { outcome: 'Accepted', recordedAt: now }];
+                await page.goto(root + '/insurer/intakes');
+                const receipt = page.locator('article').filter({ hasText: handoff.intakeId });
+                await receipt.getByText(/رسید پذیرش/).waitFor();
+                await receipt.getByText(/بررسی مقصد/).waitFor();
+                await capture('receipt');
             }
             assert.deepEqual(errors, []);
             await page.close();

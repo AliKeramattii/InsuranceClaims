@@ -809,6 +809,7 @@
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
           "type": "object", "required": ["amountRials", "paymentDate", "receiptDocumentId", "receiptVersionId"],
           "properties": {
+            "recipientPartyId": { "type": ["string","null"], "format": "uuid", "description": "Required for allocated decisions. Current independent entitlement evidence and a matching share are mandatory. Excess is held for investigation." },
             "amountRials": { "type": "string", "pattern": "^[0-9]{1,19}$" },
             "paymentDate": { "type": "string", "format": "date" },
             "receiptDocumentId": { "type": "string", "format": "uuid" },
@@ -2130,6 +2131,15 @@
           "balanceRials": { "type": ["string", "null"], "pattern": "^-?[0-9]+$" },
           "outstandingRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
           "overpaymentRials": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+          "allocations": { "type": ["array","null"], "items": {
+            "type": "object", "required": ["partyId","amountRials","paidRials","balanceRials"],
+            "properties": {
+              "partyId": { "type": "string", "format": "uuid" },
+              "amountRials": { "type": "string", "pattern": "^[0-9]+$" },
+              "paidRials": { "type": "string", "pattern": "^[0-9]+$" },
+              "balanceRials": { "type": "string", "pattern": "^-?[0-9]+$" }
+            }
+          } },
           "cancellationBlockers": { "type": "array", "items": { "type": "string" } },
           "settlement": { "$ref": "#/components/schemas/SettlementReadiness" }
         }

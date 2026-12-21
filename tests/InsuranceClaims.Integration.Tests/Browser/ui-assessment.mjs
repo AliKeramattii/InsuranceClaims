@@ -40,6 +40,14 @@ try {
         await page.goto(root + '/assessments');
         const offer = page.locator(`[data-offer="${offerId}"]`);
         await offer.waitFor();
+        await page.getByText('ارزیابی جانی', {exact:true}).click();
+        await page.getByLabel('شناسهٔ پروندهٔ ارجاع‌شده').fill(caseId);
+        await page.getByRole('button', {name:'بررسی وضعیت جانی'}).click();
+        await page.getByText(/تا تأیید صلاحیت تخصصی/).waitFor();
+        assert.equal(await page.getByRole('button', {name:'ثبت اقدام جانی'}).count(), 0);
+        await withinViewport(page);
+        await page.screenshot({path:join(output, `bodily-gate-${variant}-${width}x${height}.png`), animations:'disabled'});
+        await page.getByText('ارزیابی جانی', {exact:true}).click();
         assert.equal(await offer.getByText(facts.address, { exact: true }).count(), 0);
         await withinViewport(page);
         if (width === 1440)
@@ -232,6 +240,9 @@ async function installFixture(page) {
 
         if (path === '/api/auth/session') return ok({ authLevel: 'Mfa', organizationName: 'کارگزاری آزمایشی' });
         if (path === '/api/auth/antiforgery') return ok({ headerName: 'X-CSRF-TOKEN', token: 'fixture-csrf' });
+        if (path === '/api/cases/' + caseId + '/bodily-assessment/Offer')
+            return route.fulfill({status:409,contentType:'application/problem+json',body:JSON.stringify({code:'bodily_assessment_unavailable'})});
+        if (path === '/api/cases/registration-options') return ok({"accidentKinds":["TwoVehicle","SingleVehicle","Pedestrian","FixedObject","ThirdPartyProperty"],"lossKinds":["Financial","Bodily","Both"]});
         if (path === '/api/cases' && method === 'GET') return fixture.role === 'broker' ? ok({ items: [] }) : forbid();
         if (path === '/api/members') return forbid();
         if (path === '/api/notifications/unread-count') return ok({ unreadCount: 0 });

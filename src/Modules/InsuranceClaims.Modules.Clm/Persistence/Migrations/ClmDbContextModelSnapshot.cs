@@ -733,6 +733,41 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.RecipientAllocation", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DecisionVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AmountRials")
+                        .HasPrecision(19)
+                        .HasColumnType("decimal(19,0)");
+
+                    b.Property<Guid>("EvidenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "RequestId", "DecisionVersion", "PartyId");
+
+                    b.ToTable("Clm_RecipientAllocation", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Clm_RecipientAllocation_Positive", "[AmountRials] > 0");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimReviewEvent", null)
@@ -865,6 +900,15 @@ namespace InsuranceClaims.Modules.Clm.Persistence.Migrations
                     b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimRequest", null)
                         .WithMany()
                         .HasForeignKey("OwnerTenantId", "CaseId", "RequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Clm.Persistence.RecipientAllocation", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Clm.Persistence.ClaimAmountDecision", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId", "RequestId", "DecisionVersion")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

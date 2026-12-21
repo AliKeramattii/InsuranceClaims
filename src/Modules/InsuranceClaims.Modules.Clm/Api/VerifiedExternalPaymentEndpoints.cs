@@ -17,6 +17,12 @@ namespace InsuranceClaims.Modules.Clm.Api;
 
 internal static partial class ClaimDraftEndpoints
 {
+    private static async Task<bool> CurrentShareAsync(HttpContext http, TenantContext actor, RecipientAllocation allocation,
+        System.Data.Common.DbTransaction transaction, CancellationToken token) =>
+        http.RequestServices.GetService<ICurrentRecipientEvidence>() is { } verifier
+        && await verifier.VerifyAsync(actor, allocation.CaseId, allocation.RequestId, allocation.DecisionVersion,
+            new(allocation.PartyId, allocation.AmountRials, allocation.EvidenceId, allocation.EvidenceVersionId), transaction, token);
+
     private static async Task<IResult> RecordVerifiedPaymentAsync(Guid caseId, Guid requestId, VerifiedExternalPaymentInput body,
         HttpContext http, ClmDbContext database, ICaseDirectory cases, ICurrentTenant tenant, IOrganizationRelationshipAuthority relationships,
         ICaseDocumentVersions documents, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock, CancellationToken token)
@@ -73,10 +79,10 @@ internal static partial class ClaimDraftEndpoints
         var version = await CurrentVersionAsync(database, caseId, requestId, token);
         var approved = await database.AmountDecisions.Where(x => x.CaseId == caseId && x.RequestId == requestId)
             .OrderByDescending(x => x.VersionNumber).FirstOrDefaultAsync(token);
-        if (version.ClaimKind != "Financial" || parent.LossKind == "Bodily" || version.RecipientPartyId is not { } recipient
+        if (version.ClaimKind != "Financial" || parent.LossKind is not ("Financial" or "Both") || version.RecipientPartyId is not { } originalRecipient
             || approved is not { ReferralId: { } referralId, ResponseSequence: 2, EvidenceVersionId: not null }
             || approved.ClaimVersionNumber != version.VersionNumber
-            || !await cases.AreAllPartiesAsync(caseId, [recipient], token))
+            || !await cases.AreAllPartiesAsync(caseId, [originalRecipient], token))
         {
             return Conflict("approved_payment_basis_required");
         }
@@ -93,6 +99,15 @@ internal static partial class ClaimDraftEndpoints
         {
             return new ApiProblem(StatusCodes.Status403Forbidden, "fresh_mfa_required");
         }
+        var shares = await database.Allocations.Where(x => x.CaseId == caseId && x.RequestId == requestId
+            && x.DecisionVersion == approved.VersionNumber).ToArrayAsync(token);
+        var allocation = shares.SingleOrDefault(x => x.PartyId == body.RecipientPartyId);
+        if (shares.Length == 0 ? body.RecipientPartyId != null && body.RecipientPartyId != originalRecipient
+            : allocation == null || shares.Sum(x => x.AmountRials) != approved.AmountRials
+                || !await cases.AreAllPartiesAsync(caseId, [allocation.PartyId], token)
+                || !await CurrentShareAsync(http, actor, allocation, shared, token))
+            return Conflict("approved_payment_basis_required");
+        var recipient = allocation?.PartyId ?? originalRecipient;
         ExternalPaymentEvidenceScope evidenceScope = new(caseId, requestId, version.VersionNumber, approved.VersionNumber,
             referral.InsurerOrganizationId, recipient, amount, date, body.ReceiptDocumentId, body.ReceiptVersionId);
         if (http.RequestServices.GetService<IVerifiedExternalPaymentEvidence>() is not { } evidence
@@ -109,7 +124,10 @@ internal static partial class ClaimDraftEndpoints
             """).IgnoreQueryFilters([TenantIsolation.FilterName]).AnyAsync(token);
         bool exceedsApproval = await CurrentPaymentVersions(database, caseId, requestId)
             .Where(x => x.State == "Valid").SumAsync(x => x.AmountRials, token) > approved.AmountRials - amount;
-        bool held = referenceAlreadyRecorded || exceedsApproval;
+        bool exceedsShare = allocation != null && await CurrentPaymentVersions(database, caseId, requestId)
+            .Where(x => x.State == "Valid" && x.RecipientPartyId == recipient)
+            .SumAsync(x => x.AmountRials, token) > allocation.AmountRials - amount;
+        bool held = referenceAlreadyRecorded || exceedsApproval || exceedsShare;
         Guid paymentId = Guid.NewGuid();
         DateTimeOffset now = clock.GetUtcNow();
         ClaimPaymentVersion recorded = new()
@@ -166,4 +184,6 @@ internal static partial class ClaimDraftEndpoints
     }
 }
 
-internal sealed record VerifiedExternalPaymentInput(string? AmountRials, DateOnly? PaymentDate, Guid ReceiptDocumentId, Guid ReceiptVersionId);
+internal sealed record VerifiedExternalPaymentInput(string? AmountRials, DateOnly? PaymentDate, Guid ReceiptDocumentId, Guid ReceiptVersionId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? RecipientPartyId = null);

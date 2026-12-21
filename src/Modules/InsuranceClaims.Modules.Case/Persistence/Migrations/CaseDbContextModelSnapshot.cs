@@ -107,7 +107,7 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Case_CaseHistory_OccurredAt_Utc", "DATEPART(tzoffset, [OccurredAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Case_CaseHistory_Reopen", "[ChangeKind] <> 'CaseReopened' OR ([BeforeState] IS NOT NULL AND [BeforeState] = 'Closed'\r\n    AND [AfterState] = 'Open' AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0)");
+                            t.HasCheckConstraint("CK_Case_CaseHistory_Reopen", "[ChangeKind] <> 'CaseReopened' OR ([BeforeState] IS NOT NULL AND [BeforeState] = 'Closed'\n    AND [AfterState] = 'Open' AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0)");
 
                             t.HasCheckConstraint("CK_Case_CaseHistory_States", "[AfterState] IN ('Draft','Open','DestinationReview','Duplicate','Cancelled','Closed') AND ([BeforeState] IS NULL OR [BeforeState] IN ('Draft','Open','DestinationReview','Duplicate','Cancelled','Closed'))");
                         });
@@ -424,9 +424,9 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
 
                     b.ToTable("Case_Intake", "dbo", t =>
                         {
-                            t.HasCheckConstraint("CK_Case_Intake_Route", "([InsurerOrganizationId] IS NULL AND [EvidenceId] IS NOT NULL AND [RelationshipId] IS NULL\r\n AND [ProposalVersionId] IS NULL AND [State] = 'Registered')\r\nOR ([InsurerOrganizationId] IS NOT NULL AND [EvidenceId] IS NULL\r\n AND [RelationshipId] IS NOT NULL AND [ProposalVersionId] IS NOT NULL AND [State] <> 'Registered')");
+                            t.HasCheckConstraint("CK_Case_Intake_Route", "([InsurerOrganizationId] IS NULL AND [EvidenceId] IS NOT NULL AND [RelationshipId] IS NULL\n AND [ProposalVersionId] IS NULL AND [State] = 'Registered')\nOR ([InsurerOrganizationId] IS NOT NULL AND [EvidenceId] IS NULL\n AND [RelationshipId] IS NOT NULL AND [ProposalVersionId] IS NOT NULL AND [State] <> 'Registered')");
 
-                            t.HasCheckConstraint("CK_Case_Intake_State", "([State] IN ('Registered','Accepted') AND [RegisteredCaseId] IS NOT NULL)\r\nOR ([State] IN ('Pending','DestinationReview','Rejected') AND [RegisteredCaseId] IS NULL)");
+                            t.HasCheckConstraint("CK_Case_Intake_State", "([State] IN ('Registered','Accepted') AND [RegisteredCaseId] IS NOT NULL)\nOR ([State] IN ('Pending','DestinationReview','Rejected') AND [RegisteredCaseId] IS NULL)");
 
                             t.HasCheckConstraint("CK_Case_Intake_SubmittedAt_Utc", "DATEPART(tzoffset, [SubmittedAt]) = 0");
                         });
@@ -533,6 +533,93 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.Representation", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("DecisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("EffectiveFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EvidenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReviewerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RevocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("RevokedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("OwnerTenantId", "RequestId");
+
+                    b.HasIndex("OwnerTenantId", "CaseId");
+
+                    b.HasIndex("OwnerTenantId", "DecisionId")
+                        .IsUnique()
+                        .HasFilter("[DecisionId] IS NOT NULL");
+
+                    b.HasIndex("OwnerTenantId", "ApplicantId", "EvidenceId", "EvidenceVersionId")
+                        .IsUnique();
+
+                    b.ToTable("Case_Representation", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Case_Representation_EffectiveFrom_Utc", "DATEPART(tzoffset, [EffectiveFrom]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_Representation_ExpiresAt_Utc", "DATEPART(tzoffset, [ExpiresAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_Representation_RequestedAt_Utc", "DATEPART(tzoffset, [RequestedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_Representation_Review", "([ReviewerId] IS NULL AND [ReviewedAt] IS NULL AND [DecisionId] IS NULL AND [CaseId] IS NULL\n AND [PartyId] IS NULL AND [EffectiveFrom] IS NULL)\nOR ([ReviewerId] IS NOT NULL AND [ReviewerId] <> [ApplicantId] AND [ReviewedAt] IS NOT NULL\n AND [ReviewedAt] >= [RequestedAt] AND [DecisionId] IS NOT NULL AND [CaseId] IS NOT NULL AND [PartyId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Case_Representation_ReviewedAt_Utc", "DATEPART(tzoffset, [ReviewedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_Representation_Revocation", "([RevokedAt] IS NULL AND [RevokedBy] IS NULL AND [RevocationId] IS NULL)\nOR ([RevokedAt] IS NOT NULL AND [RevokedBy] IS NOT NULL AND [RevocationId] IS NOT NULL\n AND [EffectiveFrom] IS NOT NULL AND [RevokedAt] >= [ReviewedAt])");
+
+                            t.HasCheckConstraint("CK_Case_Representation_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Case_Representation_Window", "([EffectiveFrom] IS NULL AND [ExpiresAt] IS NULL)\nOR ([EffectiveFrom] IS NOT NULL AND [ExpiresAt] IS NOT NULL AND [EffectiveFrom] < [ExpiresAt])");
+                        });
+                });
+
             modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.CaseDuplicate", b =>
                 {
                     b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
@@ -626,6 +713,14 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                         .HasForeignKey("OwnerTenantId", "CaseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Case.Persistence.Representation", b =>
+                {
+                    b.HasOne("InsuranceClaims.Modules.Case.Persistence.CaseRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId", "CaseId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

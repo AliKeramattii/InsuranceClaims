@@ -16,6 +16,7 @@ public sealed record CasePolicy(
 public sealed record PartyList([property: JsonRequired] IReadOnlyList<CaseParty> Parties);
 public sealed class GrantDecision(Guid partyId, bool revoke, Guid reference, string code)
 {
+    internal Guid? RepresentationRequestId { get; init; }
     internal Guid PartyId => partyId;
     internal bool Revoke => revoke;
     internal Guid Reference => reference;
@@ -52,15 +53,19 @@ public sealed class CaseReviewApi(HttpClient http, AuthApi auth)
     internal async Task<CaseResult<bool>> ChangeGrantAsync(Guid caseId, GrantDecision decision, string version, CancellationToken token)
     {
         string path = $"api/cases/{caseId}/parties/{decision.PartyId}/personal-grants";
-        if (decision.Revoke) path += "/revoke";
-        using var content = decision.Revoke
+        if (decision.RepresentationRequestId is Guid requestId)
+            path = $"api/cases/{caseId}/parties/{decision.PartyId}/representations/{requestId}";
+        else if (decision.Revoke) path += "/revoke";
+        using var content = decision.RepresentationRequestId != null
+            ? JsonContent.Create(new { decisionId = decision.Reference, revoke = decision.Revoke })
+            : decision.Revoke
             ? JsonContent.Create(new { decisionReference = decision.Reference })
             : JsonContent.Create(new { evidenceId = decision.Reference });
         try
         {
             using var response = await auth.SendProtectedAsync(HttpMethod.Post, path, content,
                 new CommandHeaders(Version: version, FreshCode: decision.Code).Apply, token);
-            if (response.StatusCode != (decision.Revoke ? HttpStatusCode.NoContent : HttpStatusCode.OK))
+            if (response.StatusCode != (decision.Revoke || decision.RepresentationRequestId != null ? HttpStatusCode.NoContent : HttpStatusCode.OK))
                 return new(false, Error: await AuthApi.ReadErrorAsync(response, token), Status: response.StatusCode);
             return new(true, CommandHeaders.ReadVersion(response), Status: response.StatusCode);
         }

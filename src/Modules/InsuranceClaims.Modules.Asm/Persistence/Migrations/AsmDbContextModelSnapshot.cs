@@ -112,9 +112,9 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_ExpiresAt_Utc", "DATEPART(tzoffset, [ExpiresAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_Reassessment", "([PreviousAssignmentId] IS NULL AND [PreviousReportVersion] IS NULL AND [ReassessmentReason] IS NULL)\r\nOR ([PreviousAssignmentId] IS NOT NULL AND [PreviousReportVersion] IS NOT NULL\r\n    AND [PreviousReportVersion] > 0 AND [ReassessmentReason] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_Reassessment", "([PreviousAssignmentId] IS NULL AND [PreviousReportVersion] IS NULL AND [ReassessmentReason] IS NULL)\nOR ([PreviousAssignmentId] IS NOT NULL AND [PreviousReportVersion] IS NOT NULL\n    AND [PreviousReportVersion] > 0 AND [ReassessmentReason] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_Resolution", "([ResolutionOutcome] IS NULL AND [ResolutionReason] IS NULL\r\n    AND [ResolvedAt] IS NULL AND [ResolvedByAccountId] IS NULL)\r\nOR ([ResolutionOutcome] IS NOT NULL AND [ResolutionOutcome] IN ('Cancelled','Terminated')\r\n    AND [ResolutionReason] IS NOT NULL AND LEN([ResolutionReason]) > 0\r\n    AND [ResolvedAt] IS NOT NULL AND [ResolvedByAccountId] IS NOT NULL AND [State] <> 'Open')");
+                            t.HasCheckConstraint("CK_Asm_AssessmentOffer_Resolution", "([ResolutionOutcome] IS NULL AND [ResolutionReason] IS NULL\n    AND [ResolvedAt] IS NULL AND [ResolvedByAccountId] IS NULL)\nOR ([ResolutionOutcome] IS NOT NULL AND [ResolutionOutcome] IN ('Cancelled','Terminated')\n    AND [ResolutionReason] IS NOT NULL AND LEN([ResolutionReason]) > 0\n    AND [ResolvedAt] IS NOT NULL AND [ResolvedByAccountId] IS NOT NULL AND [State] <> 'Open')");
 
                             t.HasCheckConstraint("CK_Asm_AssessmentOffer_ResolvedAt_Utc", "DATEPART(tzoffset, [ResolvedAt]) = 0");
 
@@ -243,7 +243,73 @@ namespace InsuranceClaims.Modules.Asm.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Asm_AssignmentProgressChange_OccurredAt_Utc", "DATEPART(tzoffset, [OccurredAt]) = 0");
 
-                            t.HasCheckConstraint("CK_Asm_AssignmentProgressChange_Transition", "([BeforeState] = 'Assigned' AND [AfterState] = 'InProgress')\r\nOR (([BeforeState] = 'InProgress' AND [AfterState] = 'AwaitingDocuments'\r\n     OR [BeforeState] = 'AwaitingDocuments' AND [AfterState] = 'InProgress')\r\n    AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)");
+                            t.HasCheckConstraint("CK_Asm_AssignmentProgressChange_Transition", "([BeforeState] = 'Assigned' AND [AfterState] = 'InProgress')\nOR (([BeforeState] = 'InProgress' AND [AfterState] = 'AwaitingDocuments'\n     OR [BeforeState] = 'AwaitingDocuments' AND [AfterState] = 'InProgress')\n    AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("InsuranceClaims.Modules.Asm.Persistence.BodilyEvent", b =>
+                {
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AssessorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AuthorityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvidenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvidenceVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("ReportVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RoundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("OwnerTenantId", "CaseId", "Sequence");
+
+                    b.HasIndex("OwnerTenantId", "AuthorityId")
+                        .IsUnique();
+
+                    b.ToTable("Asm_BodilyEvent", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Asm_BodilyEvent_RecordedAt_Utc", "DATEPART(tzoffset, [RecordedAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Asm_BodilyEvent_State", "[Sequence] > 0 AND [ReportVersion] >= 0 AND\n(([State] IN ('Offered','Revoked','Terminated','Declined') AND [AssessorId] IS NULL)\nOR ([State] IN ('Assigned','InProgress','AwaitingDocuments','Submitted','CorrectionRequested','Approved')\n    AND [AssessorId] IS NOT NULL))");
                         });
                 });
 

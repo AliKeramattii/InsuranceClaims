@@ -45,6 +45,7 @@ internal static partial class AssessmentEndpoints
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder cases = endpoints.MapGroup("/api/cases/{caseId:guid}").RequireTenantContext();
+        MapBodily(cases);
         cases.MapPost("assessment-offers", CreateOfferAsync)
             .WithName("CreateAssessmentOffer")
             .RequirePermission(TenantOperations.ManageAssessmentOffers);
@@ -202,10 +203,13 @@ internal static partial class AssessmentEndpoints
         {
             return Conflict("case_not_open");
         }
-        if (parent.LossKind == "Bodily")
+        if (parent.LossKind is not ("Financial" or "Both"))
         {
             return Conflict("bodily_assessment_unavailable");
         }
+
+        if (await AssessmentClosureCheck.UnresolvedBodilyAsync(database, caseId, cancellationToken))
+            return Conflict("assessment_round_unresolved");
 
         // Revocation and expiry also update the offer row itself.
         AssessmentOffer? current = await database.Offers
@@ -362,7 +366,7 @@ internal static partial class AssessmentEndpoints
         foreach (AssessmentOffer offer in offers)
         {
             // A case that was closed or marked as a duplicate since is no longer on offer.
-            if (await cases.FindForAssessmentAsync(offer.CaseId, cancellationToken) is { State: "Open", LossKind: not "Bodily" } view)
+            if (await cases.FindForAssessmentAsync(offer.CaseId, cancellationToken) is { State: "Open", LossKind: "Financial" or "Both" } view)
             {
                 items.Add(ToResponse(offer, now) with
                 {
@@ -406,7 +410,7 @@ internal static partial class AssessmentEndpoints
         }
         if (Precondition(http, offer.RowVersion) is { } stale) return stale;
         var now = clock.GetUtcNow();
-        if (parent.State != Open || parent.LossKind == "Bodily" || offer.State != Open
+        if (parent.State != Open || parent.LossKind is not ("Financial" or "Both") || offer.State != Open
             || await database.Declines.AnyAsync(x => x.CaseId == caseId && x.OfferId == offerId && x.AccountId == actor.AccountId, token))
             return Conflict("offer_not_open");
         if (offer.ExpiresAt <= now) return Conflict("offer_expired");
@@ -497,7 +501,7 @@ internal static partial class AssessmentEndpoints
             {
                 return Conflict("case_not_open");
             }
-            if (parent.LossKind == "Bodily")
+            if (parent.LossKind is not ("Financial" or "Both"))
             {
                 return Conflict("bodily_assessment_unavailable");
             }
@@ -770,7 +774,7 @@ internal static partial class AssessmentEndpoints
         Assignment assignment, ICaseDirectory cases, AsmDbContext database, CancellationToken cancellationToken)
     {
         if (assignment.State != Active
-            || await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken) is not { State: Open, LossKind: not "Bodily" } view)
+            || await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken) is not { State: Open, LossKind: "Financial" or "Both" } view)
         {
             return ToResponse(assignment);
         }

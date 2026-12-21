@@ -49,14 +49,14 @@ public sealed class TenantFilterModelTests
 
         Assert.Equal(
             [
-                "Asm_AssessmentOffer", "Asm_Assignment", "Asm_AssignmentProgressChange", "Asm_OfferDecline", "Asm_ReportAttachment", "Asm_ReportVersion",
+                "Asm_AssessmentOffer", "Asm_Assignment", "Asm_AssignmentProgressChange", "Asm_BodilyEvent", "Asm_OfferDecline", "Asm_ReportAttachment", "Asm_ReportVersion",
                 "Aud_AuditEnvelope", "Case_CaseDuplicate", "Case_CaseHistory", "Case_CaseInsurancePolicy", "Case_CaseParty",
                 "Case_CasePartyRole", "Case_CaseRecord", "Case_CaseReview",
-                "Case_CaseVehicle", "Case_Intake", "Case_IntakeDecision", "Case_PersonalCaseGrant", "Cfg_BrandProfile", "Cfg_BrandPublication", "Clm_ClaimAmountDecision", "Clm_ClaimDisposition",
+                "Case_CaseVehicle", "Case_Intake", "Case_IntakeDecision", "Case_PersonalCaseGrant", "Case_Representation", "Cfg_BrandProfile", "Cfg_BrandPublication", "Clm_ClaimAmountDecision", "Clm_ClaimDisposition",
                 "Clm_ClaimDraftItem",
                 "Clm_ClaimObjection", "Clm_ClaimObjectionReview", "Clm_ClaimPayment", "Clm_ClaimPaymentDiscrepancy",
                 "Clm_ClaimPaymentDiscrepancyInvestigation", "Clm_ClaimPaymentDiscrepancyResolution", "Clm_ClaimPaymentVersion", "Clm_ClaimReferral",
-                "Clm_ClaimRequest", "Clm_ClaimReviewEvent", "Clm_ClaimVersion",
+                "Clm_ClaimRequest", "Clm_ClaimReviewEvent", "Clm_ClaimVersion", "Clm_RecipientAllocation",
                 "Doc_Document", "Doc_DocumentRequest", "Doc_DocumentRequestItem", "Doc_DocumentRequestItemReview",
                 "Doc_DocumentRequestSubmission", "Doc_DocumentVersion", "Doc_FileObject", "Ntf_InAppNotification",
                 "Ops_TechnicalReceipt",
@@ -82,6 +82,7 @@ public sealed class TenantFilterModelTests
 
         string[] queries =
         [
+            asm.BodilyEvents.ToQueryString(),
             asm.Offers.ToQueryString(),
             asm.Assignments.ToQueryString(),
             asm.Declines.ToQueryString(),
@@ -96,6 +97,7 @@ public sealed class TenantFilterModelTests
             cases.Intakes.ToQueryString(),
             cases.IntakeDecisions.ToQueryString(),
             cases.PersonalCaseGrants.ToQueryString(),
+            cases.Representations.ToQueryString(),
             cases.CaseInsurancePolicies.ToQueryString(),
             cases.CaseReviews.ToQueryString(),
             cases.CaseDuplicates.ToQueryString(),
@@ -103,6 +105,7 @@ public sealed class TenantFilterModelTests
             cfg.Publications.ToQueryString(),
             claims.Requests.ToQueryString(),
             claims.Versions.ToQueryString(),
+            claims.Allocations.ToQueryString(),
             claims.AmountDecisions.ToQueryString(),
             claims.DraftItems.ToQueryString(),
             claims.Payments.ToQueryString(),

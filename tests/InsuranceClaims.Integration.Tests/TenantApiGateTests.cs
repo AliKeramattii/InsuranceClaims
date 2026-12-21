@@ -16,6 +16,10 @@ public sealed class TenantApiGateTests
     {
         { "GET", "/api/cases" },
         { "GET", "/api/cases/summary" },
+        { "GET", "/api/cases/registration-options" },
+        { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/bodily-assessment/Offer" },
+        { "POST", "/api/cases/11111111-1111-1111-1111-111111111111/bodily-assessment/Approve" },
+        { "POST", "/api/cases/11111111-1111-1111-1111-111111111111/parties/22222222-2222-2222-2222-222222222222/representations/33333333-3333-3333-3333-333333333333" },
         { "POST", "/api/cases" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111" },
         { "GET", "/api/cases/11111111-1111-1111-1111-111111111111/history" },

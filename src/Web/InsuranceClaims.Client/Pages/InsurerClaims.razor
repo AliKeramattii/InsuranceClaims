@@ -25,26 +25,19 @@ else if (result?.Value is { } queue)
             </dl>
         }
         <div class="toolbar">
-            <label for="referral-search">شناسه ارجاع در این صفحه</label>
+            <label for="referral-search">شناسهٔ کامل ارجاع</label>
             <input id="referral-search" class="input claim-search" type="search" dir="ltr" maxlength="36" @bind="search" @bind:event="oninput" />
-            <label for="referral-state">وضعیت در این صفحه</label>
+            <label for="referral-state">وضعیت ارجاع</label>
             <select id="referral-state" class="input assessment-select" @bind="filter">
                 <option value="">همه</option>
                 @foreach (string state in ReviewStates) { <option value="@state">@ClaimText.State(state)</option> }
             </select>
-            <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => LoadAsync(page)">بازخوانی صف</button>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="ApplyAsync">جست‌وجو در صف</button>
         </div>
-        @if (Guid.TryParse(search.Trim(), out Guid referralId) && referralId != Guid.Empty)
+        @if (invalidId) { <p role="alert">شناسهٔ کامل و معتبر وارد کنید.</p> }
+        @if (queue.Items.Count == 0)
         {
-            <a href="insurer/claim-referrals/@referralId">باز کردن شناسهٔ واردشده</a>
-        }
-        @{
-            var visible = queue.Items.Where(row => (filter.Length == 0 || row.State == filter)
-                && row.ReferralId.ToString().Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
-        }
-        @if (visible.Length == 0)
-        {
-            <p>ارجاعی در این صفحه با انتخاب فعلی پیدا نشد.</p>
+            <p>ارجاعی با انتخاب فعلی پیدا نشد.</p>
         }
         else
         {
@@ -56,7 +49,7 @@ else if (result?.Value is { } queue)
                         </tr>
                     </thead>
                     <tbody role="rowgroup">
-                        @foreach (ReferralRow item in visible)
+                        @foreach (ReferralRow item in queue.Items)
                         {
                             <tr @key="item.ReferralId" data-referral="@item.ReferralId" role="row">
                                 <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات ارجاع {item.ReferralId}")"><bdi>@item.ReferralId</bdi></a></td>
@@ -86,7 +79,19 @@ else
     private string search = "";
     private string filter = "";
     private int page = 1;
-    private bool busy;
+    private bool busy, invalidId;
+    private Guid? appliedId;
+    private string appliedState = "";
+
+    private Task ApplyAsync()
+    {
+        Guid id = default;
+        invalidId = !string.IsNullOrWhiteSpace(search) && (!Guid.TryParse(search, out id) || id == Guid.Empty);
+        if (invalidId || busy) return Task.CompletedTask;
+        appliedId = id == Guid.Empty ? null : id;
+        appliedState = filter;
+        return LoadAsync(1);
+    }
 
     protected override Task OnInitializedAsync() => LoadAsync(1);
 
@@ -96,7 +101,7 @@ else
         busy = true;
         try
         {
-            result = await Api.QueueAsync((next - 1) * PageSize, PageSize, lifetime.Token);
+            result = await Api.QueueAsync((next - 1) * PageSize, PageSize, lifetime.Token, appliedState, appliedId);
             if (result.Value is not null) page = next;
             if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
         }

@@ -13,6 +13,8 @@
         "x-permission": "ClaimReferral.Read",
         "summary": "List referrals sent to the current insurer",
         "parameters": [
+          { "name": "id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "state", "in": "query", "schema": { "type": "string", "enum": ["Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection"] } },
           { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 } }
         ],

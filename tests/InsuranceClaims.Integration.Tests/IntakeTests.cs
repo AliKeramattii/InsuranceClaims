@@ -13,6 +13,49 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class IntakeTests
 {
     [Fact]
+    public void TrackingRequiresAnIndependentReviewAndFiniteCurrentAuthority()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Assert.False(CaseEndpoints.ValidDecision(new(true, now, null), now));
+        Assert.False(CaseEndpoints.ValidDecision(new(true, now, now), now));
+        Assert.False(CaseEndpoints.ValidDecision(new(false, now, now.AddDays(1)), now));
+        Assert.True(CaseEndpoints.ValidDecision(new(true, now, now.AddDays(1)), now));
+        var row = new InsuranceClaims.Modules.Case.Persistence.Representation
+        {
+            CaseId = Guid.NewGuid(), PartyId = Guid.NewGuid(), DecisionId = Guid.NewGuid(), ApplicantId = Guid.NewGuid(),
+            EffectiveFrom = now, ExpiresAt = now.AddHours(1), ReviewedAt = now,
+        };
+        Assert.False(CaseEndpoints.CanTrack(row, now));
+        row.ReviewerId = row.ApplicantId;
+        Assert.False(CaseEndpoints.CanTrack(row, now));
+        row.ReviewerId = Guid.NewGuid();
+        Assert.False(CaseEndpoints.CanTrack(row, now.AddTicks(-1)));
+        Assert.True(CaseEndpoints.CanTrack(row, now));
+        Assert.False(CaseEndpoints.CanTrack(row, now.AddHours(1)));
+        row.RevokedAt = now;
+        Assert.False(CaseEndpoints.CanTrack(row, now));
+    }
+
+    [Fact]
+    public void RetiredValuesCanBePreservedButCannotReplaceOtherValues()
+    {
+        RegistrationOptions options = new(["Pedestrian"], ["Financial"]);
+        Assert.True(CaseEndpoints.ValidCorrection(options, "SingleVehicle", "Both", "SingleVehicle", "Financial"));
+        Assert.False(CaseEndpoints.ValidCorrection(options, "Pedestrian", "Both", "SingleVehicle", "Both"));
+        Assert.False(CaseEndpoints.ValidCorrection(options, "Pedestrian", "Financial", "Pedestrian", "Both"));
+    }
+
+    [Fact]
+    public void IntakePagesRejectInvalidScopesAndOverflow()
+    {
+        Assert.True(new CaseEndpoints.IntakeQuery(0, 100, null, "DestinationReview").Valid);
+        Assert.False(new CaseEndpoints.IntakeQuery(int.MaxValue, 1, null, null).Valid);
+        Assert.False(new CaseEndpoints.IntakeQuery(0, 101, null, null).Valid);
+        Assert.False(new CaseEndpoints.IntakeQuery(0, 1, Guid.Empty, null).Valid);
+        Assert.False(new CaseEndpoints.IntakeQuery(0, 1, null, "Registered").Valid);
+    }
+
+    [Fact]
     public void NewPrivilegesAreExplicitAndRoleBound()
     {
         Assert.True(DelegationPermissions.AllowsExecution(new(RoleTypes.Broker, "Intake.Decide", "Intake")));

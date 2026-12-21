@@ -85,6 +85,10 @@ try {
         if (width === 1440) await capture(carrier, `queue-${variant}-${width}x${height}`);
         await carrier.locator('#referral-search').fill(fixture.referralIds[0]);
         await carrier.locator('#referral-state').selectOption('Submitted');
+        await Promise.all([
+            carrier.waitForResponse(r => r.url().endsWith('/api/insurer/claim-referrals?offset=0&limit=12&state=Submitted&id=' + fixture.referralIds[0]) && r.status() === 200),
+            carrier.getByRole('button', { name: 'جست‌وجو در صف' }).click(),
+        ]);
         await carrier.locator(`tr[data-referral="${fixture.referralIds[0]}"] a`).click();
         const referralPath = '/api/insurer/claim-referrals/' + fixture.referralIds[0];
         await clickFor(carrier, referralPath + '/review', 'POST', 200, '#start-referral-review');
@@ -235,11 +239,14 @@ async function actor(fixture, role, viewport, errors) {
             referral.fresh = true;
             return ok({ expiresAt: new Date(Date.now() + 60_000).toISOString() }, null, 202);
         }
+        if (path === '/api/cases/registration-options') return ok({"accidentKinds":["TwoVehicle","SingleVehicle","Pedestrian","FixedObject","ThirdPartyProperty"],"lossKinds":["Financial","Bodily","Both"]});
         if (path === '/api/cases') return role === 'broker' ? ok({ items: [] }) : deny();
         if (path === '/api/members' || path === '/api/assignments/mine') return deny();
         if (path === queuePath) {
             if (role !== 'insurer') return deny();
-            const all = [...fixture.referrals.values()].reverse();
+            const all = [...fixture.referrals.values()].reverse().filter(x =>
+                (!url.searchParams.has('id') || row(x).referralId === url.searchParams.get('id')) &&
+                (!url.searchParams.has('state') || x.state === url.searchParams.get('state')));
             const limit = Number(url.searchParams.get('limit') ?? 12);
             const offset = Number(url.searchParams.get('offset') ?? 0);
             return ok({ items: all.slice(offset, offset + limit).map(row), nextOffset: null });

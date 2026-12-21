@@ -73,7 +73,7 @@
                 @(readAmounts ? "نسخه‌های قدیمی‌تر" : "خواندن نسخه‌های مبلغ مصوب")
             </button>
         }
-        <ClaimPayments Claim="Claim" Version="@(CanChange ? Version : null)" Permissions="Permissions" Changed="Changed" />
+        <ClaimPayments Allocations="summary?.Value?.Allocations" Claim="Claim" Version="@(CanChange ? Version : null)" Permissions="Permissions" Changed="Changed" />
     }
 </section>
 

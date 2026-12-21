@@ -6,6 +6,8 @@
 @using InsuranceClaims.Client.Assessments
 @using InsuranceClaims.Client.Claims
 @using Microsoft.JSInterop
+@using InsuranceClaims.Client.Portal
+@inject PortalApi Portal
 @inject CaseApi Api
 @inject CaseReviewApi ReviewApi
 @inject TimeZoneService Zone
@@ -94,18 +96,26 @@ else
     <form id="case-form" class="form form-wide documents case-entry" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
         <h2 class="case-field-wide">اطلاعات پایهٔ حادثه</h2>
         <div class="field">
+            @if (!readOnly)
+            {
+                <ProblemAlert Error="catalogError" />
+                @if (catalogError == null && (options.AccidentKinds.Length == 0 || options.LossKinds.Length == 0))
+                {
+                    <p role="status">گزینهٔ فعال برای ثبت جدید وجود ندارد.</p>
+                }
+            }
             <label for="accident-kind">@UiText.FieldAccidentKind</label>
             <select id="accident-kind" class="input" disabled="@FieldsDisabled" @bind="accidentKind"
                    aria-invalid="@Invalid(CaseApi.FieldAccidentKind)"
                    aria-describedby="@(Has(CaseApi.FieldAccidentKind) ? "accident-kind-error" : null)">
                 <option value="">انتخاب کنید</option>
-                @foreach (string kind in AccidentKinds)
+                @foreach (string kind in options.AccidentKinds)
                 {
                     <option value="@kind">@CaseLabels.Accident(kind)</option>
                 }
-                @if (current?.AccidentKind is { Length: > 0 } savedKind && !AccidentKinds.Contains(savedKind))
+                @if (current?.AccidentKind is { Length: > 0 } savedKind && !options.AccidentKinds.Contains(savedKind))
                 {
-                    <option value="@savedKind">@savedKind</option>
+                    <option value="@savedKind">@CaseLabels.Accident(savedKind) (ثبت قبلی)</option>
                 }
             </select>
             @if (Has(CaseApi.FieldAccidentKind))
@@ -120,9 +130,14 @@ else
                     aria-invalid="@Invalid(CaseApi.FieldLossKind)"
                     aria-describedby="@(Has(CaseApi.FieldLossKind) ? "loss-kind-error" : null)">
                 <option value="">@UiText.LossUnset</option>
-                <option value="Financial">@UiText.LossFinancial</option>
-                <option value="Bodily">@UiText.LossBodily</option>
-                <option value="Both">@UiText.LossBoth</option>
+                @foreach (var code in options.LossKinds)
+                {
+                    <option value="@(code)">@CaseLabels.Loss(code)</option>
+                }
+                @if (current?.LossKind is { Length: > 0 } savedLoss && !options.LossKinds.Contains(savedLoss))
+                {
+                    <option value="@savedLoss">@CaseLabels.Loss(savedLoss) (ثبت قبلی)</option>
+                }
             </select>
             @if (Has(CaseApi.FieldLossKind))
             {
@@ -272,7 +287,8 @@ else
     // What a datetime-local input can report. Blazor's own script appends ":00" to "HH:mm" before the
     // change event reaches C#, so the form with seconds is the usual one, not the exception.
     private static readonly string[] ReportedFormats = [LocalFormat, "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ss.fff"];
-    private static readonly string[] AccidentKinds = ["TwoVehicle", "SingleVehicle", "Pedestrian", "FixedObject", "ThirdPartyProperty"];
+    private RegistrationOptions options = new([], []);
+    private ApiError? catalogError;
 
     private bool loading = true;
     private bool busy;
@@ -365,6 +381,11 @@ else
         invalid = [];
         correcting = canCorrect = false;
         current = null;
+        var requested = CaseId;
+        var catalog = await Portal.ReadAsync<RegistrationOptions>("api/cases/registration-options", CancellationToken.None);
+        if (loadedCase != requested) return;
+        options = catalog.Value ?? new([], []);
+        catalogError = catalog.Error;
         if (CaseId is null)
         {
             eTag = null;

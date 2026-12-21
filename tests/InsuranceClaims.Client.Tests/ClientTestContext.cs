@@ -96,6 +96,9 @@ internal sealed class ScriptedServer : HttpMessageHandler
         string path = request.RequestUri!.AbsolutePath;
         if (request.Method == HttpMethod.Get)
         {
+            if ((path == "/api/cases/registration-options" || path.EndsWith("/registrations/options", StringComparison.Ordinal))
+                && !answers.ContainsKey(path))
+                return Response(HttpStatusCode.OK, """{"accidentKinds":["TwoVehicle","SingleVehicle","Pedestrian","FixedObject","ThirdPartyProperty"],"lossKinds":["Financial","Bodily","Both"]}""");
             bool? allowed = (path, request.RequestUri.Query) switch
             {
                 ("/api/cases", "?limit=1") => CanReadCaseNav,

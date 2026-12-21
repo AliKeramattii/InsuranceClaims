@@ -2,6 +2,18 @@
 @inject TimeZoneService Zone
 
 <h5>پرداخت‌های بیرونی</h5>
+@if (Allocations is { Count: > 0 })
+{
+    <h6>سهم مصوب گیرندگان</h6>
+    @foreach (var share in Allocations)
+    {
+        <article class="assessment-card">
+            <bdi>@share.PartyId</bdi>
+            <p>سهم @FinancialText.Money(share.AmountRials) · پرداخت معتبر @FinancialText.Money(share.PaidRials)
+                · مانده @FinancialText.Money(share.BalanceRials)</p>
+        </article>
+    }
+}
 @if (Version is not null && Claim.InsurerOrganizationId is not null && Claim.State != "Cancelled")
 {
     <div class="toolbar">
@@ -9,7 +21,22 @@
         {
             @if (Permissions.PaymentEvidenceConfigured)
             {
-                <FinancialCommandForm CaseId="Claim.CaseId" Command="Verified" Completed="Changed" />
+                @if (Allocations is { Count: > 0 })
+                {
+                    <label class="field">گیرندهٔ پرداخت بیرونی
+                        <select class="input" @bind="recipient">
+                            <option value="">انتخاب کنید</option>
+                            @foreach (var share in Allocations)
+                            {
+                                <option value="@share.PartyId">@share.PartyId · @FinancialText.Money(share.BalanceRials)</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @if (Allocations is not { Count: > 0 } || Allocations.Any(x => x.PartyId == recipient))
+                {
+                    <FinancialCommandForm @key="(recipient, Version)" CaseId="Claim.CaseId" Command="Verified" Completed="Changed" />
+                }
             }
             else { <p>ثبت معتبر به احراز یکتایی رسید و استحقاق گیرنده نیاز دارد.</p> }
         }
@@ -92,12 +119,22 @@
 @code {
     [Parameter, EditorRequired] public ClaimDetail Claim { get; set; } = default!;
     [Parameter, EditorRequired] public ClaimPermissions Permissions { get; set; } = default!;
+    [Parameter] public IReadOnlyList<RecipientBalance>? Allocations { get; set; }
+    private Guid? recipient;
+    private string? lastVersion;
+
+    protected override void OnParametersSet()
+    {
+        if (lastVersion != Version || Allocations?.Any(x => x.PartyId == recipient) != true) recipient = null;
+        lastVersion = Version;
+    }
+
     [Parameter] public string? Version { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
     private string Path => ClaimApi.RequestPath(Claim.CaseId, Claim.RequestId) + "/payments";
 
     private FinancialCommand Verified => new("ثبت پرداخت انجام‌شده", Path + "/verified", Version,
-        x => new { x.AmountRials, x.PaymentDate, ReceiptDocumentId = x.EvidenceDocumentId, ReceiptVersionId = x.EvidenceVersionId },
+        x => new { x.AmountRials, x.PaymentDate, RecipientPartyId = recipient, ReceiptDocumentId = x.EvidenceDocumentId, ReceiptVersionId = x.EvidenceVersionId },
         EvidenceUse.Required, Reason: false, Amount: true, Idempotent: true,
         Fresh: new("ClaimFinance.RecordVerifiedPayment", Version!, "") { RequestId = Claim.RequestId },
         ExpectedStatus: HttpStatusCode.Created);

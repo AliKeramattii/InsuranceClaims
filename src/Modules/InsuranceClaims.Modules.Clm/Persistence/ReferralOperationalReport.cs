@@ -9,8 +9,7 @@ namespace InsuranceClaims.Modules.Clm.Persistence;
 internal sealed class ReferralOperationalReport(ClmDbContext database, IOrganizationRelationshipAuthority relationships)
     : IOperationalReportSource
 {
-    public IReadOnlyList<string> States { get; } =
-        ["Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection"];
+    public IReadOnlyList<string> States => InsurerReferralEndpoints.QueueStates;
 
     public async Task<IQueryable<OperationalReportFact>> QueryAsync(OperationalReportScope scope, CancellationToken token)
     {

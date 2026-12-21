@@ -38,6 +38,23 @@
         {
             <p>برای قرار گرفتن در محدودهٔ خروجی رسمی، هر دو تاریخ را انتخاب کنید و نتیجه را به حداکثر ۳۱ روز و ۱٬۰۰۰ ردیف محدود کنید. نمایش گزارش ادامه دارد.</p>
         }
+        @if (data.WithinExportLimits == true && (data.Excel || data.Pdf))
+        {
+            <div class="toolbar">
+                @if (data.Excel) { <a class="button" download href="@($"{Definition.Path}?format=xlsx{applied}")">دریافت Excel</a> }
+                @if (data.Pdf) { <a class="button" download href="@($"{Definition.Path}?format=pdf{applied}")">دریافت PDF</a> }
+            </div>
+        }
+        @if (data.Advanced && data.Total > 0)
+        {
+            <h4>توزیع وضعیت در کل نتیجه</h4>
+            <div class="portal-stats">
+                @foreach (var item in data.Counts.OrderByDescending(x => x.Count))
+                {
+                    <article>@Definition.State(item.State) · @PersianDigits.Of(item.Count.ToString()) از @PersianDigits.Of(data.Total.ToString())</article>
+                }
+            </div>
+        }
         @if (data.ValidAmountRials is string amount)
         {
             <strong>جمع پرداخت‌های معتبر @FinancialText.Money(amount)</strong>

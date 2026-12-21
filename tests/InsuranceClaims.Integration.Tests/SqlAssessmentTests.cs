@@ -129,6 +129,8 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         using HttpClient broker = await s.BrokerAsync(s.Data.A);
         using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
         await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Bodily' WHERE CaseId = @id", caseId);
+        using var unqualified = await assessor.GetAsync($"/api/cases/{caseId}/bodily-assessment/Offer", Cancel);
+        await AssertProblemAsync(unqualified, HttpStatusCode.Conflict, "bodily_assessment_unavailable");
         using HttpResponseMessage blockedOffer = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
         await AssertProblemAsync(blockedOffer, HttpStatusCode.Conflict, "bodily_assessment_unavailable");
 
@@ -960,6 +962,7 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         internal async Task<Guid> AddOpenCaseAsync(SeededTenant tenant)
         {
             CaseRecord record = NewDraftCase(tenant.Broker);
+            record.LossKind = "Financial";
             record.State = "Open";
             await using CaseDbContext cases =
                 CaseDbContext.Create(connectionString, TestTenant.For(tenant.Broker.TenantId));

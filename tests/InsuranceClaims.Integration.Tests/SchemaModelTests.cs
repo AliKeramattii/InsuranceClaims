@@ -120,6 +120,9 @@ public sealed class SchemaModelTests
     [InlineData("Asm_", "AddAssessmentRoundResolution", "PinReportAttachmentVersions", "ADD [DocumentVersionId] uniqueidentifier NULL", "DROP COLUMN [DocumentVersionId]")]
     [InlineData("Clm_", "LinkClaimReplacements", "AddClaimPolicySlot", "ADD CONSTRAINT [CK_Clm_ClaimVersion_PolicySlot]", "DROP CONSTRAINT [CK_Clm_ClaimVersion_PolicySlot]")]
     [InlineData("Clm_", "AddClaimPolicySlot", "AddClaimDiscrepancyInvestigationsAndCancellation", "CREATE TABLE [dbo].[Clm_ClaimPaymentDiscrepancyInvestigation]", "DROP TABLE [dbo].[Clm_ClaimPaymentDiscrepancyInvestigation]")]
+    [InlineData("Case_", "AddCaseIntake", "AddRepresentationTracking", "CREATE TABLE [dbo].[Case_Representation]", "DROP TABLE [dbo].[Case_Representation]")]
+    [InlineData("Clm_", "AddClaimDiscrepancyInvestigationsAndCancellation", "AddRecipientAllocations", "CREATE TABLE [dbo].[Clm_RecipientAllocation]", "DROP TABLE [dbo].[Clm_RecipientAllocation]")]
+    [InlineData("Asm_", "AddOfferDeclines", "AddBodilyEvents", "CREATE TABLE [dbo].[Asm_BodilyEvent]", "DROP TABLE [dbo].[Asm_BodilyEvent]")]
     [InlineData("Ops_", "InitialOperationsSchema", "ScopeInsurerMemberReceipts",
         "ALTER COLUMN [OwnerTenantId] uniqueidentifier NULL", "Organization receipt history prevents rollback.")]
     public void SelectedMigrations_GenerateForwardAndRollbackSql(

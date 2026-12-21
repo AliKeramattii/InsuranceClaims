@@ -1,0 +1,146 @@
+@implements IDisposable
+@inject AssessmentApi Api
+@inject TimeZoneService Zone
+
+<details class="assessment-card">
+    <summary>ارزیابی جانی</summary>
+    <p class="field-hint">هر اقدام به احراز صلاحیت تخصصی و نسخهٔ دقیق سند خصوصی نیاز دارد. اطلاعات پزشکی را در فرم مالی وارد نکنید.</p>
+    @if (!BrokerCase.HasValue)
+    {
+        <label class="field">شناسهٔ پروندهٔ ارجاع‌شده
+            <input class="input" dir="ltr" @bind="caseText" @bind:after="Reset" disabled="@busy" />
+        </label>
+        <label class="field">مسیر
+            <select class="input" @bind="audience" @bind:after="Reset" disabled="@busy">
+                <option value="Offer">عرضهٔ جانی</option>
+                <option value="Assignment">تخصیص جانی من</option>
+            </select>
+        </label>
+    }
+    <button class="button button-secondary" type="button" disabled="@busy" @onclick="ReadAsync">بررسی وضعیت جانی</button>
+    @if (error?.Code == "bodily_assessment_unavailable")
+    {
+        <p role="status">تا تأیید صلاحیت تخصصی، الگوی گزارش و مدارک جانی این اقدام در دسترس نیست.</p>
+    }
+    else { <ProblemAlert Error="error" /> }
+    @if (busy) { <p role="status">@UiText.Loading</p> }
+    @if (stage != null)
+    {
+        <p role="status">@Label(stage.State) · نسخهٔ گزارش @PersianDigits.Of(stage.ReportVersion)</p>
+        @if (stage.ExpiresAt is { } end) { <p>پایان عرضه @PersianDate.Of(end, Zone.Offset)</p> }
+        @if (tag != null && Actions.Length > 0)
+        {
+            <form class="assessment-editor" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+                <label class="field">اقدام
+                    <select class="input" @bind="action" required disabled="@busy">
+                        <option value="">انتخاب کنید</option>
+                        @foreach (var option in Actions) { <option value="@option">@Label(option)</option> }
+                    </select>
+                </label>
+                @if (action == "Assign")
+                {
+                    <label class="field">شناسهٔ ارزیاب واجد شرایط دیگر<input class="input" dir="ltr" required @bind="target" disabled="@busy" /></label>
+                }
+                <label class="field">شناسهٔ سند خصوصی اقدام<input class="input" dir="ltr" required @bind="evidence" disabled="@busy" /></label>
+                <label class="field">شناسهٔ نسخهٔ سند<input class="input" dir="ltr" required @bind="version" disabled="@busy" /></label>
+                <button class="button" disabled="@busy">ثبت اقدام جانی</button>
+            </form>
+        }
+    }
+</details>
+
+@code {
+    [Parameter] public Guid? BrokerCase { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private string audience = "Offer", caseText = "", action = "", target = "", evidence = "", version = "", key = "";
+    private string? tag;
+    private Guid caseId;
+    private bool busy;
+    private ApiError? error;
+    private BodilyStage? stage;
+    private (Guid Case, string Action, Guid Id, Guid Version, Guid? Target, string Tag) attempt;
+
+    private string[] Actions => (BrokerCase.HasValue, stage?.State) switch
+    {
+        (true, "Pending" or "Terminated") => ["Offer"],
+        (true, "Revoked") => ["Offer", "Terminate"],
+        (true, "Offered" or "Expired") => ["Withdraw", "Terminate"],
+        (true, "Approved" or "ReassessmentClosed") => ["Reassess", "Assign"],
+        (true, "ReassessmentRequired") => ["Reassess", "Assign", "Terminate"],
+        (true, "Submitted") => ["Correct", "Approve", "Terminate"],
+        (true, "CorrectionRequested") => ["Terminate"],
+        (true, "Assigned" or "InProgress" or "AwaitingDocuments") => ["Revoke", "Terminate"],
+        (false, "Offered") => ["Accept", "Decline"],
+        (false, "Assigned") => ["Start"],
+        (false, "InProgress") => ["RequestDocuments", "Submit"],
+        (false, "AwaitingDocuments") => ["Resume"],
+        (false, "CorrectionRequested") => ["Submit"],
+        _ => [],
+    };
+
+    private static string Label(string code) => code switch
+    {
+        "Pending" => "در انتظار عرضه", "Offered" => "عرضه شده", "Revoked" => "لغو شده", "Approved" => "تأیید شده",
+        "Assign" => "تخصیص مستقیم ارزیابی مجدد", "Decline" => "انصراف از عرضه", "Declined" => "انصراف ثبت شد",
+        "Terminate" => "خاتمهٔ نوبت", "Terminated" or "ReassessmentClosed" => "نوبت پایان یافته",
+        "ReassessmentRequired" => "نیازمند عرضهٔ مجدد",
+        "Expired" => "منقضی", "Submitted" => "ارسال شده", "Assigned" => "تخصیص یافته", "InProgress" => "در حال بررسی",
+        "AwaitingDocuments" => "در انتظار مدارک", "CorrectionRequested" => "نیازمند اصلاح",
+        "Offer" => "عرضه", "Reassess" => "عرضهٔ مجدد", "Withdraw" => "لغو عرضه", "Accept" => "پذیرش",
+        "Revoke" => "پس‌گیری", "Start" => "شروع", "RequestDocuments" => "درخواست مدرک", "Resume" => "ادامه",
+        "Submit" => "ارسال نسخهٔ گزارش", "Correct" => "درخواست اصلاح", "Approve" => "تأیید نسخه", _ => "نامشخص",
+    };
+
+    private void Reset()
+    {
+        stage = null;
+        tag = null;
+        action = target = evidence = version = "";
+        error = null;
+    }
+
+    private async Task ReadAsync()
+    {
+        if (busy) return;
+        Reset();
+        caseId = BrokerCase ?? (Guid.TryParse(caseText, out var id) ? id : Guid.Empty);
+        if (caseId == Guid.Empty) { error = new("invalid_request"); return; }
+        busy = true;
+        try
+        {
+            var result = await Api.BodilyAsync(caseId, BrokerCase.HasValue ? "Broker" : audience, lifetime.Token);
+            (stage, tag, error) = (result.Value, result.ETag, result.Error);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (busy || tag == null || !Actions.Contains(action)) return;
+        if (!Guid.TryParse(evidence, out var id) || id == Guid.Empty || !Guid.TryParse(version, out var v) || v == Guid.Empty)
+        { error = new("invalid_request"); return; }
+        Guid? candidate = null;
+        if (action == "Assign")
+        {
+            if (!Guid.TryParse(target, out var assignee) || assignee == Guid.Empty) { error = new("invalid_request"); return; }
+            candidate = assignee;
+        }
+        if (attempt != (caseId, action, id, v, candidate, tag))
+        {
+            attempt = (caseId, action, id, v, candidate, tag);
+            key = Guid.NewGuid().ToString("N");
+        }
+        busy = true;
+        try
+        {
+            var result = await Api.AdvanceBodilyAsync(caseId, action, id, v, candidate, tag, key, lifetime.Token);
+            if (result.Succeeded) Reset();
+            (stage, tag, error) = (result.Value, result.ETag, result.Error);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

@@ -1,4 +1,5 @@
 using InsuranceClaims.Modules.Clm.Api;
+using InsuranceClaims.Modules.Clm.Contracts;
 using InsuranceClaims.Modules.Clm.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -7,6 +8,32 @@ namespace InsuranceClaims.Integration.Tests;
 
 public sealed class ClaimFinancialSummaryTests
 {
+    [Fact]
+    public void SharesRequireDistinctRecipientsExactRialsAndIndependentEvidence()
+    {
+        VerifiedShare a = new(Guid.NewGuid(), 999999999999999999m, Guid.NewGuid(), Guid.NewGuid());
+        VerifiedShare b = new(Guid.NewGuid(), 1, Guid.NewGuid(), Guid.NewGuid());
+        const decimal amount = 1000000000000000000m;
+        Assert.True(InsurerReferralEndpoints.Balanced([a, b], amount));
+        Assert.False(InsurerReferralEndpoints.Balanced([a, b], amount + 1));
+        Assert.False(InsurerReferralEndpoints.Balanced([a, b], amount - 1));
+        Assert.False(InsurerReferralEndpoints.Balanced([a, b with { PartyId = a.PartyId }], amount));
+        Assert.False(InsurerReferralEndpoints.Balanced([a, b with { EvidenceVersionId = Guid.Empty }], amount));
+        Assert.False(InsurerReferralEndpoints.Balanced([a, b with { AmountRials = 0 }], amount - 1));
+        Assert.False(InsurerReferralEndpoints.Balanced([a, b with { AmountRials = 0.5m }], amount - 0.5m));
+        Assert.False(InsurerReferralEndpoints.Balanced(null, amount));
+    }
+
+    [Fact]
+    public void SettlementChecksEveryCurrentShareAgainstLatestValidPayments()
+    {
+        using var db = ClmDbContext.Create("Server=model-only.invalid;Database=ModelOnly;Integrated Security=True", TestTenant.For(Guid.NewGuid()));
+        var sql = db.UnsettledShares(Guid.NewGuid()).ToQueryString();
+        foreach (var column in new[] { "OwnerTenantId", "DecisionVersion", "RecipientPartyId", "PaymentId", "SUM", "Valid" })
+            Assert.Contains(column, sql);
+        Assert.Contains("RecipientAllocation", db.PaymentsNeedingBasisReview(Guid.NewGuid()).ToQueryString());
+    }
+
     [Theory]
     [InlineData(99)]
     [InlineData(100)]

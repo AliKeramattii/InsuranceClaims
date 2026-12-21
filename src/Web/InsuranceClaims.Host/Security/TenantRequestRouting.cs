@@ -137,6 +137,8 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
     private static bool IsPathScopedApi(string path) =>
         PathScopedAuthRoutes.Contains(path) || new PathString(path).StartsWithSegments("/api/personal/cases")
         || new PathString(path).StartsWithSegments("/api/personal/notifications")
+        || new PathString(path).StartsWithSegments("/api/personal/representations")
+        || string.Equals(path, "/api/personal/registrations/options", StringComparison.OrdinalIgnoreCase)
         || string.Equals(path, "/api/personal/registrations", StringComparison.OrdinalIgnoreCase);
 
     public bool IsReserved(string canonicalHostname) =>

@@ -3,7 +3,7 @@
   "info": {
     "title": "InsuranceClaims Operational Reporting API",
     "version": "0.3.0",
-    "description": "Read-only operational summaries and pages. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. Reports include no files, party details, or bank details."
+    "description": "Operational summaries, pages and independently authorized downloads. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. No attachments, party or bank details. Downloads require approved StatusDatesMaskedIdValidPayment.v1, live permission and effective format flag at generation and handoff."
   },
   "paths": {
     "/api/reports/cases": {
@@ -13,6 +13,7 @@
         "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
         "x-permission": "Case.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -46,6 +47,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -59,6 +62,7 @@
         "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -95,6 +99,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -108,6 +114,7 @@
         "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
         "x-permission": "Assessment.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -141,6 +148,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -154,6 +163,7 @@
         "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -190,6 +200,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -203,6 +215,7 @@
         "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
         "x-permission": "ClaimDraft.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -236,6 +249,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -249,6 +264,7 @@
         "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -288,6 +304,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -301,6 +319,7 @@
         "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
         "x-permission": "ClaimFinance.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -334,6 +353,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -347,6 +368,7 @@
         "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
         "x-permission": "platform-organization-administration",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -386,6 +408,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -399,6 +423,7 @@
         "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC). Only referrals addressed to the current insurer under a current relationship are visible.",
         "x-permission": "ClaimReferral.Read",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -432,6 +457,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -445,6 +472,7 @@
         "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC). The scope is the authenticated assessor's own active assignments.",
         "x-permission": "Assignment.Work",
         "parameters": [
+          { "$ref": "#/components/parameters/Format" },
           { "$ref": "#/components/parameters/RecordId" },
           {
             "$ref": "#/components/parameters/From"
@@ -478,6 +506,8 @@
           "404": {
             "$ref": "#/components/responses/Failure"
           },
+          "409": { "$ref": "#/components/responses/Failure" },
+          "503": { "$ref": "#/components/responses/Failure" },
           "default": {
             "$ref": "#/components/responses/Failure"
           }
@@ -487,6 +517,10 @@
   },
   "components": {
     "parameters": {
+      "Format": {
+        "name": "format", "in": "query", "schema": { "type": "string", "enum": ["xlsx", "pdf"] },
+        "description": "Omit for JSON. Supply both dates and no pagination for a download. More than 31 days or 1000 rows returns 400, unavailable permission or flag returns 403, change before release returns 409."
+      },
       "RecordId": {
         "name": "id",
         "in": "query",
@@ -563,6 +597,8 @@
       "Report": {
         "description": "Current operational report in the authorized scope.",
         "content": {
+          "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { "schema": { "type": "string", "format": "binary" } },
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Report"
@@ -700,6 +736,9 @@
               }
             }
           },
+          "excel": { "type": "boolean" },
+          "pdf": { "type": "boolean" },
+          "advanced": { "type": "boolean" },
           "withinExportLimits": {
             "type": "boolean",
             "description": "Both UTC date boundaries supplied, at most 31 days and at most 1000 rows across all pages. This does not authorize or enable exports."

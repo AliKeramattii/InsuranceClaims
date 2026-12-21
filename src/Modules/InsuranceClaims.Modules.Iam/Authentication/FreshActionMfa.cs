@@ -14,6 +14,7 @@ internal sealed class FreshActionMfa(StaffSignIn signIn) : IFreshMfaEvidence
 
     internal static string? ResourceParameter(string? operation) => operation switch
     {
+        "Case.Representation.Review" or "Case.Representation.Revoke" => "requestId",
         "Case.Close" or "Case.Reopen" or "Case.PersonalGrant.Approve" or "Case.PersonalGrant.Revoke"
             or "ClaimFinance.ReportExternalPayment" => "caseId",
         "ClaimFinance.ApproveInitialAmount" => "referralId",

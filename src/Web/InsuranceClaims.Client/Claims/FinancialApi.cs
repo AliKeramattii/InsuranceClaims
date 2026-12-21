@@ -6,9 +6,10 @@ using InsuranceClaims.Client.Cases;
 
 namespace InsuranceClaims.Client.Claims;
 
+public sealed record RecipientBalance(Guid PartyId, string AmountRials, string PaidRials, string BalanceRials);
 public sealed record FinancialSummary(string? ApprovedAmountRials, [property: JsonRequired] string? PaidAmountRials,
     string? BalanceRials, string? OutstandingRials, string? OverpaymentRials, SettlementReadiness? Settlement,
-    IReadOnlyList<string>? CancellationBlockers);
+    IReadOnlyList<string>? CancellationBlockers, IReadOnlyList<RecipientBalance>? Allocations = null);
 public sealed record SettlementReadiness(int ClaimVersionNumber, int? ApprovedAmountVersion, string? ProposedOutcome,
     [property: JsonRequired] IReadOnlyList<string> Blockers);
 public sealed record PaymentRow(Guid PaymentId, int VersionNumber, string State, DateOnly PaymentDate, string AmountRials);

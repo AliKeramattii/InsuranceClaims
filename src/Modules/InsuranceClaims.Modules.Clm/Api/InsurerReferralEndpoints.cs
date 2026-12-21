@@ -30,7 +30,7 @@ internal static partial class InsurerReferralEndpoints
             .RequireInsurerPermission(TenantOperations.ApproveInsurerClaimAmounts);
     }
 
-    private static async Task<IResult> ListAsync(int? offset, int? limit, HttpContext http, ClmDbContext database,
+    private static async Task<IResult> ListAsync(int? offset, int? limit, string? state, Guid? id, HttpContext http, ClmDbContext database,
         ICurrentInsurer current, IOrganizationRelationshipAuthority relationships, IDisclosureAudit audit,
         CancellationToken cancellationToken)
     {
@@ -44,10 +44,13 @@ internal static partial class InsurerReferralEndpoints
             });
         }
 
+        if (id == Guid.Empty || state != null && !QueueStates.Contains(state, StringComparer.Ordinal))
+            return new ApiProblem(400, "invalid_request");
+
         InsurerContext actor = current.Context!;
         IReadOnlyList<InsurerRelationshipAccess> active = await relationships.ListActiveRelationshipsForInsurerAsync(
             actor.OrganizationId, cancellationToken);
-        List<InsurerReferralSummary> items = await QueueRows(database, actor.OrganizationId, active)
+        List<InsurerReferralSummary> items = await QueueRows(database, actor.OrganizationId, active, state, id)
             .OrderByDescending(x => x.SubmittedAt).ThenBy(x => x.ReferralId).Skip(skip).Take(count + 1)
             .ToListAsync(cancellationToken);
         await RecordReadAsync(audit, actor, null, "InsurerReferralQueue", actor.OrganizationId, cancellationToken);
@@ -119,14 +122,22 @@ internal static partial class InsurerReferralEndpoints
                     + ":" + x.RelationshipProposalVersionId.ToString().ToLower()));
     }
 
+    internal static readonly IReadOnlyList<string> QueueStates = Array.AsReadOnly<string>(
+        ["Submitted", "UnderReview", "Accepted", "RequiresCorrection", "AwaitingReassessment", "CorrectableRejection", "FinalRejection"]);
+
     internal static IQueryable<InsurerReferralSummary> QueueRows(ClmDbContext database, Guid insurerOrganizationId,
-        IReadOnlyList<InsurerRelationshipAccess> active)
+        IReadOnlyList<InsurerRelationshipAccess> active, string? state = null, Guid? id = null)
     {
         var reviews = database.ReviewEvents.IgnoreQueryFilters([TenantIsolation.FilterName]);
-        return Visible(database, insurerOrganizationId, active)
-            .Select(x => new InsurerReferralSummary(x.ReferralId, x.ClaimVersionNumber, x.SubmittedAt,
-                reviews.Where(e => e.OwnerTenantId == x.OwnerTenantId && e.ReferralId == x.ReferralId)
-                    .OrderByDescending(e => e.Sequence).Select(e => e.Outcome).FirstOrDefault() ?? "Submitted"));
+        var visible = Visible(database, insurerOrganizationId, active);
+        if (id.HasValue) visible = visible.Where(x => x.ReferralId == id);
+        var rows = visible.Select(x => new InsurerReferralSummary
+        {
+            ReferralId = x.ReferralId, ClaimVersionNumber = x.ClaimVersionNumber, SubmittedAt = x.SubmittedAt,
+            State = reviews.Where(e => e.OwnerTenantId == x.OwnerTenantId && e.ReferralId == x.ReferralId)
+                    .OrderByDescending(e => e.Sequence).Select(e => e.Outcome).FirstOrDefault() ?? "Submitted",
+        });
+        return state == null ? rows : rows.Where(x => x.State == state);
     }
 
     private static Task RecordReadAsync(IDisclosureAudit audit, InsurerContext actor, Guid? tenantId, string resourceKind,
@@ -138,7 +149,13 @@ internal static partial class InsurerReferralEndpoints
         }, cancellationToken);
 }
 
-internal sealed record InsurerReferralSummary(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string State);
+internal sealed record InsurerReferralSummary
+{
+    public Guid ReferralId { get; init; }
+    public int ClaimVersionNumber { get; init; }
+    public DateTimeOffset SubmittedAt { get; init; }
+    public required string State { get; init; }
+}
 internal sealed record InsurerReferralDetail(Guid ReferralId, int ClaimVersionNumber, DateTimeOffset SubmittedAt, string State,
     IReadOnlyList<InsurerReferralEvent>? History = null, InsurerReferralPermissions? Permissions = null,
     string? ApprovedAmountRials = null, InsurerReferralBasis? Basis = null);

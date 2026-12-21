@@ -66,7 +66,7 @@ public sealed class OpenApiContractTests
                 or "StartInsurerClaimReview" or "RecordInsurerClaimResponse" or "RegisterClaimObjection"
                 or "ReportUnverifiedExternalPayment" or "ApproveInitialClaimAmount" or "ReviewClaimObjection" or "RecordClaimDisposition"
                 or "ApproveBrokerageRelationship" or "ApproveInsurerRelationship" or "ReviewDocumentRequestItem"
-                or "DeactivateTenantDomain" or "ApprovePersonalCaseGrant" or "RevokePersonalCaseGrant" or "SubmitPersonalDocumentResponse"
+                or "DeactivateTenantDomain" or "ReviewRepresentation" or "ApprovePersonalCaseGrant" or "RevokePersonalCaseGrant" or "SubmitPersonalDocumentResponse"
                 or "ResolveClaimPaymentDiscrepancy" or "StartClaimPaymentDiscrepancyInvestigation" or "RecordVerifiedExternalPayment"
                 or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment" or "CreateClaimReplacement"
                 or "CreatePlatformOrganization" or "AssignInitialOrganizationAdmin" or "PreviewPlatformOrganizationBrand"
@@ -74,10 +74,11 @@ public sealed class OpenApiContractTests
                 or "PublishPlatformOrganizationBrand" or "RollbackPlatformOrganizationBrand" or "ResetPlatformOrganizationBrand"
                 || endpoint.Name is "GrantBrokerageDelegation" or "RevokeBrokerageDelegation" or "GrantInsurerDelegation"
                     or "RevokeInsurerDelegation" or "GrantPlatformDelegation" or "RevokePlatformDelegation";
+            versioned |= endpoint.Name.StartsWith("Bodily", StringComparison.Ordinal);
             Assert.Equal(versioned, headers.Contains("If-Match"));
-            Assert.Equal(endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "AddInsurerMember" or "CreateDocumentRequest"
+            Assert.Equal(endpoint.Name.StartsWith("Bodily", StringComparison.Ordinal) || endpoint.Name is "CreateDraftCase" or "CreateClaimDraft" or "AddMember" or "AddInsurerMember" or "CreateDocumentRequest"
                     or "CreateAssessmentOffer" or "CreateFinancialReassessmentOffer" or "AssignFinancialReassessment"
-                    or "SubmitInsurerIntake" or "RegisterPersonalAccident" or "CreateAssignmentDocumentRequest" or "DeclineAssessmentOffer"
+                    or "RequestRepresentation" or "SubmitInsurerIntake" or "RegisterPersonalAccident" or "CreateAssignmentDocumentRequest" or "DeclineAssessmentOffer"
                     or "AcceptAssessmentOffer" or "ReportClaimPaymentDiscrepancy" or "ReportUnverifiedExternalPayment"
                     or "RecordVerifiedExternalPayment" or "CorrectClaimExternalPayment" or "VoidClaimExternalPayment"
                     or "CreateClaimReplacement",

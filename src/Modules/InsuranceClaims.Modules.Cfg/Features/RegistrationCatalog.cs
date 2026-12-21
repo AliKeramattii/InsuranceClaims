@@ -8,10 +8,10 @@ namespace InsuranceClaims.Modules.Cfg.Features;
 
 internal sealed class RegistrationCatalog : IRegistrationCatalog
 {
-    public async Task<bool> AllowsAsync(Guid tenantId, string accident, string loss, DateTimeOffset at,
+    public async Task<RegistrationOptions> ReadAsync(Guid tenantId, DateTimeOffset at,
         DbTransaction transaction, CancellationToken token)
     {
-        if (tenantId == Guid.Empty) return false;
+        if (tenantId == Guid.Empty) return new([], []);
         await using var db = new CfgDbContext(ModulePersistence.Options<CfgDbContext>(
             transaction.Connection!, CfgDbContext.TablePrefix), null);
         await db.Database.UseTransactionAsync(transaction, token);
@@ -19,8 +19,16 @@ internal sealed class RegistrationCatalog : IRegistrationCatalog
             SELECT * FROM dbo.Cfg_CatalogRevision WITH (HOLDLOCK)
             WHERE ScopeId IN ({Guid.Empty}, {tenantId}) AND EffectiveFrom <= {at}
             """).AsNoTracking().OrderByDescending(x => x.Revision).ToArrayAsync(token);
-        return Allows(rows, tenantId, "AccidentKind", accident, at)
-            && Allows(rows, tenantId, "LossKind", loss, at);
+        string[] Options(string catalog) => CatalogEndpoints.Known(catalog)
+            .Where(code => Allows(rows, tenantId, catalog, code, at)).ToArray();
+        return new(Options("AccidentKind"), Options("LossKind"));
+    }
+
+    public async Task<bool> AllowsAsync(Guid tenantId, string accident, string loss, DateTimeOffset at,
+        DbTransaction transaction, CancellationToken token)
+    {
+        var options = await ReadAsync(tenantId, at, transaction, token);
+        return options.AccidentKinds.Contains(accident) && options.LossKinds.Contains(loss);
     }
 
     internal static bool Allows(IEnumerable<CatalogRevision> rows, Guid tenant, string catalog, string code, DateTimeOffset at)

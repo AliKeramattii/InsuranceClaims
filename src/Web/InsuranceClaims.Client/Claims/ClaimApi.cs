@@ -101,8 +101,11 @@ public sealed partial class ClaimApi(HttpClient http, AuthApi auth)
         WriteAsync<ClaimDetail>(HttpMethod.Post, Path(caseId, id) + "/replacement", new { reason },
             new(Version: tag, IdempotencyKey: key), HttpStatusCode.Created, token);
 
-    public Task<CaseResult<CasePage<ReferralRow>>> QueueAsync(int offset, int limit, CancellationToken token) =>
-        GetAsync<CasePage<ReferralRow>>($"api/insurer/claim-referrals?offset={offset}&limit={limit}", token);
+    public Task<CaseResult<CasePage<ReferralRow>>> QueueAsync(int offset, int limit, CancellationToken token,
+        string state = "", Guid? id = null) =>
+        GetAsync<CasePage<ReferralRow>>($"api/insurer/claim-referrals?offset={offset}&limit={limit}"
+            + (state.Length == 0 ? "" : "&state=" + Uri.EscapeDataString(state))
+            + (id == null ? "" : $"&id={id:D}"), token);
 
     public Task<CaseResult<ReferralDetail>> GetReferralAsync(Guid id, CancellationToken token) =>
         GetAsync<ReferralDetail>(ReferralPath(id), token);

@@ -6,6 +6,474 @@
     "description": "Personal registration is authorized only by verified branded destination and current independent direct identity evidence. No case access is granted by a receipt. For insurer handoffs the validated relationship selects the owner. The sender remains responsible until acceptance. Decision creates a case only on acceptance. All responses are private."
   },
   "paths": {
+    "/api/cases/{caseId}/parties/{partyId}/representations/{requestId}": {
+      "post": {
+        "operationId": "ReviewRepresentation",
+        "summary": "Apply an external tracking decision or revoke tracking. Case.PersonalGrant.Manage, current case tag and fresh MFA bound to requestId and operation Case.Representation.Review or Case.Representation.Revoke.",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fresh-MFA-Code",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "204": {
+            "description": "Apply an external tracking decision or revoke tracking. Case.PersonalGrant.Manage, current case tag and fresh MFA bound to requestId and operation Case.Representation.Review or Case.Representation.Revoke."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decisionId",
+                  "revoke"
+                ],
+                "properties": {
+                  "decisionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revoke": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personal/representations/{requestId}": {
+      "get": {
+        "operationId": "TrackRepresentation",
+        "summary": "Only the current applicant may read application state. Case status requires independent current legal evidence.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Only the current applicant may read application state. Case status requires independent current legal evidence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state",
+                    "status",
+                    "effectiveFrom",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "Pending",
+                        "Scheduled",
+                        "Active",
+                        "Rejected",
+                        "Revoked",
+                        "Expired",
+                        "Unavailable"
+                      ]
+                    },
+                    "status": {
+                      "enum": [
+                        null,
+                        "InProgress",
+                        "Closed",
+                        "Inactive"
+                      ]
+                    },
+                    "effectiveFrom": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "expiresAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personal/representations": {
+      "post": {
+        "operationId": "RequestRepresentation",
+        "summary": "Submit a private evidence reference for status tracking only. No grant or case lookup. Idempotency key is a nonempty UUID in N format.",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
+          },
+          "428": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "201": {
+            "description": "Submit a private evidence reference for status tracking only. No grant or case lookup. Idempotency key is a nonempty UUID in N format.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requestId"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "evidenceId",
+                  "evidenceVersionId"
+                ],
+                "properties": {
+                  "evidenceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "evidenceVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/personal/registrations/options": { "get": {
+      "operationId": "GetPersonalRegistrationOptions",
+      "summary": "Read effective codes for the current authorized destination. Server rechecks at registration.",
+      "parameters": [],
+      "responses": {
+        "400": {
+          "$ref": "#/components/responses/Error"
+        },
+        "401": {
+          "$ref": "#/components/responses/Error"
+        },
+        "403": {
+          "$ref": "#/components/responses/Error"
+        },
+        "404": {
+          "$ref": "#/components/responses/Error"
+        },
+        "default": {
+          "$ref": "#/components/responses/Error"
+        },
+        "200": {
+          "description": "Current selection",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accidentKinds",
+                  "lossKinds"
+                ],
+                "properties": {
+                  "accidentKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lossKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } },
+    "/api/insurer/intakes/options": { "get": {
+      "operationId": "GetInsurerRegistrationOptions",
+      "summary": "Read effective codes for the current authorized destination. Server rechecks at registration.",
+      "parameters": [
+        {
+          "name": "relationshipId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "proposalVersionId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "responses": {
+        "400": {
+          "$ref": "#/components/responses/Error"
+        },
+        "401": {
+          "$ref": "#/components/responses/Error"
+        },
+        "403": {
+          "$ref": "#/components/responses/Error"
+        },
+        "404": {
+          "$ref": "#/components/responses/Error"
+        },
+        "default": {
+          "$ref": "#/components/responses/Error"
+        },
+        "200": {
+          "description": "Current selection",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accidentKinds",
+                  "lossKinds"
+                ],
+                "properties": {
+                  "accidentKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lossKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } },
+    "/api/cases/registration-options": { "get": {
+      "operationId": "GetCaseRegistrationOptions",
+      "summary": "Read effective codes for the current authorized destination. Server rechecks at registration.",
+      "parameters": [],
+      "responses": {
+        "400": {
+          "$ref": "#/components/responses/Error"
+        },
+        "401": {
+          "$ref": "#/components/responses/Error"
+        },
+        "403": {
+          "$ref": "#/components/responses/Error"
+        },
+        "404": {
+          "$ref": "#/components/responses/Error"
+        },
+        "default": {
+          "$ref": "#/components/responses/Error"
+        },
+        "200": {
+          "description": "Current selection",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accidentKinds",
+                  "lossKinds"
+                ],
+                "properties": {
+                  "accidentKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "lossKinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } },
     "/api/personal/registrations": {
       "post": {
         "operationId": "RegisterPersonalAccident",
@@ -153,7 +621,12 @@
       "get": {
         "operationId": "ListSentIntakes",
         "summary": "Intake.Submit. Own receipts under current relationship.",
-        "parameters": [],
+        "parameters": [
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
+          {"name": "id", "in": "query", "schema": {"type": "string", "format": "uuid"}},
+          {"name": "state", "in": "query", "schema": {"type": "string", "enum": ["Pending", "DestinationReview", "Accepted", "Rejected"]}}
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -162,6 +635,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "nextOffset": { "type": ["integer", "null"], "minimum": 0 },
                     "items": {
                       "type": "array",
                       "items": {
@@ -170,6 +644,17 @@
                           "intakeId": {
                             "type": "string",
                             "format": "uuid"
+                          },
+                          "decisions": {
+                            "type": "array",
+                            "description": "Chronological outcomes only. Internal reasons and reviewer identities are withheld.",
+                            "items": {
+                              "type": "object", "required": ["outcome", "recordedAt"],
+                              "properties": {
+                                "outcome": { "type": "string", "enum": ["DestinationReview", "Accepted", "Rejected"] },
+                                "recordedAt": { "type": "string", "format": "date-time" }
+                              }
+                            }
                           },
                           "decidedAt": { "type": ["string", "null"], "format": "date-time" },
                           "submittedAt": {
@@ -314,7 +799,13 @@
       "get": {
         "operationId": "ListReceivedIntakes",
         "summary": "Intake.Decide. Current brokerage queue and evidence history.",
-        "parameters": [{"name":"probe","in":"query","description":"Check authorization only and return an empty list.","schema":{"type":"boolean"}}],
+        "parameters": [
+          {"name": "probe", "in": "query", "description": "Check authorization only and return an empty list.", "schema": {"type": "boolean"}},
+          {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
+          {"name": "id", "in": "query", "schema": {"type": "string", "format": "uuid"}},
+          {"name": "state", "in": "query", "schema": {"type": "string", "enum": ["Pending", "DestinationReview", "Accepted", "Rejected"]}}
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -323,6 +814,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "nextOffset": { "type": ["integer", "null"], "minimum": 0 },
                     "items": {
                       "type": "array",
                       "items": {

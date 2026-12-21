@@ -36,7 +36,33 @@
     }
 </details>
 
+<details class="documents">
+    <summary>بررسی نمایندگی برای پیگیری وضعیت</summary>
+    <p>شناسه‌های درخواست و تصمیم را با سند مرجع حقوقی تطبیق دهید. اختیار مشاهدهٔ مدرک یا عملیات مالی ایجاد نمی‌شود.</p>
+    <label class="field">طرف مورد نمایندگی
+        <select class="input" @bind="principal" disabled="@Busy">
+            <option value="">انتخاب کنید</option>
+            @foreach (var party in Parties.Where(Direct)) { <option value="@party.PartyId">@party.FullName · @party.PartyId</option> }
+        </select>
+    </label>
+    <label class="field">شناسهٔ درخواست نمایندگی<input class="input" dir="ltr" @bind="application" disabled="@Busy" /></label>
+    <label class="field">شناسهٔ تصمیم مستند<input class="input" dir="ltr" @bind="decision" disabled="@Busy" /></label>
+    <label><input type="checkbox" @bind="withdraw" disabled="@Busy" /> لغو اختیار پیگیری</label>
+    @if (principal is Guid person && Parties.Any(x => Direct(x) && x.PartyId == person)
+        && Guid.TryParse(application, out var request) && request != Guid.Empty
+        && Guid.TryParse(decision, out var record) && record != Guid.Empty)
+    {
+        <FreshMfaForm @key="(person, request, record, withdraw, Version)"
+            Action="@(new FreshAction(withdraw ? "Case.Representation.Revoke" : "Case.Representation.Review", Version, "") { RequestId = request })"
+            Disabled="@Busy" SubmitLabel="@(withdraw ? "ثبت لغو نمایندگی" : "اعمال تصمیم مرجع حقوقی")"
+            Confirmed="code => Confirmed.InvokeAsync(new GrantDecision(person, withdraw, record, code) { RepresentationRequestId = request })" />
+    }
+</details>
+
 @code {
+    private Guid? principal;
+    private string application = "", decision = "";
+    private bool withdraw;
     [Parameter] public Guid CaseId { get; set; }
     [Parameter, EditorRequired] public string Version { get; set; } = "";
     [Parameter, EditorRequired] public IReadOnlyList<CaseParty> Parties { get; set; } = [];

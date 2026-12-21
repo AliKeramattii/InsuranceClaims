@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Components.Forms;
 namespace InsuranceClaims.Client.Portal;
 
 internal sealed record Slice<T>(T[] Items, int? NextOffset);
+internal sealed record RepresentationReceipt(Guid RequestId);
+internal sealed record RepresentationState(string State, string? Status, DateTimeOffset? EffectiveFrom, DateTimeOffset? ExpiresAt);
 internal sealed record Tracking(Guid CaseId, string Status, Participant[] Parties);
 internal sealed record Participant(string? Side, string[] Roles);
 internal sealed record RequestRow(Guid RequestId, string State, DateTimeOffset CreatedAt);
@@ -19,14 +21,15 @@ internal sealed record Notice(Guid NotificationId, DateTimeOffset CreatedAt, Dat
 internal sealed record InboxPage(Notice[] Items, int Total);
 internal sealed record Unread(int UnreadCount);
 
+internal sealed record RegistrationOptions(string[] AccidentKinds, string[] LossKinds);
 internal sealed record IntakeReceipt(Guid IntakeId, string State, Guid? RegisteredCaseId, DateTimeOffset SubmittedAt);
 public sealed record Destination(Guid RelationshipId, Guid ProposalVersionId, string BrokerageName);
-internal sealed record IntakeHistory(string Outcome, DateTimeOffset RecordedAt, string Reason);
+internal sealed record IntakeHistory(string Outcome, DateTimeOffset RecordedAt, string? Reason = null);
 internal sealed record IntakeRow(Guid IntakeId, string State, Guid? RegisteredCaseId, DateTimeOffset SubmittedAt,
     Guid? RelationshipId = null, string? Version = null, string? AccidentKind = null, string? LossKind = null,
     DateTimeOffset? AccidentOccurredAt = null, IntakeHistory[]? Decisions = null,
     string? InsurerName = null, DateTimeOffset? DecidedAt = null);
-internal sealed record IntakeList<T>(T[] Items);
+internal sealed record IntakeList<T>(T[] Items, int? NextOffset = null);
 
 internal sealed class PortalApi(HttpClient http, AuthApi auth)
 {
@@ -79,6 +82,21 @@ internal sealed class PortalApi(HttpClient http, AuthApi auth)
             "Pending" or "Rejected" or "DestinationReview" => receipt.RegisteredCaseId == null,
             _ => false,
         };
+    }
+
+    internal async Task<CaseResult<RepresentationReceipt>> ApplyAsync(string path, Guid evidenceId, Guid evidenceVersionId,
+        Guid request, CancellationToken token)
+    {
+        try
+        {
+            using var content = JsonContent.Create(new { evidenceId, evidenceVersionId });
+            using var response = await auth.SendProtectedAsync(HttpMethod.Post, path, content,
+                new CommandHeaders(IdempotencyKey: request.ToString("N")).Apply, token);
+            if (response.StatusCode != HttpStatusCode.Created) return await Failure<RepresentationReceipt>(response, token);
+            var receipt = await response.Content.ReadFromJsonAsync<RepresentationReceipt>(Json, token);
+            return receipt?.RequestId == request ? new(receipt) : Offline<RepresentationReceipt>();
+        }
+        catch (Exception e) when (AuthApi.IsTransportFailure(e, token)) { return Offline<RepresentationReceipt>(); }
     }
 
     internal Task<CaseResult<bool>> MarkAsync(string inbox, Guid id, CancellationToken token) =>

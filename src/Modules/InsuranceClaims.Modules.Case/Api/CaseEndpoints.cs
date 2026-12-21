@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InsuranceClaims.Modules.Case.Api;
 
@@ -43,6 +44,10 @@ internal static partial class CaseEndpoints
 
     internal static void Map(RouteGroupBuilder cases)
     {
+        cases.MapPost("{caseId:guid}/parties/{partyId:guid}/representations/{requestId:guid}", ReviewRepresentationAsync)
+            .WithName("ReviewRepresentation").RequirePermission(TenantOperations.ManagePersonalCaseGrants);
+        cases.MapGet("registration-options", BrokerageOptionsAsync).WithName("GetCaseRegistrationOptions")
+            .RequirePermission(TenantOperations.ReadCase);
         cases.MapGet("", ListAsync)
             .WithName("ListCases")
             .RequirePermission(TenantOperations.ReadCase);
@@ -479,6 +484,8 @@ internal static partial class CaseEndpoints
         List<CaseVehicle> vehicles = NewVehicles(record, request);
         List<CaseVehicle> oldVehicles = await database.CaseVehicles
             .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).ToListAsync(cancellationToken);
+        var previousAccident = record.AccidentKind;
+        var previousLoss = record.LossKind;
         string before = Facts(record, oldVehicles);
         Apply(record, request);
         if (correctingRegistration && RegistrationGaps(record, vehicles, now) is { Count: > 0 } missing)
@@ -502,6 +509,13 @@ internal static partial class CaseEndpoints
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
+        if (correctingRegistration && (previousAccident != record.AccidentKind || previousLoss != record.LossKind))
+        {
+            var options = await http.RequestServices.GetRequiredService<IRegistrationCatalog>()
+                .ReadAsync(actor.TenantId, clock.GetUtcNow(), transaction.GetDbTransaction(), cancellationToken);
+            if (!ValidCorrection(options, previousAccident, previousLoss, record.AccidentKind, record.LossKind))
+                return new ApiProblem(409, "catalog_value_unavailable");
+        }
         try
         {
             await database.SaveChangesAsync(cancellationToken);

@@ -44,6 +44,7 @@ internal static class ApplicationComposition
             .AddAudModule()
             .AddRptModule();
         services.AddModuleDbContext<OperationsDbContext>(OperationsDbContext.TablePrefix);
+        services.AddScoped<Modules.Rpt.Contracts.IReportFeatures, ReportFeatures>();
         services.AddScoped<IOperationLedger, OperationLedger>();
         services.TryAddSingleton<IOutboxPublisher, UnconfiguredOutboxPublisher>();
         services.AddScoped<OutboxDispatcher>();

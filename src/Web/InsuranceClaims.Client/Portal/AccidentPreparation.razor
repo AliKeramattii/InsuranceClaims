@@ -18,6 +18,16 @@
         <p>شناسهٔ رسید <bdi dir="ltr">@receipt.IntakeId</bdi></p>
         @if (receipt.RegisteredCaseId is Guid id) { <p>شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p> }
     }
+    else if (catalogError != null)
+    {
+        <ProblemAlert Error="catalogError" />
+        <button class="button" @onclick="LoadOptionsAsync">تلاش دوباره</button>
+    }
+    else if (options == null) { <LoadingSkeleton InApplication="true" /> }
+    else if (options.AccidentKinds.Length == 0 || options.LossKinds.Length == 0)
+    {
+        <p role="status">گزینهٔ فعال برای ثبت جدید وجود ندارد.</p>
+    }
     else if (!review)
     {
         <form class="form" @onsubmit="Review" @onsubmit:preventDefault>
@@ -35,13 +45,13 @@
                 <label class="field">نوع خسارت
                     <select class="input" required @bind="loss">
                         <option value="">انتخاب کنید</option>
-                        @foreach (var code in new[] { "Financial", "Bodily", "Both" }) { <option value="@(code)">@CaseLabels.Loss(code)</option> }
+                        @foreach (var code in options.LossKinds) { <option value="@(code)">@CaseLabels.Loss(code)</option> }
                     </select>
                 </label>
                 <label class="field">نوع حادثه
                     <select class="input" required @bind="kind">
                         <option value="">انتخاب کنید</option>
-                        @foreach (var code in new[] { "TwoVehicle", "SingleVehicle", "Pedestrian", "FixedObject", "ThirdPartyProperty" }) { <option value="@(code)">@CaseLabels.Accident(code)</option> }
+                        @foreach (var code in options.AccidentKinds) { <option value="@(code)">@CaseLabels.Accident(code)</option> }
                     </select>
                 </label>
                 <label class="field">تاریخ و ساعت حادثه به وقت ایران
@@ -109,6 +119,21 @@
     private string key = Guid.NewGuid().ToString("N");
     private DateTimeOffset occurred;
     private IntakeReceipt? receipt;
+
+    private RegistrationOptions? options;
+    private ApiError? catalogError;
+
+    protected override Task OnInitializedAsync() => LoadOptionsAsync();
+
+    private async Task LoadOptionsAsync()
+    {
+        catalogError = null;
+        var suffix = Destination == null ? "" :
+            $"?relationshipId={Destination.RelationshipId:D}&proposalVersionId={Destination.ProposalVersionId:D}";
+        var result = await Api.ReadAsync<RegistrationOptions>(Path + "/options" + suffix, lifetime.Token);
+        options = result.Value;
+        catalogError = result.Error;
+    }
 
     private void Edit()
     {

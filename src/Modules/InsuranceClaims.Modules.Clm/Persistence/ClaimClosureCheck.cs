@@ -61,7 +61,8 @@ internal sealed class ClaimClosureCheck(ClmDbContext currentDatabase, ICurrentTe
         {
             blockers.Add("payment_basis_missing");
         }
-        if (await database.PaymentsNeedingBasisReview(caseId).AnyAsync(cancellationToken))
+        if (await database.PaymentsNeedingBasisReview(caseId).AnyAsync(cancellationToken)
+            || await database.UnsettledShares(caseId).AnyAsync(cancellationToken))
         {
             blockers.Add("payment_basis_review_required");
         }

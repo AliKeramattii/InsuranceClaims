@@ -127,6 +127,19 @@ internal static partial class ClaimDraftEndpoints
                 .OrderByDescending(x => x.VersionNumber)
                 .Select(x => x.VersionNumber == current.AmountDecisionVersionNumber ? (decimal?)x.AmountRials : null)
                 .FirstOrDefaultAsync(token);
+            var shares = await database.Allocations.Where(x => x.CaseId == caseId && x.RequestId == requestId
+                && x.DecisionVersion == current.AmountDecisionVersionNumber).ToArrayAsync(token);
+            if (shares.Length > 0)
+            {
+                var allocation = shares.SingleOrDefault(x => x.PartyId == current.RecipientPartyId);
+                if (allocation == null || shares.Sum(x => x.AmountRials) != approved
+                    || !await cases.AreAllPartiesAsync(caseId, [allocation.PartyId], token)
+                    || !await CurrentShareAsync(http, actor, allocation, shared, token)
+                    || await CurrentPaymentVersions(database, caseId, requestId)
+                        .Where(x => x.PaymentId != paymentId && x.State == "Valid" && x.RecipientPartyId == allocation.PartyId)
+                        .SumAsync(x => x.AmountRials, token) > allocation.AmountRials - amount)
+                    return Conflict("payment_correction_requires_discrepancy_review");
+            }
             if (approved is null || await CurrentPaymentVersions(database, caseId, requestId)
                 .Where(x => x.PaymentId != paymentId && x.State == "Valid").SumAsync(x => x.AmountRials, token) > approved.Value - amount)
             {

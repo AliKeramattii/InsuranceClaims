@@ -13,6 +13,7 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
 
     private const string States = "('Draft','Open','DestinationReview','Duplicate','Cancelled','Closed')";
 
+    public DbSet<Representation> Representations => Set<Representation>();
     public DbSet<Intake> Intakes => Set<Intake>();
     public DbSet<IntakeDecision> IntakeDecisions => Set<IntakeDecision>();
     public DbSet<CaseRecord> CaseRecords => Set<CaseRecord>();
@@ -57,6 +58,34 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Representation>(row =>
+        {
+            row.HasKey(x => new { x.OwnerTenantId, x.RequestId });
+            row.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            row.Property(x => x.RowVersion).IsRowVersion();
+            row.HasIndex(x => new { x.OwnerTenantId, x.ApplicantId, x.EvidenceId, x.EvidenceVersionId }).IsUnique();
+            row.HasIndex(x => new { x.OwnerTenantId, x.DecisionId }).IsUnique().HasFilter("[DecisionId] IS NOT NULL");
+            row.HasOne<CaseRecord>().WithMany().HasForeignKey(x => new { x.OwnerTenantId, x.CaseId })
+                .OnDelete(DeleteBehavior.Restrict);
+            row.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Case_Representation_Review", """
+                    ([ReviewerId] IS NULL AND [ReviewedAt] IS NULL AND [DecisionId] IS NULL AND [CaseId] IS NULL
+                     AND [PartyId] IS NULL AND [EffectiveFrom] IS NULL)
+                    OR ([ReviewerId] IS NOT NULL AND [ReviewerId] <> [ApplicantId] AND [ReviewedAt] IS NOT NULL
+                     AND [ReviewedAt] >= [RequestedAt] AND [DecisionId] IS NOT NULL AND [CaseId] IS NOT NULL AND [PartyId] IS NOT NULL)
+                    """);
+                t.HasCheckConstraint("CK_Case_Representation_Window", """
+                    ([EffectiveFrom] IS NULL AND [ExpiresAt] IS NULL)
+                    OR ([EffectiveFrom] IS NOT NULL AND [ExpiresAt] IS NOT NULL AND [EffectiveFrom] < [ExpiresAt])
+                    """);
+                t.HasCheckConstraint("CK_Case_Representation_Revocation", """
+                    ([RevokedAt] IS NULL AND [RevokedBy] IS NULL AND [RevocationId] IS NULL)
+                    OR ([RevokedAt] IS NOT NULL AND [RevokedBy] IS NOT NULL AND [RevocationId] IS NOT NULL
+                     AND [EffectiveFrom] IS NOT NULL AND [RevokedAt] >= [ReviewedAt])
+                    """);
+            });
+        });
         modelBuilder.Entity<Intake>(row =>
         {
             row.HasKey(x => new { x.OwnerTenantId, x.IntakeId });

@@ -20,7 +20,6 @@ const browser = await chromium.launch({
 
 try {
     await mkdir(output, { recursive: true });
-    await verifyInteractiveRedirectBeforeLoad();
     for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1440, 1024]]) {
         const page = await browser.newPage({ viewport: { width, height } });
         const failures = [];
@@ -87,6 +86,9 @@ try {
         assert.deepEqual(failures, [], `Case presentation at ${width}x${height}`);
         await page.close();
     }
+    // Start Chrome with the real, unintercepted runtime journey. Install request interception
+    // for the redirect diagnostic only in its own fresh context, after that startup has completed.
+    await verifyInteractiveRedirectBeforeLoad();
     console.log(`PASS ${mount || '/'} on Chromium ${browser.version()} at 360×800, 390×844, 768×1024 and 1440×1024`);
 } finally {
     await browser.close();
@@ -161,6 +163,7 @@ async function verifyCasePresentation(page, width, height) {
     const refresh = Promise.withResolvers();
     let uploaded = false;
     const next = new Map([
+        ['/api/cases/registration-options', {"accidentKinds":["TwoVehicle","SingleVehicle","Pedestrian","FixedObject","ThirdPartyProperty"],"lossKinds":["Financial","Bodily","Both"]}],
         [casePath, item],
         ['/api/cases/' + otherId, { ...item, caseId: otherId, accidentKind: 'SingleVehicle' }],
         [casePath + '/parties', { parties: [] }],
@@ -260,7 +263,8 @@ async function verifyCasePresentation(page, width, height) {
 
 async function verifyInteractiveRedirectBeforeLoad() {
     const width = 1280;
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
     const journey = observeJourney({ origin: shared.origin, mount, width });
     journey.attach(page);
     const image = shared.origin + mount + '/load-probe.svg';
@@ -282,6 +286,18 @@ async function verifyInteractiveRedirectBeforeLoad() {
     }, image);
 
     try {
+        // One pinned HTTPS request isolates session transport from the first concurrent WASM requests.
+        // Keep it off the observed page so it cannot satisfy the app's own 401 assertion below.
+        const sessionUrl = shared.origin + mount + '/api/auth/session';
+        journey.at('load probe: anonymous HTTPS session', sessionUrl);
+        const transport = await context.newPage();
+        try {
+            const response = await transport.goto(sessionUrl, { waitUntil: 'load' });
+            assert.equal(response?.url(), sessionUrl);
+            assert.equal(response.status(), 401);
+        } finally {
+            await transport.close();
+        }
         journey.at('load probe: open protected cases', shared.origin + mount + '/cases');
         const document = await page.goto(shared.origin + mount + '/cases', { waitUntil: 'commit' });
         assert.equal(document.status(), 200);
@@ -307,6 +323,6 @@ async function verifyInteractiveRedirectBeforeLoad() {
     } finally {
         releaseImage();
         await page.unrouteAll({ behavior: 'wait' });
-        await page.close();
+        await context.close();
     }
 }

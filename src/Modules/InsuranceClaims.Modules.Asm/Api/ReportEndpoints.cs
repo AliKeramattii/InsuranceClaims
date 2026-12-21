@@ -54,7 +54,8 @@ internal static partial class AssessmentEndpoints
         CancellationToken cancellationToken)
     {
         Assignment? assignment = await OwnAsync(database, assignmentId, tenant, cancellationToken);
-        if (assignment is null || assignment.State != Active)
+        if (assignment is null || assignment.State != Active
+            || await cases.FindAsync(assignment.CaseId, cancellationToken) is not { State: Open, LossKind: "Financial" or "Both" })
         {
             return Unavailable();
         }
@@ -101,7 +102,7 @@ internal static partial class AssessmentEndpoints
         if (body.DamageItems is { Count: > 0 } items)
         {
             var facts = await cases.FindForAssessmentAsync(assignment.CaseId, cancellationToken);
-            if (facts is null || facts.LossKind == "Bodily" || items.Any(x => x.VehiclePosition > facts.VehicleModels.Count))
+            if (facts is null || facts.LossKind is not ("Financial" or "Both") || items.Any(x => x.VehiclePosition > facts.VehicleModels.Count))
                 return ApiProblem.InvalidFields(new Dictionary<string, string[]> { ["damageItems"] = ["Invalid vehicle."] });
         }
         if (!await files.AreAllUploadedByAsync(assignment.CaseId, assignmentId, attachments, actor.AccountId, cancellationToken))
@@ -341,7 +342,7 @@ internal static partial class AssessmentEndpoints
             {
                 return Conflict("case_not_open");
             }
-            if (parent.LossKind == "Bodily")
+            if (parent.LossKind is not ("Financial" or "Both"))
             {
                 return Conflict("bodily_assessment_unavailable");
             }

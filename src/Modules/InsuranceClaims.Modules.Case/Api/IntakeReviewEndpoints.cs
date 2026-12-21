@@ -12,48 +12,86 @@ namespace InsuranceClaims.Modules.Case.Api;
 
 internal static partial class CaseEndpoints
 {
-    private static async Task<IResult> SentAsync(HttpContext http, ICurrentInsurer current, CaseDbContext db,
-        IOrganizationRelationshipAuthority links, IDisclosureAudit audit, CancellationToken token)
+    internal sealed record IntakeQuery(int? Offset, int? Limit, Guid? Id, string? State)
     {
-        var actor = current.Context!;
-        var active = await links.ListActiveRelationshipsForInsurerAsync(actor.OrganizationId, token);
-        var ids = active.Select(x => x.RelationshipId).ToArray();
-        var history = db.IntakeDecisions.IgnoreQueryFilters([TenantIsolation.FilterName]);
-        var rows = await db.Intakes.IgnoreQueryFilters([TenantIsolation.FilterName]).AsNoTracking()
-            .Where(x => x.InsurerOrganizationId == actor.OrganizationId && x.SenderAccountId == actor.AccountId
-                && ids.Contains(x.RelationshipId!.Value))
-            .OrderByDescending(x => x.SubmittedAt)
-            .Select(x => new { x.IntakeId, x.OwnerTenantId, x.RelationshipId, x.ProposalVersionId, x.SubmittedAt, x.State,
-                x.RegisteredCaseId,
-                decidedAt = history
-                    .Where(d => d.OwnerTenantId == x.OwnerTenantId && d.IntakeId == x.IntakeId)
-                    .OrderByDescending(d => d.Sequence).Select(d => (DateTimeOffset?)d.RecordedAt).FirstOrDefault(),
-            }).ToListAsync(token);
-        var items = rows.Where(x => active.Any(a => a.BrokerageTenantId == x.OwnerTenantId
-            && a.RelationshipId == x.RelationshipId && a.ProposalVersionId == x.ProposalVersionId))
-            .Select(x => new { x.IntakeId, x.RelationshipId, x.SubmittedAt, x.State, x.RegisteredCaseId, x.decidedAt });
-        await audit.RecordDisclosureAsync(new AuditEffect("Intake.ReadSent", actor.AccountId, null, actor.OrganizationId,
-            "IntakeCollection", actor.OrganizationId) { AuditKind = "SensitiveAccess" }, token);
-        http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { items });
+        public int Skip => Offset ?? 0;
+        public int Size => Limit ?? 100;
+        public bool Valid => Skip >= 0 && Size is >= 1 and <= 100 && Skip <= int.MaxValue - Size
+            && Id != Guid.Empty && State is null or "Pending" or "DestinationReview" or "Accepted" or "Rejected";
+
+        internal IQueryable<Intake> Filter(IQueryable<Intake> rows)
+        {
+            if (Id != null) rows = rows.Where(x => x.IntakeId == Id);
+            if (State != null) rows = rows.Where(x => x.State == State);
+            return rows;
+        }
+
+        internal IQueryable<Intake> Page(IQueryable<Intake> rows) =>
+            rows.OrderByDescending(x => x.SubmittedAt).ThenBy(x => x.IntakeId).ThenBy(x => x.OwnerTenantId)
+                .Skip(Skip).Take(Size + 1);
     }
 
-    private static async Task<IResult> ReceivedAsync(bool? probe, HttpContext http, ICurrentTenant tenant, CaseDbContext db,
-        IOrganizationRelationshipAuthority links, IAuditTrail audit, CancellationToken token)
+    private static async Task<IResult> SentAsync([AsParameters] IntakeQuery query, HttpContext http, ICurrentInsurer current, CaseDbContext db,
+        IOrganizationRelationshipAuthority links, IDisclosureAudit audit, CancellationToken token)
+    {
+        if (!query.Valid) return new ApiProblem(400, "invalid_request");
+        var actor = current.Context!;
+        var active = await links.ListActiveRelationshipsForInsurerAsync(actor.OrganizationId, token);
+        var keys = active.Select(x => $"{x.BrokerageTenantId:D}:{x.RelationshipId:D}:{x.ProposalVersionId:D}").ToArray();
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        var history = db.IntakeDecisions.IgnoreQueryFilters([TenantIsolation.FilterName]);
+        var visible = db.Intakes.IgnoreQueryFilters([TenantIsolation.FilterName]).AsNoTracking()
+            .Where(x => x.InsurerOrganizationId == actor.OrganizationId && x.SenderAccountId == actor.AccountId
+                && keys.Contains(x.OwnerTenantId.ToString().ToLower() + ":" + x.RelationshipId!.Value.ToString().ToLower()
+                    + ":" + x.ProposalVersionId!.Value.ToString().ToLower()));
+        var rows = await query.Page(query.Filter(visible))
+            .Select(x => new { x.IntakeId, x.OwnerTenantId, x.RelationshipId, x.ProposalVersionId, x.SubmittedAt, x.State,
+                x.RegisteredCaseId,
+                decisions = history
+                    .Where(d => d.OwnerTenantId == x.OwnerTenantId && d.IntakeId == x.IntakeId)
+                    .OrderBy(d => d.Sequence).Select(d => new { d.Outcome, d.RecordedAt }).ToArray(),
+            }).ToListAsync(token);
+        // Revalidate the exact relationship under lock before disclosing a receipt or its timeline.
+        var page = rows.Take(query.Size).ToArray();
+        foreach (var tenantId in page.Select(x => x.OwnerTenantId).Distinct().Order())
+        {
+            var link = await links.LockActiveAsync(tenantId, actor.OrganizationId, tx.GetDbTransaction(), token);
+            if (link == null || page.Any(x => x.OwnerTenantId == tenantId &&
+                (x.RelationshipId != link.RelationshipId || x.ProposalVersionId != link.ProposalVersionId)))
+                return new ApiProblem(409, "intake_relationship_changed");
+        }
+        var items = page.Select(x => new { x.IntakeId, x.RelationshipId, x.SubmittedAt, x.State, x.RegisteredCaseId,
+            decidedAt = x.decisions.LastOrDefault()?.RecordedAt, x.decisions }).ToArray();
+        await audit.RecordDisclosureAsync(new AuditEffect("Intake.ReadSent", actor.AccountId, null, actor.OrganizationId,
+            "IntakeCollection", actor.OrganizationId) { AuditKind = "SensitiveAccess" }, token);
+        await tx.CommitAsync(token);
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { items, nextOffset = rows.Count > query.Size ? (int?)(query.Skip + query.Size) : null });
+    }
+
+    private static async Task<IResult> ReceivedAsync([AsParameters] IntakeQuery query, bool? probe, HttpContext http, ICurrentTenant tenant, CaseDbContext db,
+        IOrganizationRelationshipAuthority links, IDisclosureAudit audit, CancellationToken token)
     {
         http.Response.Headers.CacheControl = "no-store";
+        if (!query.Valid) return new ApiProblem(400, "invalid_request");
         if (probe == true) return Results.Ok(new { items = Array.Empty<object>() });
         var actor = Required(tenant);
         await using var tx = await db.Database.BeginTransactionAsync(token);
-        var rows = await db.Intakes.AsNoTracking().Where(x => x.InsurerOrganizationId != null)
-            .OrderByDescending(x => x.SubmittedAt).ToListAsync(token);
+        var candidates = query.Filter(db.Intakes.AsNoTracking().Where(x => x.InsurerOrganizationId != null));
+        var insurers = await candidates.Select(x => x.InsurerOrganizationId!.Value).Distinct().Order().ToListAsync(token);
         var active = new Dictionary<Guid, OrganizationRelationshipEvidence?>();
-        foreach (var insurer in rows.Select(x => x.InsurerOrganizationId!.Value).Distinct().Order())
+        foreach (var insurer in insurers)
             active.Add(insurer, await links.LockActiveAsync(actor.TenantId, insurer, tx.GetDbTransaction(), token));
-        var decisions = (await db.IntakeDecisions.AsNoTracking().OrderBy(x => x.Sequence)
+        var keys = active.Where(x => x.Value != null)
+            .Select(x => $"{x.Key:D}:{x.Value!.RelationshipId:D}:{x.Value.ProposalVersionId:D}").ToArray();
+        var rows = await query.Page(candidates.Where(x => keys.Contains(x.InsurerOrganizationId!.Value.ToString().ToLower()
+            + ":" + x.RelationshipId!.Value.ToString().ToLower() + ":" + x.ProposalVersionId!.Value.ToString().ToLower())))
+            .ToListAsync(token);
+        var ids = rows.Take(query.Size).Select(x => x.IntakeId).ToArray();
+        var decisions = (await db.IntakeDecisions.AsNoTracking().Where(x => ids.Contains(x.IntakeId)).OrderBy(x => x.Sequence)
             .Select(x => new { x.IntakeId, x.Outcome, x.RecordedAt, x.Reason }).ToListAsync(token)).ToLookup(x => x.IntakeId);
         List<object> items = [];
-        foreach (var row in rows)
+        foreach (var row in rows.Take(query.Size))
         {
             var link = active[row.InsurerOrganizationId!.Value];
             if (!Matches(row, link)) continue;
@@ -63,11 +101,11 @@ internal static partial class CaseEndpoints
                 link!.InsurerName, version = Base64Url.EncodeToString(row.RowVersion),
                 decisions = decisions[row.IntakeId].Select(x => new { x.Outcome, x.RecordedAt, x.Reason }) });
         }
-        await audit.AppendAsync(tx.GetDbTransaction(), new AuditEffect("Intake.ReadQueue", actor.AccountId,
+        await audit.RecordDisclosureAsync(new AuditEffect("Intake.ReadQueue", actor.AccountId,
             actor.TenantId, actor.OrganizationId, "IntakeCollection", actor.TenantId) { AuditKind = "SensitiveAccess" }, token);
         await tx.CommitAsync(token);
         http.Response.Headers.CacheControl = "no-store";
-        return Results.Ok(new { items });
+        return Results.Ok(new { items, nextOffset = rows.Count > query.Size ? (int?)(query.Skip + query.Size) : null });
     }
 
     private static bool Matches(Intake row, OrganizationRelationshipEvidence? link) =>

@@ -6,6 +6,7 @@ using InsuranceClaims.Client.Cases;
 
 namespace InsuranceClaims.Client.Assessments;
 
+public sealed record BodilyStage(string State, int ReportVersion, Guid? RoundId, DateTimeOffset? ExpiresAt);
 public sealed record OfferFacts(string? AccidentKind, string? LossKind, IReadOnlyList<string> VehicleModels);
 public sealed record DeclinedOffer(Guid OfferId, bool Declined);
 public sealed record AssignmentRecipient(Guid PartyId, string Side, int? VehiclePosition);
@@ -53,6 +54,14 @@ public sealed class AssessmentApi(HttpClient http, AuthApi auth)
 
     public Task<CaseResult<AssessmentReport>> ReportAsync(Guid id, CancellationToken token) =>
         GetAsync<AssessmentReport>($"api/assignments/{id}/report", token);
+
+    public Task<CaseResult<BodilyStage>> BodilyAsync(Guid id, string audience, CancellationToken token) =>
+        GetAsync<BodilyStage>($"api/cases/{id}/bodily-assessment/{audience}", token);
+
+    public Task<CaseResult<BodilyStage>> AdvanceBodilyAsync(Guid id, string action, Guid evidenceId, Guid evidenceVersionId,
+        Guid? targetAssessorId, string tag, string key, CancellationToken token) =>
+        SendAsync<BodilyStage>(HttpMethod.Post, $"api/cases/{id}/bodily-assessment/{action}",
+            new { evidenceId, evidenceVersionId, targetAssessorId }, new(Version: tag, IdempotencyKey: key), HttpStatusCode.OK, token);
 
     public Task<CaseResult<CaseAssessment>> CaseAsync(Guid id, CancellationToken token) =>
         GetAsync<CaseAssessment>($"api/cases/{id}/assessment", token);

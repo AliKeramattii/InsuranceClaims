@@ -21,9 +21,16 @@ internal static partial class CaseEndpoints
 {
     internal static void MapIntake(IEndpointRouteBuilder endpoints)
     {
+        var representation = endpoints.MapGroup("/api/personal/representations")
+            .RequireAuthorization(AccessPolicies.Personal).WithMetadata(new RequiresSessionMetadata());
+        representation.MapPost("", RequestRepresentationAsync).WithName("RequestRepresentation");
+        representation.MapGet("{requestId:guid}", TrackRepresentationAsync).WithName("TrackRepresentation");
+        endpoints.MapGet("/api/personal/registrations/options", PersonalOptionsAsync)
+            .RequireAuthorization(AccessPolicies.Personal).WithMetadata(new RequiresSessionMetadata()).WithName("GetPersonalRegistrationOptions");
         endpoints.MapPost("/api/personal/registrations", RegisterPersonalAsync)
             .RequireAuthorization(AccessPolicies.Personal).WithMetadata(new RequiresSessionMetadata()).WithName("RegisterPersonalAccident");
         var insurer = endpoints.MapGroup("/api/insurer/intakes").RequireInsurerPermission(TenantOperations.SubmitInsurerIntake);
+        insurer.MapGet("options", InsurerOptionsAsync).WithName("GetInsurerRegistrationOptions");
         insurer.MapGet("destinations", DestinationsAsync).WithName("ListIntakeDestinations");
         insurer.MapGet("", SentAsync).WithName("ListSentIntakes");
         insurer.MapPost("", SubmitInsurerAsync).WithName("SubmitInsurerIntake");

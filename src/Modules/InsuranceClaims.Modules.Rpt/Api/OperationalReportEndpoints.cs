@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
+using InsuranceClaims.Modules.Rpt.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -84,6 +85,10 @@ internal static class OperationalReportEndpoints
         {
             errors["insurerOrganizationId"] = ["Requires a platform referral or payment report and an insurer identifier."];
         }
+        if (filter.Format != null && (filter.Format is not ("xlsx" or "pdf") || filter.Offset != null || filter.Limit != null))
+            errors["format"] = ["Use xlsx or pdf without pagination."];
+        if (filter.Format != null && !WithinExportLimits(from, before, 0))
+            errors["period"] = ["Both dates and a maximum of 31 days are required."];
         if (errors.Count > 0)
         {
             return ApiProblem.InvalidFields(errors);
@@ -116,8 +121,43 @@ internal static class OperationalReportEndpoints
 
         var scope = new OperationalReportScope(audience, tenantId, insurerOrganization,
             audience == OperationalReportAudience.Assessor ? account : null, now);
+        var features = services.GetRequiredService<IReportFeatures>();
+        var release = services.GetService<IReportReleaseAuthority>();
+        var renderer = services.GetService<IPrivateReportPdf>();
+        Guid organization = actingOrganization ?? Guid.Empty;
+        Task<bool> CanExportAsync(string format) => AllowsExportAsync(format, account, organization, kind,
+            scope with { AsOf = clock.GetUtcNow() }, features, release, renderer, token);
+
+        if (filter.Format != null && !await CanExportAsync(filter.Format))
+            return new ApiProblem(403, "report_export_unavailable");
         IQueryable<OperationalReportFact> rows = await source.QueryAsync(scope, token);
         rows = Filter(rows, from, before, filter.State, filter.Id);
+        if (filter.Format is { } format)
+        {
+            var all = await Page(rows, 0, 1000).ToListAsync(token);
+            if (!WithinExportLimits(from, before, all.Count)) return new ApiProblem(400, "report_export_limit_exceeded");
+            var table = ReportFile.Rows(kind, all);
+            byte[] bytes = format == "xlsx" ? ReportFile.Workbook(table) : await renderer!.RenderAsync(ReportFile.Html(table), token);
+            if (bytes.Length is 0 or > 16_777_216 || format == "pdf" && !bytes.AsSpan().StartsWith("%PDF-"u8))
+                return new ApiProblem(503, "report_export_unavailable");
+            Guid exportId = Guid.NewGuid();
+            var trail = services.GetRequiredService<IDisclosureAudit>();
+            Task RecordAsync(string stage) => trail.RecordDisclosureAsync(new AuditEffect($"Report.{kind}.{format}.{stage}",
+                account, tenantId, actingOrganization, "ReportExport", exportId)
+            {
+                AuditKind = "SensitiveAccess", ResourceVersion = ReportFile.Template,
+            }, token);
+            await RecordAsync("Generated");
+            if (!await CanExportAsync(format)) return new ApiProblem(403, "report_export_unavailable");
+            // Requery the complete authorized projection after rendering, including the insurer relationship.
+            var refreshed = Filter(await source.QueryAsync(scope with { AsOf = clock.GetUtcNow() }, token), from, before, filter.State, filter.Id);
+            var current = await Page(refreshed, 0, 1000).ToListAsync(token);
+            if (!SameRows(all, current)) return new ApiProblem(409, "report_export_changed");
+            await RecordAsync("Download");
+            http.Response.Headers.CacheControl = "private, no-store";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.File(bytes, format == "xlsx" ? ReportFile.WorkbookType : "application/pdf", $"{kind}.{format}");
+        }
         bool payments = kind == OperationalReportKind.Payments;
         var totals = await Totals(rows, payments).ToListAsync(token);
         var page = await Page(rows, offset, limit).ToListAsync(token);
@@ -136,7 +176,28 @@ internal static class OperationalReportEndpoints
             page.Take(limit).Select(x => new ReportItem(x.Id, x.State, x.RecordedAt, x.PaymentDate,
                 Rials(x.ValidAmountRials), platform ? x.OwnerTenantId : null)).ToArray(),
             page.Count > limit ? offset + limit : null,
-            WithinExportLimits(from, before, totals.Sum(x => x.Count))));
+            WithinExportLimits(from, before, totals.Sum(x => x.Count)),
+            await CanExportAsync("xlsx"), await CanExportAsync("pdf"),
+            await features.EnabledAsync(PlatformFeatureActions.AdvancedDashboards, organization, token)));
+    }
+
+    internal static async Task<bool> AllowsExportAsync(string format, Guid account, Guid organization,
+        OperationalReportKind kind, OperationalReportScope scope, IReportFeatures features,
+        IReportReleaseAuthority? release, IPrivateReportPdf? renderer, CancellationToken token)
+    {
+        if (release == null || format is not ("xlsx" or "pdf") || format == "pdf" && renderer == null) return false;
+        string feature = format == "xlsx" ? PlatformFeatureActions.ExcelReportExport : PlatformFeatureActions.PdfReportExport;
+        return await features.EnabledAsync(feature, organization, token)
+            && await release.AllowsAsync(new ReportRelease(account, organization, kind, scope, feature, ReportFile.Template), token);
+    }
+
+    internal static bool SameRows(IEnumerable<OperationalReportFact> first, IEnumerable<OperationalReportFact> second)
+    {
+        static object Snapshot(OperationalReportFact row) => new
+        {
+            row.OwnerTenantId, row.Id, row.CaseId, row.RequestId, row.RecordedAt, row.State, row.PaymentDate, row.ValidAmountRials,
+        };
+        return first.Select(Snapshot).SequenceEqual(second.Select(Snapshot));
     }
 
     // A size check on the full authorized result. It never grants permission to generate a file.
@@ -193,10 +254,10 @@ internal static class OperationalReportEndpoints
 }
 
 internal sealed record ReportFilter(string? From, string? Before, string? State, int? Offset, int? Limit,
-    Guid? BrokerageOrganizationId, Guid? InsurerOrganizationId, Guid? Id);
+    Guid? BrokerageOrganizationId, Guid? InsurerOrganizationId, Guid? Id, string? Format = null);
 internal sealed record StateTotal(string State, long Count, decimal? ValidAmountRials);
 internal sealed record StateCount(string State, long Count);
 internal sealed record ReportItem(Guid Id, string State, DateTimeOffset RecordedAt, DateOnly? PaymentDate,
     string? AmountRials, Guid? OwnerTenantId);
 internal sealed record OperationalReportResponse(DateTimeOffset GeneratedAt, IReadOnlyList<StateCount> Counts,
-    string? ValidAmountRials, IReadOnlyList<ReportItem> Items, int? NextOffset, bool WithinExportLimits);
+    string? ValidAmountRials, IReadOnlyList<ReportItem> Items, int? NextOffset, bool WithinExportLimits, bool Excel, bool Pdf, bool Advanced);

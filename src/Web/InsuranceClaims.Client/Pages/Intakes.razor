@@ -28,7 +28,21 @@
     }
     else if (sender && !busy && error == null) { <p>مقصد فعالی در دسترس نیست.</p> }
     <h2>سوابق تحویل</h2>
-    <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی صف</button>
+    <div class="toolbar">
+        <label class="field">وضعیت تحویل
+            <select class="input" @bind="filter" disabled="@busy">
+                <option value="">همه</option>
+                @foreach (var state in new[] { "Pending", "DestinationReview", "Accepted", "Rejected" })
+                {
+                    <option value="@state">@Status(state)</option>
+                }
+            </select>
+        </label>
+        <label class="field">شناسهٔ تحویل<input class="input" maxlength="36" dir="ltr" @bind="search" disabled="@busy" /></label>
+        <button class="button button-secondary" disabled="@busy" @onclick="ApplyAsync">جست‌وجو در صف</button>
+    </div>
+    @if (invalid) { <p role="alert">شناسهٔ معتبر وارد کنید.</p> }
+    @if (busy) { <LoadingSkeleton InApplication="true" /> }
     @if (rows.Length == 0 && !busy && error == null) { <p>تحویلی برای نمایش وجود ندارد.</p> }
     @foreach (var row in rows)
     {
@@ -39,7 +53,15 @@
             @if (sender)
             {
                 <p>@destinations.FirstOrDefault(x => x.RelationshipId == row.RelationshipId)?.BrokerageName</p>
-                @if (row.DecidedAt is { } decisionTime) { <p>آخرین تصمیم · @PersianDate.Of(decisionTime, Zone.Offset)</p> }
+                @foreach (var decision in row.Decisions ?? [])
+                {
+                    <p>@Status(decision.Outcome) · @PersianDate.Of(decision.RecordedAt, Zone.Offset)</p>
+                }
+                @if (row.State == "Rejected")
+                {
+                    <p>تحویل رد شده است. پیش از اقدام جدید، مقصد و دلیل رد را از مسیر مجاز بررسی کنید. این تحویل قابل ویرایش نیست.</p>
+                }
+                @if (row.Decisions is not { Length: > 0 } && row.DecidedAt is { } decisionTime) { <p>آخرین تصمیم · @PersianDate.Of(decisionTime, Zone.Offset)</p> }
             }
             else
             {
@@ -80,6 +102,8 @@
             }
         </article>
     }
+    <Pagination Page="page" HasNext="hasNext" Busy="busy" Label="صفحه‌های تحویل"
+        Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="PageAsync" />
 </div>
 
 @code {
@@ -110,12 +134,30 @@
         outcome = reason = "";
     }
 
-    private async Task LoadAsync()
+    private const int Size = 12;
+    private int page = 1;
+    private bool invalid, hasNext;
+    private string filter = "", search = "", applied = "";
+
+    private Task ApplyAsync()
+    {
+        Guid id = default;
+        invalid = !string.IsNullOrWhiteSpace(search) && (!Guid.TryParse(search, out id) || id == Guid.Empty);
+        if (invalid || busy) return Task.CompletedTask;
+        applied = (filter == "" ? "" : "&state=" + Uri.EscapeDataString(filter))
+            + (id == Guid.Empty ? "" : $"&id={id:D}");
+        return LoadAsync();
+    }
+
+    private Task LoadAsync() => PageAsync(1);
+
+    private async Task PageAsync(int next)
     {
         if (busy) return;
         busy = true;
         current = null;
         rows = [];
+        hasNext = false;
         try
         {
             if (sender)
@@ -124,7 +166,10 @@
                 destinations = list.Value?.Items ?? [];
                 if (list.Error != null) { error = list.Error; return; }
             }
-            var result = await Api.ReadAsync<IntakeList<IntakeRow>>(Path, lifetime.Token);
+            var result = await Api.ReadAsync<IntakeList<IntakeRow>>(
+                $"{Path}?offset={(next - 1) * Size}&limit={Size}{applied}", lifetime.Token);
+            page = next;
+            hasNext = result.Value?.NextOffset != null;
             rows = result.Value?.Items ?? [];
             error = result.Error;
         }

@@ -355,7 +355,7 @@ else if (caseResult.Value is { } item)
 
     private Task ChangeGrantAsync(GrantDecision decision) => caseResult?.ETag is { } version
         ? ChangeAsync(token => ReviewApi.ChangeGrantAsync(CaseId, decision, version, token),
-            decision.Revoke ? "دسترسی مستقیم لغو شد." : "ارتباط مستند تأیید شد.")
+            decision.RepresentationRequestId != null ? "تصمیم نمایندگی ثبت شد." : decision.Revoke ? "دسترسی مستقیم لغو شد." : "ارتباط مستند تأیید شد.")
         : Task.CompletedTask;
 
     private Task SavePartiesAsync(PartyList body) => parties?.ETag is { } tag

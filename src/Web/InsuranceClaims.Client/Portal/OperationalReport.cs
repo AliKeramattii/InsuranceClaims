@@ -9,7 +9,8 @@ internal sealed record ReportRow(Guid Id, string State, DateTimeOffset RecordedA
     string? AmountRials, Guid? OwnerTenantId);
 internal sealed record ReportCount(string State, long Count);
 internal sealed record OperationalReport(DateTimeOffset GeneratedAt, ReportCount[] Counts,
-    string? ValidAmountRials, ReportRow[] Items, int? NextOffset, bool? WithinExportLimits = null)
+    string? ValidAmountRials, ReportRow[] Items, int? NextOffset, bool? WithinExportLimits = null,
+    bool Excel = false, bool Pdf = false, bool Advanced = false)
 {
     internal long Total => Counts.Sum(x => x.Count);
 }

@@ -11,6 +11,7 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
 {
     internal const string TablePrefix = "Asm_";
 
+    public DbSet<BodilyEvent> BodilyEvents => Set<BodilyEvent>();
     public DbSet<AssessmentOffer> Offers => Set<AssessmentOffer>();
     public DbSet<OfferDecline> Declines => Set<OfferDecline>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
@@ -30,19 +31,41 @@ internal sealed class AsmDbContext(DbContextOptions<AsmDbContext> options, ICurr
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        CheckChanges();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void CheckChanges()
+    {
+        TenantIsolation.EnsureWritesStayInTenant(ChangeTracker, CurrentTenantId);
+        if (ChangeTracker.Entries<BodilyEvent>().Any(e => e.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Bodily assessment history is append-only.");
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<BodilyEvent>(item =>
+        {
+            item.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.Sequence });
+            item.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            item.HasIndex(x => new { x.OwnerTenantId, x.AuthorityId }).IsUnique();
+            item.Property(x => x.Action).IsCode(32);
+            item.Property(x => x.State).IsCode(32);
+            item.Property(x => x.RowVersion).IsRowVersion();
+            item.ToTable(t => t.HasCheckConstraint("CK_Asm_BodilyEvent_State", """
+                [Sequence] > 0 AND [ReportVersion] >= 0 AND
+                (([State] IN ('Offered','Revoked','Terminated','Declined') AND [AssessorId] IS NULL)
+                OR ([State] IN ('Assigned','InProgress','AwaitingDocuments','Submitted','CorrectionRequested','Approved')
+                    AND [AssessorId] IS NOT NULL))
+                """));
+        });
         modelBuilder.Entity<OfferDecline>(decline =>
         {
             decline.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.OfferId, x.AccountId });

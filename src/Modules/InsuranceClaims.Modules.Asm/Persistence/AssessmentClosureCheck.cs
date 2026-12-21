@@ -12,7 +12,8 @@ internal sealed class AssessmentClosureCheck(AsmDbContext currentDatabase, ICurr
     {
         await using AsmDbContext database = AsmDbContext.Create(transaction.Connection!, tenant);
         await database.Database.UseTransactionAsync(transaction, cancellationToken);
-        return await database.Offers.AnyAsync(x => x.CaseId == caseId, cancellationToken);
+        return await database.Offers.AnyAsync(x => x.CaseId == caseId, cancellationToken)
+            || await database.BodilyEvents.AnyAsync(x => x.CaseId == caseId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> ListBlockersAsync(Guid caseId, CancellationToken cancellationToken,
@@ -26,7 +27,18 @@ internal sealed class AssessmentClosureCheck(AsmDbContext currentDatabase, ICurr
         return await ListAsync(locked ?? currentDatabase, caseId, cancellationToken);
     }
 
+    internal static async Task<bool> UnresolvedBodilyAsync(AsmDbContext database, Guid caseId, CancellationToken token) =>
+        await database.BodilyEvents.Where(x => x.CaseId == caseId && x.Action != "Decline").OrderByDescending(x => x.Sequence)
+            .Select(x => x.State).FirstOrDefaultAsync(token) is not (null or "Approved" or "Terminated");
+
     private static async Task<IReadOnlyList<string>> ListAsync(AsmDbContext database, Guid caseId, CancellationToken cancellationToken)
+    {
+        if (await UnresolvedBodilyAsync(database, caseId, cancellationToken)) return ["assessment_round_unresolved"];
+        return await FinancialBlockersAsync(database, caseId, cancellationToken);
+    }
+
+    internal static async Task<IReadOnlyList<string>> FinancialBlockersAsync(AsmDbContext database,
+        Guid caseId, CancellationToken cancellationToken)
     {
         bool active = await database.Assignments.AnyAsync(x => x.CaseId == caseId
             && (x.State == "Active" || x.State == "Submitted"), cancellationToken);

@@ -5,6 +5,7 @@ namespace InsuranceClaims.Modules.Clm.Persistence;
 
 internal sealed partial class ClmDbContext
 {
+    public DbSet<RecipientAllocation> Allocations => Set<RecipientAllocation>();
     public DbSet<ClaimAmountDecision> AmountDecisions => Set<ClaimAmountDecision>();
     public DbSet<ClaimPayment> Payments => Set<ClaimPayment>();
     public DbSet<ClaimPaymentVersion> PaymentVersions => Set<ClaimPaymentVersion>();
@@ -37,13 +38,38 @@ internal sealed partial class ClmDbContext
                 && approval.VersionNumber == payment.AmountDecisionVersionNumber
                 && versions.Any(version => version.RequestId == approval.RequestId
                     && version.VersionNumber == approval.ClaimVersionNumber
-                    && version.RecipientPartyId != null && version.RecipientPartyId == payment.RecipientPartyId
+                    && version.RecipientPartyId != null
+                    && (Allocations.Any(x => x.CaseId == caseId && x.RequestId == approval.RequestId
+                            && x.DecisionVersion == approval.VersionNumber)
+                        ? Allocations.Any(x => x.CaseId == caseId && x.RequestId == approval.RequestId
+                            && x.DecisionVersion == approval.VersionNumber && x.PartyId == payment.RecipientPartyId)
+                        : version.RecipientPartyId == payment.RecipientPartyId)
                     && !versions.Any(later => later.RequestId == version.RequestId
                         && later.VersionNumber > version.VersionNumber))));
     }
 
+    internal IQueryable<RecipientAllocation> UnsettledShares(Guid caseId)
+    {
+        var decisions = CurrentAmountDecisions(caseId);
+        var valid = CurrentPaymentVersions(caseId).Where(x => x.State == "Valid");
+        return Allocations.Where(x => x.CaseId == caseId && decisions.Any(d =>
+                d.RequestId == x.RequestId && d.VersionNumber == x.DecisionVersion)
+            && x.AmountRials != valid.Where(p => p.RequestId == x.RequestId
+                && p.AmountDecisionVersionNumber == x.DecisionVersion && p.RecipientPartyId == x.PartyId)
+                .Sum(p => p.AmountRials));
+    }
+
     private void ConfigureFinancialModel(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<RecipientAllocation>(share =>
+        {
+            share.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.DecisionVersion, x.PartyId });
+            share.HasQueryFilter(TenantIsolation.FilterName, x => x.OwnerTenantId == CurrentTenantId);
+            share.Property(x => x.AmountRials).HasPrecision(19, 0);
+            share.HasOne<ClaimAmountDecision>().WithMany()
+                .HasForeignKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.DecisionVersion });
+            share.ToTable(t => t.HasCheckConstraint("CK_Clm_RecipientAllocation_Positive", "[AmountRials] > 0"));
+        });
         modelBuilder.Entity<ClaimAmountDecision>(decision =>
         {
             decision.HasKey(x => new { x.OwnerTenantId, x.CaseId, x.RequestId, x.VersionNumber });
@@ -127,6 +153,18 @@ internal sealed partial class ClmDbContext
             });
         });
     }
+}
+
+internal sealed class RecipientAllocation
+{
+    public Guid OwnerTenantId { get; init; }
+    public Guid CaseId { get; init; }
+    public Guid RequestId { get; init; }
+    public int DecisionVersion { get; init; }
+    public Guid PartyId { get; init; }
+    public decimal AmountRials { get; init; }
+    public Guid EvidenceId { get; init; }
+    public Guid EvidenceVersionId { get; init; }
 }
 
 internal sealed class ClaimAmountDecision

@@ -32,7 +32,8 @@
             && !assessment.Assignments.Any(x => x.Assignment.State is "Active" or "Submitted");
         @if (snapshot.LossKind is "Bodily" or "Both")
         {
-            <p class="field-hint">ارزیابی جانی در انتظار ضابطه گزارش، پیوست‌ها و صلاحیت ارزیاب است (Q-063).</p>
+            <BodilyAssessment @key="snapshot.CaseId" BrokerCase="snapshot.CaseId" />
+            @if (snapshot.LossKind == "Both") { <h3>ارزیابی مالی</h3> }
         }
         @if (allocation && grants?.ManageOffers == true && !assessment.Assignments.Any(x => x.Assignment.State == "Completed"))
         {

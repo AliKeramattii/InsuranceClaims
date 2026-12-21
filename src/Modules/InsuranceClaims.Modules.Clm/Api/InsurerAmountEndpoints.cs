@@ -14,6 +14,22 @@ namespace InsuranceClaims.Modules.Clm.Api;
 
 internal static partial class InsurerReferralEndpoints
 {
+    internal static bool Balanced(IReadOnlyList<VerifiedShare>? shares, decimal amount)
+    {
+        if (shares == null || shares.Count == 0 || amount <= 0) return false;
+        HashSet<Guid> parties = [];
+        decimal remaining = amount;
+        foreach (var share in shares)
+        {
+            if (share == null || share.PartyId == Guid.Empty || !parties.Add(share.PartyId)
+                || share.AmountRials <= 0 || decimal.Truncate(share.AmountRials) != share.AmountRials
+                || share.AmountRials > remaining || share.EvidenceId == Guid.Empty || share.EvidenceVersionId == Guid.Empty)
+                return false;
+            remaining -= share.AmountRials;
+        }
+        return remaining == 0;
+    }
+
     private static async Task<IResult> ApproveAmountAsync(Guid referralId, ApprovedAmountInput body, HttpContext http,
         ClmDbContext database, ICurrentInsurer current, IOrganizationRelationshipAuthority relationships,
         ICaseDirectory cases, IAuditTrail audit, IOperationLedger ledger, TimeProvider clock, CancellationToken cancellationToken)
@@ -85,6 +101,22 @@ internal static partial class InsurerReferralEndpoints
                 body.EvidenceVersionId, shared, cancellationToken))
         {
             return new ApiProblem(StatusCodes.Status409Conflict, "amount_evidence_unavailable");
+        }
+
+        if (evidence is IAllocatedAmountEvidence allocations && amount > 0)
+        {
+            var shares = (await allocations.ResolveAsync(actor, referralId, referral.ClaimVersionNumber, amount,
+                body.EvidenceDocumentId, body.EvidenceVersionId, shared, cancellationToken))?.ToArray();
+            if (parent.LossKind is not ("Financial" or "Both") || !Balanced(shares, amount)
+                || !await cases.AreAllAuthorizedPartiesAsync(claim.OwnerTenantId, claim.CaseId,
+                    shares!.Select(x => x.PartyId).ToArray(), shared, cancellationToken))
+                return new ApiProblem(409, "amount_evidence_unavailable");
+            writes.Allocations.AddRange(shares!.Select(x => new RecipientAllocation
+            {
+                OwnerTenantId = claim.OwnerTenantId, CaseId = claim.CaseId, RequestId = claim.RequestId,
+                DecisionVersion = 1, PartyId = x.PartyId, AmountRials = x.AmountRials,
+                EvidenceId = x.EvidenceId, EvidenceVersionId = x.EvidenceVersionId,
+            }));
         }
 
         DateTimeOffset now = clock.GetUtcNow();

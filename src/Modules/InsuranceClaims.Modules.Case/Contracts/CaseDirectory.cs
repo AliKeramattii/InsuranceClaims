@@ -51,6 +51,9 @@ public interface ICaseDirectory
     Task<AssessmentCaseView?> FindForAssessmentAsync(Guid caseId, CancellationToken cancellationToken);
 
     /// <summary>True if every one of these is a party of that case of the current tenant.</summary>
+    Task<bool> AreAllAuthorizedPartiesAsync(Guid ownerTenantId, Guid caseId, Guid[] parties,
+        DbTransaction transaction, CancellationToken token);
+
     Task<bool> AreAllPartiesAsync(
         Guid caseId, IReadOnlyCollection<Guid> partyIds, CancellationToken cancellationToken);
 

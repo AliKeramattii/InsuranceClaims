@@ -158,7 +158,7 @@ internal static partial class AttachmentEndpoints
             {
                 return Unavailable();
             }
-            if (!parent.AcceptsDocuments || (assignment is not null && (parent.State != "Open" || parent.LossKind == "Bodily")))
+            if (!parent.AcceptsDocuments || (assignment is not null && (parent.State != "Open" || parent.LossKind is not ("Financial" or "Both"))))
             {
                 return new ApiProblem(StatusCodes.Status409Conflict, "case_not_accepting_documents");
             }

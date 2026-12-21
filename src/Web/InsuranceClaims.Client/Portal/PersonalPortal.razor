@@ -9,8 +9,13 @@
             <Icon Name="IconName.Bell" />اعلان‌ها @if (unread is int n) { <span>@PersianDigits.Of(n) خوانده‌نشده</span> }
         </button>
         <button class="button" aria-pressed="@(view == 2 ? "true" : "false")" disabled="@busy" @onclick="() => Select(2)">ثبت حادثه</button>
+        <button class="button" aria-pressed="@(view == 3 ? "true" : "false")" disabled="@busy" @onclick="() => Select(3)">نمایندگی قانونی</button>
     </nav>
-    @if (view == 1)
+    @if (view == 3)
+    {
+        <RepresentationPanel Path="@(Prefix + "/representations")" />
+    }
+    else if (view == 1)
     {
         <Inbox Path="@(Prefix + "/notifications")" Expired="Expired" CountChanged="n => unread = n" />
     }

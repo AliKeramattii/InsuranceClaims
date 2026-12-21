@@ -31,6 +31,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         Guid insurerId = Guid.NewGuid();
         Guid membershipId = Guid.NewGuid();
         Guid pendingRelationId = Guid.NewGuid();
+        Guid recipient = Guid.NewGuid();
+        Guid otherRecipient = Guid.NewGuid();
         try
         {
             Guid requestId = Guid.NewGuid();
@@ -56,7 +58,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 ConfigureServices = services =>
                 {
                     services.AddSingleton<IFreshMfaEvidence, TestActionProof>();
-                    services.AddSingleton<IApprovedAmountEvidence, TestAmountEvidence>();
+                    services.AddSingleton<IApprovedAmountEvidence>(new TestAmountEvidence(recipient, otherRecipient));
+                    services.AddSingleton<ICurrentRecipientEvidence, TestCurrentShare>();
                     services.AddSingleton<IVerifiedExternalPaymentEvidence, TestVerifiedReceiptEvidence>();
                     services.AddSingleton<IClaimDispositionEvidence, TestDispositionEvidence>();
                     services.AddSingleton<IRelationshipApprovalEvidence>(new TestRelationshipEvidence(pendingRelationId));
@@ -242,12 +245,16 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             using HttpResponseMessage read = await broker.GetAsync(dispositionPath, Cancel);
             Assert.Equal(receipt, (await ReadBodyAsync(read)).GetProperty("evidenceVersionId").GetGuid());
 
-            Guid recipient = Guid.NewGuid();
+
             await using (var cases = CaseDbContext.Create(connectionString, TestTenant.For(owner.TenantId)))
             {
                 cases.CaseParties.Add(new CaseParty
                 {
                     OwnerTenantId = owner.TenantId, CaseId = data.A.CaseId, PartyId = recipient, Position = 1,
+                });
+                cases.CaseParties.Add(new CaseParty
+                {
+                    OwnerTenantId = owner.TenantId, CaseId = data.A.CaseId, PartyId = otherRecipient, Position = 2,
                 });
                 await cases.SaveChangesAsync(Cancel);
             }
@@ -256,7 +263,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             (string secondPath, string secondTag) = await OpenPayableClaimAsync("50");
             var verifiedInput = new
             {
-                amountRials = "40", paymentDate = "2026-01-01",
+                recipientPartyId = recipient, amountRials = "40", paymentDate = "2026-01-01",
                 receiptDocumentId = data.A.DocumentId, receiptVersionId = receipt,
             };
             string firstPaymentPath = firstPath + "/payments/verified";
@@ -280,6 +287,14 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal(firstBody.GetProperty("paymentId").GetGuid(),
                 (await ReadBodyAsync(heldSecond)).GetProperty("paymentId").GetGuid());
 
+            using var unauthorizedRecipient = await PostPaymentAsync(broker, secondPath + "/payments/verified",
+                verifiedInput with { recipientPartyId = Guid.NewGuid() }, secondTag, "synthetic-unknown-share");
+            await AssertProblemAsync(unauthorizedRecipient, HttpStatusCode.Conflict, "approved_payment_basis_required");
+            using var shares = await broker.GetAsync(secondPath + "/financial-summary", Cancel);
+            var balances = (await ReadBodyAsync(shares)).GetProperty("allocations").EnumerateArray().ToArray();
+            Assert.Equal(2, balances.Length);
+            Assert.Contains(balances, x => x.GetProperty("partyId").GetGuid() == otherRecipient &&
+                x.GetProperty("balanceRials").GetString() == "10");
             // The second claim could otherwise absorb 40 rials, but this receipt already has a recorded identity.
             using HttpResponseMessage duplicateReceipt = await PostPaymentAsync(broker, secondPath + "/payments/verified",
                 verifiedInput, secondTag, "synthetic-second-claim-receipt");
@@ -356,6 +371,9 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                     ON p.OwnerTenantId = v.OwnerTenantId AND p.CaseId = v.CaseId AND p.RequestId = v.RequestId AND p.PaymentId = v.PaymentId
                     WHERE p.PayerOrganizationId = @insurer;
                 DELETE dbo.Clm_ClaimPayment WHERE PayerOrganizationId = @insurer;
+                DELETE s FROM dbo.Clm_RecipientAllocation s JOIN dbo.Clm_ClaimReferral r
+                    ON s.OwnerTenantId = r.OwnerTenantId AND s.CaseId = r.CaseId AND s.RequestId = r.RequestId
+                    WHERE r.InsurerOrganizationId = @insurer;
                 DELETE a FROM dbo.Clm_ClaimAmountDecision a JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = a.ReferralId
                     WHERE r.InsurerOrganizationId = @insurer;
                 DELETE e FROM dbo.Clm_ClaimReviewEvent e JOIN dbo.Clm_ClaimReferral r ON r.ReferralId = e.ReferralId WHERE r.InsurerOrganizationId = @insurer;
@@ -406,8 +424,21 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 or "ClaimDisposition.Record" or "Relationship.Approve" or "ClaimFinance.RecordVerifiedPayment");
     }
 
-    private sealed class TestAmountEvidence : IApprovedAmountEvidence
+    private sealed class TestCurrentShare : ICurrentRecipientEvidence
     {
+        public Task<bool> VerifyAsync(TenantContext actor, Guid caseId, Guid requestId, int decisionVersion,
+            VerifiedShare share, DbTransaction transaction, CancellationToken token) =>
+            Task.FromResult(decisionVersion == 1 && share.AmountRials is 25 or 40);
+    }
+
+    private sealed class TestAmountEvidence(Guid first, Guid second) : IAllocatedAmountEvidence
+    {
+        public Task<IReadOnlyList<VerifiedShare>?> ResolveAsync(InsurerContext actor, Guid referralId, int claimVersion,
+            decimal amountRials, Guid documentId, Guid documentVersionId, DbTransaction transaction, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<VerifiedShare>?>(amountRials == 50
+                ? [new(first, 40, Guid.NewGuid(), Guid.NewGuid()), new(second, 10, Guid.NewGuid(), Guid.NewGuid())]
+                : [new(first, amountRials, Guid.NewGuid(), Guid.NewGuid())]);
+
         public Task<bool> IsVerifiedAsync(InsurerContext actor, Guid referralId, int claimVersionNumber, decimal amountRials,
             Guid evidenceDocumentId, Guid evidenceVersionId, DbTransaction transaction, CancellationToken cancellationToken) =>
             Task.FromResult(amountRials is 0 or 25 or 50 && claimVersionNumber == 1);
@@ -438,7 +469,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         Guid membershipId, Guid requestId)
     {
         var relation = await SeedInsurerAsync(connectionString, data, insurerId, membershipId);
-        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open' WHERE CaseId = @id", data.A.CaseId);
+        await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Open', LossKind = 'Financial' WHERE CaseId = @id", data.A.CaseId);
         return await SeedClaimAsync(connectionString, data.A, insurerId, relation, requestId);
     }
 
@@ -505,6 +536,13 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                     manualAddress = "Test", registrantMobile = "09000000000", vehicles = new[] { new { vehicleModel = "Test" } } },
             };
             const string path = "/api/insurer/intakes";
+            using var options = await carrier.GetAsync($"{path}/options?relationshipId={input.relationshipId}&proposalVersionId={input.proposalVersionId}", Cancel);
+            Assert.Equal(HttpStatusCode.OK, options.StatusCode);
+            var choices = await ReadBodyAsync(options);
+            Assert.Contains(choices.GetProperty("accidentKinds").EnumerateArray(), v => v.GetString() == "SingleVehicle");
+            Assert.Contains(choices.GetProperty("lossKinds").EnumerateArray(), v => v.GetString() == "Financial");
+            using var retired = await carrier.GetAsync($"{path}/options?relationshipId={input.relationshipId}&proposalVersionId={Guid.NewGuid()}", Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, retired.StatusCode);
             using var invalid = await carrier.PostWithKeyAsync(path, input with { proposalVersionId = Guid.NewGuid() }, "test-handoff");
             Assert.Equal(HttpStatusCode.NotFound, invalid.StatusCode);
             using var sent = await carrier.PostWithKeyAsync(path, input, "test-handoff");
@@ -521,6 +559,14 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal(id, pending.GetProperty("intakeId").GetGuid());
             Assert.Equal("Pending", pending.GetProperty("state").GetString());
             Assert.Equal("Synthetic insurer", pending.GetProperty("insurerName").GetString());
+            using var filtered = await broker.GetAsync($"/api/intakes?state=Pending&id={id}&limit=1", Cancel);
+            var first = await ReadBodyAsync(filtered);
+            Assert.Equal(id, Assert.Single(first.GetProperty("items").EnumerateArray()).GetProperty("intakeId").GetGuid());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, first.GetProperty("nextOffset").ValueKind);
+            using var later = await broker.GetAsync($"/api/intakes?state=Pending&id={id}&offset=1&limit=1", Cancel);
+            Assert.Empty((await ReadBodyAsync(later)).GetProperty("items").EnumerateArray());
+            using var wrongState = await broker.GetAsync($"/api/intakes?state=Rejected&id={id}", Cancel);
+            Assert.Empty((await ReadBodyAsync(wrongState)).GetProperty("items").EnumerateArray());
             var tag = "\"" + pending.GetProperty("version").GetString() + "\"";
             string decision = $"/api/intakes/{id}/decision";
             using var flagged = await broker.PostWithHeaderIfMatchAsync(decision,
@@ -541,6 +587,10 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal(id, row.GetProperty("intakeId").GetGuid());
             Assert.Equal(link.OrganizationRelationshipId, row.GetProperty("relationshipId").GetGuid());
             Assert.Equal(outcome, row.GetProperty("state").GetString());
+            var timeline = row.GetProperty("decisions").EnumerateArray().ToArray();
+            Assert.Equal(["DestinationReview", outcome], timeline.Select(x => x.GetProperty("outcome").GetString()));
+            Assert.All(timeline, x => Assert.False(x.TryGetProperty("reason", out _)));
+            Assert.Equal(timeline.Last().GetProperty("recordedAt").GetDateTimeOffset(), row.GetProperty("decidedAt").GetDateTimeOffset());
 
             await using var cases = CaseDbContext.Create(connection, TestTenant.For(owner.TenantId));
             var stored = await cases.Intakes.SingleAsync(x => x.IntakeId == id, Cancel);

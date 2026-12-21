@@ -67,10 +67,22 @@ internal static partial class ClaimDraftEndpoints
             {
                 cancellation = [.. cancellation, "claim_disposition_evidence_unavailable"];
             }
+            var shares = facts.Approval == null ? [] : await database.Allocations.AsNoTracking()
+                .Where(x => x.CaseId == caseId && x.RequestId == requestId && x.DecisionVersion == facts.Approval.VersionNumber)
+                .OrderBy(x => x.PartyId).Select(x => new
+                {
+                    x.PartyId, x.AmountRials,
+                    Paid = database.PaymentVersions.Where(p => p.CaseId == caseId && p.RequestId == requestId
+                        && p.State == "Valid" && p.RecipientPartyId == x.PartyId && p.AmountDecisionVersionNumber == x.DecisionVersion
+                        && !database.PaymentVersions.Any(v => v.CaseId == caseId && v.RequestId == requestId
+                            && v.PaymentId == p.PaymentId && v.VersionNumber > p.VersionNumber)).Sum(p => p.AmountRials),
+                }).ToListAsync(cancellationToken);
             summary = ClaimFinancialSummary.FromTotals(facts.Approval?.AmountRials, facts.Paid) with
             {
                 Settlement = readiness,
                 CancellationBlockers = cancellation,
+                Allocations = shares.Select(x => new RecipientBalance(x.PartyId, ClaimFinancialSummary.Rials(x.AmountRials),
+                    ClaimFinancialSummary.Rials(x.Paid), ClaimFinancialSummary.Rials(x.AmountRials - x.Paid))).ToArray(),
             };
             SetETag(http, VersionOf(claim));
             await transaction.CommitAsync(cancellationToken);
@@ -98,7 +110,9 @@ internal static partial class ClaimDraftEndpoints
             cancellationToken);
         bool discrepancy = await database.OpenDiscrepancies(caseId).AnyAsync(x => x.RequestId == requestId, cancellationToken);
         bool basisNeedsReview = paid > 0 && approval is not null
-            && await database.PaymentsNeedingBasisReview(caseId).AnyAsync(x => x.RequestId == requestId, cancellationToken);
+            && (await database.PaymentsNeedingBasisReview(caseId).AnyAsync(x => x.RequestId == requestId, cancellationToken)
+                || paid == approval.AmountRials && await database.UnsettledShares(caseId)
+                    .AnyAsync(x => x.RequestId == requestId, cancellationToken));
         return new(claim.State, caseOpen, current.VersionNumber, approval, paid, disposed, objection, discrepancy, basisNeedsReview);
     }
 
@@ -149,9 +163,11 @@ internal static partial class ClaimDraftEndpoints
         }, cancellationToken);
 }
 
+internal sealed record RecipientBalance(Guid PartyId, string AmountRials, string PaidRials, string BalanceRials);
 internal sealed record ClaimFinancialSummary(string? ApprovedAmountRials, string PaidAmountRials,
     string? BalanceRials, string? OutstandingRials, string? OverpaymentRials)
 {
+    public IReadOnlyList<RecipientBalance>? Allocations { get; init; }
     public ClaimSettlementReadiness? Settlement { get; init; }
     public IReadOnlyList<string>? CancellationBlockers { get; init; }
 
