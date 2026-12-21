@@ -15,6 +15,7 @@ param(
     [switch]$FeatureFlags,
     [switch]$Portal,
     [switch]$Specialized,
+    [switch]$Providers,
     [switch]$Attachments
 )
 
@@ -23,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 if ($BrowserMount -and -not ($Browser -or $BrowserAssessments)) {
     throw '-BrowserMount requires -Browser or -BrowserAssessments.'
 }
-if (@($Browser, $BrowserAssessments, $Assessments, $Claims, $FeatureFlags, $Portal, $Attachments, $Specialized).Where({ $_ }).Count -gt 1) {
+if (@($Browser, $BrowserAssessments, $Assessments, $Claims, $FeatureFlags, $Portal, $Attachments, $Specialized, $Providers).Where({ $_ }).Count -gt 1) {
     throw 'Select one targeted suite per run.'
 }
 
@@ -114,6 +115,13 @@ try {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlPlatformOrganizationTests',
             '--filter-method', '*OptionalFeatureChangesBindMfaAndVersionAndKeepTenantAudit*',
             '--output', 'Detailed')
+    }
+    if ($Providers) {
+        foreach ($suite in 'SqlSchemaTests','SqlConstraintTests','SqlDraftCaseTests','SqlInAppNotificationTests',
+            'SqlTenantIsolationTests','SqlAuthenticationTests','SqlPersonalAuthenticationTests','SqlAttachmentTests') {
+            $testArgs += @('--filter-class', "InsuranceClaims.Integration.Tests.$suite")
+        }
+        $testArgs += @('--filter-not-method', '*Browser*', '--output', 'Detailed')
     }
     if ($Specialized) {
         foreach ($suite in 'SqlSchemaTests', 'SqlConstraintTests', 'SqlCaseReviewTests', 'SqlDraftCaseTests',

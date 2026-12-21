@@ -3,6 +3,10 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="utf-8" />
+    @if (InsuranceClaims.Host.Security.SecurityHeaders.CaptchaFrame(Http.RequestServices.GetRequiredService<IConfiguration>()) is Uri widget)
+    {
+        <meta name="ic-captcha" content="@widget.AbsoluteUri" />
+    }
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="@(Http.Request.PathBase.ToUriComponent() + "/")" />
     <link rel="icon" href="@(settings.LogoPath is { } logo ? Http.Request.PathBase.ToUriComponent() + logo : Assets["favicon.svg"])" />

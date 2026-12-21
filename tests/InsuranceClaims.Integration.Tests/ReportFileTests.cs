@@ -9,6 +9,42 @@ namespace InsuranceClaims.Integration.Tests;
 
 public sealed class ReportFileTests
 {
+    [Fact]
+    public async Task PrivateWorkerRendersOnlyLocalSyntheticTables()
+    {
+        var path = Environment.GetEnvironmentVariable("IC_PDF_WORKER");
+        Assert.SkipWhen(string.IsNullOrEmpty(path), "Requires the approved isolated Playwright installation.");
+        using var config = new Microsoft.Extensions.Configuration.ConfigurationManager
+        {
+            ["Reports:Pdf:Worker"] = path,
+            ["Reports:Pdf:Sha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path!))),
+        };
+        var renderer = new Host.Providers.PrivatePdf(config);
+        var token = TestContext.Current.CancellationToken;
+        Assert.Empty(await renderer.RenderAsync("<img src='file:///not-allowed'>", token));
+        Assert.Empty(await renderer.RenderAsync("<script src='https://example.invalid'></script>", token));
+        foreach (var kind in Enum.GetValues<OperationalReportKind>())
+        {
+            var rows = ReportFile.Rows(kind, Enumerable.Range(0, kind == OperationalReportKind.Payments ? 1000 : 65)
+                .Select(i => new OperationalReportFact
+                {
+                    Id = Guid.NewGuid(), State = kind switch
+                    {
+                        OperationalReportKind.Cases => "Open", OperationalReportKind.Assessments => "Active",
+                        OperationalReportKind.Referrals => "UnderReview", _ => "Valid",
+                    },
+                    RecordedAt = DateTimeOffset.UtcNow, ValidAmountRials = 1234567890123456789m,
+                    PaymentDate = new DateOnly(2026, 12, 1),
+                }).ToArray(), sample: true);
+            byte[] result = await renderer.RenderAsync(ReportFile.Html(rows), token);
+            Assert.True(result.AsSpan().StartsWith("%PDF-"u8), kind.ToString());
+            var pdf = System.Text.Encoding.ASCII.GetString(result);
+            Assert.Contains("Vazirmatn", pdf);
+            Assert.Contains("/ToUnicode", pdf);
+            Assert.True(pdf.Contains("/FontFile") || pdf.Contains("/Type3") && pdf.Contains("/CharProcs"));
+        }
+    }
+
     private sealed class ExportGate(string enabled, ReportRelease allowed) : IReportFeatures, IReportReleaseAuthority, IPrivateReportPdf
     {
         public Task<bool> EnabledAsync(string feature, Guid organizationId, CancellationToken token) =>

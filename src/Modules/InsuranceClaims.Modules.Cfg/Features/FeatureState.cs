@@ -23,6 +23,16 @@ internal sealed class FeatureState(CfgDbContext database, IOptionalFeatureReadin
 
     internal static bool Effective(bool ready, bool? local, bool? platform) => ready && (local ?? platform ?? false);
 
+    public async Task<bool> EnabledSinceAsync(string feature, Guid organizationId, DateTimeOffset since, CancellationToken token)
+    {
+        if (!PlatformFeatureActions.IsFeature(feature) || !readiness.IsReady(feature)) return false;
+        var local = await LatestAsync(database, organizationId, feature, token);
+        if (local != null && local.EffectiveAt > since) return false;
+        if (local?.Enabled is bool value) return value;
+        var platform = await LatestAsync(database, Guid.Empty, feature, token);
+        return platform is { Enabled: true } && platform.EffectiveAt <= since;
+    }
+
     internal static Task<FeatureRevision?> LatestAsync(CfgDbContext database, Guid scope, string feature, CancellationToken token) =>
         database.FeatureRevisions.AsNoTracking().Where(x => x.ScopeId == scope && x.Feature == feature)
             .OrderByDescending(x => x.Revision).FirstOrDefaultAsync(token);

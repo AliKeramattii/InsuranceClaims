@@ -17,6 +17,11 @@ internal sealed class NeshanAddressLookup(HttpClient client, IConfiguration conf
     internal const string SearchKey = "Neshan:SearchApiKey";
     internal const string ReverseKey = "Neshan:ReverseApiKey";
 
+    public async Task<Uri?> FrameAsync(CancellationToken token) =>
+        tenant.Context is { } current && IsEnabled(configuration) && budget.IsConfigured
+        && await features.IsEnabledAsync(PlatformFeatureActions.InteractiveNeshanMap, current.OrganizationId, token)
+            ? Providers.Gateway.Origin(configuration["Neshan:FrameOrigin"]) : null;
+
     internal static bool IsEnabled(IConfiguration configuration) =>
         bool.TryParse(configuration["Neshan:Enabled"], out bool enabled) && enabled;
 

@@ -8,6 +8,10 @@ using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
 using InsuranceClaims.Modules.Ntf.Contracts;
+using InsuranceClaims.Modules.Ntf.Notifications;
+using InsuranceClaims.Modules.Ntf.Persistence;
+using InsuranceClaims.Modules.Org.Contracts;
+using Microsoft.Extensions.Logging.Abstractions;
 using InsuranceClaims.Modules.Org.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -26,6 +30,66 @@ public sealed class SqlInAppNotificationTests(SqlSchemaFixture schema)
     private const string Inbox = "/api/notifications";
     private const string PersonalInbox = "/api/personal/notifications";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(true, true, false, "Accepted", 1)]
+    [InlineData(true, true, true, "Unknown", 1)]
+    [InlineData(true, false, false, "Suppressed", 0)]
+    [InlineData(false, true, false, "Suppressed", 0)]
+    public async Task BusinessSmsRechecksRecipientAndClaimsOnce(bool enabled, bool entitled, bool timeout,
+        string expected, int calls)
+    {
+        string connection = schema.RequireConnectionString();
+        await using var data = await TwoTenants.SeedAsync(connection);
+        var broker = data.A.Broker;
+        var receiver = new InAppNotificationRecipient(broker.TenantId, broker.AccountId, null);
+        var policy = new TestPolicy(receiver, "Case.Closed");
+        var wire = new SyntheticSms(enabled, timeout);
+        var id = Guid.NewGuid();
+        await using var database = NtfDbContext.Create(connection);
+        await using var tenant = NtfDbContext.ForDelivery(database.Database.GetDbConnection(), broker.TenantId);
+        tenant.Notifications.Add(new InAppNotification
+        {
+            NotificationId = id, OwnerTenantId = broker.TenantId, EventId = Guid.NewGuid(),
+            EventType = policy.EventType, AccountId = broker.AccountId, CreatedAt = DateTimeOffset.UtcNow,
+            SourceId = data.A.CaseId, SmsState = "Pending",
+        });
+        await tenant.SaveChangesAsync(Cancel);
+        if (entitled) policy.Sources.Add(data.A.CaseId);
+        async Task Dispatch(Guid owner)
+        {
+            await using var db = NtfDbContext.Create(connection);
+            await using var org = OrgDbContext.Create(connection);
+            var sender = new SmsDispatch(db, [policy], new InsuranceClaims.Modules.Org.Tenancy.BrokerageActivity(org),
+                wire, wire, wire, TimeProvider.System, NullLogger<SmsDispatch>.Instance);
+            await sender.DispatchAsync(owner, id, Cancel);
+        }
+        await Dispatch(data.B.Broker.TenantId);
+        Assert.Equal(0, wire.Calls);
+        await Task.WhenAll(Dispatch(broker.TenantId), Dispatch(broker.TenantId));
+        await Dispatch(broker.TenantId);
+        Assert.Equal(calls, wire.Calls);
+        var receipt = await tenant.Notifications.AsNoTracking().SingleAsync(x => x.NotificationId == id, Cancel);
+        Assert.Equal(expected, receipt.SmsState);
+        Assert.NotNull(receipt.SmsUpdatedAt);
+    }
+
+    private sealed class SyntheticSms(bool enabled, bool timeout) : ISmsGateway, IVerifiedNotificationPhone, IOptionalNotificationPolicy
+    {
+        public int Calls;
+        public bool IsConfigured => true;
+        public Task<bool> IsSmsEnabledAsync(Guid organizationId, CancellationToken token) => Task.FromResult(enabled);
+        public Task<bool> AllowEventAsync(Guid organizationId, DateTimeOffset createdAt, CancellationToken token) => Task.FromResult(enabled);
+        public Task<string?> CurrentAsync(Guid accountId, CancellationToken token) => Task.FromResult<string?>("09000000000");
+        public Task SendAsync(SmsMessage message, CancellationToken token)
+        {
+            Interlocked.Increment(ref Calls);
+            Assert.Equal(SmsMessage.GenericNotice, message.Text);
+            if (timeout) throw new TimeoutException();
+            message.Receipt = "Accepted";
+            return Task.CompletedTask;
+        }
+    }
 
     [Fact]
     public async Task DurableInboxDeduplicatesDeliveryAndRechecksRecipientAndSourceRights()
@@ -214,9 +278,9 @@ public sealed class SqlInAppNotificationTests(SqlSchemaFixture schema)
         (await client.GetFromJsonAsync<InAppUnreadCount>(path + "/unread-count", Cancel))!.UnreadCount;
 
     // Exercises the dispatch boundary for an existing event using synthetic authorization.
-    private sealed class TestPolicy(InAppNotificationRecipient recipient) : IInAppNotificationPolicy
+    private sealed class TestPolicy(InAppNotificationRecipient recipient, string type = "Case.DraftCreated") : IInAppNotificationPolicy
     {
-        public string EventType => "Case.DraftCreated";
+        public string EventType => type;
         internal HashSet<Guid> Sources { get; } = [];
         internal bool Visible { get; set; } = true;
         internal bool FailDelivery { get; set; }

@@ -13,7 +13,15 @@ public sealed record CaseFacts(
     DateTimeOffset? AccidentOccurredAt,
     string? ManualAddress,
     string? RegistrantMobile = null,
-    IReadOnlyList<VehicleFact>? Vehicles = null);
+    IReadOnlyList<VehicleFact>? Vehicles = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    AccidentPoint? Point = null);
+
+public sealed record AccidentPoint(decimal Latitude, decimal Longitude);
+internal sealed record MapFrame(Uri Frame);
+public sealed record SuggestedAddress(string Address, AccidentPoint Point, string Title);
+internal sealed record AddressList(SuggestedAddress[] Items);
+internal sealed record ReverseResult(string Address);
 
 public sealed record VehicleFact(string VehicleModel);
 
@@ -28,7 +36,7 @@ public sealed record CaseItem(
     string? RegistrantMobile = null,
     IReadOnlyList<VehicleFact>? Vehicles = null,
     string? ReviewReadiness = null,
-    Guid? DuplicateOfCaseId = null);
+    Guid? DuplicateOfCaseId = null, AccidentPoint? Point = null);
 
 public sealed record CaseFilters(
     string? State = null, string? Readiness = null, Guid? Reference = null,
@@ -58,6 +66,18 @@ public sealed record CaseResult<T>(
 /// <summary>The cases API (wwwroot/openapi/cases.json in the host), called from the same origin.</summary>
 public sealed class CaseApi(HttpClient http, AuthApi auth)
 {
+    internal async Task<CaseResult<T>> LocationAsync<T>(Guid id, string operation, object? body, CancellationToken token)
+    {
+        if (operation is not ("map" or "search" or "reverse")) throw new ArgumentException(nameof(operation));
+        try
+        {
+            using var response = await auth.SendProtectedAsync(HttpMethod.Post, $"api/cases/{id}/location/{operation}",
+                body == null ? null : JsonContent.Create(body), null, token);
+            return await ReadAsync<T>(response, HttpStatusCode.OK, token);
+        }
+        catch (Exception e) when (AuthApi.IsTransportFailure(e, token)) { return Offline<T>(); }
+    }
+
     public const string FieldAccidentKind = "accidentKind";
     public const string FieldLossKind = "lossKind";
     public const string FieldManualAddress = "manualAddress";

@@ -68,7 +68,7 @@ internal sealed partial class StaffSignIn(
             return new(SignInOutcome.Unavailable);
         }
 
-        if (!await captcha.VerifyAsync(captchaResponse, cancellationToken))
+        if (!await captcha.VerifyAsync(captchaResponse, "signin", cancellationToken))
         {
             return new(SignInOutcome.CaptchaRejected);
         }
@@ -266,7 +266,7 @@ internal sealed partial class StaffSignIn(
         {
             return new(SignInOutcome.Unavailable);
         }
-        if (!await captcha.VerifyAsync(captchaResponse, cancellationToken))
+        if (!await captcha.VerifyAsync(captchaResponse, "fresh", cancellationToken))
         {
             return new(SignInOutcome.CaptchaRejected);
         }

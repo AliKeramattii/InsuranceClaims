@@ -4,6 +4,8 @@ using System.Text.Json;
 using InsuranceClaims.Host.Persistence;
 using InsuranceClaims.Modules.Aud.Persistence;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Case.Contracts;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 using static InsuranceClaims.Integration.Tests.TenantApiGateTests;
@@ -21,6 +23,54 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
     private const string Cases = "/api/cases";
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task SavedMapPointRoundTripsAndManualReplacementClearsIt()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema, enableMap: true);
+        using var client = await s.SignedInAsync(s.Data.A);
+        using var created = await CreateAsync(client, Draft("Synthetic address"));
+        string path = $"{created.Headers.Location}/accident-facts";
+        var input = new { point = new { latitude = 35.123456m, longitude = 51.987654m } };
+        using var selected = await client.PutIfMatchAsync(path, input, created.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, selected.StatusCode);
+        using var read = await client.GetAsync(created.Headers.Location, Cancel);
+        var point = (await ReadBodyAsync(read)).GetProperty("point");
+        Assert.Equal(input.point.latitude, point.GetProperty("latitude").GetDecimal());
+        Assert.Equal(input.point.longitude, point.GetProperty("longitude").GetDecimal());
+        using var manual = await client.PutIfMatchAsync(path, Draft("Manual"), read.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
+        Assert.False((await ReadBodyAsync(manual)).TryGetProperty("point", out _));
+    }
+
+    private sealed class SyntheticFrame : ICaseAddressLookup
+    {
+        public Task<Uri?> FrameAsync(CancellationToken token) => Task.FromResult<Uri?>(new Uri("https://map.invalid"));
+        public Task<AddressLookupResult<IReadOnlyList<CaseAddressSuggestion>>> SearchAsync(
+            string term, CaseMapPoint center, CancellationToken token) => throw new NotSupportedException();
+        public Task<AddressLookupResult<CaseReverseAddress>> ReverseAsync(CaseMapPoint point, CancellationToken token) =>
+            throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task CoordinatesRequireEnabledMapValidAddressAndOwnedDraft()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using var client = await s.SignedInAsync(s.Data.A);
+        using var created = await CreateAsync(client, Draft("Synthetic address"));
+        string path = $"{created.Headers.Location}/accident-facts";
+        string version = created.Headers.ETag!.Tag;
+        object FactsAt(decimal latitude) => new { manualAddress = "Synthetic", point = new { latitude, longitude = 51m } };
+        using var bad = await client.PutIfMatchAsync(path, FactsAt(91m), version);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        using var disabled = await client.PutIfMatchAsync(path, FactsAt(35m), version);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, disabled.StatusCode);
+        using var other = await s.SignedInAsync(s.Data.B);
+        using var denied = await other.PutIfMatchAsync(path, FactsAt(35m), version);
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        using var manual = await client.PutIfMatchAsync(path, Draft("Manual fallback"), version);
+        Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
+    }
 
     [Fact]
     public async Task Create_StoresTheDraft_WithItsHistoryAuditOutboxAndReceipt()
@@ -661,7 +711,7 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
 
         internal Faults Faults => faults;
 
-        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema)
+        internal static async Task<Scenario> StartAsync(SqlSchemaFixture schema, bool enableMap = false)
         {
             string connectionString = schema.RequireConnectionString();
             TwoTenants data = await TwoTenants.SeedAsync(connectionString);
@@ -670,7 +720,11 @@ public sealed class SqlDraftCaseTests(SqlSchemaFixture schema)
             {
                 WithProviders = true,
                 ServeStaticAssets = true,
-                ConfigureServices = faults.Register,
+                ConfigureServices = services =>
+                {
+                    faults.Register(services);
+                    if (enableMap) services.AddSingleton<ICaseAddressLookup>(new SyntheticFrame());
+                },
             });
             return new Scenario(data, host, faults);
         }

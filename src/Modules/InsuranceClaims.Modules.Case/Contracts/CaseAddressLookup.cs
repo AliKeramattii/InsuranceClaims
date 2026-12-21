@@ -24,6 +24,8 @@ public sealed record AddressLookupResult<T>(AddressLookupOutcome Outcome, T? Val
 /// <summary>Looks up an address for the case editor without persisting a case change.</summary>
 public interface ICaseAddressLookup
 {
+    Task<Uri?> FrameAsync(CancellationToken token) => Task.FromResult<Uri?>(null);
+
     Task<AddressLookupResult<IReadOnlyList<CaseAddressSuggestion>>> SearchAsync(string term, CaseMapPoint center,
         CancellationToken cancellationToken);
 

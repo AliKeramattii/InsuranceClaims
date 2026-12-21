@@ -864,6 +864,24 @@
         }
       }
     },
+    "/api/cases/{caseId}/location/map": {
+      "post": {
+        "operationId": "OpenCaseMap", "x-permission": "Case.UpdateDraft", "x-roles": ["Broker","Operator"],
+        "summary": "Open the approved map frame for an authorized draft",
+        "parameters": [{"$ref":"#/components/parameters/CaseId"},{"$ref":"#/components/parameters/CsrfToken"}],
+        "responses": {
+          "200": {"description":"Isolated web SDK origin", "content":{"application/json":{"schema":{"type":"object","required":["frame"],"properties":{"frame":{"type":"string","format":"uri"}}}}}},
+          "400":{"$ref":"#/components/responses/Failure"},
+          "401":{"$ref":"#/components/responses/AuthenticationRequired"},
+          "403":{"$ref":"#/components/responses/Forbidden"},
+          "404":{"$ref":"#/components/responses/Failure"},
+          "409":{"$ref":"#/components/responses/Failure"},
+          "429":{"$ref":"#/components/responses/Failure"},
+          "503":{"$ref":"#/components/responses/Failure"},
+          "default":{"$ref":"#/components/responses/Failure"}
+        }
+      }
+    },
     "/api/cases/{caseId}/location/reverse": {
       "post": {
         "operationId": "ReverseCaseAddress",
@@ -977,7 +995,7 @@
       "post": {
         "operationId": "RegisterCase",
         "summary": "Register a draft case of the current tenant: Draft becomes Open. Needs Case.UpdateDraft.",
-        "description": "Requires the accident and loss kinds, a non-future time, a manual address, the registrant's mobile number, and one or two vehicle models. TwoVehicle requires two models. A draft above the V1 limit must be corrected before registration.",
+        "description": "Requires the accident and loss kinds, a non-future time, a manual address or saved map point, the registrant's mobile number, and one or two vehicle models. TwoVehicle requires two models. A draft above the V1 limit must be corrected before registration.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/CsrfToken" },
@@ -2434,6 +2452,7 @@
           "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
           "manualAddress": { "type": ["string", "null"] },
+          "point": { "$ref": "#/components/schemas/CaseMapPoint" },
           "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
           "vehicles": { "type": "array", "maxItems": 10, "description": "May include older records above the V1 write limit so the user can correct them.", "items": { "$ref": "#/components/schemas/Vehicle" } },
           "reviewReadiness": { "type": "string", "enum": ["NotConfirmed", "Ready"], "description": "Separate from state." },
@@ -2447,6 +2466,7 @@
           "lossKind": { "type": ["string", "null"], "enum": ["Financial", "Bodily", "Both", null] },
           "accidentOccurredAt": { "type": ["string", "null"], "format": "date-time" },
           "manualAddress": { "type": ["string", "null"], "maxLength": 1000 },
+          "point": { "description":"Alternative to manual address on enabled draft updates, max 6 decimals. Omission clears. Not accepted on creation.", "oneOf":[{"$ref":"#/components/schemas/CaseMapPoint"},{"type":"null"}] },
           "registrantMobile": { "type": ["string", "null"], "pattern": "^09[0-9]{9}$" },
           "vehicles": { "type": ["array", "null"], "maxItems": 2, "items": { "$ref": "#/components/schemas/Vehicle" } }
         }

@@ -9,7 +9,8 @@ namespace InsuranceClaims.Host;
 
 internal sealed class ProviderReadinessCheck(
     IConfiguration configuration, IOtpDelivery otp, ICaptchaVerifier captcha, IPrivateFileStore store,
-    IFileScanner scanner, ISmsGateway sms, NeshanRequestBudget neshan, OutboxDispatcher outbox) : IHealthCheck
+    IFileScanner scanner, ISmsGateway sms, NeshanRequestBudget neshan, OutboxDispatcher outbox,
+    Modules.Cfg.Contracts.IOptionalFeatureReadiness readiness) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
     {
@@ -18,14 +19,15 @@ internal sealed class ProviderReadinessCheck(
         if (!captcha.IsConfigured) missing.Add("captcha");
         if (!store.IsConfigured) missing.Add("private-storage");
         if (!scanner.IsConfigured) missing.Add("file-scanner");
-        if (!sms.IsConfigured) missing.Add("notification-sms");
+        if (!sms.IsConfigured || !readiness.IsReady(PlatformFeatureActions.SmsNotifications)) missing.Add("notification-sms");
         if (NeshanAddressLookup.IsEnabled(configuration)
-            && (!neshan.IsConfigured || NeshanAddressLookup.ReadKey(configuration, NeshanAddressLookup.SearchKey) is null
+            && (!readiness.IsReady(PlatformFeatureActions.InteractiveNeshanMap)
+                || !neshan.IsConfigured || NeshanAddressLookup.ReadKey(configuration, NeshanAddressLookup.SearchKey) is null
                 || NeshanAddressLookup.ReadKey(configuration, NeshanAddressLookup.ReverseKey) is null))
         {
             missing.Add("neshan");
         }
-        if (configuration.GetValue<bool>("Outbox:DispatchEnabled") && !outbox.HasExternalPublisher)
+        if (!configuration.GetValue<bool>("Outbox:DispatchEnabled") || (!outbox.HasExternalPublisher && !sms.IsConfigured))
         {
             missing.Add("outbox-delivery");
         }

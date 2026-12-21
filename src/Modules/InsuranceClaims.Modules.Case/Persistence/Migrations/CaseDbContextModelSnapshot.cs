@@ -239,6 +239,14 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal?>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal?>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
                     b.Property<string>("LossKind")
                         .HasMaxLength(32)
                         .IsUnicode(false)
@@ -293,6 +301,8 @@ namespace InsuranceClaims.Modules.Case.Persistence.Migrations
                             t.HasCheckConstraint("CK_Case_CaseRecord_DraftNotRegistered", "[State] <> 'Draft' OR [RegisteredAt] IS NULL");
 
                             t.HasCheckConstraint("CK_Case_CaseRecord_LossKind", "[LossKind] IS NULL OR [LossKind] IN ('Financial','Bodily','Both')");
+
+                            t.HasCheckConstraint("CK_Case_CaseRecord_Point", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [Latitude] BETWEEN -90 AND 90 AND [Longitude] BETWEEN -180 AND 180)");
 
                             t.HasCheckConstraint("CK_Case_CaseRecord_RegisteredAt_Utc", "DATEPART(tzoffset, [RegisteredAt]) = 0");
 

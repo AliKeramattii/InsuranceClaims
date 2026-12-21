@@ -38,9 +38,19 @@ internal static class SecurityHeaders
     {
         // The URL-safe alphabet, so that the attribute holds the value exactly as the header does.
         string nonce = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(16));
-        context.Response.Headers.ContentSecurityPolicy = $"{PolicyStart} 'nonce-{nonce}'{PolicyEnd}";
+        var config = context.RequestServices.GetRequiredService<IConfiguration>();
+        var origins = new[] { CaptchaFrame(config), Locations.NeshanAddressLookup.IsEnabled(config)
+            ? Providers.Gateway.Origin(config["Neshan:FrameOrigin"]) : null }
+            .OfType<Uri>().Where(x => !x.Host.Equals(context.Request.Host.Host, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.GetLeftPart(UriPartial.Authority)).Distinct().ToArray();
+        string frames = origins.Length == 0 ? "" : "; frame-src " + string.Join(" ", origins);
+        context.Response.Headers.ContentSecurityPolicy = $"{PolicyStart} 'nonce-{nonce}'{PolicyEnd}{frames}";
         return nonce;
     }
+
+    internal static Uri? CaptchaFrame(IConfiguration configuration) =>
+        configuration.GetValue<bool>("Providers:Captcha:Enabled")
+            ? Providers.Gateway.Origin(configuration["Providers:Captcha:FrameOrigin"]) : null;
 
     private static void SetFixedHeaders(IHeaderDictionary headers)
     {

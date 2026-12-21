@@ -162,13 +162,29 @@ else
             <h2>موقعیت حادثه</h2>
             <label for="manual-address">@UiText.FieldManualAddress</label>
             <textarea id="manual-address" class="input input-area" rows="4" maxlength="1000" disabled="@FieldsDisabled"
-                      @bind="manualAddress" @bind:event="oninput"
+                      @bind="manualAddress" @bind:event="oninput" @bind:after="ClearPoint"
                       aria-invalid="@Invalid(CaseApi.FieldManualAddress)"
                       aria-describedby="@Describe("manual-address", CaseApi.FieldManualAddress)"></textarea>
             <p id="manual-address-hint" class="field-hint">@UiText.FieldManualAddressHelp</p>
             @if (!readOnly)
             {
                 <p class="field-hint">ثبت نشانی دستی مستقل از سرویس نقشه است.</p>
+                @if (CaseId is Guid draft && !correcting)
+                {
+                    <AccidentMap @key="draft" Id="draft" Selected="ChoosePoint" Disabled="FieldsDisabled" />
+                }
+                else if (IsNew)
+                {
+                    <p class="field-hint">پس از ذخیرهٔ پیش‌نویس، در صورت فعال بودن نشان می‌توانید نقطه را انتخاب کنید.</p>
+                }
+            }
+            @if (point != null)
+            {
+                <p class="field-hint">مختصات انتخابی <bdi dir="ltr">@point.Latitude, @point.Longitude</bdi></p>
+                @if (!readOnly)
+                {
+                    <button type="button" class="button button-secondary" disabled="@FieldsDisabled" @onclick="ClearPoint">حذف مختصات و حفظ نشانی</button>
+                }
             }
             @if (Has(CaseApi.FieldManualAddress))
             {
@@ -320,6 +336,12 @@ else
     private string occurredAt = string.Empty;
     private string loadedAccidentTime = string.Empty;
     private string manualAddress = string.Empty;
+    private AccidentPoint? point;
+    private void ClearPoint() => point = null;
+    private void ChoosePoint(SuggestedAddress choice)
+    {
+        if (!FieldsDisabled) (manualAddress, point) = (choice.Address, choice.Point);
+    }
     private string registrantMobile = string.Empty;
     private List<string> vehicles = [];
     private static readonly CultureInfo Persian = CultureInfo.GetCultureInfo("fa-IR");
@@ -346,7 +368,7 @@ else
     }
 
     private string FormFields() =>
-        JsonSerializer.Serialize(new { accidentKind, lossKind, occurredAt, manualAddress, registrantMobile, vehicles });
+        JsonSerializer.Serialize(new { accidentKind, lossKind, occurredAt, manualAddress, point, registrantMobile, vehicles });
 
     private async Task ConfirmNavigationAsync(LocationChangingContext context)
     {
@@ -390,6 +412,7 @@ else
         {
             eTag = null;
             accidentKind = lossKind = occurredAt = manualAddress = registrantMobile = string.Empty;
+            point = null;
             vehicles = [];
             savedFields = FormFields();
             loading = false;
@@ -423,6 +446,7 @@ else
         accidentKind = item.AccidentKind ?? string.Empty;
         lossKind = item.LossKind ?? string.Empty;
         manualAddress = item.ManualAddress ?? string.Empty;
+        point = item.Point;
         registrantMobile = item.RegistrantMobile ?? string.Empty;
         vehicles = [.. (item.Vehicles ?? []).Select(x => x.VehicleModel)];
         occurredAt = item.AccidentOccurredAt is { } moment
@@ -484,7 +508,7 @@ else
             moment,
             manualAddress.Length > 0 ? manualAddress : null,
             PersianDigits.ToAscii(registrantMobile.Trim()) is { Length: > 0 } mobile ? mobile : null,
-            [.. vehicles.Select(x => new VehicleFact(x.Trim()))]);
+            [.. vehicles.Select(x => new VehicleFact(x.Trim()))], point);
 
         busy = true;
         CaseResult<CaseItem> result;

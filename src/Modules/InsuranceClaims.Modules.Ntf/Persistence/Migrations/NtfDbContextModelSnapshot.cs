@@ -53,10 +53,21 @@ namespace InsuranceClaims.Modules.Ntf.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("SmsState")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<DateTimeOffset?>("SmsUpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("NotificationId");
+
+                    b.HasIndex("SmsState", "CreatedAt")
+                        .HasFilter("[SmsState] IS NOT NULL");
 
                     b.HasIndex("OwnerTenantId", "EventId", "AccountId", "MembershipId")
                         .IsUnique()
@@ -75,6 +86,10 @@ namespace InsuranceClaims.Modules.Ntf.Persistence.Migrations
                             t.HasCheckConstraint("CK_Ntf_InAppNotification_ReadAt", "[ReadAt] >= [CreatedAt]");
 
                             t.HasCheckConstraint("CK_Ntf_InAppNotification_ReadAt_Utc", "DATEPART(tzoffset, [ReadAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Ntf_InAppNotification_Sms", "[SmsState] IN ('Pending','Unknown','Accepted','Delivered','Failed','Suppressed')");
+
+                            t.HasCheckConstraint("CK_Ntf_InAppNotification_SmsUpdatedAt_Utc", "DATEPART(tzoffset, [SmsUpdatedAt]) = 0");
                         });
                 });
 #pragma warning restore 612, 618

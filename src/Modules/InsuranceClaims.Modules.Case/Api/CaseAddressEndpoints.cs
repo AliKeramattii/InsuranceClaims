@@ -16,6 +16,14 @@ internal static partial class CaseEndpoints
             .RequireRateLimiting("case-address-lookup");
         addresses.MapPost("search", SearchCaseAddressAsync).WithName("SearchCaseAddress");
         addresses.MapPost("reverse", ReverseCaseAddressAsync).WithName("ReverseCaseAddress");
+        addresses.MapPost("map", async (Guid caseId, HttpContext http, ICaseDirectory cases,
+            ICaseAddressLookup lookup, ICurrentTenant tenant, IDisclosureAudit audit, CancellationToken token) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            if (await AuthorizeAddressLookupAsync(caseId, cases, tenant, audit, token) is { } refusal) return refusal;
+            return await lookup.FrameAsync(token) is Uri frame ? Results.Ok(new { frame })
+                : (IResult)AddressFailure(AddressLookupOutcome.NotConfigured);
+        }).WithName("OpenCaseMap");
     }
 
     private static async Task<IResult> SearchCaseAddressAsync(Guid caseId, CaseAddressSearchInput input, HttpContext http,

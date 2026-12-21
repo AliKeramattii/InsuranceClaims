@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Ntf.Notifications;
 
-internal sealed class InAppNotificationConsumer(IEnumerable<IInAppNotificationPolicy> policies)
+internal sealed class InAppNotificationConsumer(IEnumerable<IInAppNotificationPolicy> policies, ISmsGateway sms)
     : IInAppNotificationConsumer
 {
     private readonly Dictionary<string, IInAppNotificationPolicy> mappings =
@@ -54,6 +54,7 @@ internal sealed class InAppNotificationConsumer(IEnumerable<IInAppNotificationPo
                 EventType = message.EventType,
                 SourceId = message.SourceId,
                 CreatedAt = message.CreatedAt,
+                SmsState = sms.IsConfigured && SmsDispatch.Source(message.EventType) != null ? "Pending" : null,
             });
         }
 

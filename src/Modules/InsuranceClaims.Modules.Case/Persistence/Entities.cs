@@ -20,6 +20,8 @@ internal sealed class CaseRecord
     public string? LossKind { get; set; }
     public DateTimeOffset? AccidentOccurredAt { get; set; }
     public string? ManualAddress { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
 
     /// <summary>Mobile number of the person registering, 11 ASCII digits starting 09. Personal data; never logged.</summary>
     public string? RegistrantMobile { get; set; }

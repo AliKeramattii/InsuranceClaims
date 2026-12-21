@@ -114,10 +114,14 @@ else if (!codeRequired)
 
         <div class="field">
             <label for="captcha" class="signin-required">@UiText.Captcha</label>
+            <CaptchaWidget Action="signin" Value="@captcha" ValueChanged="@(value => captcha = value)" Activated="@(active => widget = active)" />
+            @if (!widget)
+            {
             <input id="captcha" class="input" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"
                    placeholder="@UiText.SignInCaptchaPlaceholder" readonly="@busy"
                    maxlength="4096" required @ref="captchaInput" @bind="captcha" @bind:event="oninput"
                    aria-invalid="@Invalid(CaptchaMissing)" aria-describedby="@(CaptchaMissing ? "captcha-error" : null)" />
+            }
             @if (CaptchaMissing)
             {
                 <p id="captcha-error" class="field-error">@UiText.CaptchaRequired</p>
@@ -211,6 +215,7 @@ else
     private string login = string.Empty;
     private string password = string.Empty;
     private string captcha = string.Empty;
+    private bool widget;
     private string code = string.Empty;
     private Guid? membershipId;
     private IReadOnlyList<MembershipChoice>? memberships;
@@ -328,7 +333,7 @@ else
             hint = UiText.RequiredFields;
             focusNext = LoginMissing ? () => loginInput
                 : PasswordMissing ? () => passwordInput
-                : CaptchaMissing ? () => captchaInput
+                : CaptchaMissing ? widget ? null : () => captchaInput
                 : () => membershipGroup;
             return;
         }
@@ -354,6 +359,7 @@ else
                     focusNext = () => codeInput;
                     break;
                 case SignInStep.MembershipRequired:
+                    if (widget) captcha = string.Empty;
                     membershipId = null;
                     memberships = result.Memberships;
                     focusNext = () => membershipGroup;

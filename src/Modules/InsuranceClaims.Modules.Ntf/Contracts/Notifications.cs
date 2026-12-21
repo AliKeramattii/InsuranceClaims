@@ -15,6 +15,10 @@ public interface ISmsGateway
 /// <summary>A class rather than a record, so that formatting it cannot print the number or the text.</summary>
 public sealed class SmsMessage(string mobile, string text)
 {
+    public const string GenericNotice = "اعلان تازه‌ای دارید. لطفاً به سامانه مراجعه کنید.";
+    public Guid? DeliveryId { get; internal init; }
+    public string? Receipt { get; set; }
+
     /// <summary>11 ASCII digits starting 09.</summary>
     public string Mobile => mobile;
 
@@ -61,5 +65,7 @@ public interface INotificationSender
 
 public interface IOptionalNotificationPolicy
 {
+    Task<bool> AllowEventAsync(Guid organizationId, DateTimeOffset createdAt, CancellationToken token) =>
+        Task.FromResult(false);
     Task<bool> IsSmsEnabledAsync(Guid organizationId, CancellationToken token);
 }

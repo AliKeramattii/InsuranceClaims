@@ -5,11 +5,15 @@
     <ProblemAlert Error="error" />
     @if (expires is null)
     {
+        <CaptchaWidget Action="fresh" Value="@captcha" ValueChanged="@(value => captcha = value)" Activated="@(active => widget = active)" />
+        @if (!widget)
+        {
         <label class="field">
             <span>پاسخ بررسی امنیتی برای احراز دوباره</span>
             <input class="input" type="text" dir="ltr" maxlength="4096" autocomplete="off" @bind="captcha"
                    @bind:event="oninput" readonly="@(busy || Disabled)" />
         </label>
+        }
         <button type="button" class="button button-secondary" disabled="@(busy || Disabled || string.IsNullOrWhiteSpace(captcha))"
                 @onclick="RequestAsync">دریافت کد اقدام</button>
     }
@@ -39,6 +43,7 @@
 
     private readonly CancellationTokenSource lifetime = new();
     private string captcha = "";
+    private bool widget;
     private string code = "";
     private DateTimeOffset? expires;
     private bool busy;

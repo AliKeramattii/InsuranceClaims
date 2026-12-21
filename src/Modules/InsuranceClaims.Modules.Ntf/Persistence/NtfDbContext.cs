@@ -20,6 +20,8 @@ internal sealed class InAppNotification
     public Guid SourceId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? ReadAt { get; set; }
+    public string? SmsState { get; set; }
+    public DateTimeOffset? SmsUpdatedAt { get; set; }
 }
 
 internal sealed class NtfDbContext(
@@ -62,6 +64,10 @@ internal sealed class NtfDbContext(
     {
         var notification = modelBuilder.Entity<InAppNotification>();
         notification.HasKey(x => x.NotificationId);
+        notification.Property(x => x.SmsState).IsCode(16);
+        notification.HasIndex(x => new { x.SmsState, x.CreatedAt }).HasFilter("[SmsState] IS NOT NULL");
+        notification.ToTable(t => t.HasCheckConstraint("CK_Ntf_InAppNotification_Sms",
+            "[SmsState] IN ('Pending','Unknown','Accepted','Delivered','Failed','Suppressed')"));
         notification.Property(x => x.EventType).IsCode(128).UseCollation("Latin1_General_100_BIN2");
         notification.HasIndex(x => new { x.OwnerTenantId, x.EventId, x.AccountId, x.MembershipId })
             .IsUnique().HasFilter(null).HasDatabaseName("UX_Ntf_Notification_EventRecipient");

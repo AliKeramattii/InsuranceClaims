@@ -1,0 +1,51 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div @ref="container"></div>
+@if (failed)
+{
+    <p role="alert" class="field-hint">بررسی امنیتی در دسترس نیست. پس از برقراری سرویس دوباره تلاش کنید.</p>
+}
+
+@code {
+    [Parameter] public string Action { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback<bool> Activated { get; set; }
+    private ElementReference container;
+    private DotNetObjectReference<CaptchaWidget>? reference;
+    private IJSObjectReference? module;
+    private bool failed, completed;
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first && (!completed || Value.Length != 0)) return;
+        completed = false;
+        reference ??= DotNetObjectReference.Create(this);
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./provider-frames.js");
+        if (module != null && await module.InvokeAsync<bool>("captcha", container, Action, reference))
+            await Activated.InvokeAsync(true);
+    }
+
+    [JSInvokable]
+    public async Task Receive(string token)
+    {
+        completed = true;
+        failed = false;
+        await ValueChanged.InvokeAsync(token);
+    }
+
+    [JSInvokable]
+    public void Unavailable() { failed = true; StateHasChanged(); }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module != null)
+        {
+            await module.InvokeVoidAsync("detach", container);
+            await module.DisposeAsync();
+        }
+        reference?.Dispose();
+    }
+}

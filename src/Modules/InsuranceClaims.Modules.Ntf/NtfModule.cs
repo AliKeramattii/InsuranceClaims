@@ -28,6 +28,8 @@ public static class NtfModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<NotificationInbox>();
         services.AddScoped<IInAppNotificationConsumer, InAppNotificationConsumer>();
+        services.AddScoped<SmsDispatch>();
+        services.AddHostedService<SmsWorker>();
         return services;
     }
 

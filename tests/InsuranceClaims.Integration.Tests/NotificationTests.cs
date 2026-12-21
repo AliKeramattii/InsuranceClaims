@@ -75,7 +75,7 @@ public sealed class NotificationTests
         INotificationSender sender = provider.CreateScope().ServiceProvider.GetRequiredService<INotificationSender>();
 
         NotificationResult result = await sender.SendSmsAsync(
-            Mobile, NotificationTemplates.CaseRegistered, ["123"], Cancel);
+            Mobile, NotificationTemplates.DocumentsRequested, ["123"], Cancel);
 
         Assert.Equal(NotificationOutcome.NotConfigured, result.Outcome);
         Assert.False(result.Succeeded);
@@ -89,12 +89,13 @@ public sealed class NotificationTests
         INotificationSender sender = provider.CreateScope().ServiceProvider.GetRequiredService<INotificationSender>();
 
         NotificationResult result = await sender.SendSmsAsync(
-            Mobile, NotificationTemplates.CaseRegistered, ["۱۲۳"], Cancel, Organization);
+            Mobile, NotificationTemplates.DocumentsRequested, ["۱۲۳"], Cancel, Organization);
 
         Assert.True(result.Succeeded);
         (string mobile, string text) = Assert.Single(gateway.Sent);
         Assert.Equal(Mobile, mobile);
-        Assert.Equal("پرونده شما ثبت شد. کد پیگیری: ۱۲۳", text);
+        Assert.Equal(SmsMessage.GenericNotice, text);
+        Assert.DoesNotContain("۱۲۳", text);
     }
 
     [Theory]
@@ -137,7 +138,7 @@ public sealed class NotificationTests
         INotificationSender sender = provider.CreateScope().ServiceProvider.GetRequiredService<INotificationSender>();
 
         NotificationResult result = await sender.SendSmsAsync(
-            Mobile, NotificationTemplates.CaseRegistered, ["777"], Cancel, Organization);
+            Mobile, NotificationTemplates.DocumentsRequested, ["777"], Cancel, Organization);
 
         Assert.Equal(NotificationOutcome.Failed, result.Outcome);
         string logged = string.Join('\n', log.Lines);
@@ -154,7 +155,7 @@ public sealed class NotificationTests
         using var scope = provider.CreateScope();
         INotificationSender sender = scope.ServiceProvider.GetRequiredService<INotificationSender>();
 
-        var result = await sender.SendSmsAsync(Mobile, NotificationTemplates.CaseRegistered, ["123"], Cancel, Organization);
+        var result = await sender.SendSmsAsync(Mobile, NotificationTemplates.DocumentsRequested, ["123"], Cancel, Organization);
 
         Assert.Equal(NotificationOutcome.NotConfigured, result.Outcome);
         Assert.Empty(gateway.Sent);

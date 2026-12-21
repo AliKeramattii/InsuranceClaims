@@ -131,6 +131,10 @@ internal sealed class CaseDbContext(DbContextOptions<CaseDbContext> options, ICu
             record.Property(x => x.AccidentKind).IsCode(64);
             record.Property(x => x.LossKind).IsCode();
             record.Property(x => x.ManualAddress).HasMaxLength(1000);
+            record.Property(x => x.Latitude).HasPrecision(9, 6);
+            record.Property(x => x.Longitude).HasPrecision(9, 6);
+            record.ToTable(t => t.HasCheckConstraint("CK_Case_CaseRecord_Point",
+                "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL AND [Latitude] BETWEEN -90 AND 90 AND [Longitude] BETWEEN -180 AND 180)"));
             record.Property(x => x.RegistrantMobile).HasMaxLength(11).IsUnicode(false);
             record.Property(x => x.RowVersion).IsRowVersion();
             record.HasIndex(x => new { x.OwnerTenantId, x.State, x.CreatedAt });

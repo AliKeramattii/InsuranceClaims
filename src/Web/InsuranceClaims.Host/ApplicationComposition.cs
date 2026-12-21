@@ -30,8 +30,9 @@ namespace InsuranceClaims.Host;
 /// <summary>The backend services and API pipeline, used by the host and by the integration tests.</summary>
 internal static class ApplicationComposition
 {
-    internal static IServiceCollection AddInsuranceClaimsModules(this IServiceCollection services)
+    internal static IServiceCollection AddInsuranceClaimsModules(this IServiceCollection services, IConfiguration? configuration = null)
     {
+        if (configuration != null) Providers.ProviderSetup.Add(services, configuration);
         services
             .AddIamModule()
             .AddOrgModule()
@@ -133,6 +134,9 @@ internal static class ApplicationComposition
         app.MapHealthChecks("/health/ready")
             .WithMetadata(new HttpMethodMetadata([HttpMethods.Get])).WithName("CheckReadiness").AllowAnonymous();
         app.MapSetupEndpoints();
+        app.MapGet("/api/platform/providers", Providers.ProviderStatus.ReadAsync)
+            .RequireAuthorization(PlatformOrganizationAccess.Policy).WithMetadata(new RequiresSessionMetadata())
+            .WithName("GetPlatformProviders");
         app.MapIamEndpoints();
         app.MapOrgEndpoints();
         app.MapCaseEndpoints();

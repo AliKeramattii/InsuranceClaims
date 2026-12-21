@@ -61,13 +61,16 @@ public static class IamModule
         services.AddSingleton<Passwords>();
         services.AddSingleton<OtpCodes>();
         services.AddSingleton<PhoneProtector>();
+        services.AddScoped<IVerifiedNotificationPhone, VerifiedNotificationPhone>();
         services.AddScoped<IStaffEnrollment, StaffEnrollment>();
         services.AddScoped<IStaffPasswordReset, StaffPasswordReset>();
         services.AddScoped<IStaffAccountDirectory, StaffAccountDirectory>();
         services.AddScoped<IPersonalAudience, PersonalAudience>();
         services.AddScoped<IPlatformStaffAccountDirectory, StaffAccountDirectory>();
         services.TryAddSingleton(_ => new DevConsole(Console.Out));
-        services.TryAddSingleton<IOtpDelivery>(provider => DevProviders.ChooseOtpDelivery(
+        services.TryAddSingleton<IOtpDelivery>(provider => provider.GetService<IOtpTransport>() is { } transport
+            ? new ProtectedDelivery(provider.GetRequiredService<PhoneProtector>(), transport, provider.GetRequiredService<TimeProvider>())
+            : DevProviders.ChooseOtpDelivery(
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IHostEnvironment>(),
             provider.GetRequiredService<DevConsole>()));

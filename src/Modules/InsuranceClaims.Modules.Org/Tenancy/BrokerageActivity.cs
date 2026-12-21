@@ -7,6 +7,12 @@ namespace InsuranceClaims.Modules.Org.Tenancy;
 
 internal sealed class BrokerageActivity(OrgDbContext database) : IBrokerageActivity
 {
+    public Task<Guid?> ActiveOrganizationAsync(Guid tenantId, CancellationToken token) =>
+        (from tenant in database.BrokerageTenants
+         join owner in database.Organizations on tenant.OrganizationId equals owner.OrganizationId
+         where tenant.TenantId == tenantId && owner.AccessState == "Active"
+         select (Guid?)owner.OrganizationId).SingleOrDefaultAsync(token);
+
     public Task<bool> IsActiveAsync(Guid tenantId, CancellationToken token) =>
         IsActiveAsync(database, database.Organizations, tenantId, token);
 

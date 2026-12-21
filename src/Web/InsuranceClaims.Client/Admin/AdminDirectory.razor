@@ -155,6 +155,12 @@ else if (result is { } response && response.Value.ValueKind == JsonValueKind.Obj
     private static string Translate(string? value) => FeatureScreens.Label(value) ?? (value switch
     {
         "Brokerage" => "کارگزاری",
+        "OtpDelivery" => "رمز یک‌بارمصرف",
+        "Captcha" => "بررسی امنیتی",
+        "PrivateStorage" => "ذخیره‌سازی خصوصی",
+        "Scanner" => "پویش بدافزار",
+        "Outbox" => "پردازش صف اعلان",
+        "ReportAuthority" => "مرجع مجوز گزارش",
         "InsuranceCompany" => "شرکت بیمه",
         "Active" => "فعال",
         "Inactive" or "Deactivated" => "غیرفعال",

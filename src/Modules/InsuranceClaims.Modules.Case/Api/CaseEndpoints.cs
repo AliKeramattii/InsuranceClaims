@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Case.Persistence;
+using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -132,6 +133,7 @@ internal static partial class CaseEndpoints
         return Results.Ok(new CaseListResponse([.. records.Select(x => ToResponse(x, byCase[x.CaseId]) with
         {
             ReviewReadiness = ready.Contains(x.CaseId) ? Ready : NotConfirmed,
+            Point = null,
             DuplicateOfCaseId = originals.TryGetValue(x.CaseId, out Guid original) ? original : null,
         })], nextOffset));
     }
@@ -313,6 +315,7 @@ internal static partial class CaseEndpoints
         }
 
         Dictionary<string, string[]> errors = Validate(request);
+        if (request.Point != null) errors["point"] = ["Select a point after saving the draft."];
         if (!IsWellFormedKey(key))
         {
             errors[IdempotencyKeyHeader] = ["Must be 8 to 128 ASCII letters, digits, hyphens or underscores."];
@@ -473,6 +476,11 @@ internal static partial class CaseEndpoints
             return new ApiProblem(StatusCodes.Status409Conflict,
                 correctingRegistration ? "case_not_open" : "case_not_draft");
         }
+
+        if (request.Point is { } point && (point.Latitude != record.Latitude || point.Longitude != record.Longitude)
+            && (correctingRegistration || await http.RequestServices.GetRequiredService<ICaseAddressLookup>()
+                .FrameAsync(cancellationToken) == null))
+            return new ApiProblem(503, "address_lookup_not_configured");
 
         // Review confirmation also changes the case rowversion, so a concurrent confirmation makes this write stale.
         if (correctingRegistration && await database.CaseReviews.AnyAsync(x => x.CaseId == caseId, cancellationToken))
@@ -664,7 +672,7 @@ internal static partial class CaseEndpoints
             errors["accidentOccurredAt"] = ["Must not be in the future."];
         }
 
-        if (string.IsNullOrWhiteSpace(record.ManualAddress))
+        if (string.IsNullOrWhiteSpace(record.ManualAddress) && (record.Latitude == null || record.Longitude == null))
         {
             errors["manualAddress"] = ["Required to register."];
         }
@@ -745,6 +753,8 @@ internal static partial class CaseEndpoints
         record.LossKind,
         record.AccidentOccurredAt,
         record.ManualAddress,
+        record.Latitude,
+        record.Longitude,
         record.RegistrantMobile,
         Vehicles = vehicles.OrderBy(x => x.Position).Select(x => x.VehicleModel),
     });
@@ -755,6 +765,8 @@ internal static partial class CaseEndpoints
         record.LossKind = request.LossKind;
         record.AccidentOccurredAt = request.AccidentOccurredAt?.ToUniversalTime();
         record.ManualAddress = request.ManualAddress;
+        record.Latitude = request.Point?.Latitude;
+        record.Longitude = request.Point?.Longitude;
         record.RegistrantMobile = request.RegistrantMobile;
     }
 
@@ -787,7 +799,10 @@ internal static partial class CaseEndpoints
             errors["lossKind"] = ["Must be Financial, Bodily or Both."];
         }
 
-        if (request.ManualAddress is { Length: > 1000 })
+        if (request.Point is { } point && (!point.IsValid() || decimal.Round(point.Latitude, 6) != point.Latitude
+            || decimal.Round(point.Longitude, 6) != point.Longitude))
+            errors["point"] = ["Provide valid coordinates with up to six decimal places."];
+        if (request.ManualAddress is { Length: > 1000 } || request.ManualAddress?.Any(c => char.IsControl(c) && c is not ('\r' or '\n')) == true)
         {
             errors["manualAddress"] = ["Must be at most 1000 characters."];
         }
@@ -844,7 +859,8 @@ internal static partial class CaseEndpoints
         record.AccidentOccurredAt,
         record.ManualAddress,
         record.RegistrantMobile,
-        [.. vehicles.OrderBy(x => x.Position).Select(x => new VehicleResponse(x.VehicleModel))]);
+        [.. vehicles.OrderBy(x => x.Position).Select(x => new VehicleResponse(x.VehicleModel))],
+        Point: record.Latitude is decimal lat && record.Longitude is decimal lng ? new(lat, lng) : null);
 }
 
 internal sealed record StateCount(string State, int Count);
@@ -886,7 +902,8 @@ internal sealed record CaseResponse(
     string? RegistrantMobile,
     IReadOnlyList<VehicleResponse> Vehicles,
     string ReviewReadiness = "NotConfirmed",
-    Guid? DuplicateOfCaseId = null);
+    Guid? DuplicateOfCaseId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaseMapPoint? Point = null);
 
 internal sealed record CaseListResponse(
     IReadOnlyList<CaseResponse> Items,
@@ -906,4 +923,4 @@ internal sealed record AccidentFactsRequest(
     DateTimeOffset? AccidentOccurredAt,
     string? ManualAddress,
     string? RegistrantMobile = null,
-    IReadOnlyList<VehicleRequest>? Vehicles = null);
+    IReadOnlyList<VehicleRequest>? Vehicles = null, CaseMapPoint? Point = null);

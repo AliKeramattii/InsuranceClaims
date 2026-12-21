@@ -26,6 +26,8 @@ public sealed class OptionalFeatureTests
         using var browser = host.Anonymous();
         using var response = await browser.GetAsync($"/api/platform/feature-flags/{Guid.Empty}", token);
         await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "authentication_required");
+        using var status = await browser.GetAsync("/api/platform/providers", token);
+        await AssertProblemAsync(status, HttpStatusCode.Unauthorized, "authentication_required");
     }
 
     [Theory]

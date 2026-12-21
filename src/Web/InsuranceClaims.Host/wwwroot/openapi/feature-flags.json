@@ -6,6 +6,22 @@
     "description": "Closed V1 optional registry. All entries default off. Only a current shared-host Platform Super Admin MFA session may read or change settings. The empty organization ID selects the platform default. An explicit brokerage setting takes precedence over the default. Runtime readiness and protected-operation authorization are independently enforced. Re-enabling a feature does not dispatch or replay past work."
   },
   "paths": {
+    "/api/platform/providers": {
+      "get": {
+        "operationId": "GetPlatformProviders",
+        "description": "Platform MFA only. Audited configuration inventory without addresses, credentials or connectivity claims.",
+        "parameters": [],
+        "responses": {
+          "200": {"description":"Configuration snapshot","content":{"application/json":{"schema":{"type":"object","required":["items"],"properties":{
+            "items":{"type":"array","items":{"type":"object","required":["service","configured","development"],"properties":{
+              "service":{"type":"string"},"configured":{"type":"boolean"},"development":{"type":"boolean"}
+            }}}
+          }}}}},
+          "401":{"$ref":"#/components/responses/Problem"},"403":{"$ref":"#/components/responses/Problem"},
+          "default":{"$ref":"#/components/responses/Problem"}
+        }
+      }
+    },
     "/api/platform/feature-flags/{organizationId}": {
       "get": {
         "operationId": "ListPlatformFeatureFlags",

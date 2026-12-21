@@ -9,7 +9,7 @@ if (OperatorCommands.IsCommand(args))
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddInsuranceClaimsUi();
-builder.Services.AddInsuranceClaimsModules();
+builder.Services.AddInsuranceClaimsModules(builder.Configuration);
 
 var app = builder.Build();
 app.UseInsuranceClaimsApi();

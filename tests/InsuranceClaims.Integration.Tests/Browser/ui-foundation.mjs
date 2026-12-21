@@ -24,10 +24,12 @@ try {
         page.on('response', response => {
             const url = new URL(response.url());
             const anonymousSession = response.status() === 401 && url.pathname.endsWith('/api/auth/session');
+            const expectedDisabledMap = response.status() === 503 && response.request().method() === 'POST'
+                && url.pathname === mount + '/api/cases/aecdee1a-58ef-4139-99ad-03697b97a1cd/location/map';
             const unavailableWorkspaceNav = response.status() === 403 && url.search === '?limit=1'
                 && ['/api/assignments/mine', '/api/insurer/claim-referrals'].some(path => url.pathname === mount + path);
             if (!url.pathname.startsWith(mount + '/') || ![shared.origin, dedicated.origin].includes(url.origin)
-                || (response.status() >= 400 && !anonymousSession && !unavailableWorkspaceNav)) {
+                || (response.status() >= 400 && !anonymousSession && !unavailableWorkspaceNav && !expectedDisabledMap)) {
                 failures.push(`${response.status()} ${url}`);
             }
         });
@@ -98,6 +100,7 @@ async function verifyPlatformPresentation(page, width, height) {
         .map(feature => ({ feature, configured: false, effective: false, ready: false, revision: 0 }));
     const answers = [
         ['/api/auth/session', { authLevel: 'Mfa', organizationName: null, brand: null }],
+        ['/api/platform/providers', { items: [{ service: 'PrivateStorage', configured: false, development: false }] }],
         ['/api/cases?limit=1', { items: [] }],
         ['/api/members?pageSize=1', { items: [] }],
         ['/api/notifications/unread-count', { unreadCount: 0 }],
@@ -130,6 +133,10 @@ async function verifyPlatformPresentation(page, width, height) {
     await page.getByRole('button', { name: 'ثبت تنظیم قابلیت' }).click();
     await page.locator('option[value="off"]').waitFor({ state: 'attached' });
     assert.equal(await page.locator('option[value="on"]').count(), 0);
+    await page.goto(root + '/platform/providers');
+    await page.getByText('ذخیره‌سازی خصوصی', { exact: true }).waitFor();
+    assert.equal(await page.locator('.admin-table tbody tr').count(), 1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 }
 
 async function verifyCasePresentation(page, width, height) {
@@ -159,7 +166,7 @@ async function verifyCasePresentation(page, width, height) {
     const next = new Map([
         ['/api/cases/registration-options', {"accidentKinds":["TwoVehicle","SingleVehicle","Pedestrian","FixedObject","ThirdPartyProperty"],"lossKinds":["Financial","Bodily","Both"]}],
         [casePath, item],
-        ['/api/cases/' + otherId, { ...item, caseId: otherId, accidentKind: 'SingleVehicle' }],
+        ['/api/cases/' + otherId, { ...item, state: 'Draft', caseId: otherId, accidentKind: 'SingleVehicle' }],
         [casePath + '/parties', { parties: [] }],
         [casePath + '/insurance-policies', { policies: [{ side: 'InjuredParty', coverage: 'ThirdParty', insurerName: 'بیمه‌گر آزمایشی' }] }],
         [casePath + '/review', { caseId, reviewReadiness: 'NotConfirmed',
@@ -179,6 +186,11 @@ async function verifyCasePresentation(page, width, height) {
     await page.route(url => url.href.startsWith(root + '/api/cases/'), route => {
         const method = route.request().method();
         const path = route.request().url().slice(root.length);
+        if (path === '/api/cases/' + otherId + '/location/map') {
+            assert.equal(method, 'POST');
+            assert.equal(route.request().headers()['x-csrf-token'], 'browser-fixture-csrf');
+            return route.fulfill({ status: 503, json: { code: 'address_lookup_not_configured' } });
+        }
         if (path === casePath + '/attachments' && method === 'POST') {
             assert.equal(route.request().headers()['x-csrf-token'], 'browser-fixture-csrf');
             assert.equal(route.request().headers()['content-type'], 'image/png');
@@ -222,6 +234,15 @@ async function verifyCasePresentation(page, width, height) {
     await page.locator('#case-form').waitFor();
     assert.equal(await page.locator('#manual-address').isEnabled(), true);
     await capture('register');
+
+    await page.goto(root + '/cases/' + otherId);
+    await page.locator('#manual-address').fill('نشانی دستی آزمایشی');
+    await page.getByRole('button', { name: 'انتخاب محل روی نقشهٔ نشان' }).click();
+    await page.getByText('نقشه در دسترس نیست. نشانی را دستی وارد کنید.').waitFor();
+    assert.equal(await page.locator('#manual-address').inputValue(), 'نشانی دستی آزمایشی');
+    assert.equal(await page.locator('iframe').count(), 0);
+    await capture('manual-fallback');
+    await page.locator('#manual-address').fill(item.manualAddress);
 
     await page.goto(root + '/cases/' + caseId);
     await page.locator('#case-tab-documents').click();

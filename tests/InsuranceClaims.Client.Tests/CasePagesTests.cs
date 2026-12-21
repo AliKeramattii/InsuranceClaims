@@ -403,6 +403,24 @@ public sealed class CasePagesTests : ClientTestContext
     }
 
     [Fact]
+    public void UnavailableMapKeepsTheManualDraftIntact()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(CasePath + "/location/map", HttpStatusCode.ServiceUnavailable, """{"code":"address_lookup_not_configured"}""");
+        var page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#manual-address").Input("نشانی ساختگی");
+        page.FindAll("button").Single(b => b.TextContent.Contains("روی نقشهٔ نشان")).Click();
+        page.WaitForAssertion(() => Assert.Contains("نقشه در دسترس نیست", page.Markup));
+        Server.Answer(FactsPath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
+        page.Find("#case-form").Submit();
+        var put = Assert.Single(Server.Requests, x => x.Method == HttpMethod.Put);
+        using var body = JsonDocument.Parse(put.Body);
+        Assert.Equal("نشانی ساختگی", body.RootElement.GetProperty("manualAddress").GetString());
+        Assert.False(body.RootElement.TryGetProperty("point", out _));
+        Assert.Empty(page.FindAll("iframe"));
+    }
+
+    [Fact]
     public void ASuccessfulUpload_ReplacesTheFileInput()
     {
         using JsonDocument attachments = JsonDocument.Parse(OneFile);

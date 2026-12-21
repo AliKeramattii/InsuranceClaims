@@ -41,7 +41,7 @@ internal static class OperatorCommands
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args[1..]);
         // The commands report on the console themselves; no log provider receives anything.
         builder.Logging.ClearProviders();
-        builder.Services.AddInsuranceClaimsModules();
+        builder.Services.AddInsuranceClaimsModules(builder.Configuration);
         if (args[0] == ScriptVerb)
         {
             builder.Configuration[$"ConnectionStrings:{ModulePersistence.ConnectionStringName}"] = ModulePersistence.DesignTimeConnectionString;

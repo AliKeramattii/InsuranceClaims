@@ -32,4 +32,16 @@ public interface ICaptchaVerifier
     bool IsConfigured { get; }
 
     Task<bool> VerifyAsync(string response, CancellationToken cancellationToken);
+
+    Task<bool> VerifyAsync(string response, string action, CancellationToken token) => VerifyAsync(response, token);
+}
+
+public interface IOtpTransport
+{
+    Task SubmitAsync(string destination, string code, DateTimeOffset expires, CancellationToken token);
+}
+
+public interface IVerifiedNotificationPhone
+{
+    Task<string?> CurrentAsync(Guid accountId, CancellationToken token);
 }
