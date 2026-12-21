@@ -93,8 +93,11 @@
                     @foreach (AttachmentItem item in items)
                     {
                         <tr role="row" @key="item.AttachmentId">
-                            <td role="cell"><bdi>@(item.FileName ?? UiText.ValueUnset)</bdi></td>
-                            <td role="cell" data-label="@UiText.DocsColSize">@SizeOf(item.SizeBytes)</td>
+                            <td role="cell">
+                                <Icon Name="@(item.MediaType is "image/jpeg" or "image/png" ? IconName.Photograph : IconName.Document)" />
+                                <bdi>@(item.FileName ?? UiText.ValueUnset)</bdi>
+                            </td>
+                            <td role="cell" data-label="@UiText.DocsColSize"><bdi dir="ltr">@SizeOf(item.SizeBytes)</bdi></td>
                             <td role="cell" data-label="@UiText.DocsColState"><StatusBadge Text="@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)"
                                              Tone="@(item.State == "Available" ? "success" : "warning")" /></td>
                             <td role="cell" class="case-document-actions">

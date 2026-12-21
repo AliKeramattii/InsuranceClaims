@@ -57,9 +57,13 @@
             }
         </fieldset>
     </div>
-    <p class="field-hint">ناحیه‌های انتخابی را می‌توانید به شرح گزارش اضافه کنید.</p>
-    <button type="button" class="button button-secondary" disabled="@(selected.Count == 0 || Disabled)"
-            @onclick="AddAsync">افزودن ناحیه‌ها به شرح</button>
+    <p class="field-hint">ناحیه‌های انتخابی را به شرح گزارش یا یک قلم آسیب برای همین خودرو اضافه کنید. تغییر انتخاب، اقلام قبلی را تغییر نمی‌دهد.</p>
+    <div class="toolbar">
+        <button type="button" class="button button-secondary" disabled="@(selected.Count == 0 || Disabled)"
+                @onclick="AddAsync">افزودن ناحیه‌ها به شرح</button>
+        <button id="damage-from-zones" type="button" class="button" disabled="@(selected.Count == 0 || Disabled)"
+                @onclick="() => AddToItems.InvokeAsync(ZoneNames)">ساخت قلم از ناحیه‌های انتخابی</button>
+    </div>
 </section>
 @code {
     private static readonly (string Key, string Label)[] Zones =
@@ -69,6 +73,9 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? VehicleLabel { get; set; }
     [Parameter] public EventCallback<string> AddToNotes { get; set; }
+    [Parameter, EditorRequired] public EventCallback<string> AddToItems { get; set; }
+
+    private string ZoneNames => string.Join("، ", Zones.Where(x => selected.Contains(x.Key)).Select(x => x.Label));
 
     private string Pressed(string key) => selected.Contains(key) ? "true" : "false";
 
@@ -78,5 +85,5 @@
     }
 
     private Task AddAsync() =>
-        AddToNotes.InvokeAsync($"ناحیه‌های آسیب {VehicleLabel ?? "خودرو"}: {string.Join("، ", Zones.Where(x => selected.Contains(x.Key)).Select(x => x.Label))}");
+        AddToNotes.InvokeAsync($"ناحیه‌های آسیب {VehicleLabel ?? "خودرو"}: {ZoneNames}");
 }

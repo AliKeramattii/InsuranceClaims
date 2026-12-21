@@ -28,7 +28,7 @@
             {
                 <p role="status">صف یا گزارشی برای این نشست در دسترس نیست.</p>
             }
-            <div class="portal-grid">
+            <div class="portal-grid metrics">
                 @foreach (var (definition, data) in allowed)
                 {
                     <a class="portal-card metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">

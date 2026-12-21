@@ -41,12 +41,24 @@
     padding: var(--space-4);
 }
 .portal .field, .portal input, .portal select, .portal button { min-inline-size: 0; max-inline-size: 100%; white-space: normal; }
-.portal .button[aria-pressed=false] { background: var(--color-surface); color: var(--color-text); border-color: var(--color-divider); }
+.portal .button[aria-pressed=false] { background: var(--color-surface); color: var(--color-text); border-color: var(--color-control-border); }
 .portal .button[aria-pressed=true], .metric { box-shadow: inset 0 calc(-1 * var(--space-1)) var(--brand-accent); }
-.metric { height: 100%; text-decoration: none; color: var(--color-text); }
-.metric strong { font-size: 2rem; }
+.metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    align-items: stretch;
+}
+.metric {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    text-decoration: none;
+    color: var(--color-text);
+}
+.metric strong { font-size: var(--font-title); line-height: var(--leading-tight); }
+.metric small { font-size: var(--font-small); color: var(--color-text-muted); }
 .metric:hover { border-color: var(--color-link); }
-.metric span:last-child { color: var(--color-link); }
+.metric span:last-child { color: var(--color-link); margin-block-start: auto; }
+.metric:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
 .portal-card[data-unread=yes], .portal-note, .portal-history { border-inline-start: var(--space-1) solid var(--brand-accent); }
 .portal-history, .portal-note { padding-inline-start: var(--space-4); }
 .portal-history li { justify-items: start; }

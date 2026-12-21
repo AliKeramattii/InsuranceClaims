@@ -211,7 +211,7 @@ else
             {
                 int position = index;
                 <div class="vehicle-row">
-                    <label class="visually-hidden" for="vehicle-@position">@UiText.FieldVehicleModel @((position + 1).ToString("N0", Persian))</label>
+                    <label class="visually-hidden" for="vehicle-@position">@UiText.FieldVehicleModel @PersianDigits.Of(position + 1)</label>
                     <input id="vehicle-@position" class="input" maxlength="100" autocomplete="off" disabled="@readOnly"
                            placeholder="@UiText.FieldVehicleModel"
                            value="@vehicles[position]" @oninput="e => vehicles[position] = e.Value?.ToString() ?? string.Empty"
@@ -344,7 +344,6 @@ else
     }
     private string registrantMobile = string.Empty;
     private List<string> vehicles = [];
-    private static readonly CultureInfo Persian = CultureInfo.GetCultureInfo("fa-IR");
 
     // One key for one set of values: a retry after a lost answer reuses it, so the server returns the
     // case it already made; changed values are a different request and get a new key.

@@ -93,7 +93,10 @@ try {
         await page.locator('#report-amount').fill('۱۲۳۴۵۶۷۸۹۰۱۲۳۴۵');
         await page.getByText('۱۲,۳۴۵,۶۷۸,۹۰۱,۲۳۴.۵ تومان', { exact: true }).waitFor();
         await page.getByLabel(evidence.fileName, { exact: true }).check();
-        await page.locator('#add-damage').click();
+        await page.locator('#damage-from-zones').click();
+        await page.waitForFunction(() => document.querySelector('.damage-description')?.value.includes('عقب'));
+        await page.locator('[data-check-zone="rear"]').uncheck();
+        assert.match(await page.locator('.damage-description').inputValue(), /عقب/);
         await page.locator('.damage-description').fill('آسیب سپر عقب');
         await page.locator('.damage-photo').check();
         await page.locator('#save-assessment').click();

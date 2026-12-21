@@ -343,6 +343,8 @@ public sealed class CasePagesTests : ClientTestContext
         page.Find("#add-vehicle").Click();
 
         Assert.Equal(2, page.FindAll(".vehicle-row").Count);
+        Assert.Contains("۲ خودرو", page.Find("#vehicles-hint").TextContent);
+        Assert.EndsWith("۲", page.Find("label[for=vehicle-1]").TextContent);
         Assert.Empty(page.FindAll("#add-vehicle"));
         page.Find(".vehicle-row button").Click();
 

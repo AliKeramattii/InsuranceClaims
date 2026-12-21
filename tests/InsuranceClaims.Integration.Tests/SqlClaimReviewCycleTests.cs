@@ -473,8 +473,8 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         return await SeedClaimAsync(connectionString, data.A, insurerId, relation, requestId);
     }
 
-    private static async Task<OrganizationRelationship> SeedInsurerAsync(string connectionString, TwoTenants data,
-        Guid insurerId, Guid membershipId)
+    internal static async Task<OrganizationRelationship> SeedInsurerAsync(string connectionString, TwoTenants data,
+        Guid insurerId, Guid membershipId, Guid? insurerAccount = null)
     {
         var owner = data.A.Broker;
         var relation = new OrganizationRelationship
@@ -497,7 +497,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
                 AccessState = "Active", StateEffectiveAt = Now,
             }, new Membership
             {
-                MembershipId = membershipId, OrganizationId = insurerId, AccountId = data.B.Broker.AccountId,
+                MembershipId = membershipId, OrganizationId = insurerId, AccountId = insurerAccount ?? data.B.Broker.AccountId,
                 MembershipState = "Active", EffectiveFrom = Now,
             }, relation, Approval("Brokerage", owner.OrganizationId, owner.MembershipId), Approval("Insurer", insurerId, membershipId));
             await org.SaveChangesAsync(Cancel);
@@ -688,7 +688,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         return await org.OrganizationRelationships.SingleAsync(x => x.InsurerOrganizationId == insurerId, Cancel);
     }
 
-    private static async Task<Guid> SeedClaimAsync(string connectionString, SeededTenant tenantCase, Guid insurerId,
+    internal static async Task<Guid> SeedClaimAsync(string connectionString, SeededTenant tenantCase, Guid insurerId,
         OrganizationRelationship relation, Guid requestId, Guid? recipientPartyId = null)
     {
         var owner = tenantCase.Broker;

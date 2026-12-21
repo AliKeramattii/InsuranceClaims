@@ -6,7 +6,7 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="AccessDenied" xml:space="preserve"><value>دسترسی به این صفحه مجاز نیست.</value></data>
   <data name="BackHome" xml:space="preserve"><value>بازگشت به خانه</value></data>
-  <data name="BrandPlaceholder" xml:space="preserve"><value>نام سامانه</value></data>
+  <data name="BrandPlaceholder" xml:space="preserve"><value>سامانه خسارت بیمه</value></data>
   <data name="Captcha" xml:space="preserve"><value>پاسخ بررسی امنیتی</value></data>
   <data name="ChooseMembership" xml:space="preserve"><value>عضویت در سازمان</value></data>
   <data name="ErrorReference" xml:space="preserve"><value>کد پیگیری</value></data>
@@ -112,7 +112,7 @@
   <data name="FieldRegistrantMobileHelp" xml:space="preserve"><value>۱۱ رقم، با ۰۹ شروع می‌شود. مثال: ۰۹۱۲۰۰۰۰۰۰۰</value></data>
   <data name="InvalidRegistrantMobile" xml:space="preserve"><value>شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.</value></data>
   <data name="FieldVehicles" xml:space="preserve"><value>خودروهای درگیر</value></data>
-  <data name="FieldVehiclesHelp" xml:space="preserve"><value>مدل هر خودرو را بنویسید. تا ۱۰ خودرو.</value></data>
+  <data name="FieldVehiclesHelp" xml:space="preserve"><value>مدل هر خودرو را بنویسید. حداکثر ۲ خودرو مجاز است.</value></data>
   <data name="FieldVehicleModel" xml:space="preserve"><value>مدل خودرو</value></data>
   <data name="VehicleAdd" xml:space="preserve"><value>افزودن خودرو</value></data>
   <data name="VehicleRemove" xml:space="preserve"><value>حذف خودرو</value></data>

@@ -92,7 +92,8 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                 </select>
             }
             <VehicleDamageGuide @key="vehicleIndex" VehicleLabel="@VehicleLabel(facts, vehicleIndex)"
-                                AddToNotes="AddZones" Disabled="@(busy || tag is null)" />
+                                AddToNotes="AddZones" AddToItems="AddDamage" Disabled="@(busy || tag is null)" />
+            <span role="status">تعداد اقلام آسیب در پیش‌نویس · @PersianDigits.Of(damage.Count)</span>
         }
         <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <fieldset class="assessment-editor" disabled="@(busy || tag is null)">
@@ -161,7 +162,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                                 <button type="button" class="button button-secondary" @onclick="() => damage.Remove(row)">حذف قلم</button>
                             </article>
                         }
-                        <button id="add-damage" type="button" class="button button-secondary" @onclick="() => damage.Add(new(vehicleIndex + 1))">افزودن قلم آسیب</button>
+                        <button id="add-damage" type="button" class="button button-secondary" @onclick="() => AddDamage(string.Empty)">افزودن قلم آسیب</button>
                     </fieldset>
                 }
                 <div class="toolbar">
@@ -247,6 +248,16 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private void ToggleAttachment(Guid id)
     {
         if (!selected.Add(id)) selected.Remove(id);
+    }
+
+    private void AddDamage(string description)
+    {
+        if (damage.Sum(row => row.Text.Length) + description.Length > 4000)
+        {
+            Invalid("مجموع شرح اقلام حداکثر ۴۰۰۰ نویسه است.");
+            return;
+        }
+        damage.Add(new(vehicleIndex + 1) { Text = description });
     }
 
     private void AddZones(string line)

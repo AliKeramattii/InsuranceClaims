@@ -17,4 +17,7 @@ public enum IconName
     Check,
     Lock,
     Search,
+    Upload,
+    Document,
+    Photograph,
 }

@@ -43,6 +43,7 @@ try {
     try {
         foreach ($site in $Staging) {
             if (!$site.IsAbsoluteUri -or $site.Scheme -ne 'https' -or $site.UserInfo -or $site.Query -or $site.Fragment -or
+                $site.IdnHost.TrimEnd('.') -match '(^|\.)invalid$' -or
                 $site.AbsolutePath -notin '/','/insuranceclaims','/insuranceclaims/') { throw 'Invalid staging URL' }
             $base = $site.AbsoluteUri.TrimEnd('/')
             foreach ($path in '/health/live','/health/ready','/api/platform/providers','/sign-in') {

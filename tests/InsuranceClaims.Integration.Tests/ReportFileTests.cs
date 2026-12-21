@@ -100,6 +100,13 @@ public sealed class ReportFileTests
         var xml = XDocument.Load(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open());
         XNamespace ns = xml.Root!.Name.Namespace;
         Assert.Equal(67, xml.Descendants(ns + "row").Count());
+        using var styles = archive.GetEntry("xl/styles.xml")!.Open();
+        Assert.Contains("Vazirmatn", XDocument.Load(styles).ToString());
+        Assert.Equal("1", xml.Descendants(ns + "pageSetup").Single().Attribute("fitToWidth")!.Value);
+        Assert.All(xml.Descendants(ns + "row").Take(2).Elements(ns + "c"),
+            cell => Assert.Equal("1", cell.Attribute("s")!.Value));
+        Assert.All(xml.Descendants(ns + "row").Skip(2), row =>
+            Assert.Equal("2", row.Elements(ns + "c").First().Attribute("s")!.Value));
         Assert.Equal("1", xml.Descendants(ns + "sheetView").Single().Attribute("rightToLeft")!.Value);
         Assert.All(xml.Descendants(ns + "c"), x => Assert.Equal("inlineStr", x.Attribute("t")!.Value));
         Assert.Empty(xml.Descendants(ns + "f"));

@@ -69,7 +69,7 @@ public sealed partial class SqlAuthenticationTests
         }
     }
 
-    private static Dictionary<string, string> BrandConfiguration(TwoTenants data, string mount) => new()
+    internal static Dictionary<string, string> BrandConfiguration(TwoTenants data, string mount) => new()
     {
         ["TenantRouting:PathBase"] = mount,
         ["Branding:Brokerages:test-a:OrganizationId"] = data.A.Broker.OrganizationId.ToString(),

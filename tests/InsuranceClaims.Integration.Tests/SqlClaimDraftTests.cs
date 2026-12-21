@@ -294,7 +294,7 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
             Task.FromResult(operationCode == "ClaimDisposition.Record");
     }
 
-    private static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId, decimal approvedAmount = 100)
+    internal static async Task SeedFinancialVersionsAsync(string connectionString, SeededTenant owner, Guid requestId, decimal approvedAmount = 100)
     {
         Guid tenantId = owner.Broker.TenantId;
         Guid caseId = owner.CaseId;

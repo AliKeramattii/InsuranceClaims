@@ -3,8 +3,8 @@
 <div class="case-file-picker">
     <InputFile id="@Id" class="visually-hidden" accept="@Accept" OnChange="Changed" disabled="@Disabled"
                aria-describedby="@($"{Id}-selection")" />
-    <label class="button button-secondary" for="@Id">@Label</label>
-    <span id="@($"{Id}-selection")" class="field-hint"><bdi>@(FileName ?? "فایلی انتخاب نشده است")</bdi></span>
+    <label class="button button-secondary" for="@Id"><Icon Name="IconName.Upload" />@Label</label>
+    <span id="@($"{Id}-selection")" class="field-hint" role="status"><bdi>@(FileName ?? "فایلی انتخاب نشده است")</bdi></span>
 </div>
 
 @code {

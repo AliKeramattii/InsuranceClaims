@@ -104,6 +104,7 @@ internal static class ReportFile
                 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
                 <Default Extension="xml" ContentType="application/xml"/>
                 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
                 <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>
                 """);
             Part("_rels/.rels", """
@@ -113,26 +114,53 @@ internal static class ReportFile
             Part("xl/workbook.xml", """
                 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
                   xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-                <sheets><sheet name="گزارش" sheetId="1" r:id="rId1"/></sheets></workbook>
+                <sheets><sheet name="گزارش" sheetId="1" r:id="rId1"/></sheets>
+                <definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'گزارش'!$1:$2</definedName></definedNames></workbook>
                 """);
             Part("xl/_rels/workbook.xml.rels", """
                 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
                 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>
+                """);
+            Part("xl/styles.xml", """
+                <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                <fonts count="2">
+                  <font><sz val="11"/><name val="Vazirmatn"/></font>
+                  <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Vazirmatn"/></font>
+                </fonts>
+                <fills count="3">
+                  <fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
+                  <fill><patternFill patternType="solid"><fgColor rgb="FF222831"/><bgColor indexed="64"/></patternFill></fill>
+                </fills>
+                <borders count="1"><border/></borders>
+                <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+                <cellXfs count="3">
+                  <xf xfId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
+                  <xf xfId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>
+                  <xf xfId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="1"/></xf>
+                </cellXfs>
+                <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+                </styleSheet>
                 """);
             using var sheet = zip.CreateEntry("xl/worksheets/sheet1.xml").Open();
             using var writer = XmlWriter.Create(sheet, new XmlWriterSettings { Encoding = new UTF8Encoding(false) });
             writer.WriteStartElement("worksheet", SheetNs);
             writer.WriteRaw("""
-                <sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="2" topLeftCell="A3" state="frozen"/></sheetView></sheetViews>
-                <cols><col min="1" max="6" width="29" customWidth="1"/></cols>
+                <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+                <sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+                <sheetFormatPr defaultRowHeight="22"/>
+                <cols><col min="1" max="4" width="29" customWidth="1"/><col min="5" max="6" width="36" customWidth="1"/></cols>
                 """);
             writer.WriteStartElement("sheetData", SheetNs);
-            foreach (var row in rows)
+            for (int index = 0; index < rows.Length; index++)
             {
                 writer.WriteStartElement("row", SheetNs);
-                foreach (var cell in row)
+                for (int column = 0; column < rows[index].Length; column++)
                 {
+                    string cell = rows[index][column];
                     writer.WriteStartElement("c", SheetNs);
+                    // Masked IDs, dates and amounts keep logical order on the RTL sheet.
+                    writer.WriteAttributeString("s", index < 2 ? "1" : column == 1 ? "0" : "2");
                     writer.WriteAttributeString("t", "inlineStr");
                     writer.WriteStartElement("is", SheetNs);
                     writer.WriteElementString("t", SheetNs, cell);
@@ -142,6 +170,7 @@ internal static class ReportFile
                 writer.WriteEndElement();
             }
             writer.WriteEndElement();
+            writer.WriteRaw("""<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>""");
             writer.WriteEndElement();
         }
         return buffer.ToArray();

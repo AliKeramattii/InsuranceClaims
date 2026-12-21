@@ -16,6 +16,7 @@ param(
     [switch]$Portal,
     [switch]$Specialized,
     [switch]$Providers,
+    [switch]$Candidate,
     [switch]$Attachments
 )
 
@@ -106,6 +107,14 @@ try {
     $env:IC_TEST_BROWSER = if ($Browser) { '1' } else { '0' }
     $env:IC_TEST_BROWSER_ASSESSMENTS = if ($BrowserAssessments) { '1' } else { '0' }
     $env:IC_TEST_BROWSER_MOUNT = if ($BrowserMount) { '/insuranceclaims' } else { '' }
+    if ($Candidate) {
+        $testArgs += @('--fail-skips', 'on')
+        if (!$Browser -and !$BrowserAssessments) {
+            # These two methods each run with their own host at both mounts after the full suite.
+            $testArgs += @('--filter-not-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
+                          '--filter-not-method', '*BrowserCompletesTheAssessmentJourney*')
+        }
+    }
     if ($Browser) {
         $testArgs += @('--filter-class', 'InsuranceClaims.Integration.Tests.SqlAuthenticationTests',
             '--filter-method', '*BrowserCompletesTheCaseJourneyAcrossTwoMemberships*',
