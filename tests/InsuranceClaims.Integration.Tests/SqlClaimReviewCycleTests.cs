@@ -484,10 +484,11 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         await using var data = await TwoTenants.SeedAsync(connection);
         var insurer = Guid.NewGuid();
         var membership = Guid.NewGuid();
+        var owner = data.A.Broker;
+        var link = await SeedInsurerAsync(connection, data, insurer, membership);
+        (int Decisions, int Intakes, int Cases, int Insurers) removed;
         try
         {
-            var link = await SeedInsurerAsync(connection, data, insurer, membership);
-            var owner = data.A.Broker;
             var other = data.B.Broker;
             await data.GrantRoleAsync(new Broker(other.AccountId, insurer, Guid.Empty, membership),
                 RoleTypes.InsuranceClaimsOperator, TenantOperations.SubmitInsurerIntake);
@@ -505,7 +506,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             };
             const string path = "/api/insurer/intakes";
             using var invalid = await carrier.PostWithKeyAsync(path, input with { proposalVersionId = Guid.NewGuid() }, "test-handoff");
-            Assert.False(invalid.IsSuccessStatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, invalid.StatusCode);
             using var sent = await carrier.PostWithKeyAsync(path, input, "test-handoff");
             Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
             var id = (await ReadBodyAsync(sent)).GetProperty("intakeId").GetGuid();
@@ -513,9 +514,13 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal(id, (await ReadBodyAsync(replay)).GetProperty("intakeId").GetGuid());
             Assert.Equal(1, await data.CaseCountAsync(data.A));
             using var foreign = await unrelated.GetAsync("/api/intakes", Cancel);
+            Assert.Equal(HttpStatusCode.OK, foreign.StatusCode);
             Assert.Empty((await ReadBodyAsync(foreign)).GetProperty("items").EnumerateArray());
             using var inbox = await broker.GetAsync("/api/intakes", Cancel);
             var pending = Assert.Single((await ReadBodyAsync(inbox)).GetProperty("items").EnumerateArray());
+            Assert.Equal(id, pending.GetProperty("intakeId").GetGuid());
+            Assert.Equal("Pending", pending.GetProperty("state").GetString());
+            Assert.Equal("Synthetic insurer", pending.GetProperty("insurerName").GetString());
             var tag = "\"" + pending.GetProperty("version").GetString() + "\"";
             string decision = $"/api/intakes/{id}/decision";
             using var flagged = await broker.PostWithHeaderIfMatchAsync(decision,
@@ -526,33 +531,105 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
             using var receipt = await broker.PostWithHeaderIfMatchAsync(decision, body, flagged.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.OK, receipt.StatusCode);
+            var result = await ReadBodyAsync(receipt);
+            Assert.Equal(id, result.GetProperty("intakeId").GetGuid());
+            Assert.Equal(outcome, result.GetProperty("state").GetString());
             Assert.Equal(outcome == "Accepted" ? 2 : 1, await data.CaseCountAsync(data.A));
+            Assert.Equal(1, await data.CaseCountAsync(data.B));
             using var status = await carrier.GetAsync(path, Cancel);
             var row = Assert.Single((await ReadBodyAsync(status)).GetProperty("items").EnumerateArray());
+            Assert.Equal(id, row.GetProperty("intakeId").GetGuid());
+            Assert.Equal(link.OrganizationRelationshipId, row.GetProperty("relationshipId").GetGuid());
             Assert.Equal(outcome, row.GetProperty("state").GetString());
+
+            await using var cases = CaseDbContext.Create(connection, TestTenant.For(owner.TenantId));
+            var stored = await cases.Intakes.SingleAsync(x => x.IntakeId == id, Cancel);
+            Assert.Equal(insurer, stored.InsurerOrganizationId);
+            Assert.Equal(other.AccountId, stored.SenderAccountId);
+            Assert.Equal(link.OrganizationRelationshipId, stored.RelationshipId);
+            Assert.Equal(link.ProposalVersionId, stored.ProposalVersionId);
+            Assert.Equal(outcome, stored.State);
+            var decisions = await cases.IntakeDecisions.Where(x => x.IntakeId == id).OrderBy(x => x.Sequence).ToListAsync(Cancel);
+            Assert.Equal(["DestinationReview", outcome], decisions.Select(x => x.Outcome));
+            Assert.All(decisions, x => Assert.Equal(owner.AccountId, x.ActorAccountId));
+            var audit = (await data.AuditAsync(data.A)).Where(x => x.ResourceId == id && x.OwnerTenantId == owner.TenantId);
+            Assert.Contains(await data.AuditAsync(data.B), x => x.ResourceId == id && x.OwnerTenantId == owner.TenantId
+                && x.ActingOrganizationId == insurer && x.ActionCode == "Intake.Submit");
+            Assert.Contains(audit, x => x.ActionCode == "Intake.DestinationReview");
+            Assert.Contains(audit, x => x.ActionCode == "Intake." + outcome);
+            if (outcome == "Accepted")
+            {
+                var caseId = result.GetProperty("registeredCaseId").GetGuid();
+                Assert.Equal(caseId, stored.RegisteredCaseId);
+                Assert.Equal(caseId, row.GetProperty("registeredCaseId").GetGuid());
+                var registered = await cases.CaseRecords.SingleAsync(x => x.CaseId == caseId, Cancel);
+                Assert.Equal(insurer, registered.RegisteringOrganizationId);
+                Assert.Equal("CaseRegistered", Assert.Single(await data.HistoryAsync(caseId)).ChangeKind);
+            }
+            else
+            {
+                Assert.Null(stored.RegisteredCaseId);
+                Assert.Equal(System.Text.Json.JsonValueKind.Null, result.GetProperty("registeredCaseId").ValueKind);
+                Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("registeredCaseId").ValueKind);
+            }
         }
         finally
         {
-            await data.ExecuteAsync("""
-                DELETE d FROM dbo.Case_IntakeDecision d JOIN dbo.Case_Intake i
-                    ON d.OwnerTenantId = i.OwnerTenantId AND d.IntakeId = i.IntakeId WHERE i.InsurerOrganizationId = @id;
-                DELETE dbo.Case_Intake WHERE InsurerOrganizationId = @id;
-                DELETE h FROM dbo.Case_CaseHistory h JOIN dbo.Case_CaseRecord c
-                    ON h.OwnerTenantId = c.OwnerTenantId AND h.CaseId = c.CaseId WHERE c.RegisteringOrganizationId = @id;
-                DELETE v FROM dbo.Case_CaseVehicle v JOIN dbo.Case_CaseRecord c
-                    ON v.OwnerTenantId = c.OwnerTenantId AND v.CaseId = c.CaseId WHERE c.RegisteringOrganizationId = @id;
-                DELETE dbo.Case_CaseRecord WHERE RegisteringOrganizationId = @id;
-                DELETE dbo.Iam_ReferenceSession WHERE ActingOrganizationId = @id;
-                DELETE dbo.Org_RelationshipApproval WHERE InsurerOrganizationId = @id;
-                DELETE dbo.Org_OrganizationRelationship WHERE InsurerOrganizationId = @id;
-                DELETE dbo.Org_MembershipRoleGrant WHERE OrganizationId = @id;
-                DELETE dbo.Org_RolePermission WHERE OrganizationId = @id;
-                DELETE dbo.Org_OrganizationRole WHERE OrganizationId = @id;
-                DELETE dbo.Org_Permission WHERE OrganizationId = @id;
-                DELETE dbo.Org_Membership WHERE OrganizationId = @id;
-                DELETE dbo.Org_Organization WHERE OrganizationId = @id;
-                """, insurer);
+            removed = await RemoveIntakeFixtureAsync(connection, owner.TenantId, link, membership);
         }
+
+        // Verify each business effect independently of the number of supporting IAM/Org records.
+        Assert.Equal(2, removed.Decisions);
+        Assert.Equal(1, removed.Intakes);
+        Assert.Equal(outcome == "Accepted" ? 1 : 0, removed.Cases);
+        Assert.Equal(1, removed.Insurers);
+    }
+
+    private static async Task<(int Decisions, int Intakes, int Cases, int Insurers)> RemoveIntakeFixtureAsync(
+        string connectionString, Guid tenant, OrganizationRelationship link, Guid membership)
+    {
+        await using var connection = new Microsoft.Data.SqlClient.SqlConnection(connectionString);
+        await connection.OpenAsync(CancellationToken.None);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+            DECLARE @decisions int, @intakes int, @cases int, @insurers int;
+            DELETE d FROM dbo.Case_IntakeDecision d JOIN dbo.Case_Intake i
+                ON d.OwnerTenantId = i.OwnerTenantId AND d.IntakeId = i.IntakeId
+                WHERE i.OwnerTenantId = @tenant AND i.InsurerOrganizationId = @insurer AND i.RelationshipId = @relationship;
+            SET @decisions = @@ROWCOUNT;
+            DELETE dbo.Case_Intake
+                WHERE OwnerTenantId = @tenant AND InsurerOrganizationId = @insurer AND RelationshipId = @relationship;
+            SET @intakes = @@ROWCOUNT;
+            DELETE h FROM dbo.Case_CaseHistory h JOIN dbo.Case_CaseRecord c
+                ON h.OwnerTenantId = c.OwnerTenantId AND h.CaseId = c.CaseId
+                WHERE c.OwnerTenantId = @tenant AND c.RegisteringOrganizationId = @insurer;
+            DELETE v FROM dbo.Case_CaseVehicle v JOIN dbo.Case_CaseRecord c
+                ON v.OwnerTenantId = c.OwnerTenantId AND v.CaseId = c.CaseId
+                WHERE c.OwnerTenantId = @tenant AND c.RegisteringOrganizationId = @insurer;
+            DELETE dbo.Case_CaseRecord WHERE OwnerTenantId = @tenant AND RegisteringOrganizationId = @insurer;
+            SET @cases = @@ROWCOUNT;
+            DELETE dbo.Iam_ReferenceSession WHERE ActingOrganizationId = @insurer AND MembershipId = @membership;
+            DELETE dbo.Org_RelationshipApproval WHERE InsurerOrganizationId = @insurer AND RelationshipId = @relationship;
+            DELETE dbo.Org_OrganizationRelationship WHERE InsurerOrganizationId = @insurer AND OrganizationRelationshipId = @relationship;
+            DELETE dbo.Org_MembershipRoleGrant WHERE OrganizationId = @insurer AND MembershipId = @membership;
+            DELETE dbo.Org_RolePermission WHERE OrganizationId = @insurer;
+            DELETE dbo.Org_OrganizationRole WHERE OrganizationId = @insurer;
+            DELETE dbo.Org_Permission WHERE OrganizationId = @insurer;
+            DELETE dbo.Org_Membership WHERE OrganizationId = @insurer AND MembershipId = @membership;
+            DELETE dbo.Org_Organization WHERE OrganizationId = @insurer;
+            SET @insurers = @@ROWCOUNT;
+            COMMIT TRANSACTION;
+            SELECT @decisions, @intakes, @cases, @insurers;
+            """;
+        command.Parameters.AddWithValue("@tenant", tenant);
+        command.Parameters.AddWithValue("@insurer", link.InsurerOrganizationId);
+        command.Parameters.AddWithValue("@relationship", link.OrganizationRelationshipId);
+        command.Parameters.AddWithValue("@membership", membership);
+        await using var reader = await command.ExecuteReaderAsync(CancellationToken.None);
+        Assert.True(await reader.ReadAsync(CancellationToken.None));
+        return (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3));
     }
 
     private static async Task<OrganizationRelationship> FindRelationshipAsync(string connectionString, Guid insurerId)

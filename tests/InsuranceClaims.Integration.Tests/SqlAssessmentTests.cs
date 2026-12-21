@@ -33,9 +33,14 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
     {
         await using Scenario s = await Scenario.StartAsync(schema);
         Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+        // The document request endpoint requires a known financial loss, even for an active assignment.
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Financial' WHERE CaseId = @id", caseId);
         using var broker = await s.BrokerAsync(s.Data.A);
-        using var assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
-        using var other = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        var declining = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        var accepting = await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor);
+        using var assessor = await s.SignedInAsync(declining);
+        using var other = await s.SignedInAsync(accepting);
+        using var outsider = await s.SignedInAsync(await s.AddMemberAsync(s.Data.B, RoleTypes.Assessor));
         Guid offer = await OfferAsync(broker, caseId);
         var item = Assert.Single(await ItemsAsync(assessor, "/api/assessment-offers/mine"));
         string tag = $"\"{item.GetProperty("version").GetString()}\"";
@@ -51,11 +56,26 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
         assessor.DefaultRequestHeaders.IfMatch.Clear();
         Assert.Empty(await ItemsAsync(assessor, "/api/assessment-offers/mine"));
+        var visible = Assert.Single(await ItemsAsync(other, "/api/assessment-offers/mine"));
+        Assert.Equal(offer, visible.GetProperty("offerId").GetGuid());
+        Assert.Equal("Financial", visible.GetProperty("case").GetProperty("lossKind").GetString());
+        Assert.Equal(item.GetProperty("version").GetString(), visible.GetProperty("version").GetString());
+        Assert.False(visible.TryGetProperty("declined", out _));
+        outsider.DefaultRequestHeaders.IfMatch.Add(new EntityTagHeaderValue(tag));
+        using var foreign = await outsider.PostWithKeyAsync(path, new { }, key);
+        Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
         using var blocked = await assessor.PostWithKeyAsync(Accept(offer), new { }, NewKey());
         await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "offer_not_open");
         using var accepted = await other.PostWithKeyAsync(Accept(offer), new { }, NewKey());
         Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
         Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        await using var asm = s.Asm(s.Data.A);
+        var decision = await asm.Declines.SingleAsync(x => x.CaseId == caseId && x.OfferId == offer, Cancel);
+        Assert.Equal(declining.AccountId, decision.AccountId);
+        var assignment = await asm.Assignments.SingleAsync(x => x.AssignmentId == id, Cancel);
+        Assert.Equal(offer, assignment.OfferId);
+        Assert.Equal(accepting.AccountId, assignment.AcceptedByAccountId);
+        Assert.Equal("Active", assignment.State);
         string requests = $"/api/assignments/{id}/document-requests";
         using var denied = await assessor.GetAsync(requests, Cancel);
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
@@ -66,6 +86,11 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
             items = new[] { new { description = "Synthetic", recipientPartyId = Guid.NewGuid() } },
         }, NewKey());
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+
+        // A missing classification must not disclose the document context, even to the assignee.
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = NULL WHERE CaseId = @id", caseId);
+        using var unclassified = await other.GetAsync(requests, Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, unclassified.StatusCode);
     }
 
     [Fact]

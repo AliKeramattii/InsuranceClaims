@@ -267,6 +267,10 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
         Broker brokerage = await work.AddBrokerAsync();
         Broker anotherBrokerage = await work.AddBrokerAsync();
         Organization insurer = await work.AddOrganizationAsync("InsuranceCompany");
+        var office = await work.Org.Organizations.SingleAsync(x => x.OrganizationId == brokerage.OrganizationId, Cancel);
+        // Distinct names catch a projection from the wrong side of the relationship.
+        office.DisplayName = "Synthetic receiving brokerage";
+        insurer.DisplayName = "Synthetic sending insurer";
         Account employee = await work.AddAccountAsync();
         Membership member = new()
         {
@@ -287,12 +291,16 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
 
         work.Org.Add(NewApproval(relationship, member.MembershipId, "Insurer"));
         await work.Org.SaveChangesAsync(Cancel);
-        OrganizationRelationshipEvidence expected = new(relationship.OrganizationRelationshipId, relationship.ProposalVersionId);
+        OrganizationRelationshipEvidence expected = new(relationship.OrganizationRelationshipId, relationship.ProposalVersionId)
+        {
+            InsurerName = insurer.DisplayName,
+        };
         Assert.Equal(expected, await authority.LockActiveAsync(
             brokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Equal(new RelatedInsurer(insurer.OrganizationId, insurer.DisplayName),
             Assert.Single(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel)));
-        Assert.Equal(new InsurerRelationshipAccess(brokerage.TenantId, expected.RelationshipId, expected.ProposalVersionId),
+        Assert.Equal(new InsurerRelationshipAccess(brokerage.TenantId, expected.RelationshipId, expected.ProposalVersionId)
+            { BrokerageName = office.DisplayName },
             Assert.Single(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel)));
         Assert.Null(await authority.LockActiveAsync(anotherBrokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
         Assert.Empty(await authority.ListActiveInsurersAsync(anotherBrokerage.TenantId, Cancel));
@@ -312,6 +320,15 @@ public sealed class SqlOrganizationRelationshipTests(SqlSchemaFixture schema)
         Assert.Empty(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel));
         Assert.Empty(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel));
         Assert.Empty(await InsurerReferralEndpoints.Visible(claims, insurer.OrganizationId, []).ToListAsync(Cancel));
+
+        insurer.AccessState = "Active";
+        insurer.SuspensionKind = null;
+        office.AccessState = "Suspended";
+        office.SuspensionKind = "Commercial";
+        await work.Org.SaveChangesAsync(Cancel);
+        Assert.Null(await authority.LockActiveAsync(brokerage.TenantId, insurer.OrganizationId, work.Transaction, Cancel));
+        Assert.Empty(await authority.ListActiveInsurersAsync(brokerage.TenantId, Cancel));
+        Assert.Empty(await authority.ListActiveRelationshipsForInsurerAsync(insurer.OrganizationId, Cancel));
     }
 
     [Fact]

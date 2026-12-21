@@ -1,5 +1,40 @@
 # Frontend handoff — علی
 
+## V1-F01-R01 · بازآزمایی SQL · ۲۰۲۶-۱۲-۲۱
+
+مالک روی `e957011ae58971988baaa66aa2aa45d1dd7165cd` با SQL Server 2019 و حساب IC_Developer نتایج زیر را گزارش کرد. چهار شکست اجرای کامل همان چهار مورد دو مجموعهٔ هدفمند بودند. زمان اجرای کامل حدود ۱۸ دقیقه و ۵۳ ثانیه بود.
+
+| اجرای مالک روی V1-F01 | PASS | FAIL | SKIP |
+|---|---:|---:|---:|
+| Claims | 13 | 3 | 0 |
+| Assessments | 16 | 1 | 0 |
+| Integration با SQL از ۱۰۳۴ آزمون | 1028 | 4 | 2 |
+
+دو SKIP مربوط به سفرهای اختیاری مرورگر SQL بودند. نتیجهٔ اجراهای مستقل مرورگر SQL اعلام نشده است. در R01 این سفرها و مرورگر کنترل‌شده اجرا نشدند. علت `ERR_CERT_VERIFIER_CHANGED` همچنان قطعی نیست. تشخیص، HTTPS، کنترل گواهی و مهلت‌ها ثابت ماندند.
+
+R01 فقط [انتظار نام طرفین، پاک‌سازی پذیرش و رد و نوع خسارت دادهٔ ارزیابی](backend.md) را در آزمون‌ها اصلاح کرد و پوشش رگرسیون را گسترش داد. Restore با locked mode و NuGetAudit و Build در Release با صفر خطا و هشدار گذشتند.
+
+| اجرای نهایی محلی R01 | PASS | FAIL | SKIP |
+|---|---:|---:|---:|
+| Client | 169 | 0 | 0 |
+| Architecture | 43 | 0 | 0 |
+| Setup | 4 | 0 | 0 |
+| Integration آفلاین هدفمند | 228 | 0 | 0 |
+| جمع | 444 | 0 | 0 |
+
+اجرای هدفمند شامل OrganizationRelationshipAuthorityQueryTests، IntakeTests، AssessmentValidationTests، AuthorizationPolicyTests، TenantApiGateTests، TenantFilterModelTests، OpenApiContractTests و SchemaModelTests است. در بررسی جداگانهٔ انتخاب آزمون‌ها بدون IC_TEST_SQL، هر ۱۶ مورد Claims و ۱۷ مورد Assessments از جمله چهار حالت گزارش‌شده SKIP شدند. این ۳۳ مورد در جمع بالا نیامده‌اند. اجرای واقعی SQL روی R01 در این حساب ممکن نبود.
+
+در PowerShell تازهٔ IC_Developer برای InsuranceClaims_Test دو دستور هدفمند را به ترتیب و جداگانه اجرا کنید. Claims شامل SqlOrganizationRelationshipTests، SqlClaimReviewCycleTests و دو مجموعهٔ مرتبط است. Assessments همهٔ SqlAssessmentTests به‌جز سفر مرورگر را می‌گیرد.
+
+```powershell
+Set-Location C:\Projects\InsuranceClaims
+$sql = @{ Server = 'lpc:localhost\SQLSERVER2019'; DotnetRoot = 'C:\Program Files\dotnet' }
+.\scripts\Test-SqlIntegration.ps1 @sql -Claims
+.\scripts\Test-SqlIntegration.ps1 @sql -Assessments
+```
+
+انتظار برای بازآزمایی هدفمند ۱۶ و ۱۷ PASS با صفر FAIL و SKIP است. پذیرش V1-F01 تا دریافت شواهد SQL باز است. دستورهای مرورگر در بخش V1-F01 پایین صفحه مستقل‌اند. بازبینی طراحی به V1-F04 موکول شده است.
+
 ## V1-F01 · ۲۰۲۶-۱۲-۲۱
 
 مبنای محلی و راه‌دور پیش از تغییر `e3a558865028f751b9f51510ad00e8b8706131c0` روی `dev/atefeh-backend-continuation` بود. شناسهٔ تحویل همان commit حاوی این بخش است. طبق تأیید صریح مالک، UI-VISUAL-REVIEW-01 تا V1-F04 باز است. [مرز قابلیت‌ها و مراحل بعد](../V1_RELEASE_READINESS.md) و [قراردادها](backend.md) را ببینید.

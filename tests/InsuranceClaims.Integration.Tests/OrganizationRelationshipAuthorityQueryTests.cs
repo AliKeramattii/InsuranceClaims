@@ -18,6 +18,7 @@ public sealed class OrganizationRelationshipAuthorityQueryTests
 
         Assert.Equal(2, Regex.Matches(sql, @"\bEXISTS\s*\(").Count);
         Assert.Equal(2, Regex.Matches(sql, @"dbo\.Org_RelationshipApproval WITH \(HOLDLOCK\)").Count);
+        Assert.Contains("[DisplayName]", sql);
         Assert.Contains("'Brokerage'", sql);
         Assert.Contains("'Insurer'", sql);
     }
