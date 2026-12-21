@@ -1,3 +1,4 @@
+import { launchFixture } from './browser-tls.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -5,11 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const [origin, pin, domain, mount, output] = process.argv.slice(2);
-const browser = await chromium.launch({
-    executablePath: process.env.IC_TEST_CHROME || undefined,
-    args: ['--no-proxy-server', '--host-resolver-rules=MAP ' + domain + ' 127.0.0.1',
-        '--ignore-certificate-errors-spki-list=' + pin],
-});
+const browser = await launchFixture(chromium, origin, pin, domain);
 const now = '2026-12-19T10:00:00Z';
 try {
     await mkdir(output, { recursive: true });

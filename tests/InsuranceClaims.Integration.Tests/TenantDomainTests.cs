@@ -65,7 +65,7 @@ public sealed class TenantDomainTests
     {
         string? screenshots = Environment.GetEnvironmentVariable(outputSetting);
         Assert.SkipWhen(string.IsNullOrWhiteSpace(screenshots), $"Set {outputSetting} to an absolute artifact directory.");
-        await using ApiTestHost host = await HostAsync(prefix: mount);
+        await using ApiTestHost host = await HostAsync(prefix: mount, browserJourney: true);
         ProcessStartInfo start = new("node")
         {
             UseShellExecute = false,
@@ -79,6 +79,7 @@ public sealed class TenantDomainTests
         }
 
         start.ArgumentList.Add(outputSetting);
+        host.Timeline?.Attach(start, mount);
         using Process browser = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
         try
         {
@@ -295,7 +296,7 @@ public sealed class TenantDomainTests
     }
 
     private static Task<ApiTestHost> HostAsync(
-        string? trustedProxy = null, bool plainHttp = false, bool withProviders = false, string prefix = "")
+        string? trustedProxy = null, bool plainHttp = false, bool withProviders = false, string prefix = "", bool browserJourney = false)
     {
         Dictionary<string, string> configuration = new()
         {
@@ -320,6 +321,7 @@ public sealed class TenantDomainTests
         return ApiTestHost.StartAsync(new ApiTestHost.Settings(connection)
         {
             ServeUi = true,
+            BrowserJourney = browserJourney,
             PlainHttp = plainHttp,
             WithProviders = withProviders,
             UseSni = !plainHttp,

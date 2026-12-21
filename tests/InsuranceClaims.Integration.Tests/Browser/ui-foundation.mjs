@@ -1,3 +1,4 @@
+import { launchFixture } from './browser-tls.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,14 +10,7 @@ const [origin, pin, domain, mount, output] = process.argv.slice(2);
 const shared = new URL(origin);
 const dedicated = new URL(origin);
 dedicated.hostname = domain;
-const browser = await chromium.launch({
-    executablePath: process.env.IC_TEST_CHROME || undefined,
-    args: [
-        '--no-proxy-server',
-        `--host-resolver-rules=MAP ${domain} 127.0.0.1`,
-        `--ignore-certificate-errors-spki-list=${pin}`,
-    ],
-});
+const browser = await launchFixture(chromium, origin, pin, domain);
 
 try {
     await mkdir(output, { recursive: true });

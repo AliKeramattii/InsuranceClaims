@@ -67,6 +67,7 @@ public sealed partial class SqlAssessmentTests
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Browser", "ui-assessment-sql.mjs"));
         start.Environment.Remove(SqlTestTarget.EnvironmentVariable);
+        host.Timeline?.Attach(start, mount, width);
         using Process process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
         try
         {

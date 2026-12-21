@@ -884,6 +884,7 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
                 WithProviders = true,
                 Environment = browserMount is null ? "Production" : "Development",
                 ServeUi = browserMount is not null,
+                BrowserJourney = browserMount is not null,
                 Configuration = browserMount is null ? [] : new() { ["TenantRouting:PathBase"] = browserMount },
                 ConfigureServices = services =>
                 {

@@ -1,6 +1,9 @@
 # Run from the repository root in an isolated IC_Developer test session.
 [CmdletBinding()]
-param([Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSha)
+param(
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSha,
+    [switch]$BrowserOnly
+)
 
 $ErrorActionPreference = 'Stop'
 if ($env:USERNAME -ne 'IC_Developer' -or $env:IC_TEST_SQL) {
@@ -16,8 +19,12 @@ if ($LASTEXITCODE -or ($remote -split '\s+')[0] -ne $ExpectedSha) { throw 'Remot
 $env:IC_TEST_CHROME = Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'
 if (!(Test-Path -LiteralPath $env:IC_TEST_CHROME)) { throw 'Chrome is required.' }
 $dotnetRoot = 'C:\Program Files\dotnet'
-foreach ($mode in 'Specialized','Claims','Assessments','Attachments','Portal','FeatureFlags',
-    'Browser','BrowserMounted','BrowserAssessments','BrowserAssessmentsMounted') {
+$journeys = @('Browser','BrowserMounted','BrowserAssessments','BrowserAssessmentsMounted')
+$modes = if ($BrowserOnly) { $journeys } else {
+    @('Specialized','Claims','Assessments','Attachments','Portal','FeatureFlags') + $journeys
+}
+$failed = @()
+foreach ($mode in $modes) {
     $head = git -c safe.directory=$root rev-parse HEAD
     if ($LASTEXITCODE -or $head -ne $ExpectedSha) { throw 'Candidate SHA mismatch.' }
     $changes = git -c safe.directory=$root status --porcelain --untracked-files=no
@@ -25,7 +32,21 @@ foreach ($mode in 'Specialized','Claims','Assessments','Attachments','Portal','F
     $flags = @(('-' + ($mode -replace 'Mounted$','')))
     if ($mode.EndsWith('Mounted')) { $flags += '-BrowserMount' }
     Write-Host "SQL Server 2019 - $mode HEAD=$head"
-    & powershell.exe -NoProfile -File .\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot $dotnetRoot @flags
-    if ($LASTEXITCODE) { throw "SQL $mode failed." }
+    $previousDiagnostics = $env:IC_BROWSER_TLS_DIAGNOSTICS
+    try {
+        if ($BrowserOnly) { $env:IC_BROWSER_TLS_DIAGNOSTICS = '1' }
+        & powershell.exe -NoProfile -File .\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot $dotnetRoot @flags
+        $result = $LASTEXITCODE
+    }
+    finally {
+        $env:IC_BROWSER_TLS_DIAGNOSTICS = $previousDiagnostics
+    }
+    if ($result) {
+        if (!$BrowserOnly) { throw "SQL $mode failed." }
+        # Keep each distinct journey's result. Never retry a failed stage.
+        Write-Warning "SQL $mode failed (exit $result)."
+        $failed += $mode
+    }
 }
+if ($failed.Count) { throw "Failed browser stages on $ExpectedSha - $($failed -join ', ')" }
 Write-Host "Check totals and skipped tests for each suite on $ExpectedSha."

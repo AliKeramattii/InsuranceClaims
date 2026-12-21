@@ -1,3 +1,4 @@
+import { launchFixture, mark, observeRuntime } from './browser-tls.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
@@ -37,10 +38,10 @@ function loadChromium() {
     }
 }
 
-async function launchChromium(args = []) {
+async function launchChromium() {
     const executablePath = process.env.IC_TEST_CHROME || undefined;
     try {
-        return await chromium.launch({ executablePath, headless: true, args });
+        return await chromium.launch({ executablePath, headless: true });
     } catch (error) {
         const advice = executablePath
             ? 'Check that IC_TEST_CHROME is an executable Chrome path accessible to this Windows account.'
@@ -262,11 +263,12 @@ async function assertProblem(page, path, status, code, operation, method = 'GET'
 let browser;
 try {
     console.log('Viewport ' + width + ' | mount ' + (mount || '/'));
-    browser = await launchChromium(['--ignore-certificate-errors-spki-list=' + fixture.pin]);
+    browser = await launchFixture(chromium, origin, fixture.pin);
     console.log('Chromium ' + browser.version() + ' | Node ' + process.version);
     const options = { viewport: { width, height: 900 }, acceptDownloads: true };
     const a = await browser.newContext(options);
     const pageA = await a.newPage();
+    const startupA = observeRuntime(pageA);
     journey.attach(pageA);
     journey.at('anonymous: open protected cases', app + '/cases');
     await pageA.goto(app + '/cases', { waitUntil: 'commit' });
@@ -275,17 +277,20 @@ try {
     await journey.waitForURL(anonymousSignIn);
     journey.at('anonymous: render sign-in and verify API refusal', anonymousSignIn);
     await visible(pageA, '#credentials-form');
+    mark('runtime.ready');
     await assertProblem(pageA, '/api/cases', 401, 'authentication_required', 'GET /api/cases (anonymous)');
     await signIn(pageA, 'a', 'b');
     console.log('PASS membership A, OTP, public and session brand, Home');
     const created = await makeCase(pageA);
     journey.at('membership A: close browser context');
+    assert.equal(startupA.failed, 0);
     await a.close();
 
     journey.at('fixture: advance OTP clock');
     assert.equal(await ask('advance'), 'advanced');
     const b = await browser.newContext(options);
     const pageB = await b.newPage();
+    const startupB = observeRuntime(pageB);
     journey.attach(pageB);
     await signIn(pageB, 'b', 'a');
     console.log('PASS membership B, OTP, public and session brand, Home');
@@ -313,6 +318,7 @@ try {
     await journey.waitForURL(brandedSignIn);
     journey.at('membership B: render branded sign-in after sign-out', brandedSignIn);
     await visible(pageB, '#credentials-form');
+    assert.equal(startupB.failed, 0);
     await b.close();
     console.log('PASS protected and missing routes, permissions, tenant isolation, responsive RTL and sign-out');
 } catch (error) {

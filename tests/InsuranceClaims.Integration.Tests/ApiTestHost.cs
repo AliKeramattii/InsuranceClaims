@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,6 +40,7 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     private readonly WebApplication app;
     private readonly X509Certificate2 certificate;
+    internal BrowserTlsTimeline? Timeline { get; private init; }
 
     private ApiTestHost(WebApplication app, X509Certificate2 certificate, Fakes fakes)
     {
@@ -83,8 +85,32 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     internal static async Task<ApiTestHost> StartAsync(Settings settings)
     {
+        if (settings.BrowserJourney && (!settings.ServeUi || settings.PlainHttp))
+            throw new ArgumentException("Browser journeys require the HTTPS UI host.", nameof(settings));
+
+        var timeline = BrowserTlsTimeline.Start(settings.BrowserJourney);
+        X509Certificate2? certificate = null;
+        try
+        {
+            certificate = CreateCertificate();
+            timeline?.Mark("certificate.ready");
+            if (settings.BrowserJourney && !certificate.MatchesHostname(IPAddress.Loopback.ToString()))
+                throw new InvalidOperationException("Missing browser loopback identity.");
+            return await StartWithCertificateAsync(settings, certificate, timeline);
+        }
+        catch
+        {
+            certificate?.Dispose();
+            timeline?.Mark("host.start-failed");
+            timeline?.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task<ApiTestHost> StartWithCertificateAsync(Settings settings, X509Certificate2 certificate,
+        BrowserTlsTimeline? timeline)
+    {
         Fakes fakes = new();
-        X509Certificate2 certificate = CreateCertificate();
         // The interface finds its files by the application's name, so a host that serves it takes the
         // product's name; the settings below override anything that name could load from the machine.
         WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -103,6 +129,11 @@ internal sealed class ApiTestHost : IAsyncDisposable
         builder.Configuration["Files:DevStorePath"] = settings.DevStorePath;
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
         {
+            // A Chromium verifier change retires HTTP/2 sessions and rejects pending streams
+            // in a burst of WASM requests. Isolate browser journeys from that multiplexed queue.
+            // The HTTPS certificate, pin and checks stay in effect on every connection.
+            if (settings.BrowserJourney)
+                listen.Protocols = HttpProtocols.Http1;
             if (settings.UseSni)
             {
                 listen.UseHttps(https => https.ServerCertificateSelector = (_, _) => certificate);
@@ -153,6 +184,22 @@ internal sealed class ApiTestHost : IAsyncDisposable
         }
 
         WebApplication app = builder.Build();
+        if (timeline != null)
+        {
+            int firstAsset = 0;
+            app.Use(async (context, next) =>
+            {
+                if (context.Request.Path.Value?.Contains("/_framework/", StringComparison.Ordinal) == true
+                    && Interlocked.Exchange(ref firstAsset, 1) == 0)
+                    timeline.Mark(context.Request.Protocol switch
+                    {
+                        "HTTP/1.1" => "host.framework.h1",
+                        "HTTP/2" => "host.framework.h2",
+                        _ => "host.framework.other",
+                    });
+                await next(context);
+            });
+        }
         app.UseInsuranceClaimsApi();
         if (settings.ServeStaticAssets && !settings.ServeUi)
         {
@@ -168,8 +215,17 @@ internal sealed class ApiTestHost : IAsyncDisposable
         }
 
         settings.ExtraEndpoints?.Invoke(app);
-        await app.StartAsync(Cancel);
-        return new ApiTestHost(app, certificate, fakes);
+        try
+        {
+            await app.StartAsync(Cancel);
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+        timeline?.Mark("host.listening");
+        return new ApiTestHost(app, certificate, fakes) { Timeline = timeline };
     }
 
     /// <summary>A browser-like client with its own cookie jar and no session.</summary>
@@ -277,8 +333,14 @@ internal sealed class ApiTestHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await app.DisposeAsync();
-        certificate.Dispose();
+        Timeline?.Mark("host.stopping");
+        try { await app.DisposeAsync(); }
+        finally
+        {
+            certificate.Dispose();
+            Timeline?.Mark("certificate.disposed");
+            Timeline?.Dispose();
+        }
     }
 
     private static X509Certificate2 CreateCertificate()
@@ -287,16 +349,22 @@ internal sealed class ApiTestHost : IAsyncDisposable
         CertificateRequest request = new("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         SubjectAlternativeNameBuilder names = new();
         names.AddIpAddress(IPAddress.Loopback);
+        names.AddDnsName("localhost");
+        names.AddDnsName("broker-a.claims.example.test");
+        names.AddDnsName("custom-b.example.test");
         request.CertificateExtensions.Add(names.Build());
         using X509Certificate2 created = request.CreateSelfSigned(
             DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
 
         // Windows TLS cannot use a key that exists only in memory, so it is reloaded from PKCS#12.
-        return X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pkcs12), password: null);
+        byte[] material = created.Export(X509ContentType.Pkcs12);
+        try { return X509CertificateLoader.LoadPkcs12(material, password: null); }
+        finally { CryptographicOperations.ZeroMemory(material); }
     }
 
     internal sealed record Settings(string? ConnectionString)
     {
+        internal bool BrowserJourney { get; init; }
         internal bool UseSni { get; init; }
         public string Environment { get; init; } = Environments.Production;
 

@@ -1,3 +1,4 @@
+import { launchFixture } from './browser-tls.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,10 +25,7 @@ const evidence = {
     sizeBytes: 120, state: 'Available', createdAt: acceptedAt,
 };
 const baseOffer = { offerId, caseId, createdAt: acceptedAt, expiresAt, version: 'offer-0' };
-const browser = await chromium.launch({
-    executablePath: process.env.IC_TEST_CHROME || undefined,
-    args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`],
-});
+const browser = await launchFixture(chromium, origin, pin);
 
 try {
     await mkdir(output, { recursive: true });

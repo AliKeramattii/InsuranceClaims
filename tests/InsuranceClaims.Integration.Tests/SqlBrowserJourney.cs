@@ -32,6 +32,7 @@ public sealed partial class SqlAuthenticationTests
             {
                 Environment = "Development",
                 ServeUi = true,
+                BrowserJourney = true,
                 WithProviders = true,
                 UseDevFileStore = true,
                 UseDevScanner = true,
@@ -94,6 +95,7 @@ public sealed partial class SqlAuthenticationTests
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Browser", "ui-real.mjs"));
         start.Environment.Remove(SqlTestTarget.EnvironmentVariable);
+        s.Host.Timeline?.Attach(start, mount, width);
         using Process browser = Process.Start(start) ?? throw new InvalidOperationException("Could not start Node.js.");
         try
         {

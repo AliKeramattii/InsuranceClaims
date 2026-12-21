@@ -1,3 +1,4 @@
+import { launchFixture, mark, observeRuntime } from './browser-tls.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -15,18 +16,17 @@ const journey = observeJourney({ origin, mount, width, height });
 let browser;
 let activePage;
 let pageErrorCount = 0;
+const startups = [];
 
 try {
-    browser = await chromium.launch({
-        executablePath: process.env.IC_TEST_CHROME || undefined,
-        args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`],
-    });
+    browser = await launchFixture(chromium, origin, pin);
     journey.at('prepare authenticated browser contexts');
     const office = await signedIn(broker);
     const field = await signedIn(assessor);
     const other = await signedIn(foreign);
     at(office, 'open broker assessment', root + casePath);
     const assessment = await openBrokerAssessment(office, root, casePath, journey);
+    mark('runtime.ready');
     assert.equal(assessment.permissions?.manageOffers === true && assessment.permissions?.reviewReports === true,
         true, 'broker has current assessment offer and review permissions');
     await renderWithoutOverflow(office);
@@ -109,6 +109,7 @@ try {
     await field.getByRole('alert').waitFor();
     assert.equal(await field.locator('#report-notes').count(), 0);
     assert.equal(pageErrorCount, 0);
+    for (const counts of startups) assert.equal(counts.failed, 0);
 } catch (error) {
     const diagnostics = journey.failure(error);
     diagnostics.readiness = await assessmentReadiness(activePage);
@@ -124,9 +125,11 @@ async function signedIn(cookies) {
     const context = await browser.newContext({ viewport: { width, height } });
     await context.addCookies(cookies.map(cookie => ({ ...cookie, url: origin, secure: true, httpOnly: true })));
     const page = await context.newPage();
+    startups.push(observeRuntime(page));
     page.on('pageerror', () => pageErrorCount++);
     at(page, 'initialize the browser session over pinned HTTPS', root + '/api/auth/session');
     await verifyBrowserSession(page, root);
+    mark('session.checked');
     return page;
 }
 

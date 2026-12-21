@@ -1,3 +1,4 @@
+import { launchFixture } from './browser-tls.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,10 +9,7 @@ import { expectResponse, verifyBrowserSession } from './assessment-navigation.mj
 const [origin, pin, , mount, output] = process.argv.slice(2);
 const finance = process.argv.at(-1) === 'IC_FE06_SCREENSHOTS';
 const root = origin + mount;
-const browser = await chromium.launch({
-    executablePath: process.env.IC_TEST_CHROME || undefined,
-    args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`],
-});
+const browser = await launchFixture(chromium, origin, pin);
 const now = '2026-12-19T10:00:00Z';
 
 try {

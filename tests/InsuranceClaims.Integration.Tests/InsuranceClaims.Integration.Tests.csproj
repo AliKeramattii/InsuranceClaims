@@ -16,6 +16,8 @@
                       Version="[3.2.2]" />
   </ItemGroup>
   <ItemGroup>
+    <None Update="Browser/browser-tls.mjs" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Browser/tls-probe.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/ui-real.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/ui-foundation.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/ui-assessment.mjs" CopyToOutputDirectory="PreserveNewest" />
