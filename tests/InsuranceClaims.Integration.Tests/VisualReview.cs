@@ -19,6 +19,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
+using InsuranceClaims.Integration.Tests.Review;
+using InsuranceClaims.Modules.Doc.Persistence;
 using static InsuranceClaims.Integration.Tests.SyntheticUnitOfWork;
 
 namespace InsuranceClaims.Integration.Tests;
@@ -31,8 +33,24 @@ internal static class VisualReview
 
     public static async Task Main(string[] args)
     {
-        string mount = args switch { [] => "", ["--mounted"] => "/insuranceclaims", _ => throw new ArgumentException() };
-        string name = $"InsuranceClaims_Review_{Guid.NewGuid():N}";
+        // Arguments: [--mounted] [--profile visual|realistic|performance]. Visual is the default; larger sizes are opt-in.
+        string mount = "";
+        ReviewProfile profile = ReviewProfile.Visual;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--mounted") mount = "/insuranceclaims";
+            else if (args[i] == "--profile" && i + 1 < args.Length) profile = ReviewProfile.Parse(args[++i]);
+            else throw new ArgumentException("Usage: [--mounted] [--profile visual|realistic|performance]");
+        }
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        // A second host (root beside mounted, or beside a reviewer's own session) may choose another local port.
+        int port = Environment.GetEnvironmentVariable("IC_REVIEW_PORT") is { Length: > 0 } requested
+            ? int.TryParse(requested, out int chosen) && chosen is >= 1024 and <= 65535 ? chosen : throw new ArgumentException("IC_REVIEW_PORT must be 1024-65535.")
+            : 7543;
+        // The database and its file folder share one identifier, so -Cleanup can pair them safely.
+        string run = Guid.NewGuid().ToString("N");
+        string name = $"InsuranceClaims_Review_{run}";
+        string? fileFolder = null;
         string connection = new SqlConnectionStringBuilder(Master) { InitialCatalog = name }.ConnectionString;
         await using SqlConnection master = new(Master);
         await master.OpenAsync();
@@ -42,6 +60,7 @@ internal static class VisualReview
         {
             await new SqlCommand($"ALTER DATABASE [{name}] SET COMPATIBILITY_LEVEL = 150", master).ExecuteNonQueryAsync();
             await DatabaseSchema.MigrateAsync(connection);
+            Console.WriteLine($"Profile {profile.Name}: seeding synthetic data. Larger profiles take longer.");
             var tenants = await TwoTenants.SeedAsync(connection);
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
@@ -59,13 +78,16 @@ internal static class VisualReview
             builder.Configuration["Identity:PhoneProtectionKey"] = Secret();
             builder.Configuration["Files:UseDevLocalStore"] = "true";
             builder.Configuration["Files:UseDevScanner"] = "true";
-            using var files = new TemporaryFolder();
-            builder.Configuration["Files:DevStorePath"] = files.Path;
+            // A review-only folder name, so Start-VisualReview -Cleanup can never touch test or product files.
+            string files = Path.Combine(Path.GetTempPath(), "ic-review-files-" + run);
+            Directory.CreateDirectory(files);
+            fileFolder = files;
+            builder.Configuration["Files:DevStorePath"] = files;
             builder.Configuration["AllowedHosts"] = "localhost";
             builder.Configuration[WebHostDefaults.StaticWebAssetsKey] =
                 Path.Combine(AppContext.BaseDirectory, "InsuranceClaims.Host.staticwebassets.runtime.json");
             builder.WebHost.UseStaticWebAssets();
-            builder.WebHost.ConfigureKestrel(server => server.ListenLocalhost(7543, endpoint => endpoint.UseHttps()));
+            builder.WebHost.ConfigureKestrel(server => server.ListenLocalhost(port, endpoint => endpoint.UseHttps()));
             builder.Logging.ClearProviders();
             builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
             builder.Services.AddInsuranceClaimsUi();
@@ -73,9 +95,9 @@ internal static class VisualReview
             await using var app = builder.Build();
             app.UseInsuranceClaimsApi();
             app.MapInsuranceClaimsUi();
-            await SeedAsync(connection, tenants, new PhoneProtector(builder.Configuration));
+            await SeedAsync(connection, tenants, new PhoneProtector(builder.Configuration), profile, files);
             await app.StartAsync();
-            Console.WriteLine($"REVIEW https://localhost:7543{mount}/sign-in (Ctrl+C to stop)");
+            Console.WriteLine($"REVIEW https://localhost:{port}{mount}/sign-in (Ctrl+C to stop)");
             if (Console.IsInputRedirected)
             {
                 await Console.In.ReadLineAsync();
@@ -88,10 +110,12 @@ internal static class VisualReview
             // Only the new GUID database created successfully by this process. Never evict another connection.
             SqlConnection.ClearAllPools();
             await new SqlCommand($"DROP DATABASE [{name}]", master).ExecuteNonQueryAsync();
+            if (fileFolder is not null && Directory.Exists(fileFolder)) Directory.Delete(fileFolder, recursive: true);
+            Console.WriteLine("Review database and synthetic files removed.");
         }
     }
 
-    private static async Task SeedAsync(string db, TwoTenants data, PhoneProtector phones)
+    private static async Task SeedAsync(string db, TwoTenants data, PhoneProtector phones, ReviewProfile profile, string files)
     {
         var owner = data.A.Broker;
         var tenant = owner.TenantId;
@@ -169,8 +193,119 @@ internal static class VisualReview
         await org.SaveChangesAsync();
 
         var scope = TestTenant.For(tenant);
+        var now = DateTimeOffset.UtcNow;
         await using var cases = CaseDbContext.Create(db, scope);
-        var main = await cases.CaseRecords.SingleAsync(x => x.CaseId == id);
+        await using var docs = DocDbContext.Create(db, scope);
+        await using var asm = AsmDbContext.Create(db, scope);
+        await using var claims = ClmDbContext.Create(db, scope);
+        var index = new List<(int Number, string Role, string Label)>();
+
+        // The two drafts TwoTenants made keep their random identifiers; only their text is made Persian.
+        foreach (var (draft, text) in new[] { (id, "پیش‌نویس ناتمام بدون جزئیات"), (data.B.CaseId, "پیش‌نویس کارگزاری ب") })
+            await data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET ManualAddress = N'" + text + "' WHERE CaseId = @id", draft);
+
+        CaseRecord Add(int number, string state, string loss, string label, string role, int daysAgo, string accident = "SingleVehicle",
+            params string[] vehicles)
+        {
+            var created = now.AddDays(-daysAgo).AddHours(-number);
+            var record = NewDraftCase(owner);
+            record.CaseId = ReviewDataset.Scenario(number);
+            record.State = state;
+            record.CreatedAt = created;
+            record.AccidentKind = accident;
+            record.LossKind = loss;
+            record.ManualAddress = $"تهران، خیابان آزمایشی، سناریوی {ReviewDataset.Fa(number)}: {label}";
+            record.Latitude = 35.70m + number / 1000m;
+            record.Longitude = 51.40m + number / 1000m;
+            record.AccidentOccurredAt = created.AddHours(-5);
+            if (state != "Draft") record.RegisteredAt = created.AddMinutes(40);
+            cases.Add(record);
+            int position = 0;
+            foreach (var model in vehicles.Length == 0 ? new[] { "تارا" } : vehicles)
+                cases.Add(new CaseVehicle { OwnerTenantId = tenant, CaseId = record.CaseId, VehicleId = Guid.NewGuid(), Position = ++position, VehicleModel = model });
+            if (state != "Draft")
+                cases.Add(new CaseHistory
+                {
+                    OwnerTenantId = tenant, CaseId = record.CaseId, ChangeId = Guid.NewGuid(), ChangeKind = "CaseRegistered",
+                    BeforeState = "Draft", AfterState = "Open", ActorAccountId = owner.AccountId,
+                    ActingOrganizationId = owner.OrganizationId, OccurredAt = record.RegisteredAt!.Value,
+                });
+            index.Add((number, role, label));
+            return record;
+        }
+
+        void Confirm(CaseRecord record) => cases.Add(new CaseReview
+        {
+            OwnerTenantId = tenant, CaseId = record.CaseId, ConfirmedAt = record.RegisteredAt!.Value.AddHours(3),
+            ConfirmedByAccountId = reviewer.AccountId, Note = "مدارک پایه کامل است.",
+        });
+
+        Guid Party(CaseRecord record, int position, string name, string side, int? vehicle, params string[] roles)
+        {
+            var party = Guid.NewGuid();
+            cases.Add(new CaseParty
+            {
+                OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, Position = position, FullName = name, Side = side,
+                VehiclePosition = vehicle,
+            });
+            foreach (var role in roles)
+                cases.Add(new CasePartyRole { OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, Role = role });
+            return party;
+        }
+
+        var pending = new List<(Document Document, Guid Version)>();
+        (Guid Document, Guid Version) File(CaseRecord record, string sample, string media, string display, Guid? assignment = null)
+        {
+            byte[] content = ReviewDataset.Sample(sample);
+            var fileId = Guid.NewGuid();
+            var path = Path.Combine(files, $"{tenant:N}", $"{fileId:N}");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            System.IO.File.WriteAllBytes(path, content);
+            var document = new Document
+            {
+                OwnerTenantId = tenant, CaseId = record.CaseId, DocumentId = Guid.NewGuid(), DocumentCategory = "CaseAttachment",
+                SourceAssignmentId = assignment, CreatedAt = record.RegisteredAt ?? record.CreatedAt,
+            };
+            var version = Guid.NewGuid();
+            docs.AddRange(new FileObject
+            {
+                OwnerTenantId = tenant, CaseId = record.CaseId, FileId = fileId, StorageRef = $"{tenant:N}/{fileId:N}",
+                ByteLength = content.Length, ValidatedMediaType = media, ContentSha256 = SHA256.HashData(content),
+                InspectionEvidenceRef = "dev-scanner:not-a-real-scan", AvailabilityState = "Available", CreatedAt = document.CreatedAt,
+            }, document, new DocumentVersion
+            {
+                OwnerTenantId = tenant, CaseId = record.CaseId, DocumentId = document.DocumentId, VersionId = version, FileId = fileId,
+                VersionDisposition = "Current", DisplayName = display, CreatedByAccountId = owner.AccountId, CreatedAt = document.CreatedAt,
+            });
+            pending.Add((document, version));
+            return (document.DocumentId, version);
+        }
+
+        async Task SaveAsync()
+        {
+            await cases.SaveChangesAsync();
+            await docs.SaveChangesAsync();
+            foreach (var (document, version) in pending) document.CurrentVersionId = version;
+            pending.Clear();
+            await docs.SaveChangesAsync();
+            await asm.SaveChangesAsync();
+            await claims.SaveChangesAsync();
+        }
+
+        // S01: the registered financial case with an accepted claim, two referrals, payments and a discrepancy.
+        var main = Add(1, "Open", "Financial", "مالی ثبت‌شده با ارجاع، پرداخت و مغایرت", "broker", 12, "TwoVehicle", "دنا", "پژو ۲۰۶");
+        Confirm(main);
+        Party(main, 2, "مریم نمونه‌زاده", "AtFaultParty", 2, "Driver", "Owner");
+        cases.Add(new CaseInsurancePolicy
+        {
+            OwnerTenantId = tenant, CaseId = main.CaseId, Side = "AtFaultParty", Coverage = "ThirdParty", InsurerName = "بیمه آزمایشی",
+            PolicyNumber = "SYN-S01-3P", ValidFrom = DateOnly.FromDateTime(now.AddDays(-200).UtcDateTime), ValidTo = DateOnly.FromDateTime(now.AddDays(160).UtcDateTime),
+        });
+        var receipt = File(main, "payment-receipt.pdf", "application/pdf", "رسید-پرداخت.pdf");
+        File(main, "damage-front.jpg", "image/jpeg", "تصویر-جلو.jpg");
+        File(main, "policy-scan.png", "image/png", "بیمه‌نامه-اسکن.png");
+        await SaveAsync();
+        var s01 = data.A with { CaseId = main.CaseId, DocumentId = receipt.Document, FileId = Guid.Empty };
         var input = new RegistrationInput(new AccidentFactsRequest("SingleVehicle", "Financial",
             DateTimeOffset.UtcNow.AddHours(-3), "میدان آزمایشی، ورودی شمالی", "09000000000", [new("تارا")]),
             relation.OrganizationRelationshipId, relation.ProposalVersionId);
@@ -181,17 +316,9 @@ internal static class VisualReview
             SubmissionKey = Guid.NewGuid().ToString("N"), SubmittedAt = DateTimeOffset.UtcNow,
             Original = System.Text.Json.JsonSerializer.Serialize(input),
         });
-        main.State = "Open";
-        main.RegisteredAt = DateTimeOffset.UtcNow;
-        main.LossKind = "Financial";
-        main.AccidentKind = "SingleVehicle";
-        main.ManualAddress = "میدان آزمایشی، پرونده مالی و ارجاع";
-        main.AccidentOccurredAt = DateTimeOffset.UtcNow.AddDays(-2);
-        cases.Add(new CaseVehicle { OwnerTenantId = tenant, CaseId = id, VehicleId = Guid.NewGuid(), Position = 1, VehicleModel = "دنا" });
         await cases.SaveChangesAsync();
         var request = Guid.NewGuid();
-        var referral = await SqlClaimReviewCycleTests.SeedClaimAsync(db, data.A, insurer, relation, request);
-        await using var claims = ClmDbContext.Create(db, scope);
+        var referral = await SqlClaimReviewCycleTests.SeedClaimAsync(db, s01, insurer, relation, request);
         foreach (var sequence in new[] { 1, 2 })
             claims.Add(new ClaimReviewEvent
             {
@@ -199,35 +326,58 @@ internal static class VisualReview
                 Outcome = sequence == 1 ? "UnderReview" : "Accepted", OccurredAt = DateTimeOffset.UtcNow,
             });
         await claims.SaveChangesAsync();
-        await SqlClaimDraftTests.SeedFinancialVersionsAsync(db, data.A, request, 125);
+        await SqlClaimDraftTests.SeedFinancialVersionsAsync(db, s01, request, 125);
         await data.ExecuteAsync("UPDATE dbo.Clm_ClaimRequest SET State = 'Accepted' WHERE RequestId = @id", request);
-        await SqlClaimReviewCycleTests.SeedClaimAsync(db, data.A, insurer, relation, Guid.NewGuid());
-        await using var notifications = NtfDbContext.Create(db);
-        await using var notices = NtfDbContext.ForDelivery(notifications.Database.GetDbConnection(), tenant);
-        notices.Add(new InAppNotification
+        await SqlClaimReviewCycleTests.SeedClaimAsync(db, s01, insurer, relation, Guid.NewGuid());
+        var disputed = Guid.NewGuid();
+        claims.Payments.Add(new ClaimPayment
         {
-            NotificationId = Guid.NewGuid(), OwnerTenantId = tenant, AccountId = owner.AccountId,
-            MembershipId = owner.MembershipId, EventId = Guid.NewGuid(), EventType = "ExternalPaymentRecorded",
-            SourceId = request, CreatedAt = DateTimeOffset.UtcNow, SmsState = "Suppressed",
+            OwnerTenantId = tenant, CaseId = main.CaseId, RequestId = request, PaymentId = disputed,
+            PayerOrganizationId = insurer, RecordingOrganizationId = owner.OrganizationId,
         });
-        await notices.SaveChangesAsync();
-
-        await using var asm = AsmDbContext.Create(db, scope);
-        foreach (var (state, loss, title) in new[] { ("Draft","Financial","پیش‌نویس"), ("Closed","Financial","مختومه"),
-            ("Open","Bodily","بررسی جانی"), ("Open","Financial","عرضه"), ("Open","Both","ارزیابی فعال") })
+        claims.PaymentVersions.Add(new ClaimPaymentVersion
         {
-            var record = NewDraftCase(owner);
-            record.State = state;
-            record.AccidentKind = "SingleVehicle";
-            record.ManualAddress = "خیابان آزمایشی، " + title;
-            record.AccidentOccurredAt = DateTimeOffset.UtcNow.AddDays(-1);
-            record.LossKind = loss;
-            if (state != "Draft") record.RegisteredAt = DateTimeOffset.UtcNow;
-            cases.Add(record);
-            cases.Add(new CaseVehicle { OwnerTenantId = tenant, CaseId = record.CaseId, VehicleId = Guid.NewGuid(), Position = 1, VehicleModel = "تارا" });
-            await cases.SaveChangesAsync();
+            OwnerTenantId = tenant, CaseId = main.CaseId, RequestId = request, PaymentId = disputed, VersionNumber = 1,
+            AmountRials = 30, State = "Discrepancy", PaymentDate = DateOnly.FromDateTime(now.UtcDateTime),
+            RecordedByAccountId = owner.AccountId, RecordedAt = now,
+        });
+        claims.PaymentDiscrepancies.Add(new ClaimPaymentDiscrepancy
+        {
+            OwnerTenantId = tenant, CaseId = main.CaseId, RequestId = request, PaymentId = disputed, DiscrepancyId = Guid.NewGuid(),
+            PaymentVersionNumber = 1, Reason = "مبلغ واریز با اعلام بیمه‌گر هم‌خوان نیست.", ReportedAt = now,
+            ReportedByAccountId = owner.AccountId, ReportingOrganizationId = owner.OrganizationId,
+        });
+        await claims.SaveChangesAsync();
+        await using (var notifications = NtfDbContext.Create(db))
+        await using (var notices = NtfDbContext.ForDelivery(notifications.Database.GetDbConnection(), tenant))
+        {
+            notices.Add(new InAppNotification
+            {
+                NotificationId = Guid.NewGuid(), OwnerTenantId = tenant, AccountId = owner.AccountId,
+                MembershipId = owner.MembershipId, EventId = Guid.NewGuid(), EventType = "ExternalPaymentRecorded",
+                SourceId = request, CreatedAt = DateTimeOffset.UtcNow, SmsState = "Suppressed",
+            });
+            await notices.SaveChangesAsync();
+        }
+
+        // S02-S06: the original five review cases, now with fixed identifiers.
+        Guid ownerParty = Guid.Empty;
+        Guid ownerAccount = Guid.Empty;
+        CaseRecord? active = null;
+        foreach (var (number, state, loss, title, role) in new[] { (2, "Draft","Financial","پیش‌نویس", "operator"), (3, "Closed","Financial","مختومه برای بازگشایی", "broker"),
+            (4, "Open","Bodily","بررسی جانی در صف بررسی اولیه", "operator"), (5, "Open","Financial","عرضهٔ باز ارزیابی", "assessor"), (6, "Open","Both","ارزیابی فعال و پنل شخصی", "assessor + Owner") })
+        {
+            var record = Add(number, state, loss, title, role, 1 + number);
+            if (state == "Closed")
+                cases.Add(new CaseHistory
+                {
+                    OwnerTenantId = tenant, CaseId = record.CaseId, ChangeId = Guid.NewGuid(), ChangeKind = "CaseClosed",
+                    BeforeState = "Open", AfterState = "Closed", DecisionReason = "تسویهٔ کامل و تأیید مدارک",
+                    ActorAccountId = owner.AccountId, ActingOrganizationId = owner.OrganizationId, OccurredAt = now.AddDays(-1),
+                });
+            await SaveAsync();
             if (state != "Open" || loss == "Bodily") continue;
-            cases.Add(new CaseReview { OwnerTenantId = tenant, CaseId = record.CaseId, ConfirmedAt = DateTimeOffset.UtcNow, ConfirmedByAccountId = reviewer.AccountId });
+            Confirm(record);
             await cases.SaveChangesAsync();
             var offer = Guid.NewGuid();
             asm.Add(new AssessmentOffer
@@ -237,27 +387,31 @@ internal static class VisualReview
             });
             await asm.SaveChangesAsync();
             if (loss != "Both") continue;
+            active = record;
             asm.Add(new Assignment
             {
-                OwnerTenantId = tenant, CaseId = record.CaseId, OfferId = offer, AssignmentId = Guid.NewGuid(),
+                OwnerTenantId = tenant, CaseId = record.CaseId, OfferId = offer, AssignmentId = ReviewDataset.ScenarioAssignment(number),
                 State = "Active", AcceptedByAccountId = assessor.AccountId, AcceptedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
             });
             await asm.SaveChangesAsync();
             int position = 0;
-            foreach (var role in new[] { "Owner", "Driver", "Injured" })
+            foreach (var personal in new[] { "Owner", "Driver", "Injured" })
             {
-                var account = await AccountAsync(role, personal: true);
+                var account = await AccountAsync(personal, personal: true);
                 var party = Guid.NewGuid();
                 cases.Add(new CaseParty { OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, Position = ++position,
-                    FullName = "شخص آزمایشی " + position, Side = role == "Driver" ? "AtFaultParty" : "InjuredParty" });
-                cases.Add(new CasePartyRole { OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, Role = role });
+                    FullName = "شخص آزمایشی " + position, Side = personal == "Driver" ? "AtFaultParty" : "InjuredParty" });
+                cases.Add(new CasePartyRole { OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, Role = personal });
                 cases.Add(new PersonalCaseGrant
                 {
                     OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, AccountId = account,
                     GrantId = Guid.NewGuid(), DecisionReference = Guid.NewGuid(), EvidenceId = Guid.NewGuid(),
-                    ApprovedByAccountId = reviewer.AccountId, EffectiveFrom = DateTimeOffset.UtcNow,
+                    ApprovedByAccountId = reviewer.AccountId, EffectiveFrom = DateTimeOffset.UtcNow.AddDays(-3),
                 });
-                if (role == "Owner")
+                if (personal == "Owner")
+                {
+                    ownerParty = party;
+                    ownerAccount = account;
                     cases.Add(new Representation
                     {
                         OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = party, RequestId = Guid.NewGuid(),
@@ -265,8 +419,183 @@ internal static class VisualReview
                         DecisionId = Guid.NewGuid(), EvidenceId = Guid.NewGuid(), EvidenceVersionId = Guid.NewGuid(),
                         RequestedAt = Now, ReviewedAt = DateTimeOffset.UtcNow, EffectiveFrom = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1),
                     });
+                }
                 await cases.SaveChangesAsync();
             }
         }
+
+        // S06 also asks its Owner for one document, so the personal portal has a response to give.
+        var ownerRequest = Guid.NewGuid();
+        docs.Add(new DocumentRequest
+        {
+            OwnerTenantId = tenant, CaseId = active!.CaseId, RequestId = ownerRequest, State = "Open", CreatedAt = now.AddHours(-6),
+            CreatedByAccountId = reviewer.AccountId,
+        });
+        docs.Add(new DocumentRequestItem
+        {
+            OwnerTenantId = tenant, CaseId = active.CaseId, RequestId = ownerRequest, ItemId = Guid.NewGuid(), Position = 1,
+            Description = "تصویر کارت خودرو (پشت و رو)", IsRequired = true, RecipientPartyId = ownerParty,
+        });
+        await docs.SaveChangesAsync();
+
+        // S07: closed once and reopened with a recorded reason.
+        var reopened = Add(7, "Open", "Financial", "بازگشایی‌شده پس از اعتراض", "broker", 40, "SingleVehicle", "سمند");
+        Confirm(reopened);
+        foreach (var (kind, before, after, reason, day) in new[] { ("CaseClosed", "Open", "Closed", "تسویهٔ اولیه", 20), ("CaseReopened", "Closed", "Open", "اعتراض زیان‌دیده به مبلغ با مدرک تازه", 5) })
+            cases.Add(new CaseHistory
+            {
+                OwnerTenantId = tenant, CaseId = reopened.CaseId, ChangeId = Guid.NewGuid(), ChangeKind = kind, BeforeState = before,
+                AfterState = after, DecisionReason = reason, ActorAccountId = owner.AccountId, ActingOrganizationId = owner.OrganizationId,
+                OccurredAt = now.AddDays(-day),
+            });
+
+        // S08: photos, a scanned policy and an open document request with two items.
+        var documents = Add(8, "Open", "Financial", "تصاویر خسارت و درخواست مدرک باز", "operator", 3, "TwoVehicle", "شاهین", "پژو پارس");
+        Confirm(documents);
+        var driver = Party(documents, 1, "آرش آزمایشی", "InjuredParty", 1, "Driver", "Owner");
+        Party(documents, 2, "سارا فرضی‌پور", "AtFaultParty", 2, "Driver");
+        foreach (var (sample, display) in new[] { ("damage-front.jpg", "جلو-خودرو.jpg"), ("damage-side.jpg", "بدنهٔ-راست.jpg"), ("damage-rear.jpg", "عقب-خودرو.jpg") })
+            File(documents, sample, "image/jpeg", display);
+        File(documents, "policy-scan.png", "image/png", "بیمه‌نامهٔ-مقصر.png");
+        var documentRequest = Guid.NewGuid();
+        docs.Add(new DocumentRequest
+        {
+            OwnerTenantId = tenant, CaseId = documents.CaseId, RequestId = documentRequest, State = "Open", CreatedAt = now.AddHours(-20),
+            CreatedByAccountId = reviewer.AccountId,
+        });
+        foreach (var (position, text, party) in new[] { (1, "گواهینامهٔ رانندهٔ زیان‌دیده", (Guid?)driver), (2, "کروکی پلیس راهور", (Guid?)null) })
+            docs.Add(new DocumentRequestItem
+            {
+                OwnerTenantId = tenant, CaseId = documents.CaseId, RequestId = documentRequest, ItemId = Guid.NewGuid(), Position = position,
+                Description = text, IsRequired = true, RecipientPartyId = party,
+            });
+        await SaveAsync();
+
+        // S09: a submitted report with a damage item and its photo, waiting for the broker's decision.
+        var reported = Add(9, "Open", "Financial", "گزارش ارسال‌شده منتظر تأیید کارگزار", "broker", 6, "SingleVehicle", "کوییک");
+        Confirm(reported);
+        await SaveAsync();
+        var reportedOffer = Guid.NewGuid();
+        var reportedAssignment = ReviewDataset.ScenarioAssignment(9);
+        asm.Add(new AssessmentOffer
+        {
+            OwnerTenantId = tenant, CaseId = reported.CaseId, OfferId = reportedOffer, State = "Accepted", CreatedAt = now.AddDays(-4),
+            CreatedByAccountId = owner.AccountId, ExpiresAt = now.AddDays(-3),
+        });
+        asm.Add(new Assignment
+        {
+            OwnerTenantId = tenant, CaseId = reported.CaseId, OfferId = reportedOffer, AssignmentId = reportedAssignment, State = "Submitted",
+            ProgressState = "InProgress", AcceptedByAccountId = assessor.AccountId, AcceptedAt = now.AddDays(-4), UpdatedAt = now.AddHours(-8),
+        });
+        await asm.SaveChangesAsync();
+        var photo = File(reported, "damage-front.jpg", "image/jpeg", "گلگیر-جلو.jpg", reportedAssignment);
+        await SaveAsync();
+        asm.Add(new ReportVersion
+        {
+            OwnerTenantId = tenant, CaseId = reported.CaseId, AssignmentId = reportedAssignment, VersionNumber = 1, State = "Submitted",
+            EstimatedFinancialAmountRials = 186_500_000, Notes = "تعویض سپر جلو و صافکاری گلگیر راست؛ برآورد ساختگی.",
+            DamageItemsJson = System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new { VehiclePosition = 1, Description = "سپر جلو شکسته، گلگیر راست فرورفته", AttachmentIds = new[] { photo.Document } },
+            }),
+            CreatedAt = now.AddDays(-2), SubmittedAt = now.AddHours(-8), SubmittedByAccountId = assessor.AccountId,
+        });
+        asm.Add(new ReportAttachment
+        {
+            OwnerTenantId = tenant, CaseId = reported.CaseId, AssignmentId = reportedAssignment, VersionNumber = 1,
+            DocumentId = photo.Document, DocumentVersionId = photo.Version,
+        });
+        await asm.SaveChangesAsync();
+
+        // S10-S12: claims at the insurer: correction requested, final rejection and under review.
+        foreach (var (number, outcome, label, reason) in new[]
+        {
+            (10, "RequiresCorrection", "درخواست اصلاح از بیمه‌گر", "شمارهٔ بیمه‌نامه در فرم با پیوست فرق دارد."),
+            (11, "FinalRejection", "رد نهایی بیمه‌گر", "پوشش بیمه‌نامه در تاریخ حادثه معتبر نبوده است."),
+            (12, "UnderReview", "در حال رسیدگی بیمه‌گر", ""),
+        })
+        {
+            var record = Add(number, "Open", "Financial", label, "broker + claims", 8 + number, "TwoVehicle", "رانا", "ساینا");
+            Confirm(record);
+            Party(record, 1, "نگار مثالی", "InjuredParty", 1, "Driver", "Owner");
+            var evidence = File(record, "payment-receipt.pdf", "application/pdf", "گواهی-پوشش.pdf");
+            await SaveAsync();
+            var tenantCase = data.A with { CaseId = record.CaseId, DocumentId = evidence.Document, FileId = Guid.Empty };
+            var claim = Guid.NewGuid();
+            var sent = await SqlClaimReviewCycleTests.SeedClaimAsync(db, tenantCase, insurer, relation, claim);
+            claims.Add(new ClaimReviewEvent
+            {
+                OwnerTenantId = tenant, ReferralId = sent, Sequence = 1, Outcome = "UnderReview", ActorAccountId = sender.AccountId,
+                OccurredAt = now.AddDays(-2),
+            });
+            if (outcome != "UnderReview")
+                claims.Add(new ClaimReviewEvent
+                {
+                    OwnerTenantId = tenant, ReferralId = sent, Sequence = 2, Outcome = outcome, Reason = reason,
+                    ActorAccountId = sender.AccountId, OccurredAt = now.AddDays(-1),
+                });
+            await claims.SaveChangesAsync();
+            await data.ExecuteAsync($"UPDATE dbo.Clm_ClaimRequest SET State = '{outcome}' WHERE RequestId = @id", claim);
+        }
+
+        // S13-S15: duplicate of S08, cancelled and waiting for destination review.
+        var duplicate = Add(13, "Duplicate", "Financial", "تکراری از سناریوی ۸", "broker", 2, "TwoVehicle", "شاهین", "پژو پارس");
+        cases.Add(new CaseDuplicate
+        {
+            OwnerTenantId = tenant, CaseId = duplicate.CaseId, OriginalCaseId = documents.CaseId, Reason = "همان حادثه دو بار ثبت شده بود.",
+            DecidedAt = now.AddHours(-30), DecidedByAccountId = owner.AccountId,
+        });
+        Add(14, "Cancelled", "Financial", "لغوشده به درخواست زیان‌دیده", "broker", 15);
+        Add(15, "DestinationReview", "Financial", "در انتظار بررسی مقصد", "broker", 1);
+
+        // S16: complete two-vehicle details for the detail tabs and the initial review queue.
+        var full = Add(16, "Open", "Both", "دو خودرویی با طرفین، بیمه‌نامه و تصاویر کامل", "operator", 1, "TwoVehicle", "آریزو ۵", "وانت نیسان");
+        Party(full, 1, "حمید تمرینی", "InjuredParty", 1, "Driver", "Owner");
+        Party(full, 2, "الهام نمایشی‌فر", "InjuredParty", null, "Injured");
+        Party(full, 3, "کاوه ساختگی‌نیا", "AtFaultParty", 2, "Driver");
+        foreach (var (side, coverage, number) in new[] { ("AtFaultParty", "ThirdParty", "SYN-S16-3P"), ("InjuredParty", "Body", "SYN-S16-BD") })
+            cases.Add(new CaseInsurancePolicy
+            {
+                OwnerTenantId = tenant, CaseId = full.CaseId, Side = side, Coverage = coverage, InsurerName = ReviewDataset.InsurerNames[side == "AtFaultParty" ? 0 : 1],
+                PolicyNumber = number, ValidFrom = DateOnly.FromDateTime(now.AddDays(-90).UtcDateTime), ValidTo = DateOnly.FromDateTime(now.AddDays(275).UtcDateTime),
+            });
+        File(full, "damage-side.jpg", "image/jpeg", "بدنه-خودروی-اول.jpg");
+        File(full, "damage-rear.jpg", "image/jpeg", "عقب-خودروی-دوم.jpg");
+        await SaveAsync();
+
+        // Personal notices for the Owner of S06.
+        await using (var personal = NtfDbContext.Create(db))
+        await using (var inbox = NtfDbContext.ForDelivery(personal.Database.GetDbConnection(), tenant))
+        {
+            foreach (var (type, hours) in new[] { ("Case.Registered", 30), ("DocumentRequest.Created", 6) })
+                inbox.Add(new InAppNotification
+                {
+                    NotificationId = Guid.NewGuid(), OwnerTenantId = tenant, AccountId = ownerAccount, EventId = Guid.NewGuid(),
+                    EventType = type, SourceId = type == "Case.Registered" ? active.CaseId : ownerRequest,
+                    CreatedAt = now.AddHours(-hours), SmsState = "Suppressed",
+                });
+            await inbox.SaveChangesAsync();
+        }
+
+        // Further insurers and brokerages, then the bulk history of the chosen profile.
+        Guid[] moreInsurers = [Guid.Parse("1a000000-0000-4000-8000-000000000002"), Guid.Parse("1a000000-0000-4000-8000-000000000003")];
+        int organizations = await ReviewDataset.AddOrganizationsAsync(db, profile, owner.OrganizationId, moreInsurers, [Guid.NewGuid(), Guid.NewGuid()]);
+        var relations = await org.OrganizationRelationships.AsNoTracking()
+            .Where(x => x.BrokerageOrganizationId == owner.OrganizationId).ToListAsync();
+        Guid[] insurers = [insurer, .. moreInsurers];
+        var ordered = insurers.Select(x => relations.Single(r => r.InsurerOrganizationId == x)).ToArray();
+        int fixedCases = index.Count + 1;
+        var summary = await ReviewDataset.GenerateAsync(db, profile,
+            new ReviewActors(owner, reviewer, assessor, sender, insurer, relation, data.B.Broker),
+            insurers, [.. ordered.Select(x => x.OrganizationRelationshipId)], [.. ordered.Select(x => x.ProposalVersionId)], files, fixedCases);
+
+        Console.WriteLine($"DATASET {profile.Name}: {summary.Cases + fixedCases + 1} cases ({fixedCases} fixed in A, 1 draft in B), " +
+            $"{summary.Claims} generated claims, {summary.Payments} payments, {summary.Offers} offers, {summary.Assignments} assignments, " +
+            $"{summary.Attachments} files ({summary.AttachmentBytes / 1024} KB), {summary.Notifications} notifications, " +
+            $"{organizations} extra organizations, generated in {summary.Elapsed.TotalSeconds:F1} s");
+        foreach (var (number, role, label) in index)
+            Console.WriteLine($"SCENARIO S{number:D2} {role,-16} /cases/{ReviewDataset.Scenario(number)}");
+        foreach (var number in new[] { 6, 9 })
+            Console.WriteLine($"SCENARIO S{number:D2} assessor         /assessments/{ReviewDataset.ScenarioAssignment(number)}");
     }
 }
