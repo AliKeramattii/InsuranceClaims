@@ -13,7 +13,7 @@
     {
         @foreach (var policy in data.Policies)
         {
-            <p>@Side(policy.Side) · @(policy.Coverage == "Body" ? "بدنه" : "شخص ثالث")</p>
+            <p>@Side(policy.Side)، @(policy.Coverage == "Body" ? "بدنه" : "شخص ثالث")</p>
         }
         @if (data.Recipients.Length == 0)
         {
@@ -27,7 +27,7 @@
                         <option value="">انتخاب مخاطب</option>
                         @foreach (var party in data.Recipients)
                         {
-                            <option value="@party.PartyId">@Side(party.Side) @(party.VehiclePosition is int n ? "· خودروی " + PersianDigits.Of(n) : "")</option>
+                            <option value="@party.PartyId">@Side(party.Side)@(party.VehiclePosition is int n ? "، خودروی " + PersianDigits.Of(n) : "")</option>
                         }
                     </select>
                 </label>
@@ -41,10 +41,10 @@
         @foreach (var request in data.Requests)
         {
             <article class="assessment-card">
-                <h3>@PersianDate.Of(request.CreatedAt, Zone.Offset) · @(request.State == "Open" ? "باز" : "پایان‌یافته")</h3>
+                <h3>@PersianDate.Of(request.CreatedAt, Zone.Offset)، @(request.State == "Open" ? "باز" : "پایان‌یافته")</h3>
                 @foreach (var item in request.Items)
                 {
-                    <p>@item.Description · @(item.Responded ? "پاسخ ثبت شده" : "بدون پاسخ")</p>
+                    <p>@item.Description، @(item.Responded ? "پاسخ ثبت شده" : "بدون پاسخ")</p>
                 }
             </article>
         }

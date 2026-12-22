@@ -22,7 +22,7 @@ else
             <h2>برند منتشرشده</h2>
             @if (settings.Published is { } publication)
             {
-                <p>نسخهٔ @PersianDigits.Of(publication.Version) · @PersianDate.Of(publication.PublishedAt, Zone.Offset)</p>
+                <p>نسخهٔ @PersianDigits.Of(publication.Version)، @PersianDate.Of(publication.PublishedAt, Zone.Offset)</p>
                 @Sample(publication.Colors, "نمای رنگ منتشرشده")
             }
             else
@@ -93,7 +93,7 @@ else
             @foreach (var entry in history)
             {
                 <div class="toolbar" @key="entry.Version">
-                    <span>نسخهٔ @PersianDigits.Of(entry.Version) · @PersianDate.Of(entry.PublishedAt, Zone.Offset)</span>
+                    <span>نسخهٔ @PersianDigits.Of(entry.Version)، @PersianDate.Of(entry.PublishedAt, Zone.Offset)</span>
                     @Sample(entry.Colors, "رنگ نسخه")
                     @if (CanPublish && settings.Published?.Version != entry.Version)
                     {

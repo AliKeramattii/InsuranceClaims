@@ -6,10 +6,10 @@
 }
 <FinanceList T="Objection" Path="@Path" Context="item" Empty="اعتراضی برای این پاسخ ثبت نشده است.">
     <article class="assessment-card">
-        <p>@FinancialText.State(item.State) · @PersianDate.Of(item.RecordedAt, Zone.Offset) · @item.Reason</p>
+        <p>@FinancialText.State(item.State)، @PersianDate.Of(item.RecordedAt, Zone.Offset)، @item.Reason</p>
         <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
         <FinanceList T="ObjectionReview" Path="@Reviews(item)" Context="review">
-            <p>@PersianDate.Of(review.RecordedAt, Zone.Offset) · @FinancialText.State(review.State) · @review.Reason</p>
+            <p>@PersianDate.Of(review.RecordedAt, Zone.Offset)، @FinancialText.State(review.State)، @review.Reason</p>
             <EvidenceReference DocumentId="review.EvidenceDocumentId" VersionId="review.EvidenceVersionId" />
         </FinanceList>
         @if (Tag is not null && Permissions.ReviewObjection)

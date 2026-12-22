@@ -36,7 +36,7 @@ else
                 }
                 @if (basis.AssessmentAssignmentId is { } assignmentId && basis.AssessmentReportVersion is { } reportVersion)
                 {
-                    <dt>مرجع گزارش تأییدشده</dt><dd>نسخه @PersianDigits.Of(reportVersion) · <bdi>@assignmentId</bdi></dd>
+                    <dt>مرجع گزارش تأییدشده</dt><dd>نسخه @PersianDigits.Of(reportVersion)، <bdi>@assignmentId</bdi></dd>
                 }
             }
             @if (referral.ApprovedAmountRials is { } amount)
@@ -101,10 +101,10 @@ else
         }
         <h3>تاریخچهٔ همین نسخه</h3>
         <ol>
-            <li>ارجاع به بیمه‌گر · @PersianDate.Of(referral.SubmittedAt, Zone.Offset)</li>
+            <li>ارجاع به بیمه‌گر: @PersianDate.Of(referral.SubmittedAt, Zone.Offset)</li>
             @foreach (ReferralEvent entry in referral.History ?? [])
             {
-                <li>@ClaimText.State(entry.Outcome) · @PersianDate.Of(entry.OccurredAt, Zone.Offset)
+                <li>@ClaimText.State(entry.Outcome)، @PersianDate.Of(entry.OccurredAt, Zone.Offset)
                     @if (entry.Reason is { } note) { <p class="assessment-notes">@note</p> }
                 </li>
             }

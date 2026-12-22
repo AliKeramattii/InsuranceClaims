@@ -38,6 +38,22 @@ export async function openBrokerAssessment(page, root, casePath, journey) {
         tab.click(),
     ]);
     await page.locator('#case-tab-assessment[aria-pressed="true"]').waitFor({ state: 'visible' });
+    // The pointer still rests on the tab just chosen: its label stays readable under hover (WCAG 1.4.3).
+    const contrast = await tab.evaluate(element => {
+        // rgb() is 0-255; color(srgb …), produced by color-mix(), is already 0-1.
+        const luminance = colour => {
+            const scale = colour.startsWith('color(') ? 1 : 255;
+            const [r, g, b] = colour.match(/[\d.]+/g).slice(0, 3).map(Number).map(value => {
+                value /= scale;
+                return value <= .03928 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+            });
+            return .2126 * r + .7152 * g + .0722 * b;
+        };
+        const style = getComputedStyle(element);
+        const [light, dark] = [luminance(style.color), luminance(style.backgroundColor)].sort((x, y) => y - x);
+        return (light + .05) / (dark + .05);
+    });
+    assert.equal(contrast >= 4.5, true, `selected case tab under the pointer keeps 4.5:1, was ${contrast.toFixed(2)}`);
     return assessment.json();
 }
 

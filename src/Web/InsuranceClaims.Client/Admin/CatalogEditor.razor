@@ -60,7 +60,7 @@
         @foreach (var row in view.History)
         {
             <article class="assessment-card">
-                <h3>نسخهٔ @PersianDigits.Of(row.Revision) · انتشار مرکزی @PersianDigits.Of(row.Publication)</h3>
+                <h3>نسخهٔ @PersianDigits.Of(row.Revision)، انتشار مرکزی @PersianDigits.Of(row.Publication)</h3>
                 <p>شروع اعتبار @PersianDate.Of(row.EffectiveFrom, Zone.Offset)</p>
                 <p>@Names(row.Codes)</p>
             </article>

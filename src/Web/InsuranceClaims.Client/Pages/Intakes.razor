@@ -47,7 +47,7 @@
     @foreach (var row in rows)
     {
         <article class="portal-card" @key="row.IntakeId">
-            <h3>@Status(row.State) · @PersianDate.Of(row.SubmittedAt, Zone.Offset)</h3>
+            <h3>@Status(row.State)، @PersianDate.Of(row.SubmittedAt, Zone.Offset)</h3>
             <p>شناسهٔ تحویل <bdi dir="ltr">@row.IntakeId</bdi></p>
             <p>مسئول پیگیری @(row.State == "Accepted" ? "کارگزاری" : "بیمه‌گر فرستنده")</p>
             @if (sender)
@@ -55,28 +55,28 @@
                 <p>@destinations.FirstOrDefault(x => x.RelationshipId == row.RelationshipId)?.BrokerageName</p>
                 @foreach (var decision in row.Decisions ?? [])
                 {
-                    <p>@Status(decision.Outcome) · @PersianDate.Of(decision.RecordedAt, Zone.Offset)</p>
+                    <p>@Status(decision.Outcome)، @PersianDate.Of(decision.RecordedAt, Zone.Offset)</p>
                 }
                 @if (row.State == "Rejected")
                 {
                     <p>تحویل رد شده است. پیش از اقدام جدید، مقصد و دلیل رد را از مسیر مجاز بررسی کنید. این تحویل قابل ویرایش نیست.</p>
                 }
-                @if (row.Decisions is not { Length: > 0 } && row.DecidedAt is { } decisionTime) { <p>آخرین تصمیم · @PersianDate.Of(decisionTime, Zone.Offset)</p> }
+                @if (row.Decisions is not { Length: > 0 } && row.DecidedAt is { } decisionTime) { <p>آخرین تصمیم: @PersianDate.Of(decisionTime, Zone.Offset)</p> }
             }
             else
             {
-                <p>بیمه‌گر فرستنده · @row.InsurerName</p>
-                <p>@CaseLabels.Accident(row.AccidentKind) · @CaseLabels.Loss(row.LossKind)
+                <p>بیمه‌گر فرستنده: @row.InsurerName</p>
+                <p>@CaseLabels.Accident(row.AccidentKind)، @CaseLabels.Loss(row.LossKind)
                     @if (row.AccidentOccurredAt is { } time) { @PersianDate.Of(time, Zone.Offset) }
                 </p>
                 @foreach (var decision in row.Decisions ?? [])
                 {
-                    <p>@Status(decision.Outcome) · @PersianDate.Of(decision.RecordedAt, Zone.Offset) · @decision.Reason</p>
+                    <p>@Status(decision.Outcome)، @PersianDate.Of(decision.RecordedAt, Zone.Offset)، @decision.Reason</p>
                 }
             }
             @if (row.RegisteredCaseId is Guid id)
             {
-                <p>رسید پذیرش · شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p>
+                <p>رسید پذیرش: شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p>
             }
             else if (!sender && row.Version != null && row.State is "Pending" or "DestinationReview")
             {

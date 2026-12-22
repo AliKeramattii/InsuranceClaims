@@ -80,7 +80,7 @@
             {
                 AssessmentAssignment? assigned = assessment.Assignments.Select(x => x.Assignment).FirstOrDefault(x => x.OfferId == offer.OfferId);
                 <article class="assessment-card" @key="offer.OfferId">
-                    <h4>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه") · @PersianDate.Of(offer.CreatedAt, Zone.Offset)</h4>
+                    <h4>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه")، @PersianDate.Of(offer.CreatedAt, Zone.Offset)</h4>
                     <StatusBadge Text="@AssessmentText.State(offer.Resolution?.Outcome ?? offer.State)" />
                     @if (offer.State == "Open")
                     {

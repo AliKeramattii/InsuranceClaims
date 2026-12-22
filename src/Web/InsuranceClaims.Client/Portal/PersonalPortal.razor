@@ -134,7 +134,7 @@
         <p>شناسهٔ پرونده <bdi class="portal-id">@row.CaseId</bdi></p>
         @foreach (var party in row.Parties)
         {
-            <p>@Label(party.Side) · @string.Join("، ", party.Roles.Select(Label))</p>
+            <p>@Label(party.Side)، @string.Join("، ", party.Roles.Select(Label))</p>
         }
     </div>;
 

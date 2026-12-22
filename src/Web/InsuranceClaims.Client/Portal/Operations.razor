@@ -21,7 +21,7 @@
                 }
                 @if (unread is int count)
                 {
-                    <a class="button" href="notifications">اعلان‌ها · @PersianDigits.Of(count) خوانده‌نشده</a>
+                    <a class="button" href="notifications">اعلان‌ها (@PersianDigits.Of(count) خوانده‌نشده)</a>
                 }
             </div>
             @if (links.Length == 0 && allowed.Length == 0 && unread is null)
@@ -37,7 +37,7 @@
                         @if (data.ValidAmountRials is string amount) { <span>پرداخت معتبر @FinancialText.Money(amount)</span> }
                         @foreach (var group in data.Counts)
                         {
-                            <small>@definition.State(group.State) · @PersianDigits.Of(group.Count.ToString())</small>
+                            <small>@definition.State(group.State): @PersianDigits.Of(group.Count.ToString())</small>
                         }
                         <span>مشاهدهٔ گزارش ←</span>
                     </a>

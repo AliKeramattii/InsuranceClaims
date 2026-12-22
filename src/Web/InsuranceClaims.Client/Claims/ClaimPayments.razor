@@ -9,8 +9,8 @@
     {
         <article class="assessment-card">
             <bdi>@share.PartyId</bdi>
-            <p>سهم @FinancialText.Money(share.AmountRials) · پرداخت معتبر @FinancialText.Money(share.PaidRials)
-                · مانده @FinancialText.Money(share.BalanceRials)</p>
+            <p>سهم @FinancialText.Money(share.AmountRials)، پرداخت معتبر @FinancialText.Money(share.PaidRials)،
+                مانده @FinancialText.Money(share.BalanceRials)</p>
         </article>
     }
 }
@@ -28,7 +28,7 @@
                             <option value="">انتخاب کنید</option>
                             @foreach (var share in Allocations)
                             {
-                                <option value="@share.PartyId">@share.PartyId · @FinancialText.Money(share.BalanceRials)</option>
+                                <option value="@share.PartyId">@share.PartyId، @FinancialText.Money(share.BalanceRials)</option>
                             }
                         </select>
                     </label>
@@ -80,8 +80,8 @@
         }
         <details><summary>نسخه‌های پرداخت و رسید</summary>
             <FinanceList T="PaymentVersion" Path="@($"{Path}/{payment.PaymentId}/history")" Versions="true" Context="row">
-                <p>نسخه @PersianDigits.Of(row.VersionNumber) · @FinancialText.State(row.State) · @PersianDate.Of(row.PaymentDate)
-                    · @FinancialText.Money(row.AmountRials) · ثبت @PersianDate.Of(row.RecordedAt, Zone.Offset)</p>
+                <p>نسخه @PersianDigits.Of(row.VersionNumber)، @FinancialText.State(row.State)، @PersianDate.Of(row.PaymentDate)،
+                    @FinancialText.Money(row.AmountRials)، ثبت @PersianDate.Of(row.RecordedAt, Zone.Offset)</p>
                 @if (row.RecipientPartyId is { } party) { <p>گیرنده <bdi>@party</bdi></p> }
                 <p>@row.Reason</p>
                 <EvidenceReference DocumentId="row.ReceiptDocumentId" VersionId="row.ReceiptVersionId" />
@@ -90,15 +90,15 @@
         </details>
         <h6>رسیدگی به مغایرت‌ها</h6>
         <FinanceList T="Discrepancy" Path="@($"{Path}/{payment.PaymentId}/discrepancies")" Context="issue">
-            <p>@FinancialText.State(issue.State) · نسخه @PersianDigits.Of(issue.PaymentVersionNumber)
-                · @PersianDate.Of(issue.ReportedAt, Zone.Offset) · @issue.Reason</p>
+            <p>@FinancialText.State(issue.State)، نسخه @PersianDigits.Of(issue.PaymentVersionNumber)،
+                @PersianDate.Of(issue.ReportedAt, Zone.Offset)، @issue.Reason</p>
             @if (issue.InvestigationStartedAt is { } start)
             {
-                <p>آغاز بررسی @PersianDate.Of(start, Zone.Offset) · @issue.InvestigationReason</p>
+                <p>آغاز بررسی @PersianDate.Of(start, Zone.Offset)، @issue.InvestigationReason</p>
             }
             @if (issue.ResolvedAt is { } end)
             {
-                <p>رفع مغایرت @PersianDate.Of(end, Zone.Offset) · @issue.ResolutionReason</p>
+                <p>رفع مغایرت @PersianDate.Of(end, Zone.Offset)، @issue.ResolutionReason</p>
                 <EvidenceReference DocumentId="issue.ResolutionEvidenceDocumentId" VersionId="issue.ResolutionEvidenceVersionId" />
             }
             @if (issue.State == "Open" && Version is not null)

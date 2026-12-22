@@ -10,7 +10,7 @@
         <label class="field">شناسهٔ نسخهٔ مدرک<input required class="input" dir="ltr" @bind="version" disabled="@busy" /></label>
         <button class="button" disabled="@busy">ثبت درخواست پیگیری</button>
     </form>
-    @if (receipt.HasValue) { <p role="status">رسید درخواست را نگه دارید · <bdi>@receipt</bdi></p> }
+    @if (receipt.HasValue) { <p role="status">رسید درخواست را نگه دارید: <bdi>@receipt</bdi></p> }
     <h2>پیگیری درخواست نمایندگی</h2>
     <form class="form" @onsubmit="TrackAsync" @onsubmit:preventDefault>
         <label class="field">شناسهٔ درخواست<input required class="input" dir="ltr" @bind="tracking" @bind:after="Clear" disabled="@busy" /></label>
@@ -21,7 +21,7 @@
     @if (state != null)
     {
         <p role="status">@Label(state.State)</p>
-        @if (state.State == "Active" && state.Status != null) { <p>وضعیت پرونده · @Label(state.Status)</p> }
+        @if (state.State == "Active" && state.Status != null) { <p>وضعیت پرونده: @Label(state.Status)</p> }
         @if (state.EffectiveFrom is { } from && state.ExpiresAt is { } until)
         {
             <p>بازهٔ اختیار پیگیری از @PersianDate.Of(from, Zone.Offset) تا @PersianDate.Of(until, Zone.Offset)</p>

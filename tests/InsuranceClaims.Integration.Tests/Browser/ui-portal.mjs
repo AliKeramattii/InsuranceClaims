@@ -211,7 +211,7 @@ try {
                 await page.getByText(/رسید درخواست را نگه دارید/).waitFor();
                 await page.getByRole('button', {name:'بررسی وضعیت نمایندگی'}).click();
                 await page.getByText('در انتظار بررسی', {exact:true}).waitFor();
-                assert.equal(await page.getByText(/وضعیت پرونده ·/).count(), 0);
+                assert.equal(await page.getByText(/وضعیت پرونده:/).count(), 0);
                 await capture('representation');
             } else {
                 await page.goto(root + '/');

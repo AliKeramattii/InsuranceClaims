@@ -37,8 +37,8 @@
         @foreach (var row in positions)
         {
             <article class="assessment-card">
-                <h4>@ClaimText.State(row.Claim.State) · <bdi>@row.Claim.RequestId</bdi></h4>
-                <p>برآورد ارزیاب در گزارش مبنا · @FinancialText.Money(row.Estimate)</p>
+                <h4>@ClaimText.State(row.Claim.State)، <bdi>@row.Claim.RequestId</bdi></h4>
+                <p>برآورد ارزیاب در گزارش مبنا: @FinancialText.Money(row.Estimate)</p>
                 <p class="field-hint">مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود.</p>
                 <ProblemAlert Error="row.Result.Error" />
                 @if (row.Result.Value is { } summary)
@@ -53,19 +53,19 @@
         <h3>تاریخچهٔ خاتمه و بازگشایی</h3>
         <FinanceList T="ClosureEvent" Path="@(Path + "/closure-history")" Context="change">
             <article class="assessment-card">
-                <p>@(change.ChangeKind == "CaseClosed" ? "خاتمه" : "بازگشایی") · @PersianDate.Of(change.OccurredAt, Zone.Offset) · @change.DecisionReason</p>
+                <p>@(change.ChangeKind == "CaseClosed" ? "خاتمه" : "بازگشایی")، @PersianDate.Of(change.OccurredAt, Zone.Offset)، @change.DecisionReason</p>
                 @if (change.Snapshot is { } snapshot)
                 {
                     <details><summary>نسخه‌های ثبت‌شده هنگام خاتمه</summary>
                         <EvidenceReference DocumentId="snapshot.EvidenceDocumentId" VersionId="snapshot.EvidenceVersionId" />
                         @foreach (var claim in snapshot.Claims)
                         {
-                            <p>درخواست <bdi>@claim.RequestId</bdi> · نسخه @claim.ClaimVersionNumber · @ClaimText.State(claim.State)
-                                · @FinancialText.State(claim.Disposition) · نسخه مبلغ @claim.ApprovedAmountVersion</p>
+                            <p>درخواست <bdi>@claim.RequestId</bdi>، نسخه @claim.ClaimVersionNumber، @ClaimText.State(claim.State)،
+                                @FinancialText.State(claim.Disposition)، نسخه مبلغ @claim.ApprovedAmountVersion</p>
                         }
                         @foreach (var payment in snapshot.Payments)
                         {
-                            <p>پرداخت <bdi>@payment.PaymentId</bdi> · نسخه @payment.PaymentVersionNumber · @FinancialText.State(payment.State)</p>
+                            <p>پرداخت <bdi>@payment.PaymentId</bdi>، نسخه @payment.PaymentVersionNumber، @FinancialText.State(payment.State)</p>
                         }
                     </details>
                 }
@@ -73,9 +73,9 @@
         </FinanceList>
         <details><summary>صف مغایرت‌های باز کارگزاری</summary>
             <FinanceList T="DiscrepancyQueueRow" Path="api/claims/payment-discrepancies" Context="issue">
-                <p><a href="@($"cases/{issue.CaseId}")">پرونده <bdi>@issue.CaseId</bdi></a>
-                    · درخواست <bdi>@issue.RequestId</bdi> · پرداخت <bdi>@issue.PaymentId</bdi>
-                    · @PersianDate.Of(issue.ReportedAt, Zone.Offset)</p>
+                <p><a href="@($"cases/{issue.CaseId}")">پرونده <bdi>@issue.CaseId</bdi></a>،
+                    درخواست <bdi>@issue.RequestId</bdi>، پرداخت <bdi>@issue.PaymentId</bdi>،
+                    @PersianDate.Of(issue.ReportedAt, Zone.Offset)</p>
             </FinanceList>
         </details>
     }

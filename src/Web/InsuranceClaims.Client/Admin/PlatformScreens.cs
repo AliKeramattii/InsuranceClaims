@@ -61,7 +61,7 @@ internal static class PlatformScreens
         ("relationships", Guid relation, null, null) => new AdminScreen("سوابق تصمیم رابطه", Prefix + $"organization-relationships/{relation}/history",
             [new("approvalSide", "طرف تصمیم"), new("approvalOutcome", "نتیجه"), new("decidedAt", "زمان تصمیم"),
              new("proposalVersionId", "نسخهٔ پیشنهاد")]),
-        ("providers", null, null, null) => new AdminScreen("پیکربندی سرویس‌ها · اتصال واقعی جداگانه بررسی می‌شود", Prefix + "providers",
+        ("providers", null, null, null) => new AdminScreen("پیکربندی سرویس‌ها – اتصال واقعی جداگانه بررسی می‌شود", Prefix + "providers",
             [new("service", "سرویس"), new("configured", "پیکربندی شده"), new("development", "جانشین توسعه")]),
         ("features", var scope, var feature, null) => FeatureScreens.Find(scope ?? Guid.Empty, feature),
         ("feature-history", Guid scope, string feature, null) => FeatureScreens.Find(scope, feature, history: true),

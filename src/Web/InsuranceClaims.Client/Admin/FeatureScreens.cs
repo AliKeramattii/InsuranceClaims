@@ -21,7 +21,7 @@ internal static class FeatureScreens
     };
 
     private static AdminScreen List(Guid scope) => new(
-        scope == Guid.Empty ? "قابلیت‌های اختیاری · پیش‌فرض پلتفرم" : "قابلیت‌های اختیاری · کارگزاری",
+        scope == Guid.Empty ? "قابلیت‌های اختیاری – پیش‌فرض پلتفرم" : "قابلیت‌های اختیاری – کارگزاری",
         $"api/platform/feature-flags/{scope}",
         [new("feature", "قابلیت"), new("configured", "تنظیم"), new("effective", "فعال در اجرا"), new("ready", "آمادهٔ فعال‌سازی")])
     {

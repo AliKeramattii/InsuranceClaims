@@ -26,7 +26,7 @@
             <dt>وضعیت</dt><dd><StatusBadge Text="@ClaimText.State(claim.State)" /></dd>
             @if (claim.AssessmentAssignmentId is { } assignment && claim.AssessmentReportVersion is { } reportVersion)
             {
-                <dt>گزارش مبنا</dt><dd>نسخه @PersianDigits.Of(reportVersion) · <bdi>@assignment</bdi></dd>
+                <dt>گزارش مبنا</dt><dd>نسخه @PersianDigits.Of(reportVersion)، <bdi>@assignment</bdi></dd>
                 @if (approved.FirstOrDefault(x => x.AssignmentId == assignment && x.Version.VersionNumber == reportVersion) is { } report)
                 {
                     @if (report.Version.EstimatedFinancialAmountRials is { } rials)
@@ -66,7 +66,7 @@
             <ol>
                 @foreach (ClaimItem item in savedItems)
                 {
-                    <li>@item.Description @if (item.AffectedPartyId is { } party) { <span>· @PartyName(party)</span> }</li>
+                    <li>@(item.Description)@if (item.AffectedPartyId is { } party) { <span>، @PartyName(party)</span> }</li>
                 }
             </ol>
         }
@@ -147,7 +147,7 @@
                                 <option value="">انتخاب نشده</option>
                                 @foreach (var entry in approved)
                                 {
-                                    <option value="@entry.Key">نسخه @PersianDigits.Of(entry.Version.VersionNumber) · @entry.AssignmentId</option>
+                                    <option value="@entry.Key">نسخه @PersianDigits.Of(entry.Version.VersionNumber)، @entry.AssignmentId</option>
                                 }
                                 @if (RecordedReport is { } reference && !approved.Any(x => x.Key == reference))
                                 {
@@ -183,7 +183,7 @@
                                 <option value="">انتخاب نشده</option>
                                 @foreach (CasePolicy entry in policies)
                                 {
-                                    <option value="@SlotKey(entry.Side, entry.Coverage)">@ClaimText.Slot(new(entry.Side, entry.Coverage)) · @entry.InsurerName</option>
+                                    <option value="@SlotKey(entry.Side, entry.Coverage)">@ClaimText.Slot(new(entry.Side, entry.Coverage))، @entry.InsurerName</option>
                                 }
                                 @if (claim.PolicySlot is { } currentSlot && !policies.Any(x => x.Side == currentSlot.Side && x.Coverage == currentSlot.Coverage))
                                 {

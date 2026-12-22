@@ -26,7 +26,7 @@
     @if (busy) { <p role="status">@UiText.Loading</p> }
     @if (stage != null)
     {
-        <p role="status">@Label(stage.State) · نسخهٔ گزارش @PersianDigits.Of(stage.ReportVersion)</p>
+        <p role="status">@Label(stage.State)، نسخهٔ گزارش @PersianDigits.Of(stage.ReportVersion)</p>
         @if (stage.ExpiresAt is { } end) { <p>پایان عرضه @PersianDate.Of(end, Zone.Offset)</p> }
         @if (tag != null && Actions.Length > 0)
         {

@@ -29,7 +29,7 @@ public sealed record ReportDefinition(string Scope, string Kind)
     internal string Label => (Scope switch
     {
         "platform/" => "پلتفرم", "insurer/" => "شرکت بیمه", "assessor/" => "تخصیص‌های من", _ => "کارگزاری"
-    }) + " · " + (Kind switch
+    }) + " – " + (Kind switch
     {
         "cases" => "پرونده‌ها", "assessments" => "نوبت‌های ارزیابی", "referrals" => "ارجاع‌ها", _ => "پرداخت‌ها"
     });

@@ -24,8 +24,8 @@
         }
         @if (disposition is { } result)
         {
-            <p>تعیین تکلیف نسخه @PersianDigits.Of(result.ClaimVersionNumber) · @FinancialText.State(result.Outcome)
-                · @PersianDate.Of(result.RecordedAt, Zone.Offset)</p>
+            <p>تعیین تکلیف نسخه @PersianDigits.Of(result.ClaimVersionNumber)، @FinancialText.State(result.Outcome)،
+                @PersianDate.Of(result.RecordedAt, Zone.Offset)</p>
             <p class="assessment-notes">@result.Reason</p>
             <EvidenceReference DocumentId="result.EvidenceDocumentId" VersionId="result.EvidenceVersionId" />
         }
@@ -58,9 +58,9 @@
                 @foreach (AmountVersion item in amountVersions)
                 {
                     <li>
-                        نسخه @PersianDigits.Of(item.VersionNumber) · @FinancialText.Money(item.AmountRials)
-                        · درخواست نسخه @PersianDigits.Of(item.ClaimVersionNumber)
-                        · @PersianDate.Of(item.RecordedAt, Zone.Offset)
+                        نسخه @PersianDigits.Of(item.VersionNumber)، @FinancialText.Money(item.AmountRials)،
+                        درخواست نسخه @PersianDigits.Of(item.ClaimVersionNumber)،
+                        @PersianDate.Of(item.RecordedAt, Zone.Offset)
                         <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
                     </li>
                 }

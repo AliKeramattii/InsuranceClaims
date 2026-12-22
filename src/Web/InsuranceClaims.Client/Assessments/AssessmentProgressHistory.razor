@@ -15,7 +15,7 @@
         @foreach (AssessmentProgress change in items)
         {
             <li @key="change.ChangeId">
-                @PersianDate.Of(change.OccurredAt, Zone.Offset) · @AssessmentText.State(change.BeforeState) ← @AssessmentText.State(change.AfterState)
+                @PersianDate.Of(change.OccurredAt, Zone.Offset)، @AssessmentText.State(change.BeforeState) ← @AssessmentText.State(change.AfterState)
                 @if (change.Reason is { } reason) { <p class="assessment-notes">@reason</p> }
             </li>
         }

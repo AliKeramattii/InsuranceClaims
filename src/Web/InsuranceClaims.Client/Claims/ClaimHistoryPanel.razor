@@ -14,7 +14,7 @@
     </div>
     @if (response is { } outcome)
     {
-        <p>نسخه @PersianDigits.Of(outcome.ClaimVersionNumber) · @ClaimText.State(outcome.Outcome) · @PersianDate.Of(outcome.OccurredAt, Zone.Offset)</p>
+        <p>نسخه @PersianDigits.Of(outcome.ClaimVersionNumber)، @ClaimText.State(outcome.Outcome)، @PersianDate.Of(outcome.OccurredAt, Zone.Offset)</p>
         @if (outcome.Reason is { } reason) { <p class="assessment-notes">@reason</p> }
     }
     @if (response is { } decision && Permissions is not null)
@@ -34,7 +34,7 @@
         <ol>
             @foreach (ClaimActivity item in activity)
             {
-                <li><time datetime="@item.OccurredAt.ToString("O")">@PersianDate.Of(item.OccurredAt, Zone.Offset)</time> · @Action(item.ActionCode)</li>
+                <li><time datetime="@item.OccurredAt.ToString("O")">@PersianDate.Of(item.OccurredAt, Zone.Offset)</time>، @Action(item.ActionCode)</li>
             }
         </ol>
     }

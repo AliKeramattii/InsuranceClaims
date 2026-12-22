@@ -93,7 +93,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             }
             <VehicleDamageGuide @key="vehicleIndex" VehicleLabel="@VehicleLabel(facts, vehicleIndex)"
                                 AddToNotes="AddZones" AddToItems="AddDamage" Disabled="@(busy || tag is null)" />
-            <span role="status">تعداد اقلام آسیب در پیش‌نویس · @PersianDigits.Of(damage.Count)</span>
+            <span role="status">تعداد اقلام آسیب در پیش‌نویس: @PersianDigits.Of(damage.Count)</span>
         }
         <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <fieldset class="assessment-editor" disabled="@(busy || tag is null)">
@@ -151,7 +151,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                                     <label class="damage-option">
                                         <input type="checkbox" class="damage-photo" checked="@row.Links.Contains(photo.AttachmentId)"
                                                @onchange="() => row.Toggle(photo.AttachmentId)" />
-                                        عکس این قلم · <bdi>@photo.FileName</bdi>
+                                        عکس این قلم: <bdi>@photo.FileName</bdi>
                                     </label>
                                 }
                                 @foreach (var id in row.Links.Where(id => !selected.Contains(id) ||

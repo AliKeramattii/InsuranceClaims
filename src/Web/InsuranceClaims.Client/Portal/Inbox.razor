@@ -4,7 +4,7 @@
 
 <section class="portal" aria-label="صندوق اعلان‌ها">
     <div class="toolbar">
-        <h2>صندوق اعلان‌ها @if (count is int n) { <span>· @PersianDigits.Of(n) خوانده‌نشده</span> }</h2>
+        <h2>صندوق اعلان‌ها @if (count is int n) { <span>(@PersianDigits.Of(n) خوانده‌نشده)</span> }</h2>
         <label><input type="checkbox" disabled="@busy" @bind="unreadOnly" @bind:after="FirstAsync" /> فقط خوانده‌نشده‌ها</label>
         <button class="button button-secondary" disabled="@busy" @onclick="FirstAsync">بازخوانی</button>
     </div>

@@ -12,10 +12,10 @@
 {
     <button class="button button-secondary" disabled="@busy" @onclick="() => ListAsync(offset)">همهٔ درخواست‌ها</button>
     <ol class="portal-history">
-        <li>درخواست مدرک · @PersianDate.Of(selected.CreatedAt, Zone.Offset)</li>
+        <li>درخواست مدرک: @PersianDate.Of(selected.CreatedAt, Zone.Offset)</li>
         @foreach (var response in selected.Items.Where(x => x.SubmittedAt.HasValue).OrderBy(x => x.SubmittedAt))
         {
-            <li>ارسال @response.Description · @PersianDate.Of(response.SubmittedAt!.Value, Zone.Offset)</li>
+            <li>ارسال @response.Description، @PersianDate.Of(response.SubmittedAt!.Value, Zone.Offset)</li>
         }
         <li>@(selected.State == "Open" ? "درخواست باز است" : "درخواست لغو شده است")</li>
     </ol>
@@ -47,7 +47,7 @@ else if (requests is { } page)
         @foreach (var entry in page.Items)
         {
             <li>
-                <span>@PersianDate.Of(entry.CreatedAt, Zone.Offset) · @(entry.State == "Open" ? "باز" : "لغوشده")</span>
+                <span>@PersianDate.Of(entry.CreatedAt, Zone.Offset)، @(entry.State == "Open" ? "باز" : "لغوشده")</span>
                 <button class="button button-secondary" data-request="@entry.RequestId" @onclick="() => OpenAsync(entry.RequestId)">مشاهدهٔ اقلام و پاسخ</button>
             </li>
         }

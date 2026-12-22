@@ -24,7 +24,7 @@ internal static class ClaimText
         _ => "وضعیت در دسترس نیست",
     };
 
-    internal static string Slot(PolicySlot slot) => $"{ReviewText.Side(slot.Side)} · {ReviewText.Coverage(slot.Coverage)}";
+    internal static string Slot(PolicySlot slot) => $"{ReviewText.Side(slot.Side)}، {ReviewText.Coverage(slot.Coverage)}";
 
     internal static bool ValidReason(string value) =>
         value.Trim() is { Length: > 0 and <= 500 } text && !text.Any(char.IsControl);

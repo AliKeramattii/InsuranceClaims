@@ -9,7 +9,7 @@
     @foreach (AssessmentVersion version in Versions.OrderByDescending(x => x.VersionNumber))
     {
         <details @key="version.VersionNumber" open="@(version.VersionNumber == Versions.Max(x => x.VersionNumber))">
-            <summary>نسخه @PersianDigits.Of(version.VersionNumber) · @AssessmentText.State(version.State)</summary>
+            <summary>نسخه @PersianDigits.Of(version.VersionNumber)، @AssessmentText.State(version.State)</summary>
             <dl class="assessment-facts">
                 <dt>ثبت نسخه</dt><dd>@PersianDate.Of(version.CreatedAt, Zone.Offset)</dd>
                 @if (version.SubmittedAt is { } submitted)

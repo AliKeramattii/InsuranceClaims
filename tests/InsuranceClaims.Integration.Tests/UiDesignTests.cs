@@ -161,6 +161,25 @@ public async Task TheOrganization_ChoosesTheBrand_AndAnUnconfiguredOneGetsThePla
         Assert.Contains("""url("fonts/Vazirmatn.woff2")""", Asset("tokens.css"));
     }
 
+    /// <summary>
+    /// In Persian type the middle dot is drawn like the digit zero (۰): beside a count, date or amount
+    /// «ثبت‌شده · ۴» reads as forty. The interface separates with «،», a colon or a dash instead.
+    /// </summary>
+    [Fact]
+    public void TheInterface_NeverSeparatesWithAMiddleDot()
+    {
+        string client = Path.Combine(OpenApiContractTests.RepositoryRoot(), "src", "Web", "InsuranceClaims.Client");
+        string[] generated = [$"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", $"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"];
+        string[] offenders = [.. Directory.EnumerateFiles(client, "*", SearchOption.AllDirectories)
+            .Where(x => x.EndsWith(".razor", StringComparison.Ordinal) || x.EndsWith(".cs", StringComparison.Ordinal))
+            .Where(x => !generated.Any(x.Contains))
+            .Where(x => File.ReadAllText(x).Contains('\u00B7'))
+            .Select(x => Path.GetRelativePath(client, x))];
+
+        Assert.NotEmpty(Directory.EnumerateFiles(client, "*.razor", SearchOption.AllDirectories));
+        Assert.Empty(offenders);
+    }
+
     private static string Asset(string name) => File.ReadAllText(Path.Combine(
         OpenApiContractTests.RepositoryRoot(), "src", "Web",
         name == "sign-in.css" ? "InsuranceClaims.Client" : "InsuranceClaims.Host", "wwwroot", name));

@@ -32,7 +32,7 @@
     @if (busy) { <p role="status">@UiText.Loading</p> }
     else if (report is { } data)
     {
-        <h3>کل نتایج فیلتر اعمال‌شده · @PersianDigits.Of(data.Total.ToString())</h3>
+        <h3>کل نتایج فیلتر اعمال‌شده: @PersianDigits.Of(data.Total.ToString())</h3>
         <small>زمان گزارش @PersianDate.Of(data.GeneratedAt, TimeSpan.Zero) UTC</small>
         @if (data.WithinExportLimits == false)
         {
@@ -51,7 +51,7 @@
             <div class="portal-stats">
                 @foreach (var item in data.Counts.OrderByDescending(x => x.Count))
                 {
-                    <article>@Definition.State(item.State) · @PersianDigits.Of(item.Count.ToString()) از @PersianDigits.Of(data.Total.ToString())</article>
+                    <article>@Definition.State(item.State): @PersianDigits.Of(item.Count.ToString()) از @PersianDigits.Of(data.Total.ToString())</article>
                 }
             </div>
         }
@@ -62,7 +62,7 @@
         @foreach (var group in data.Counts)
         {
             <label class="portal-bar">
-                <span>@Definition.State(group.State) · @PersianDigits.Of(group.Count.ToString())</span>
+                <span>@Definition.State(group.State): @PersianDigits.Of(group.Count.ToString())</span>
                 <meter min="0" max="@Math.Max(1, data.Total)" value="@group.Count"></meter>
             </label>
         }
