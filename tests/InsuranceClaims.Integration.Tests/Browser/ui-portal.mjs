@@ -248,7 +248,7 @@ try {
                 await form.getByLabel('نشانی محل حادثه').fill('نشانی آزمایشی');
                 await form.locator('button[type=submit]').click();
                 await page.getByRole('button', { name: 'ثبت نهایی' }).click();
-                await page.locator('article').filter({ hasText: handoff.intakeId }).waitFor();
+                await page.locator('article').filter({ has: page.locator(`bdi[title="${handoff.intakeId}"]`) }).waitFor();
                 await capture('sent');
                 await page.goto(root + '/intakes');
                 await page.getByRole('button', { name: 'بررسی و تصمیم' }).click();
@@ -260,7 +260,7 @@ try {
                 assert.equal(handoff.state, 'Accepted');
                 handoff.decisions = [{ outcome: 'DestinationReview', recordedAt: now }, { outcome: 'Accepted', recordedAt: now }];
                 await page.goto(root + '/insurer/intakes');
-                const receipt = page.locator('article').filter({ hasText: handoff.intakeId });
+                const receipt = page.locator('article').filter({ has: page.locator(`bdi[title="${handoff.intakeId}"]`) });
                 await receipt.getByText(/رسید پذیرش/).waitFor();
                 await receipt.getByText(/بررسی مقصد/).waitFor();
                 await capture('receipt');

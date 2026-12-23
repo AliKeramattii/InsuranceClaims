@@ -238,7 +238,8 @@ async function makeCase(page) {
     await page.click('#case-tab-history');
     await visible(page, '.case-history li');
     await page.goto(app + '/cases');
-    // On a phone the filters are folded behind their button.
+    // On a phone the filters are folded behind their button. isVisible does not wait for the page to render.
+    await visible(page, '.case-filters');
     if (await page.locator('.filters-toggle').isVisible()) await page.locator('.filters-toggle').click();
     await page.fill('#case-reference', caseId);
     await page.locator('.case-filters button[type=submit]').click();
