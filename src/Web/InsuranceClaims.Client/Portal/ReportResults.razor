@@ -32,7 +32,7 @@
     @if (busy) { <p role="status">@UiText.Loading</p> }
     else if (report is { } data)
     {
-        <h3>کل نتایج فیلتر اعمال‌شده: @PersianDigits.Of(data.Total.ToString())</h3>
+        <h3>کل نتایج فیلتر اعمال‌شده: @PersianDigits.Count(data.Total)</h3>
         <small>زمان گزارش @PersianDate.Of(data.GeneratedAt, TimeSpan.Zero) UTC</small>
         @if (data.WithinExportLimits == false)
         {
@@ -51,7 +51,7 @@
             <div class="portal-stats">
                 @foreach (var item in data.Counts.OrderByDescending(x => x.Count))
                 {
-                    <article>@Definition.State(item.State): @PersianDigits.Of(item.Count.ToString()) از @PersianDigits.Of(data.Total.ToString())</article>
+                    <article>@Definition.State(item.State): @PersianDigits.Count(item.Count) از @PersianDigits.Count(data.Total)</article>
                 }
             </div>
         }
@@ -62,7 +62,7 @@
         @foreach (var group in data.Counts)
         {
             <label class="portal-bar">
-                <span>@Definition.State(group.State): @PersianDigits.Of(group.Count.ToString())</span>
+                <span>@Definition.State(group.State): @PersianDigits.Count(group.Count)</span>
                 <meter min="0" max="@Math.Max(1, data.Total)" value="@group.Count"></meter>
             </label>
         }
@@ -71,6 +71,7 @@
         {
             <div class="portal-table" tabindex="0" role="region" aria-label="@Definition.Label">
                 <table class="table">
+                    <caption class="visually-hidden">@Definition.Label</caption>
                     <thead><tr><th>شناسه</th><th>وضعیت</th><th>ثبت (UTC)</th>
                         @if (Definition.Platform) { <th>شناسهٔ مستأجر مالک</th> }
                         @if (Definition.Kind == "payments") { <th>تاریخ پرداخت</th><th>مبلغ معتبر</th> }

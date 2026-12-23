@@ -57,6 +57,12 @@ a {
     text-underline-offset: var(--underline-offset);
 }
 
+/* What opens a section is as tall as any other control. */
+summary {
+    padding-block: var(--space-2);
+    cursor: pointer;
+}
+
 ::selection {
     background: var(--color-selection);
     color: var(--color-text);
@@ -1652,6 +1658,13 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 }
 
 @media (max-width: 47.99rem), (pointer: coarse) {
+    :is(.case-finance, .claim-workspace, .documents) p > a:first-child,
+    .page > .toolbar > a:not(.button) {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: var(--size-control);
+    }
+
     label:has(> input:is([type="checkbox"], [type="radio"])) {
         display: inline-flex;
         align-items: center;
