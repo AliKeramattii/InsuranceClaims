@@ -762,7 +762,7 @@ select.input {
 }
 
 /* Tables and dashboards use the width the approved references give them; text and forms do not. */
-.page:has(> .case-list-table, > .case-filters, > .dashboard) {
+.page:has(> .case-list-table, > .case-filters, > .dashboard, > .assessment-layout) {
     max-inline-size: var(--size-content-wide);
 }
 
@@ -1681,6 +1681,84 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     margin-block: var(--space-2);
 }
 
+.offer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.offer-actions > p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+/* On a phone the two answers share the row and stay in reach while their own card is on the screen. */
+@media (max-width: 47.99rem) {
+    .offer-actions {
+        position: sticky;
+        inset-block-end: 0;
+        z-index: var(--layer-sticky);
+        padding-block: var(--space-2);
+        background: var(--color-surface);
+    }
+
+    .offer-actions > .button {
+        flex: 1;
+    }
+}
+
+.assessment-layout,
+.assessment-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.assessment-layout .documents {
+    margin: 0;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    box-shadow: var(--elevation-1);
+}
+
+.assessment-layout .documents > .button {
+    justify-self: start;
+}
+
+.assessment-aside > .assessment-facts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+}
+
+.assessment-aside dt {
+    color: var(--color-text-muted);
+}
+
+.assessment-aside dd {
+    margin: 0;
+}
+
+.assessment-aside > .toolbar {
+    margin: 0;
+}
+
+/* The accident and the progress stay beside the long report while it is written. */
+@media (min-width: 64rem) {
+    .assessment-layout {
+        grid-template-columns: var(--size-aside) minmax(0, 1fr);
+    }
+
+    .assessment-aside {
+        position: sticky;
+        inset-block-start: calc(var(--size-topbar) + var(--space-4));
+    }
+}
+
 .assessment-editor {
     display: grid;
     gap: var(--space-2);
@@ -1747,6 +1825,11 @@ fieldset.assessment-editor {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
+}
+
+/* One area to a line, so no box can be read as belonging to the area beside it. */
+.damage-layout .damage-option:has(> input) {
+    display: flex;
 }
 
 .damage-option {

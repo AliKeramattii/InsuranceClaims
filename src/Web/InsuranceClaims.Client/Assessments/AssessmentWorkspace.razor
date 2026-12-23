@@ -21,7 +21,8 @@
 }
 else if (report is { Assignment: { State: "Active", Case: { } facts } assignment })
 {
-    <section class="documents" aria-labelledby="assignment-facts">
+    <div class="assessment-layout">
+    <section class="documents assessment-aside" aria-labelledby="assignment-facts">
         <h2 id="assignment-facts">حادثه و پیشرفت</h2>
         <StatusBadge Look="@StatusCatalog.Assessment(assignment.ProgressState)" />
         <dl class="assessment-facts">
@@ -70,6 +71,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             </div>
         }
     </section>
+    <div class="assessment-main">
     <AssignmentRequests @key="(AssignmentId, true)" AssignmentId="AssignmentId" Disabled="busy" />
     <CaseDocuments @key="AssignmentId" CaseId="assignment.CaseId" AssignmentId="AssignmentId" CanUpload="@(tag is not null)"
                    FilesChanged="OnFilesChanged" SessionExpired="Session.RefreshAsync" />
@@ -157,7 +159,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                                 @foreach (var id in row.Links.Where(id => !selected.Contains(id) ||
                                     !files.Any(x => x.AttachmentId == id && x.State == "Available" && x.MediaType is "image/jpeg" or "image/png")).ToArray())
                                 {
-                                    <button type="button" class="button button-secondary" @onclick="() => row.Toggle(id)">حذف پیوند پیوست ناموجود <bdi>@id</bdi></button>
+                                    <button type="button" class="button button-secondary" @onclick="() => row.Toggle(id)">حذف پیوند پیوست ناموجود <RecordId Value="id" /></button>
                                 }
                                 <button type="button" class="button button-secondary" @onclick="() => damage.Remove(row)">حذف قلم</button>
                             </article>
@@ -181,6 +183,8 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
         }
         <ReportVersions Versions="report.Versions" />
     </section>
+    </div>
+    </div>
 }
 
 @code {

@@ -38,14 +38,16 @@ else
                 {
                     if (offer.Case is { } facts)
                     {
-                        <article class="assessment-card" @key="offer.OfferId" data-offer="@offer.OfferId">
+                        <article class="assessment-card offer-card" @key="offer.OfferId" data-offer="@offer.OfferId">
                             <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
                             <StatusBadge Text="@CaseLabels.Loss(facts.LossKind)" />
-                            <p>@string.Join("، ", facts.VehicleModels)</p>
                             @if (offer.ReassessmentScope == "Financial")
                             {
                                 <p>ارزیابی مجدد مالی</p>
                             }
+                            @* The bar can stick to the edge of the screen, so it carries what is being answered. *@
+                            <div class="offer-actions">
+                            <p>@string.Join("، ", facts.VehicleModels)</p>
                             <p>مهلت پذیرش <time datetime="@offer.ExpiresAt.ToString("O")">@PersianDate.Of(offer.ExpiresAt, Zone.Offset)</time></p>
                             <button class="button" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
                                     @onclick="() => AcceptAsync(offer.OfferId)">پذیرش عرضه</button>
@@ -60,6 +62,7 @@ else
                                 <button class="button button-secondary" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
                                         @onclick="() => confirmDecline = offer.OfferId">رد عرضه</button>
                             }
+                            </div>
                         </article>
                     }
                 }
