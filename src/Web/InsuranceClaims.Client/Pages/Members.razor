@@ -62,7 +62,7 @@ else if (members is not null)
     }
     else
     {
-        <div class="table-wrap">
+        <div class="table-wrap member-table">
             <table class="table">
                 <caption class="visually-hidden">@Heading</caption>
                 <thead>
@@ -78,8 +78,8 @@ else if (members is not null)
                     {
                         <tr @key="member.MembershipId">
                             <td><bdi>@(member.LoginIdentifier ?? UiText.ValueUnset)</bdi></td>
-                            <td>@MemberText.State(member.State)</td>
-                            <td>@MemberText.Roles(member.Roles)</td>
+                            <td data-label="@UiText.ColumnState">@MemberText.State(member.State)</td>
+                            <td data-label="@MemberText.Get("Roles")">@MemberText.Roles(member.Roles)</td>
                             <td><a href="@($"{Route}/{member.MembershipId}")">@MemberText.Get("Detail")</a></td>
                         </tr>
                     }

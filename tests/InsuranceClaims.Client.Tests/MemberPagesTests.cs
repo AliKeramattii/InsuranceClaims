@@ -21,6 +21,9 @@ public sealed class MemberPagesTests : ClientTestContext
         page.WaitForAssertion(() => Assert.Contains("صفحهٔ ۱ از ۲", page.Markup));
         Assert.Equal($"members/{Id}", page.Find("tbody a").GetAttribute("href"));
         Assert.Contains("کارگزار", page.Find("tbody").TextContent);
+        // On a phone each row becomes a labelled card, as the case list does, instead of overflowing.
+        Assert.NotNull(page.Find(".table-wrap.member-table table"));
+        Assert.Equal(["وضعیت", "نقش‌ها"], page.FindAll("tbody td[data-label]").Select(x => x.GetAttribute("data-label")));
         Assert.Empty(page.FindAll("#open-add-member"));
         page.Find("#next-members").Click();
 
