@@ -9,6 +9,7 @@
     }
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="@(Http.Request.PathBase.ToUriComponent() + "/")" />
+    <ResourcePreloader />
     <link rel="icon" href="@(settings.LogoPath is { } logo ? Http.Request.PathBase.ToUriComponent() + logo : Assets["favicon.svg"])" />
     <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="@Assets["tokens.css"]" />
