@@ -21,19 +21,6 @@ internal sealed class AdminApi(HttpClient http, AuthApi auth)
         return await ReadResponseAsync<T>(() => auth.SendProtectedAsync(method, path, content, headers.Apply, token), token);
     }
 
-    internal async Task<bool> CanReadAsync(string path, CancellationToken token)
-    {
-        try
-        {
-            using HttpResponseMessage response = await http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, token);
-            return response.StatusCode == HttpStatusCode.OK;
-        }
-        catch (Exception error) when (AuthApi.IsTransportFailure(error, token))
-        {
-            return false;
-        }
-    }
-
     private static async Task<AdminResult<T>> ReadResponseAsync<T>(
         Func<Task<HttpResponseMessage>> send, CancellationToken token)
     {

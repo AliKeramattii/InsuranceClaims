@@ -1,7 +1,7 @@
 @implements IDisposable
 @using InsuranceClaims.Client.Claims
 @inject PortalApi Api
-@inject InsuranceClaims.Client.Admin.AdminApi Access
+@inject SessionAccess Access
 
 <HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
 @if (Dashboard)
@@ -28,7 +28,7 @@
                     <a class="panel metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">
                         <span class="tile-icon" data-tone="@definition.Tone"><Icon Name="definition.Icon" /></span>
                         <span class="metric-label">@(oneScope ? definition.KindLabel : definition.Label)</span>
-                        <strong>@PersianDigits.Of(data.Total.ToString())</strong>
+                        <strong>@PersianDigits.Count(data.Total)</strong>
                         @if (data.ValidAmountRials is string amount) { <span class="metric-note">پرداخت معتبر @FinancialText.Money(amount)</span> }
                         @* The status panel already breaks the brokerage's own cases down. *@
                         @if (definition is not { Scope: "", Kind: "cases" })
@@ -36,7 +36,7 @@
                             <span class="metric-states">
                                 @foreach (var group in data.Counts)
                                 {
-                                    <small>@definition.State(group.State): @PersianDigits.Of(group.Count.ToString())</small>
+                                    <small>@definition.State(group.State): @PersianDigits.Count(group.Count)</small>
                                 }
                             </span>
                         }
@@ -141,11 +141,11 @@ else
         ("api/platform/organizations", "platform", "ادارهٔ پلتفرم", IconName.Settings),
         ("api/members?pageSize=1", "members", "اعضای کارگزاری", IconName.Users),
         ("api/insurer/members?pageSize=1", "insurer/members", "اعضای بیمه‌گر", IconName.Users),
-        ("api/cases?limit=1", "cases", "پرونده‌ها", IconName.Folder),
+        (SessionAccess.Cases, "cases", "پرونده‌ها", IconName.Folder),
         ("api/intakes?probe=true", "intakes", "بررسی تحویل حادثه", IconName.Send),
         ("api/insurer/intakes/destinations", "insurer/intakes", "ثبت و تحویل حادثه", IconName.Send),
-        ("api/assignments/mine?limit=1", "assessments", "صف ارزیابی", IconName.Clipboard),
-        ("api/insurer/claim-referrals?limit=1", "insurer/claim-referrals", "صف ارجاع بیمه‌گر", IconName.Building)
+        (SessionAccess.Assignments, "assessments", "صف ارزیابی", IconName.Clipboard),
+        (SessionAccess.InsurerReferrals, "insurer/claim-referrals", "صف ارجاع بیمه‌گر", IconName.Building)
     ];
 
     private RenderFragment PartialFailure => @<div class="alert" role="alert">
@@ -162,26 +162,38 @@ else
     {
         loading = true;
         var token = lifetime.Token;
-        // Session has no role list. Each report has its own server-side policy.
-        var reports = await Task.WhenAll(ReportDefinition.All.Select(async definition =>
+        // Session has no role list. Each report has its own server-side policy, so what is not known to be closed is asked.
+        var asked = (await Task.WhenAll(ReportDefinition.All.Select(async definition =>
+            (definition, closed: await IsClosedAsync(definition))))).Where(r => !r.closed).Select(r => r.definition);
+        var reports = await Task.WhenAll(asked.Select(async definition =>
             (definition, result: await Api.ReadAsync<OperationalReport>(definition.Path + "?limit=1", token))));
+        foreach (var refused in reports.Where(r => r.result.Status == System.Net.HttpStatusCode.Forbidden)) Access.Refused(refused.definition.Path);
         failed = reports.Any(r => (int)r.result.Status >= 500);
         allowed = reports.Where(r => r.result.Value is not null).Select(r => (r.definition, r.result.Value!)).ToArray();
         oneScope = allowed.Select(r => r.Definition.Scope).Distinct().Count() == 1;
         if (Dashboard)
         {
-            var checks = await Task.WhenAll(Queues.Select(async q => (q, visible: await Access.CanReadAsync(q.Check, token))));
+            var checks = await Task.WhenAll(Queues.Select(async q => (q, visible: await Access.CanReadAsync(q.Check))));
             links = checks.Where(x => x.visible).Select(x => (x.q.Address, x.q.Text, x.q.Icon)).ToArray();
-            unread = (await Api.ReadAsync<Unread>("api/notifications/unread-count", token)).Value?.UnreadCount;
+            unread = (await Access.InboxAsync()).Unread;
         }
         else
         {
             selected = View is null ? allowed.FirstOrDefault().Definition
                 : allowed.Select(p => p.Definition).FirstOrDefault(x => x.Scope + x.Kind == View);
-            legacyCases = View is null && selected is null && await Access.CanReadAsync("api/cases?limit=1", token);
+            legacyCases = View is null && selected is null && await Access.CanReadAsync(SessionAccess.Cases);
         }
         loading = false;
     }
+
+    // These three share their server-side permission with a list the menu asks about anyway.
+    private Task<bool> IsClosedAsync(ReportDefinition definition) => (definition.Scope, definition.Kind) switch
+    {
+        ("", "cases") => Access.IsDeniedAsync(SessionAccess.Cases),
+        ("assessor/", _) => Access.IsDeniedAsync(SessionAccess.Assignments),
+        ("insurer/", _) => Access.IsDeniedAsync(SessionAccess.InsurerReferrals),
+        _ => Access.IsKnownDeniedAsync(definition.Path),
+    };
 
     public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 }

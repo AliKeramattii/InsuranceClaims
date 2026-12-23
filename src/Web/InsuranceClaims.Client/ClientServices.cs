@@ -21,6 +21,7 @@ public static class ClientServices
         services.AddScoped<InsuranceClaims.Client.Members.MemberApi>();
         services.AddSingleton<InsuranceClaims.Client.Cases.TimeZoneService>();
         services.AddScoped<SessionAuthenticationStateProvider>();
+        services.AddScoped<SessionAccess>();
         services.AddScoped<AuthenticationStateProvider>(
             provider => provider.GetRequiredService<SessionAuthenticationStateProvider>());
         return services;

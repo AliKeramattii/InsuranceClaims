@@ -41,6 +41,9 @@ public partial class Home
     private HttpClient Http { get; set; } = default!;
 
     [Inject]
+    private SessionAccess Access { get; set; } = default!;
+
+    [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
     private string ErrorMessage => error?.Code == InvalidSummaryCode
@@ -60,6 +63,13 @@ public partial class Home
 
         try
         {
+            // The counts need the same permission as the list of cases.
+            if (await Access.IsDeniedAsync(SessionAccess.Cases))
+            {
+                state = LoadState.Denied;
+                return;
+            }
+
             using HttpResponseMessage response = await Http.GetAsync("api/cases/summary", cancellationToken);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {

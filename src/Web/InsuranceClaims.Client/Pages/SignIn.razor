@@ -3,6 +3,7 @@
 @attribute [AllowAnonymous]
 @layout SignInLayout
 @inject AuthApi Api
+@inject SessionAccess Access
 @inject SessionAuthenticationStateProvider Session
 @inject NavigationManager Navigation
 
@@ -385,6 +386,7 @@ else
 
     private async Task FinishAsync()
     {
+        Access.Clear();
         await Session.RefreshAsync();
         var (state, sessionError) = await Session.GetSessionStateAsync();
         if (state.User.Identity?.IsAuthenticated == true)

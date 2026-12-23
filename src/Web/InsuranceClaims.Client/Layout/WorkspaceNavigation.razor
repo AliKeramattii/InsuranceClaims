@@ -1,6 +1,5 @@
 @implements IDisposable
-@using System.Net.Http.Json
-@inject HttpClient Http
+@inject SessionAccess Access
 
 <nav class="nav" aria-label="@UiText.NavigationLabel">
     <NavLink class="nav-link" href="" Match="NavLinkMatch.All"><Icon Name="IconName.Home" />@UiText.NavHome</NavLink>
@@ -69,6 +68,7 @@
 
         // The session is read again at every navigation. While it is the same session the menu stays as it
         // is until the answers arrive, so links do not vanish under the pointer or lose the focus.
+        // SessionAccess keeps the answers for a few minutes; only the unread count is asked every time.
         bool sameSession = checkedUser is not null && Session(checkedUser) == Session(User);
         checkedUser = User;
         Dispose();
@@ -84,11 +84,11 @@
 
         pending = new CancellationTokenSource();
         CancellationToken token = pending.Token;
-        Task<bool> cases = CanReadAsync("api/cases?limit=1", token);
-        Task<bool> members = CanReadAsync("api/members?pageSize=1", token);
-        Task<bool> assignments = CanReadAsync("api/assignments/mine?limit=1", token);
-        Task<bool> referrals = CanReadAsync("api/insurer/claim-referrals?limit=1", token);
-        Task<InboxStatus> inbox = ReadInboxAsync(token);
+        Task<bool> cases = Access.CanReadAsync(SessionAccess.Cases);
+        Task<bool> members = Access.CanReadAsync("api/members?pageSize=1");
+        Task<bool> assignments = Access.CanReadAsync(SessionAccess.Assignments);
+        Task<bool> referrals = Access.CanReadAsync(SessionAccess.InsurerReferrals);
+        Task<InboxStatus> inbox = Access.InboxAsync();
         await Task.WhenAll(cases, members, assignments, referrals, inbox);
         if (!token.IsCancellationRequested)
         {
@@ -104,39 +104,6 @@
     private static (string?, string?) Session(ClaimsPrincipal user) =>
         (user.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value,
             user.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value);
-
-    private async Task<InboxStatus> ReadInboxAsync(CancellationToken token)
-    {
-        try
-        {
-            using HttpResponseMessage response = await Http.GetAsync("api/notifications/unread-count", token);
-            return response.StatusCode == System.Net.HttpStatusCode.OK
-                ? new(true, (await response.Content.ReadFromJsonAsync<Unread>(token))?.UnreadCount)
-                : default;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            // The inbox answered; only the number is missing.
-            return new(true, null);
-        }
-        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
-        {
-            return default;
-        }
-    }
-
-    private async Task<bool> CanReadAsync(string path, CancellationToken token)
-    {
-        try
-        {
-            using HttpResponseMessage response = await Http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, token);
-            return response.StatusCode == System.Net.HttpStatusCode.OK;
-        }
-        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
-        {
-            return false;
-        }
-    }
 
     public void Dispose()
     {

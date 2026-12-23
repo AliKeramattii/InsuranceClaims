@@ -3,7 +3,7 @@
 @page "/administration/{Section}/{Id:guid}"
 @using InsuranceClaims.Client.Admin
 @implements IDisposable
-@inject AdminApi Api
+@inject SessionAccess Access
 
 @if (Section is null)
 {
@@ -74,7 +74,7 @@ else
         loading = true;
         available = [];
         var results = await Task.WhenAll(Entries.Select(async entry => (
-            entry.Link, Allowed: await Api.CanReadAsync(entry.Api, lifetime.Token))));
+            entry.Link, Allowed: await Access.CanReadAsync(entry.Api))));
         available = [.. results.Where(x => x.Allowed).Select(x => x.Link)];
         loading = false;
     }
