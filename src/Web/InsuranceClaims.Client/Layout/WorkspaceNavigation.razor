@@ -1,4 +1,5 @@
 @implements IDisposable
+@using System.Net.Http.Json
 @inject HttpClient Http
 
 <nav class="nav" aria-label="@UiText.NavigationLabel">
@@ -12,26 +13,43 @@
         <NavLink class="nav-link" href="reports"><Icon Name="IconName.Chart" />@UiText.NavReports</NavLink>
         @if (canReadInbox)
         {
-            <NavLink class="nav-link" href="notifications"><Icon Name="IconName.Bell" />اعلان‌ها</NavLink>
+            <NavLink class="nav-link" href="notifications"><Icon Name="IconName.Bell" />اعلان‌ها
+                @if (unread is > 0 and int count)
+                {
+                    <span class="count" aria-hidden="true">@MainLayout.Short(count)</span>
+                    <span class="visually-hidden">(@PersianDigits.Of(count) خوانده‌نشده)</span>
+                }
+            </NavLink>
         }
     }
     @if (canReadMembers)
     {
-        <NavLink class="nav-link" href="members"><Icon Name="IconName.Settings" />@InsuranceClaims.Client.Members.MemberText.Get("Members")</NavLink>
+        <NavLink class="nav-link" href="members"><Icon Name="IconName.Users" />@InsuranceClaims.Client.Members.MemberText.Get("Members")</NavLink>
     }
     @if (canReadAssignments)
     {
-        <NavLink class="nav-link" href="assessments"><Icon Name="IconName.Folder" />داشبورد ارزیاب</NavLink>
+        <NavLink class="nav-link" href="assessments"><Icon Name="IconName.Clipboard" />داشبورد ارزیاب</NavLink>
     }
     @if (canReadReferrals)
     {
-        <NavLink class="nav-link" href="insurer/claim-referrals"><Icon Name="IconName.Folder" />ارجاع‌های بیمه‌گر</NavLink>
+        <NavLink class="nav-link" href="insurer/claim-referrals"><Icon Name="IconName.Building" />ارجاع‌های بیمه‌گر</NavLink>
     }
 </nav>
+@if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is "Password" or "Mfa")
+{
+    <nav class="nav nav-secondary" aria-label="حساب و مدیریت">
+        <NavLink class="nav-link" href="administration"><Icon Name="IconName.Settings" />مدیریت سازمان و پلتفرم</NavLink>
+        <NavLink class="nav-link" href="account"><Icon Name="IconName.User" />حساب و نشست</NavLink>
+    </nav>
+}
 
 @code {
     [Parameter, EditorRequired]
     public ClaimsPrincipal User { get; set; } = default!;
+
+    /// <summary>Whether the inbox can be read and how much of it is unread, for the bell in the top bar.</summary>
+    [Parameter]
+    public EventCallback<InboxStatus> InboxChanged { get; set; }
 
     private ClaimsPrincipal? checkedUser;
     private CancellationTokenSource? pending;
@@ -40,6 +58,7 @@
     private bool canReadAssignments;
     private bool canReadReferrals;
     private bool canReadInbox;
+    private int? unread;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -48,9 +67,16 @@
             return;
         }
 
+        // The session is read again at every navigation. While it is the same session the menu stays as it
+        // is until the answers arrive, so links do not vanish under the pointer or lose the focus.
+        bool sameSession = checkedUser is not null && Session(checkedUser) == Session(User);
         checkedUser = User;
         Dispose();
-        canReadCases = canReadMembers = canReadAssignments = canReadReferrals = canReadInbox = false;
+        if (!sameSession)
+        {
+            canReadCases = canReadMembers = canReadAssignments = canReadReferrals = canReadInbox = false;
+            unread = null;
+        }
         if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is not ("Password" or "Mfa"))
         {
             return;
@@ -62,7 +88,7 @@
         Task<bool> members = CanReadAsync("api/members?pageSize=1", token);
         Task<bool> assignments = CanReadAsync("api/assignments/mine?limit=1", token);
         Task<bool> referrals = CanReadAsync("api/insurer/claim-referrals?limit=1", token);
-        Task<bool> inbox = CanReadAsync("api/notifications/unread-count", token);
+        Task<InboxStatus> inbox = ReadInboxAsync(token);
         await Task.WhenAll(cases, members, assignments, referrals, inbox);
         if (!token.IsCancellationRequested)
         {
@@ -70,7 +96,32 @@
             canReadMembers = await members;
             canReadAssignments = await assignments;
             canReadReferrals = await referrals;
-            canReadInbox = await inbox;
+            (canReadInbox, unread) = await inbox;
+            await InboxChanged.InvokeAsync(new(canReadInbox, unread));
+        }
+    }
+
+    private static (string?, string?) Session(ClaimsPrincipal user) =>
+        (user.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value,
+            user.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value);
+
+    private async Task<InboxStatus> ReadInboxAsync(CancellationToken token)
+    {
+        try
+        {
+            using HttpResponseMessage response = await Http.GetAsync("api/notifications/unread-count", token);
+            return response.StatusCode == System.Net.HttpStatusCode.OK
+                ? new(true, (await response.Content.ReadFromJsonAsync<Unread>(token))?.UnreadCount)
+                : default;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // The inbox answered; only the number is missing.
+            return new(true, null);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+        {
+            return default;
         }
     }
 

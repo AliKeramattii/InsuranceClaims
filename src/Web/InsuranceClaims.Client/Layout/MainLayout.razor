@@ -29,7 +29,7 @@
                             <Icon Name="IconName.Close" />
                         </button>
                     </div>
-                    <WorkspaceNavigation User="context.User" />
+                    <WorkspaceNavigation User="context.User" InboxChanged="ShowInbox" />
                     @if (organization is not null)
                     {
                         <p class="sidebar-organization">@UiText.Organization: <bdi>@organization</bdi></p>
@@ -43,23 +43,28 @@
                         </button>
                         <span class="topbar-brand"><BrandMark /></span>
                         <div class="topbar-user">
-                            @if (context.User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is "Password" or "Mfa")
+                            @if (inbox.Visible)
                             {
-                                <a class="icon-button" href="administration" aria-label="مدیریت سازمان و پلتفرم"><Icon Name="IconName.Lock" /></a>
+                                <a class="icon-button topbar-inbox" href="notifications" aria-label="@InboxLabel">
+                                    <Icon Name="IconName.Bell" />
+                                    @if (inbox.Unread is > 0 and int unread)
+                                    {
+                                        <span class="count" aria-hidden="true">@Short(unread)</span>
+                                    }
+                                </a>
                             }
-                            <a class="icon-button" href="account" aria-label="حساب و نشست"><Icon Name="IconName.Settings" /></a>
                             @if (organization is not null)
                             {
-                                <span class="organization">@UiText.Organization: <bdi>@organization</bdi></span>
+                                <a class="topbar-account" href="account" aria-label="@($"حساب و نشست، {UiText.Organization}: {organization}")">
+                                    <Icon Name="IconName.User" />
+                                    <span class="organization"><bdi>@organization</bdi></span>
+                                </a>
                             }
-                            <button type="button" id="sign-out" class="button button-secondary sign-out"
-                                    disabled="@signingOut" aria-busy="@(signingOut ? "true" : "false")" @onclick="SignOutAsync">
-                                @if (signingOut)
-                                {
-                                    <span class="spinner" aria-hidden="true"></span>
-                                }
-                                @UiText.SignOut
-                            </button>
+                            <BusyButton Type="button" Id="sign-out" Class="button-secondary sign-out" Busy="signingOut"
+                                        BusyText="@UiText.SignOut" OnClick="SignOutAsync">
+                                <Icon Name="IconName.SignOut" />
+                                <span class="sign-out-text">@UiText.SignOut</span>
+                            </BusyButton>
                         </div>
                     </header>
                     <main id="content" class="page" tabindex="-1">
@@ -84,6 +89,7 @@
 @code {
     private bool signingOut;
     private ApiError? error;
+    private InboxStatus inbox;
 
     [CascadingParameter]
     public BrandSettings PlatformBrand { get; set; } = default!;
@@ -95,6 +101,14 @@
     // A session that ended on the server is noticed at the next page, not only at the next reload.
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args) =>
         _ = InvokeAsync(Session.RefreshAsync);
+
+    private string InboxLabel => inbox.Unread is > 0 and int unread
+        ? PersianDigits.Of($"اعلان‌ها، {unread} خوانده‌نشده") : "اعلان‌ها";
+
+    /// <summary>The badge has room for two digits; the label carries the exact number.</summary>
+    internal static string Short(int count) => PersianDigits.Of(count > 99 ? "99+" : count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    private void ShowInbox(InboxStatus status) => inbox = status;
 
     private async Task SignOutAsync()
     {

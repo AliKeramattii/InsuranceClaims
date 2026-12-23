@@ -71,7 +71,8 @@ public sealed class ShellTests : ClientTestContext
 
         page.WaitForElement("#sign-out");
         Assert.Equal(UiText.NavReports, page.Find("h1").TextContent);
-        Assert.Equal(5, page.FindAll("nav a").Count);
+        Assert.Equal(7, page.FindAll("nav a").Count);
+        Assert.Equal(["administration", "account"], page.FindAll(".nav-secondary a").Select(x => x.GetAttribute("href")));
         Assert.NotNull(page.Find("nav a[href=notifications]"));
         Assert.Equal("اعضای کارگزاری", page.Find("nav a[href=members]").TextContent.Trim());
         Assert.Contains("Synthetic brokerage", page.Markup);
@@ -91,6 +92,38 @@ public sealed class ShellTests : ClientTestContext
 
         page.WaitForElement("nav a[href=cases]");
         Assert.Empty(page.FindAll("nav a[href=members]"));
+    }
+
+    [Fact]
+    public void UnreadNoticesAreCountedInTheBellAndTheMenu_AndSaidInWords()
+    {
+        Server.SignedIn = true;
+        Server.Answer("/api/notifications/unread-count", HttpStatusCode.OK, """{"unreadCount":120}""");
+        Server.Answer("/api/cases/summary", HttpStatusCode.OK, """{"total":0,"byState":[]}""");
+        Navigation.NavigateTo("/reports");
+
+        IRenderedComponent<Routes> page = Render<Routes>();
+
+        Assert.Equal("اعلان‌ها، ۱۲۰ خوانده‌نشده", page.WaitForElement(".topbar-inbox").GetAttribute("aria-label"));
+        Assert.Equal("۹۹+", page.Find(".topbar-inbox .count").TextContent);
+        Assert.Contains("۱۲۰ خوانده‌نشده", page.Find("nav a[href=notifications]").TextContent);
+    }
+
+    [Fact]
+    public void TheMenuStaysWhileTheSameSessionIsCheckedAgain()
+    {
+        Server.SignedIn = true;
+        Server.Answer("/api/cases/summary", HttpStatusCode.OK, """{"total":0,"byState":[]}""");
+        Navigation.NavigateTo("/reports");
+        IRenderedComponent<Routes> page = Render<Routes>();
+        page.WaitForElement("nav a[href=members]");
+        int missing = 0;
+        page.OnMarkupUpdated += (_, _) => missing += page.FindAll("nav a[href=members]").Count == 0 ? 1 : 0;
+
+        page.InvokeAsync(() => Navigation.NavigateTo("/settings"));
+
+        page.WaitForAssertion(() => Assert.EndsWith("/settings", Path));
+        Assert.Equal(0, missing);
     }
 
     [Fact]
