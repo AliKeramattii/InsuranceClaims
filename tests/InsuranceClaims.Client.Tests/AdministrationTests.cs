@@ -22,7 +22,7 @@ public sealed class AdministrationTests : ClientTestContext
 
         page.WaitForElement("#personal-mobile").Change("۰۹۱۲۳۴۵۶۷۸۹");
         page.Find("form").Submit();
-        page.WaitForElement("#personal-code").Change("۱۲۳۴۵۶");
+        page.WaitForElement("#personal-code").Input("۱۲۳۴۵۶");
         page.Find("form").Submit();
 
         page.WaitForAssertion(() => Assert.Contains("نشست شخصی شما", page.Markup));

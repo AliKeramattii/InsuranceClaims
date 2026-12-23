@@ -24,8 +24,8 @@
   <data name="OtpFormat" xml:space="preserve"><value>کد باید شش رقم باشد.</value></data>
   <data name="OtpHelp" xml:space="preserve"><value>کد یک‌بارمصرف تا ۵ دقیقه اعتبار دارد.</value></data>
   <data name="OtpIntro" xml:space="preserve"><value>کد ۶ رقمی ارسال‌شده به شمارهٔ همراه ثبت‌شده را وارد کنید.</value></data>
-  <data name="OtpSubmit" xml:space="preserve"><value>تأیید</value></data>
-  <data name="OtpTitle" xml:space="preserve"><value>ورود با کد (تأیید دومرحله‌ای)</value></data>
+  <data name="OtpSubmit" xml:space="preserve"><value>تأیید و ورود</value></data>
+  <data name="OtpTitle" xml:space="preserve"><value>تأیید کد پیامکی</value></data>
   <data name="Password" xml:space="preserve"><value>رمز عبور</value></data>
   <data name="RequiredFields" xml:space="preserve"><value>همه فیلدها را کامل کنید.</value></data>
   <data name="RuntimeCheckButton" xml:space="preserve"><value>بررسی اجرا</value></data>
@@ -43,7 +43,7 @@
   <data name="SignInTitle" xml:space="preserve"><value>ورود با رمز عبور</value></data>
   <data name="SignOut" xml:space="preserve"><value>خروج</value></data>
   <data name="SkipToContent" xml:space="preserve"><value>پرش به محتوا</value></data>
-  <data name="StartOver" xml:space="preserve"><value>شروع دوباره</value></data>
+  <data name="StartOver" xml:space="preserve"><value>بازگشت و شروع دوباره</value></data>
   <data name="Working" xml:space="preserve"><value>در حال انجام…</value></data>
   <data name="AccessDeniedTitle" xml:space="preserve"><value>دسترسی مجاز نیست</value></data>
   <data name="CaptchaRequired" xml:space="preserve"><value>پاسخ بررسی امنیتی را وارد کنید.</value></data>

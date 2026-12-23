@@ -2,7 +2,20 @@
 @inject AuthApi Api
 @inject NavigationManager Navigation
 
-<Title Text="@(signedIn ? "پنل شخصی" : "ورود شخصی با پیامک")" />
+@if (signedIn)
+{
+    <Title Text="پنل شخصی" />
+}
+else
+{
+    <div class="signin-intro">
+        <Title Text="@(codeRequired ? UiText.OtpTitle : "ورود شخصی با پیامک")" />
+        @if (Available && !destinationUnavailable)
+        {
+            <p id="personal-intro">@(codeRequired ? UiText.OtpIntro : "شمارهٔ همراه خود را وارد کنید تا کد ورود پیامک شود.")</p>
+        }
+    </div>
+}
 @if (!Available || destinationUnavailable)
 {
     <StatePanel Icon="IconName.Lock" Heading="مقصد کارگزاری در دسترس نیست"
@@ -29,40 +42,49 @@ else
         @if (confirmAll)
         {
             <p>می‌خواهید همهٔ نشست‌های فعال حساب خود را پایان دهید؟</p>
-            <button type="button" class="button" disabled="@busy" @onclick="() => SignOutAsync(true)">تأیید خروج از همه</button>
+            <button type="button" class="button button-danger" disabled="@busy" @onclick="() => SignOutAsync(true)">تأیید خروج از همه</button>
             <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmAll = false">انصراف</button>
         }
         </details>
     }
     else
     {
-        <form class="form" @onsubmit="SubmitAsync" @onsubmit:preventDefault aria-busy="@busy">
+        <form class="form" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate aria-busy="@(busy ? "true" : "false")">
             <div class="field">
-                <label for="personal-mobile">شمارهٔ همراه</label>
-                <input id="personal-mobile" class="input" type="tel" dir="ltr" maxlength="11" required
-                       inputmode="tel" autocomplete="tel-national" readonly="@(busy || codeRequired)" @bind="mobile" />
+                <label for="personal-mobile" class="field-required">شمارهٔ همراه</label>
+                <input id="personal-mobile" class="input" type="tel" dir="ltr" maxlength="11" required placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                       inputmode="tel" autocomplete="tel-national" readonly="@(busy || codeRequired)" @ref="mobileInput" @bind="mobile"
+                       aria-invalid="@(mobileInvalid ? "true" : null)" aria-describedby="@(mobileInvalid ? "personal-mobile-error" : "personal-intro")" />
+                @if (mobileInvalid)
+                {
+                    <p id="personal-mobile-error" class="field-error" role="alert">شمارهٔ همراه باید یازده رقم باشد و با ۰۹ شروع شود.</p>
+                }
             </div>
             @if (codeRequired)
             {
                 <div class="field">
-                    <label for="personal-code">کد پیامکی</label>
-                    <input id="personal-code" class="input" dir="ltr" maxlength="6" required
-                           inputmode="numeric" autocomplete="one-time-code" @ref="codeInput" @bind="code" />
+                    <label for="personal-code" class="field-required">@UiText.OtpCode</label>
+                    <OtpInput Id="personal-code" @ref="codeInput" @bind-Value="code" @bind-Value:after="ClearCodeFeedback" Busy="busy"
+                              Invalid="@(codeInvalid || error?.Code == "otp_rejected")"
+                              DescribedBy="@(codeInvalid ? "personal-code-help personal-code-error" : "personal-code-help")" />
+                    <p id="personal-code-help" class="field-hint signin-code-help"><Icon Name="IconName.Clock" />@UiText.OtpHelp</p>
+                    @if (codeInvalid)
+                    {
+                        <p id="personal-code-error" class="field-error" role="alert">@UiText.OtpFormat</p>
+                    }
                 </div>
             }
-            <div class="toolbar">
-                <button type="submit" class="button" disabled="@busy">@(codeRequired ? "ورود" : "دریافت کد پیامکی")</button>
-                @if (codeRequired)
-                {
-                    <button type="button" class="button button-secondary" disabled="@busy" @onclick="ChangeMobile">تغییر شماره</button>
-                }
-            </div>
+            <BusyButton Class="button-block" Busy="busy">@(codeRequired ? UiText.OtpSubmit : "دریافت کد پیامکی")</BusyButton>
+            @if (codeRequired)
+            {
+                <button type="button" class="button button-secondary button-block" disabled="@busy" @onclick="ChangeMobile">تغییر شماره</button>
+            }
         </form>
     }
 }
 @if (!signedIn)
 {
-    <button type="button" class="button button-secondary" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
+    <button type="button" class="button button-text signin-other" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
 }
 
 @code {
@@ -77,7 +99,11 @@ else
     private bool confirmAll;
     private bool codeRequired;
     private bool focusCode;
-    private ElementReference codeInput;
+    private bool focusMobile;
+    private bool mobileInvalid;
+    private bool codeInvalid;
+    private ElementReference mobileInput;
+    private OtpInput codeInput = default!;
     private ApiError? error;
     private bool Available => Brand.DedicatedTenant || Brand.Key is not null;
     private string? ScopeKey => Brand.DedicatedTenant ? null : Brand.Key;
@@ -92,9 +118,14 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (focusMobile)
+        {
+            focusMobile = false;
+            await mobileInput.FocusAsync();
+        }
         if (!focusCode) return;
         focusCode = false;
-        await codeInput.FocusAsync();
+        await codeInput.Element.FocusAsync();
     }
 
     private async Task ReadSessionAsync()
@@ -112,15 +143,19 @@ else
         string digits = PersianDigits.ToAscii(code.Trim());
         if (mobile.Length != 11 || !mobile.StartsWith("09", StringComparison.Ordinal) || !mobile.All(char.IsAsciiDigit))
         {
-            error = new ApiError("invalid_request");
+            error = null;
+            mobileInvalid = focusMobile = true;
             return;
         }
+        mobileInvalid = false;
         if (codeRequired && (digits.Length != 6 || !digits.All(char.IsAsciiDigit)))
         {
-            error = new ApiError("invalid_request");
+            error = null;
+            codeInvalid = focusCode = true;
             return;
         }
 
+        codeInvalid = false;
         busy = true;
         try
         {
@@ -164,9 +199,15 @@ else
         }
     }
 
+    private void ClearCodeFeedback()
+    {
+        codeInvalid = false;
+        if (error?.Code == "otp_rejected") error = null;
+    }
+
     private void ChangeMobile()
     {
-        codeRequired = false;
+        codeRequired = mobileInvalid = codeInvalid = false;
         mobile = code = "";
         error = null;
     }

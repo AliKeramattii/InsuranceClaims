@@ -1,0 +1,60 @@
+using System.Net;
+using Bunit;
+using InsuranceClaims.Client.Cases;
+using InsuranceClaims.Client.Components;
+using InsuranceClaims.Client.Resources;
+using Xunit;
+
+namespace InsuranceClaims.Client.Tests;
+
+/// <summary>What every page gets from the shared components (docs/31-UI_DESIGN_SYSTEM.md).</summary>
+public sealed class SharedComponentTests : ClientTestContext
+{
+    [Fact]
+    public void EveryCaseState_HasItsOwnWordsAndIcon()
+    {
+        StatusLook[] looks = [.. CaseLabels.States.Select(StatusCatalog.Case)];
+
+        Assert.Equal(looks.Length, looks.Select(x => x.Label).Distinct().Count());
+        // Two states may share a colour, never the icon and the colour together.
+        Assert.Equal(looks.Length, looks.Select(x => (x.Tone, x.Icon)).Distinct().Count());
+    }
+
+    [Fact]
+    public void ABadge_ShowsAnIconAndTheWord_AndAnUnknownStatusStaysNeutral()
+    {
+        IRenderedComponent<StatusBadge> known = Render<StatusBadge>(x => x.Add(p => p.Look, StatusCatalog.Case("Closed")));
+        Assert.Equal("success", known.Find(".status-badge").GetAttribute("data-tone"));
+        Assert.NotNull(known.Find(".status-badge svg[aria-hidden=true]"));
+        Assert.Equal(UiText.StateClosed, known.Find(".status-badge").TextContent.Trim());
+
+        Assert.Equal("neutral", StatusCatalog.Case("SomethingNew").Tone);
+        Assert.Equal(UiText.StateOther, StatusCatalog.Case("SomethingNew").Label);
+    }
+
+    [Fact]
+    public void ABusyButton_IsDisabled_AndSaysItIsWorking()
+    {
+        IRenderedComponent<BusyButton> button = Render<BusyButton>(x => x.Add(p => p.Busy, true).AddChildContent("ارسال"));
+
+        Assert.True(button.Find("button").HasAttribute("disabled"));
+        Assert.Equal("true", button.Find("button").GetAttribute("aria-busy"));
+        Assert.Equal(UiText.Working, button.Find("button").TextContent.Trim());
+    }
+
+    [Fact]
+    public void PersonalSignIn_ExplainsABadMobileBesideTheField_WithoutCallingTheServer()
+    {
+        Server.Answer("/b/test-a/api/auth/session", HttpStatusCode.Unauthorized);
+        Navigation.NavigateTo("/b/test-a/sign-in?personal=true");
+        IRenderedComponent<Routes> page = Render<Routes>(x => x.Add(p => p.BrandKey, "test-a"));
+
+        page.WaitForElement("#personal-mobile").Change("0912");
+        page.Find("form").Submit();
+
+        Assert.Equal("true", page.Find("#personal-mobile").GetAttribute("aria-invalid"));
+        Assert.Equal("personal-mobile-error", page.Find("#personal-mobile").GetAttribute("aria-describedby"));
+        Assert.Contains("یازده رقم", page.Find("#personal-mobile-error").TextContent);
+        Assert.Empty(Server.Posts);
+    }
+}

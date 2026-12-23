@@ -33,21 +33,6 @@ else
         <span class="step-number" aria-hidden="true">@PersianDigits.Of(2)</span>@UiText.StepCode
     </li>
 </ol>
-@if (!codeRequired && !checkingSession)
-{
-    <div class="toolbar">
-        @if (Brand.DedicatedTenant || Brand.Key is not null)
-        {
-            <button type="button" class="button button-secondary" @onclick="OpenPersonal">ورود شخصی با پیامک</button>
-        }
-        else
-        {
-            <button type="button" class="button button-secondary" @onclick="OpenStaffMode">
-                @(PlatformMode ? "ورود سازمانی" : "ورود مدیر پلتفرم")
-            </button>
-        }
-    </div>
-}
 
 <ProblemAlert Error="error" />
 @if (canRetrySession)
@@ -81,7 +66,7 @@ else if (!codeRequired)
     </div>
     <form id="credentials-form" class="form" @onsubmit="SubmitCredentialsAsync" @onsubmit:preventDefault novalidate>
         <div class="field">
-            <label for="login" class="signin-required">@UiText.LoginIdentifier</label>
+            <label for="login" class="field-required">@UiText.LoginIdentifier</label>
             <input id="login" class="input" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false"
                    placeholder="@UiText.SignInLoginPlaceholder" readonly="@busy" @bind:after="ClearMemberships"
                    maxlength="256" required @ref="loginInput" @bind="login" @bind:event="oninput"
@@ -93,7 +78,7 @@ else if (!codeRequired)
         </div>
 
         <div class="field">
-            <label for="password" class="signin-required">@UiText.Password</label>
+            <label for="password" class="field-required">@UiText.Password</label>
             <div class="field-control signin-password">
                 <input id="password" class="input" type="@(showPassword ? "text" : "password")" dir="ltr"
                        autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="128" required
@@ -113,7 +98,7 @@ else if (!codeRequired)
         </div>
 
         <div class="field">
-            <label for="captcha" class="signin-required">@UiText.Captcha</label>
+            <label for="captcha" class="field-required">@UiText.Captcha</label>
             <CaptchaWidget Action="signin" Value="@captcha" ValueChanged="@(value => captcha = value)" Activated="@(active => widget = active)" />
             @if (!widget)
             {
@@ -146,72 +131,44 @@ else if (!codeRequired)
             </fieldset>
         }
 
-        <button type="submit" class="button button-block" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
-            @if (busy)
-            {
-                <span class="spinner" aria-hidden="true"></span>
-                @UiText.Working
-            }
-            else
-            {
-                @UiText.SignInSubmit
-            }
-        </button>
+        <BusyButton Class="button-block" Busy="busy">@UiText.SignInSubmit</BusyButton>
     </form>
+    @* The other way in comes after the form, so it does not stand between the user and the fields. *@
+    @if (Brand.DedicatedTenant || Brand.Key is not null)
+    {
+        <button type="button" class="button button-text signin-other" disabled="@busy" @onclick="OpenPersonal">ورود شخصی با پیامک</button>
+    }
+    else
+    {
+        <button type="button" class="button button-text signin-other" disabled="@busy" @onclick="OpenStaffMode">
+            @(PlatformMode ? "ورود سازمانی" : "ورود مدیر پلتفرم")
+        </button>
+    }
 }
 else
 {
-    <form id="code-form" class="form signin-code-panel" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
-        <div class="signin-code-intro">
-            <Icon Name="IconName.Shield" />
-            <div class="signin-intro">
-                <Title Text="@UiText.OtpTitle" />
-                <p id="code-intro">@UiText.OtpIntro</p>
-            </div>
-        </div>
+    <div class="signin-intro">
+        <Title Text="@UiText.OtpTitle" />
+        <p id="code-intro">@UiText.OtpIntro</p>
+    </div>
+    <form id="code-form" class="form" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
         <div class="field">
-            <label for="code">@UiText.OtpCode</label>
-            <div class="signin-code-entry" dir="ltr">
-                <input id="code" class="input signin-code-input" inputmode="numeric" autocomplete="one-time-code"
-                       maxlength="@CodeLength" required readonly="@busy" @ref="codeInput"
-                       @bind="code" @bind:event="oninput" @bind:after="ClearCodeFeedback"
-                       aria-describedby="@(hint is null ? "code-intro code-help" : "code-intro code-help signin-validation")"
-                       aria-invalid="@Invalid(hint is not null || error?.Code == "otp_rejected")" />
-                <div class="signin-code-slots" aria-hidden="true">
-                    @{ string displayCode = PersianDigits.Of(LatinDigits(code)); }
-                    @for (int index = 0; index < CodeLength; index++)
-                    {
-                        <span>@(index < displayCode.Length ? displayCode[index] : '–')</span>
-                    }
-                </div>
-            </div>
-            <p id="code-help" class="field-hint">@UiText.OtpHelp</p>
+            <label for="code" class="field-required">@UiText.OtpCode</label>
+            <OtpInput Id="code" @ref="codeInput" @bind-Value="code" @bind-Value:after="ClearCodeFeedback" Busy="busy"
+                      Invalid="@(hint is not null || error?.Code == "otp_rejected")"
+                      DescribedBy="@(hint is null ? "code-intro code-help" : "code-intro code-help signin-validation")" />
+            <p id="code-help" class="field-hint signin-code-help"><Icon Name="IconName.Clock" />@UiText.OtpHelp</p>
         </div>
-
-        <div class="signin-code-actions">
-            <button type="submit" class="button" disabled="@busy" aria-busy="@(busy ? "true" : "false")">
-                @if (busy)
-                {
-                    <span class="spinner" aria-hidden="true"></span>
-                    @UiText.Working
-                }
-                else
-                {
-                    @UiText.OtpSubmit
-                }
-            </button>
-            <button type="button" class="button button-secondary" id="start-over" disabled="@busy" @onclick="StartOver">
-                @UiText.StartOver
-            </button>
-        </div>
+        <BusyButton Class="button-block" Busy="busy">@UiText.OtpSubmit</BusyButton>
+        <button type="button" class="button button-secondary button-block" id="start-over" disabled="@busy" @onclick="StartOver">
+            @UiText.StartOver
+        </button>
     </form>
 }
 
 }
 
 @code {
-    private const int CodeLength = 6;
-
     private string login = string.Empty;
     private string password = string.Empty;
     private string captcha = string.Empty;
@@ -233,7 +190,7 @@ else
     private ElementReference passwordInput;
     private ElementReference captchaInput;
     private ElementReference membershipGroup;
-    private ElementReference codeInput;
+    private OtpInput codeInput = default!;
     private Func<ElementReference>? focusNext;
 
     /// <summary>Only decides the brand shown, which the server has already applied.</summary>
@@ -356,7 +313,7 @@ else
                     password = string.Empty;
                     captcha = string.Empty;
                     codeRequired = true;
-                    focusNext = () => codeInput;
+                    focusNext = () => codeInput.Element;
                     break;
                 case SignInStep.MembershipRequired:
                     if (widget) captcha = string.Empty;
@@ -384,11 +341,11 @@ else
         }
 
         Clear();
-        string digits = LatinDigits(code.Trim());
-        if (digits.Length != CodeLength || !digits.All(char.IsAsciiDigit))
+        string digits = PersianDigits.ToAscii(code.Trim());
+        if (digits.Length != OtpInput.Length || !digits.All(char.IsAsciiDigit))
         {
             hint = UiText.OtpFormat;
-            focusNext = () => codeInput;
+            focusNext = () => codeInput.Element;
             return;
         }
 
@@ -465,12 +422,4 @@ else
         hint = null;
         canRetrySession = false;
     }
-
-    /// <summary>Persian and Arabic keyboards type their own digits.</summary>
-    private static string LatinDigits(string value) => string.Concat(value.Select(c => c switch
-    {
-        >= '۰' and <= '۹' => (char)('0' + (c - '۰')),
-        >= '٠' and <= '٩' => (char)('0' + (c - '٠')),
-        _ => c,
-    }));
 }

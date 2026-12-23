@@ -1,0 +1,31 @@
+@* A one-time code. One real field, so paste, autofill and a screen reader work as usual; the six boxes
+   behind it only draw what has been typed, with Persian digits. *@
+<div class="signin-code-entry" dir="ltr">
+    <input id="@Id" class="input signin-code-input" inputmode="numeric" autocomplete="one-time-code"
+           maxlength="@Length" required readonly="@Busy" @ref="input"
+           @bind:get="Value" @bind:set="ValueChanged.InvokeAsync" @bind:event="oninput"
+           aria-describedby="@DescribedBy" aria-invalid="@(Invalid ? "true" : null)" />
+    <div class="signin-code-slots" aria-hidden="true">
+        @{ string shown = PersianDigits.Of(PersianDigits.ToAscii(Value)); }
+        @for (int index = 0; index < Length; index++)
+        {
+            <span>@(index < shown.Length ? shown[index] : '–')</span>
+        }
+    </div>
+</div>
+
+@code {
+    public const int Length = 6;
+
+    private ElementReference input;
+
+    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Invalid { get; set; }
+    [Parameter] public string? DescribedBy { get; set; }
+
+    /// <summary>For moving focus here once the step is shown.</summary>
+    public ElementReference Element => input;
+}
