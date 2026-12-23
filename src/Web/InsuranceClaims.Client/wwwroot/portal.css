@@ -109,7 +109,6 @@
 .portal-history, .portal-note { padding-inline-start: var(--space-4); }
 .portal-history li { justify-items: start; }
 .portal-profile summary { cursor: pointer; font-weight: var(--weight-bold); }
-.portal-id { display: block; direction: ltr; text-align: right; font-size: var(--font-small); overflow-wrap: anywhere; }
 .portal-table { overflow: auto; }
 .portal-table .table { min-inline-size: var(--size-portal-table); }
 .portal-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--space-3); }

@@ -190,4 +190,8 @@
   <data name="Error_operation_in_progress" xml:space="preserve"><value>همین درخواست در حال انجام است. کمی بعد دوباره امتحان کنید.</value></data>
   <data name="Error_dependency_unavailable" xml:space="preserve"><value>سرویس موقتاً در دسترس نیست. کمی بعد دوباره امتحان کنید.</value></data>
   <data name="Error_unexpected_failure" xml:space="preserve"><value>خطای غیرمنتظره رخ داد. اگر تکرار شد کد پیگیری را به پشتیبانی بدهید.</value></data>
+  <data name="RecordIdCopy" xml:space="preserve"><value>رونوشت</value></data>
+  <data name="RecordIdCopyName" xml:space="preserve"><value>رونوشت شناسهٔ کامل</value></data>
+  <data name="RecordIdCopied" xml:space="preserve"><value>شناسهٔ کامل رونوشت شد.</value></data>
+  <data name="RecordIdCopyFailed" xml:space="preserve"><value>رونوشت ممکن نشد. شناسه را انتخاب و دستی رونوشت کنید.</value></data>
 </root>

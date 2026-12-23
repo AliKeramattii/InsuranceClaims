@@ -20,7 +20,7 @@ else
     <section class="documents" aria-labelledby="insurer-referral-heading">
         <h2 id="insurer-referral-heading">نسخهٔ ارجاع‌شده</h2>
         <dl class="assessment-facts">
-            <dt>شناسه ارجاع</dt><dd><bdi>@referral.ReferralId</bdi></dd>
+            <dt>شناسه ارجاع</dt><dd><RecordId Value="referral.ReferralId" Full="true" Copy="true" /></dd>
             <dt>نسخه درخواست</dt><dd>@PersianDigits.Of(referral.ClaimVersionNumber)</dd>
             <dt>زمان ارجاع</dt><dd>@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</dd>
             <dt>وضعیت</dt><dd><StatusBadge Look="@StatusCatalog.Claim(referral.State)" /></dd>
@@ -36,7 +36,7 @@ else
                 }
                 @if (basis.AssessmentAssignmentId is { } assignmentId && basis.AssessmentReportVersion is { } reportVersion)
                 {
-                    <dt>مرجع گزارش تأییدشده</dt><dd>نسخه @PersianDigits.Of(reportVersion)، <bdi>@assignmentId</bdi></dd>
+                    <dt>مرجع گزارش تأییدشده</dt><dd>نسخه @PersianDigits.Of(reportVersion)، <RecordId Value="assignmentId" /></dd>
                 }
             }
             @if (referral.ApprovedAmountRials is { } amount)

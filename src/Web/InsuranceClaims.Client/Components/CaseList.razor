@@ -116,7 +116,7 @@ else if (result?.Value is { } page)
                     @foreach (CaseItem item in page.Items)
                     {
                         <tr @key="item.CaseId" role="row">
-                            <td role="cell"><a href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")"><bdi dir="ltr">@item.CaseId</bdi></a></td>
+                            <td role="cell"><a href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")"><RecordId Value="item.CaseId" /></a></td>
                             <td role="cell" data-label="تاریخ حادثه">@(item.AccidentOccurredAt is { } date ? PersianDate.Of(date, Zone.Offset) : UiText.ValueUnset)</td>
                             <td role="cell" data-label="نوع حادثه"><bdi>@CaseLabels.Accident(item.AccidentKind)</bdi></td>
                             <td role="cell" data-label="نوع خسارت">@CaseLabels.Loss(item.LossKind)</td>

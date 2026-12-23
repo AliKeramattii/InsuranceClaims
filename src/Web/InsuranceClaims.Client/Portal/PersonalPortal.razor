@@ -131,7 +131,7 @@
 
     private static RenderFragment Card(Tracking row) => @<div class="tracking">
         <StatusBadge Look="@StatusCatalog.Look(Status(row.Status), row.Status)" />
-        <p>شناسهٔ پرونده <bdi class="portal-id">@row.CaseId</bdi></p>
+        <p>شناسهٔ پرونده <RecordId Value="row.CaseId" /></p>
         @foreach (var party in row.Parties)
         {
             <p>@Label(party.Side)، @string.Join("، ", party.Roles.Select(Label))</p>

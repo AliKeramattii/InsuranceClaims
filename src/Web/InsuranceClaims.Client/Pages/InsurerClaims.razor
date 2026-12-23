@@ -52,7 +52,7 @@ else if (result?.Value is { } queue)
                         @foreach (ReferralRow item in queue.Items)
                         {
                             <tr @key="item.ReferralId" data-referral="@item.ReferralId" role="row">
-                                <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات ارجاع {item.ReferralId}")"><bdi>@item.ReferralId</bdi></a></td>
+                                <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات ارجاع {RecordId.Short(item.ReferralId)}")"><RecordId Value="item.ReferralId" /></a></td>
                                 <td role="cell" data-label="نسخه">@PersianDigits.Of(item.ClaimVersionNumber)</td>
                                 <td role="cell" data-label="ارجاع">@PersianDate.Of(item.SubmittedAt, Zone.Offset)</td>
                                 <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Claim(item.State)" /></td>

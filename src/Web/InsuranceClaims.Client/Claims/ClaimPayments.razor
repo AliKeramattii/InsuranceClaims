@@ -8,7 +8,7 @@
     @foreach (var share in Allocations)
     {
         <article class="assessment-card">
-            <bdi>@share.PartyId</bdi>
+            <RecordId Value="share.PartyId" />
             <p>سهم @FinancialText.Money(share.AmountRials)، پرداخت معتبر @FinancialText.Money(share.PaidRials)،
                 مانده @FinancialText.Money(share.BalanceRials)</p>
         </article>
@@ -28,7 +28,7 @@
                             <option value="">انتخاب کنید</option>
                             @foreach (var share in Allocations)
                             {
-                                <option value="@share.PartyId">@share.PartyId، @FinancialText.Money(share.BalanceRials)</option>
+                                <option value="@share.PartyId">@RecordId.Short(share.PartyId)، @FinancialText.Money(share.BalanceRials)</option>
                             }
                         </select>
                     </label>
@@ -53,7 +53,7 @@
             <tbody><tr><td>@PersianDate.Of(payment.PaymentDate)</td><td>@FinancialText.Money(payment.AmountRials)</td>
                 <td>@PersianDigits.Of(payment.VersionNumber)</td><td>@FinancialText.State(payment.State)</td></tr></tbody>
         </table>
-        <bdi>@payment.PaymentId</bdi>
+        <RecordId Value="payment.PaymentId" Copy="true" />
         @if (Version is not null)
         {
             <div class="toolbar">

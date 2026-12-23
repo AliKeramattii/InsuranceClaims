@@ -15,8 +15,8 @@
     @if (receipt != null)
     {
         <p role="status">@(receipt.State == "Registered" ? "حادثه ثبت شد" : "رسید ارسال دریافت شد. نتیجه را در سوابق تحویل بررسی کنید.")</p>
-        <p>شناسهٔ رسید <bdi dir="ltr">@receipt.IntakeId</bdi></p>
-        @if (receipt.RegisteredCaseId is Guid id) { <p>شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p> }
+        <p>شناسهٔ رسید <RecordId Value="receipt.IntakeId" Full="true" Copy="true" /></p>
+        @if (receipt.RegisteredCaseId is Guid id) { <p>شناسهٔ پرونده <RecordId Value="id" Full="true" Copy="true" /></p> }
     }
     else if (catalogError != null)
     {

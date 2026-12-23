@@ -171,6 +171,14 @@ public static class UiText
 
     public static string ValueUnset => Get();
 
+    public static string RecordIdCopy => Get();
+
+    public static string RecordIdCopyName => Get();
+
+    public static string RecordIdCopied => Get();
+
+    public static string RecordIdCopyFailed => Get();
+
     public static string FieldAccidentKind => Get();
 
     public static string AccidentTwoVehicle => Get();

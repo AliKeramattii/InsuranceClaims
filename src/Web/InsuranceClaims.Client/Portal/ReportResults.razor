@@ -79,10 +79,10 @@
                         @foreach (var row in data.Items)
                         {
                             <tr data-record="@row.Id">
-                                <td><bdi class="portal-id">@row.Id</bdi></td>
+                                <td><RecordId Value="row.Id" /></td>
                                 <td>@Definition.State(row.State)</td>
                                 <td>@PersianDate.Of(row.RecordedAt, TimeSpan.Zero)</td>
-                                @if (Definition.Platform) { <td><bdi class="portal-id">@row.OwnerTenantId</bdi></td> }
+                                @if (Definition.Platform) { <td>@RecordId.Short(row.OwnerTenantId)</td> }
                                 @if (Definition.Kind == "payments")
                                 {
                                     <td>@(row.PaymentDate is { } d ? PersianDate.Of(d) : "—")</td>

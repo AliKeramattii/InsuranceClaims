@@ -33,7 +33,7 @@
                     <option value="">انتخاب نشده</option>
                     @foreach (AttachmentItem file in files.Where(IsSelectable))
                     {
-                        <option value="@file.VersionId">@file.FileName، @file.VersionId</option>
+                        <option value="@file.VersionId">@file.FileName، @RecordId.Short(file.VersionId)</option>
                     }
                 </select>
             </label>

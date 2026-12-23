@@ -7,7 +7,7 @@
             <option value="">انتخاب کنید</option>
             @foreach (var party in Parties.Where(Direct))
             {
-                <option value="@party.PartyId">@party.FullName، @party.PartyId</option>
+                <option value="@party.PartyId">@party.FullName، @RecordId.Short(party.PartyId)</option>
             }
         </select>
     </label>
@@ -42,7 +42,7 @@
     <label class="field">طرف مورد نمایندگی
         <select class="input" @bind="principal" disabled="@Busy">
             <option value="">انتخاب کنید</option>
-            @foreach (var party in Parties.Where(Direct)) { <option value="@party.PartyId">@party.FullName، @party.PartyId</option> }
+            @foreach (var party in Parties.Where(Direct)) { <option value="@party.PartyId">@party.FullName، @RecordId.Short(party.PartyId)</option> }
         </select>
     </label>
     <label class="field">شناسهٔ درخواست نمایندگی<input class="input" dir="ltr" @bind="application" disabled="@Busy" /></label>

@@ -21,7 +21,7 @@
     else
     {
         <dl class="assessment-facts">
-            <dt>شناسه درخواست</dt><dd><bdi>@claim.RequestId</bdi></dd>
+            <dt>شناسه درخواست</dt><dd><RecordId Value="claim.RequestId" Full="true" Copy="true" /></dd>
             <dt>نسخه جاری</dt><dd>@PersianDigits.Of(claim.VersionNumber)</dd>
             <dt>وضعیت</dt><dd><StatusBadge Look="@StatusCatalog.Claim(claim.State)" /></dd>
             @if (claim.AssessmentAssignmentId is { } assignment && claim.AssessmentReportVersion is { } reportVersion)
@@ -147,7 +147,7 @@
                                 <option value="">انتخاب نشده</option>
                                 @foreach (var entry in approved)
                                 {
-                                    <option value="@entry.Key">نسخه @PersianDigits.Of(entry.Version.VersionNumber)، @entry.AssignmentId</option>
+                                    <option value="@entry.Key">نسخه @PersianDigits.Of(entry.Version.VersionNumber)، @RecordId.Short(entry.AssignmentId)</option>
                                 }
                                 @if (RecordedReport is { } reference && !approved.Any(x => x.Key == reference))
                                 {

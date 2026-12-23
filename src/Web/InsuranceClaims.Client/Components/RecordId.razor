@@ -1,0 +1,47 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
+
+@* Lists and headings show the same short form as the Excel and PDF exports. A detail field shows the
+   whole identifier. Either can offer a copy of the whole identifier, which search still accepts. *@
+<span class="record-id">
+    <bdi dir="ltr" title="@(Full ? null : Value.ToString())">@(Full ? Value.ToString() : Short(Value))</bdi>
+    @if (Copy)
+    {
+        <button type="button" class="button button-secondary record-id-copy" aria-label="@UiText.RecordIdCopyName"
+                @onclick="CopyAsync">@UiText.RecordIdCopy</button>
+        <span class="record-id-status" role="status">@status</span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public Guid Value { get; set; }
+
+    /// <summary>Shows the whole identifier, for a detail field.</summary>
+    [Parameter] public bool Full { get; set; }
+
+    /// <summary>Offers a copy of the whole identifier.</summary>
+    [Parameter] public bool Copy { get; set; }
+
+    private string? status;
+
+    /// <summary>The last six hexadecimal characters, as ReportFile writes them.</summary>
+    public static string Short(Guid value) => "…" + value.ToString("N")[^6..];
+
+    public static string Short(Guid? value) => value is { } id ? Short(id) : UiText.ValueUnset;
+
+    private async Task CopyAsync()
+    {
+        // Clearing first lets a second copy be announced again.
+        status = null;
+        StateHasChanged();
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", Value.ToString());
+            status = UiText.RecordIdCopied;
+        }
+        catch (JSException)
+        {
+            status = UiText.RecordIdCopyFailed;
+        }
+    }
+}

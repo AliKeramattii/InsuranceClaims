@@ -38,7 +38,7 @@
                         <time datetime="@request.UpdatedAt.ToString("O")">@PersianDate.Of(request.UpdatedAt, Zone.Offset)</time>
                         <button class="button button-secondary" type="button" data-claim="@request.RequestId"
                                 aria-pressed="@(selected == request.RequestId ? "true" : "false")" disabled="@busy"
-                                @onclick="() => selected = request.RequestId">جزئیات درخواست <bdi>@request.RequestId</bdi></button>
+                                @onclick="() => selected = request.RequestId">جزئیات درخواست <RecordId Value="request.RequestId" /></button>
                     </li>
                 }
             </ul>

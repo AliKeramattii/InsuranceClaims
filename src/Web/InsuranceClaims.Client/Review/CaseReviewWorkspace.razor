@@ -42,7 +42,7 @@ else if (caseResult.Value is { } item)
         <h2 id="review-case-facts">اطلاعات پرونده و حادثه</h2>
         <dl>
             <dt>شناسهٔ پرونده</dt>
-            <dd><bdi dir="ltr">@item.CaseId</bdi></dd>
+            <dd><RecordId Value="item.CaseId" Full="true" Copy="true" /></dd>
             <dt>@UiText.ColumnState</dt>
             <dd>@CaseLabels.State(item.State)</dd>
             <dt>@UiText.ColumnCreated</dt>
@@ -185,7 +185,7 @@ else if (caseResult.Value is { } item)
                         {
                             <section @key="record.CaseId">
                                 <h3>@(record.CaseId == item.CaseId ? "پروندهٔ جاری" : "پروندهٔ مشابه")</h3>
-                                <a href="cases/@record.CaseId"><bdi dir="ltr">@record.CaseId</bdi></a>
+                                <a href="cases/@record.CaseId"><RecordId Value="record.CaseId" /></a>
                                 <dl>
                                     <dt>زمان حادثه</dt><dd>@Date(record.AccidentOccurredAt)</dd>
                                     <dt>نوع حادثه</dt><dd><bdi>@CaseLabels.Accident(record.AccidentKind)</bdi></dd>

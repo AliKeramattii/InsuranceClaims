@@ -49,7 +49,7 @@ else
         <div class="documents case-banner">
             <div>
                 <span class="field-hint">شناسهٔ پرونده</span>
-                <strong><bdi dir="ltr">@item.CaseId</bdi></strong>
+                <RecordId Value="item.CaseId" Copy="true" />
             </div>
             <StatusBadge Look="@StatusCatalog.Case(item.State)" />
             <span>@ReviewText.Readiness(item.ReviewReadiness)</span>

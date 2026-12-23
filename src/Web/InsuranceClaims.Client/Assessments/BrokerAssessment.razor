@@ -121,7 +121,7 @@
             <article class="assessment-card" @key="assigned.AssignmentId">
                 <h4>تخصیص @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
                 <StatusBadge Look="@StatusCatalog.Assessment(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
-                <p>شناسه حساب ارزیاب <bdi>@assigned.AcceptedByAccountId</bdi></p>
+                <p>شناسه حساب ارزیاب <RecordId Value="assigned.AcceptedByAccountId" /></p>
                 @if (assigned.RevocationReason is { } revoked)
                 {
                     <p class="assessment-notes">@revoked</p>

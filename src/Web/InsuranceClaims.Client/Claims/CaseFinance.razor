@@ -37,7 +37,7 @@
         @foreach (var row in positions)
         {
             <article class="assessment-card">
-                <h4>@ClaimText.State(row.Claim.State)، <bdi>@row.Claim.RequestId</bdi></h4>
+                <h4>@ClaimText.State(row.Claim.State)، <RecordId Value="row.Claim.RequestId" /></h4>
                 <p>برآورد ارزیاب در گزارش مبنا: @FinancialText.Money(row.Estimate)</p>
                 <p class="field-hint">مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود.</p>
                 <ProblemAlert Error="row.Result.Error" />
@@ -60,12 +60,12 @@
                         <EvidenceReference DocumentId="snapshot.EvidenceDocumentId" VersionId="snapshot.EvidenceVersionId" />
                         @foreach (var claim in snapshot.Claims)
                         {
-                            <p>درخواست <bdi>@claim.RequestId</bdi>، نسخه @claim.ClaimVersionNumber، @ClaimText.State(claim.State)،
+                            <p>درخواست <RecordId Value="claim.RequestId" />، نسخه @claim.ClaimVersionNumber، @ClaimText.State(claim.State)،
                                 @FinancialText.State(claim.Disposition)، نسخه مبلغ @claim.ApprovedAmountVersion</p>
                         }
                         @foreach (var payment in snapshot.Payments)
                         {
-                            <p>پرداخت <bdi>@payment.PaymentId</bdi>، نسخه @payment.PaymentVersionNumber، @FinancialText.State(payment.State)</p>
+                            <p>پرداخت <RecordId Value="payment.PaymentId" />، نسخه @payment.PaymentVersionNumber، @FinancialText.State(payment.State)</p>
                         }
                     </details>
                 }
@@ -73,8 +73,8 @@
         </FinanceList>
         <details><summary>صف مغایرت‌های باز کارگزاری</summary>
             <FinanceList T="DiscrepancyQueueRow" Path="api/claims/payment-discrepancies" Context="issue">
-                <p><a href="@($"cases/{issue.CaseId}")">پرونده <bdi>@issue.CaseId</bdi></a>،
-                    درخواست <bdi>@issue.RequestId</bdi>، پرداخت <bdi>@issue.PaymentId</bdi>،
+                <p><a href="@($"cases/{issue.CaseId}")">پرونده <RecordId Value="issue.CaseId" /></a>،
+                    درخواست <RecordId Value="issue.RequestId" />، پرداخت @RecordId.Short(issue.PaymentId)،
                     @PersianDate.Of(issue.ReportedAt, Zone.Offset)</p>
             </FinanceList>
         </details>

@@ -48,7 +48,7 @@
     {
         <article class="portal-card" @key="row.IntakeId">
             <h3>@Status(row.State)، @PersianDate.Of(row.SubmittedAt, Zone.Offset)</h3>
-            <p>شناسهٔ تحویل <bdi dir="ltr">@row.IntakeId</bdi></p>
+            <p>شناسهٔ تحویل <RecordId Value="row.IntakeId" Copy="true" /></p>
             <p>مسئول پیگیری @(row.State == "Accepted" ? "کارگزاری" : "بیمه‌گر فرستنده")</p>
             @if (sender)
             {
