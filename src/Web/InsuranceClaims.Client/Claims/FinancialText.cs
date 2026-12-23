@@ -15,6 +15,9 @@ internal static class FinancialText
         return $"{sign}{Number(tomans)}{fraction} تومان ({sign}{Number(BigInteger.Abs(amount))} ریال)";
     }
 
+    internal static bool IsKnown(string? rials) =>
+        BigInteger.TryParse(rials, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
+
     private static string Number(BigInteger amount) =>
         Resources.PersianDigits.Of(amount.ToString("#,##0", CultureInfo.InvariantCulture).Replace(",", "٬"));
 

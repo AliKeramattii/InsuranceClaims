@@ -45,6 +45,8 @@
         if (event.target.closest?.('[data-drawer] a')) {
             close();
         }
+        // The chosen section stays whole in the strip of tabs, which scrolls sideways on a phone.
+        event.target.closest?.('.route-tabs > *')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         const trigger = event.target.closest?.('[data-open-dialog]');
         if (trigger) {
             const dialog = document.getElementById(trigger.dataset.openDialog);

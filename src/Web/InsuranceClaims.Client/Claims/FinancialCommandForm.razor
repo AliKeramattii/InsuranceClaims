@@ -20,6 +20,7 @@
             <label class="field"><span>مبلغ به ریال</span>
                 <input class="input" dir="ltr" inputmode="numeric" maxlength="19" @bind="amount" @bind:event="oninput" />
             </label>
+            @if (FinancialText.IsKnown(Rials)) { <p class="field-hint">@FinancialText.Money(Rials)</p> }
             <label class="field"><span>تاریخ پرداخت (جلالی، سال/ماه/روز)</span>
                 <input class="input" dir="ltr" maxlength="10" @bind="date" @bind:event="oninput" />
             </label>

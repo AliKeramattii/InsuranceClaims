@@ -28,13 +28,13 @@
             <div class="panel">
                 <h2 class="panel-title"><Icon Name="IconName.Folder" />@UiText.SummaryByState</h2>
                 <dl class="figures status-tiles">
-                    <div class="figure"><dt><Icon Name="IconName.Folder" />@UiText.SummaryTotal</dt><dd>@PersianDigits.Of(data.Total)</dd></div>
+                    <div class="figure"><dt><Icon Name="IconName.Folder" />@UiText.SummaryTotal</dt><dd>@PersianDigits.Count(data.Total)</dd></div>
                     @foreach (string code in CaseLabels.States)
                     {
                         @if (data.Of(code) is > 0 and int count)
                         {
                             StatusLook look = StatusCatalog.Case(code);
-                            <div class="figure" data-tone="@look.Tone"><dt><Icon Name="look.Icon" />@look.Label</dt><dd>@PersianDigits.Of(count)</dd></div>
+                            <div class="figure" data-tone="@look.Tone"><dt><Icon Name="look.Icon" />@look.Label</dt><dd>@PersianDigits.Count(count)</dd></div>
                         }
                     }
                 </dl>

@@ -13,9 +13,19 @@ public sealed class FinanceTests : ClientTestContext
         var component = Render<FinancialAmounts>(p => p.Add(x => x.Summary,
             new FinancialSummary(null, "9007199254740993", "-1", null, "1", null, null)));
         string text = component.Find("dl").TextContent;
-        Assert.Contains("نامشخص", text);
+        // What the server did not give is named once, never shown as an amount.
+        Assert.Equal("نامشخص: مبلغ مصوب بیمه‌گر، کسری پرداخت", component.Find(".financial-unknown").TextContent);
+        Assert.Equal(3, component.FindAll("dl > div").Count);
         Assert.Contains("۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال", text);
         Assert.Contains("−۰٫۱ تومان", text);
+    }
+
+    [Fact]
+    public void QuantitiesAndEstimatesUseThePersianSeparators()
+    {
+        Assert.Equal("۱٬۲۳۴٬۵۶۷", Resources.PersianDigits.Count(1234567));
+        Assert.Equal("۱۲٬۳۴۵٫۶ تومان", Assessments.AssessmentText.Amount(123456));
+        Assert.Equal("۰ تومان", Assessments.AssessmentText.Amount(0));
     }
 
     [Fact]

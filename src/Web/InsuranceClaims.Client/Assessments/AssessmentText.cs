@@ -12,7 +12,7 @@ internal static class AssessmentText
         && amount <= MaximumRials;
 
     internal static string Amount(long rials) =>
-        $"{PersianDigits.Of((rials / 10m).ToString("N1", CultureInfo.InvariantCulture).TrimEnd('0').TrimEnd('.'))} تومان";
+        $"{PersianDigits.Of((rials / 10m).ToString("#,##0.#", CultureInfo.InvariantCulture)).Replace(',', '٬').Replace('.', '٫')} تومان";
 
     internal static string State(string value) => value switch
     {

@@ -12,7 +12,7 @@
     @if (busy) { <p role="status">@UiText.Loading</p> }
     @if (page is { } data)
     {
-        <p>تعداد نتایج @PersianDigits.Of(data.Total)</p>
+        <p>تعداد نتایج @PersianDigits.Count(data.Total)</p>
         @if (data.Items.Length == 0) { <p role="status">اعلانی برای نمایش وجود ندارد.</p> }
         @foreach (var row in data.Items)
         {

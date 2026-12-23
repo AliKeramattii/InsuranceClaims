@@ -1,0 +1,16 @@
+@* The same text as FinancialText.Money, in two parts that never break inside themselves. *@
+<span class="money"><span>@text[..split]</span>@if (split < text.Length) {@(" ")<span class="money-rials">@text[(split + 1)..]</span>}</span>
+
+@code {
+    [Parameter, EditorRequired] public string? Rials { get; set; }
+
+    private string text = "";
+    private int split;
+
+    protected override void OnParametersSet()
+    {
+        text = FinancialText.Money(Rials);
+        int parenthesis = text.IndexOf(" (", StringComparison.Ordinal);
+        split = parenthesis < 0 ? text.Length : parenthesis;
+    }
+}

@@ -1,11 +1,35 @@
-<dl class="financial-amounts">
-    <div><dt>مبلغ مصوب بیمه‌گر</dt><dd>@FinancialText.Money(Summary.ApprovedAmountRials)</dd></div>
-    <div><dt>پرداخت‌های معتبر ثبت‌شده</dt><dd>@FinancialText.Money(Summary.PaidAmountRials)</dd></div>
-    <div><dt>ماندهٔ خالص</dt><dd>@FinancialText.Money(Summary.BalanceRials)</dd></div>
-    <div><dt>کسری پرداخت</dt><dd>@FinancialText.Money(Summary.OutstandingRials)</dd></div>
-    <div><dt>مازاد پرداخت</dt><dd>@FinancialText.Money(Summary.OverpaymentRials)</dd></div>
-</dl>
+@if (known.Length > 0)
+{
+    <dl class="financial-amounts">
+        @foreach (var (label, rials) in known)
+        {
+            <div><dt>@label</dt><dd><MoneyAmount Rials="@rials" /></dd></div>
+        }
+    </dl>
+}
+@if (unknown.Length > 0)
+{
+    <p class="financial-unknown">نامشخص: @string.Join("، ", unknown)</p>
+}
 
 @code {
     [Parameter, EditorRequired] public FinancialSummary Summary { get; set; } = default!;
+
+    private (string Label, string? Rials)[] known = [];
+    private string[] unknown = [];
+
+    // An amount the server did not give is named once, not repeated as a card of its own. Nothing is worked out here.
+    protected override void OnParametersSet()
+    {
+        (string Label, string? Rials)[] all =
+        [
+            ("مبلغ مصوب بیمه‌گر", Summary.ApprovedAmountRials),
+            ("پرداخت‌های معتبر ثبت‌شده", Summary.PaidAmountRials),
+            ("ماندهٔ خالص", Summary.BalanceRials),
+            ("کسری پرداخت", Summary.OutstandingRials),
+            ("مازاد پرداخت", Summary.OverpaymentRials),
+        ];
+        known = [.. all.Where(x => FinancialText.IsKnown(x.Rials))];
+        unknown = [.. all.Where(x => !FinancialText.IsKnown(x.Rials)).Select(x => x.Label)];
+    }
 }

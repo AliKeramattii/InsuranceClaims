@@ -10,6 +10,9 @@ public static class PersianDigits
 {
     public static string Of(int number) => Of(number.ToString(CultureInfo.InvariantCulture));
 
+    /// <summary>A quantity, with the Persian thousands separator. Versions, pages and codes use <see cref="Of(int)"/>.</summary>
+    public static string Count(long number) => Of(number.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', '٬'));
+
     /// <summary>Normalizes Persian and Arabic-Indic digits in fields whose API requires ASCII.</summary>
     public static string ToAscii(string text) => string.Create(text.Length, text, static (target, source) =>
     {

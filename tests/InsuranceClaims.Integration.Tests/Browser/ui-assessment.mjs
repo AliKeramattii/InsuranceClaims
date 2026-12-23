@@ -91,7 +91,7 @@ try {
         await page.locator('#save-assessment').click();
         await page.getByRole('alert').getByText(/برآورد باید عدد صحیح ریالی/).waitFor();
         await page.locator('#report-amount').fill('۱۲۳۴۵۶۷۸۹۰۱۲۳۴۵');
-        await page.getByText('۱۲,۳۴۵,۶۷۸,۹۰۱,۲۳۴.۵ تومان', { exact: true }).waitFor();
+        await page.getByText('۱۲٬۳۴۵٬۶۷۸٬۹۰۱٬۲۳۴٫۵ تومان', { exact: true }).waitFor();
         await page.getByLabel(evidence.fileName, { exact: true }).check();
         await page.locator('#damage-from-zones').click();
         await page.waitForFunction(() => document.querySelector('.damage-description')?.value.includes('عقب'));

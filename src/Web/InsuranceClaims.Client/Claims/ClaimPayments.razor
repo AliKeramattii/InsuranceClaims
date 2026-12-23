@@ -9,8 +9,8 @@
     {
         <article class="assessment-card">
             <RecordId Value="share.PartyId" />
-            <p>سهم @FinancialText.Money(share.AmountRials)، پرداخت معتبر @FinancialText.Money(share.PaidRials)،
-                مانده @FinancialText.Money(share.BalanceRials)</p>
+            <p>سهم <MoneyAmount Rials="@share.AmountRials" />، پرداخت معتبر <MoneyAmount Rials="@share.PaidRials" />،
+                مانده <MoneyAmount Rials="@share.BalanceRials" /></p>
         </article>
     }
 }
@@ -49,8 +49,9 @@
 <FinanceList T="PaymentRow" Path="@Path" Context="payment" Empty="پرداختی ثبت نشده است.">
     <article class="assessment-card" @key="payment.PaymentId">
         <table class="payment-table">
+            <caption class="visually-hidden">خلاصهٔ پرداخت</caption>
             <thead><tr><th>تاریخ</th><th>مبلغ</th><th>نسخه</th><th>وضعیت</th></tr></thead>
-            <tbody><tr><td>@PersianDate.Of(payment.PaymentDate)</td><td>@FinancialText.Money(payment.AmountRials)</td>
+            <tbody><tr><td>@PersianDate.Of(payment.PaymentDate)</td><td><MoneyAmount Rials="@payment.AmountRials" /></td>
                 <td>@PersianDigits.Of(payment.VersionNumber)</td><td>@FinancialText.State(payment.State)</td></tr></tbody>
         </table>
         <RecordId Value="payment.PaymentId" Copy="true" />
@@ -82,7 +83,7 @@
             <FinanceList T="PaymentVersion" Path="@($"{Path}/{payment.PaymentId}/history")" Versions="true" Context="row">
                 <p>نسخه @PersianDigits.Of(row.VersionNumber)، @FinancialText.State(row.State)، @PersianDate.Of(row.PaymentDate)،
                     @FinancialText.Money(row.AmountRials)، ثبت @PersianDate.Of(row.RecordedAt, Zone.Offset)</p>
-                @if (row.RecipientPartyId is { } party) { <p>گیرنده <bdi>@party</bdi></p> }
+                @if (row.RecipientPartyId is { } party) { <p>گیرنده <RecordId Value="party" /></p> }
                 <p>@row.Reason</p>
                 <EvidenceReference DocumentId="row.ReceiptDocumentId" VersionId="row.ReceiptVersionId" />
                 <EvidenceReference DocumentId="row.ChangeEvidenceDocumentId" VersionId="row.ChangeEvidenceVersionId" />
