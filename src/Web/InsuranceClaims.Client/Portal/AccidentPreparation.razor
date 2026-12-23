@@ -1,9 +1,13 @@
 @using Microsoft.AspNetCore.Components.Forms
 @using System.Globalization
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.JSInterop
 @inject TimeZoneService Zone
 @inject PortalApi Api
+@inject IJSRuntime Js
 @implements IDisposable
 
+<NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 <section class="portal-card">
     <h2>آماده‌سازی اطلاعات حادثه</h2>
     @if (Destination is null)
@@ -12,6 +16,14 @@
         <p class="portal-note">ثبت به تأیید هویت و سمت شما نیاز دارد. پیگیری و ارسال مدارک پس از تأیید دسترسی پرونده ممکن است.</p>
     }
     else { <p>کارگزاری مقصد: @Destination.BrokerageName</p> }
+    <ol class="steps" aria-label="@UiText.CaseStepsLabel">
+        @foreach (var (label, index) in Stages.Select((x, i) => (x, i)))
+        {
+            <li class="step @(index < Stage ? "step-done" : null)" aria-current="@(index == Stage ? "step" : null)">
+                <span class="step-number" aria-hidden="true">@PersianDigits.Of(index + 1)</span>@label
+            </li>
+        }
+    </ol>
     @if (receipt != null)
     {
         <p role="status">@(receipt.State == "Registered" ? "حادثه ثبت شد" : "رسید ارسال دریافت شد. نتیجه را در سوابق تحویل بررسی کنید.")</p>
@@ -30,52 +42,77 @@
     }
     else if (!review)
     {
-        <form class="form" @onsubmit="Review" @onsubmit:preventDefault>
+        <form class="form" @onsubmit="Review" @onsubmit:preventDefault novalidate>
+            @if (errors.Count > 0)
+            {
+                <div class="alert" role="alert">
+                    <Icon Name="IconName.Alert" />
+                    <p>@UiText.CaseFixFields @string.Join("، ", errors.Select(x => x.Label))</p>
+                </div>
+            }
+            <h3 class="form-step"><span class="step-number" aria-hidden="true">۱</span>@(Destination is null ? "شما و حادثه" : "ثبت‌کننده و حادثه")</h3>
             <div class="portal-grid">
                 @if (Destination is null)
                 {
-                <label class="field">نقش شما
-                    <select class="input" required @bind="side"><option value="">انتخاب کنید</option><option>زیان‌دیده</option><option>زیان‌زننده</option></select>
-                </label>
+                    <FormField Id="prep-side" Label="نقش شما" Error='@Error("prep-side")'>
+                        <select id="prep-side" @ref='fields["prep-side"]' class="input" aria-invalid='@Invalid("prep-side")' aria-describedby='@Describe("prep-side", false)' @bind="side"><option value="">انتخاب کنید</option><option>زیان‌دیده</option><option>زیان‌زننده</option></select>
+                    </FormField>
+                    <FormField Id="prep-participant" Label="نام شما (اختیاری)" Error='@Error("prep-participant")'>
+                        <input id="prep-participant" @ref='fields["prep-participant"]' class="input" aria-invalid='@Invalid("prep-participant")' aria-describedby='@Describe("prep-participant", false)' maxlength="200" autocomplete="name" @bind="participant" />
+                    </FormField>
                 }
                 else
                 {
-                    <label class="field">موبایل ثبت‌کننده یا طرف مرتبط<input class="input" dir="ltr" type="tel" required maxlength="11" @bind="mobile" /></label>
+                    <FormField Id="prep-mobile" Label="موبایل ثبت‌کننده یا طرف مرتبط" Hint="@UiText.FieldRegistrantMobileHelp" Error='@Error("prep-mobile")'>
+                        <input id="prep-mobile" @ref='fields["prep-mobile"]' class="input" aria-invalid='@Invalid("prep-mobile")' aria-describedby='@Describe("prep-mobile", true)' dir="ltr" type="tel" inputmode="numeric" autocomplete="off" maxlength="11" @bind="mobile" />
+                    </FormField>
                 }
-                <label class="field">نوع خسارت
-                    <select class="input" required @bind="loss">
-                        <option value="">انتخاب کنید</option>
-                        @foreach (var code in options.LossKinds) { <option value="@(code)">@CaseLabels.Loss(code)</option> }
-                    </select>
-                </label>
-                <label class="field">نوع حادثه
-                    <select class="input" required @bind="kind">
+                <FormField Id="prep-kind" Label="نوع حادثه" Error='@Error("prep-kind")'>
+                    <select id="prep-kind" @ref='fields["prep-kind"]' class="input" aria-invalid='@Invalid("prep-kind")' aria-describedby='@Describe("prep-kind", false)' @bind="kind">
                         <option value="">انتخاب کنید</option>
                         @foreach (var code in options.AccidentKinds) { <option value="@(code)">@CaseLabels.Accident(code)</option> }
                     </select>
-                </label>
-                <label class="field">تاریخ و ساعت حادثه به وقت ایران
-                    <input class="input" dir="ltr" required placeholder="۱۴۰۵/۰۸/۲۱ ۱۲:۳۰" @bind="when" />
-                </label>
-                @if (Destination is null) { <label class="field">نام شما (اختیاری)<input maxlength="200" class="input" autocomplete="off" @bind="participant" /></label> }
-                <label class="field">مدل خودرو<input class="input" maxlength="100" required @bind="vehicle" /></label>
+                </FormField>
+                <FormField Id="prep-loss" Label="نوع خسارت" Error='@Error("prep-loss")'>
+                    <select id="prep-loss" @ref='fields["prep-loss"]' class="input" aria-invalid='@Invalid("prep-loss")' aria-describedby='@Describe("prep-loss", false)' @bind="loss">
+                        <option value="">انتخاب کنید</option>
+                        @foreach (var code in options.LossKinds) { <option value="@(code)">@CaseLabels.Loss(code)</option> }
+                    </select>
+                </FormField>
+            </div>
+            <h3 class="form-step"><span class="step-number" aria-hidden="true">۲</span>زمان و محل</h3>
+            <FormField Id="prep-when" Label="تاریخ و ساعت حادثه به وقت ایران" Hint="تاریخ جلالی، فاصله، ساعت. مانند ۱۴۰۵/۰۱/۲۱ ۱۴:۳۰" Error='@Error("prep-when")'>
+                <input id="prep-when" @ref='fields["prep-when"]' class="input" aria-invalid='@Invalid("prep-when")' aria-describedby='@Describe("prep-when", true)' type="text" dir="ltr" autocomplete="off" spellcheck="false" maxlength="24" placeholder="۱۴۰۵/۰۱/۲۱ ۱۴:۳۰" @bind="when" />
+            </FormField>
+            <FormField Id="prep-address" Label="نشانی محل حادثه" Hint="@UiText.FieldManualAddressHelp" Error='@Error("prep-address")'>
+                <textarea id="prep-address" @ref='fields["prep-address"]' class="input input-area" aria-invalid='@Invalid("prep-address")' aria-describedby='@Describe("prep-address", true)' rows="4" maxlength="1000" @bind="address"></textarea>
+            </FormField>
+            <h3 class="form-step"><span class="step-number" aria-hidden="true">۳</span>@(Destination is null ? "خودرو و بیمه‌نامه" : "خودرو")</h3>
+            <div class="portal-grid">
+                <FormField Id="prep-vehicle" Label="مدل خودرو" Error='@Error("prep-vehicle")'>
+                    <input id="prep-vehicle" @ref='fields["prep-vehicle"]' class="input" aria-invalid='@Invalid("prep-vehicle")' aria-describedby='@Describe("prep-vehicle", false)' type="text" autocomplete="off" maxlength="100" @bind="vehicle" />
+                </FormField>
                 @if (kind == "TwoVehicle")
                 {
-                    <label class="field">مدل خودروی دوم<input class="input" maxlength="100" required @bind="second" /></label>
+                    <FormField Id="prep-second" Label="مدل خودروی دوم" Error='@Error("prep-second")'>
+                        <input id="prep-second" @ref='fields["prep-second"]' class="input" aria-invalid='@Invalid("prep-second")' aria-describedby='@Describe("prep-second", false)' type="text" autocomplete="off" maxlength="100" @bind="second" />
+                    </FormField>
                 }
                 @if (Destination is null)
                 {
-                    <label class="field">شمارهٔ بیمه‌نامه (اختیاری)<input class="input" maxlength="100" autocomplete="off" @bind="policy" /></label>
+                    <FormField Id="prep-policy" Label="شمارهٔ بیمه‌نامه (اختیاری)" Error='@Error("prep-policy")'>
+                        <input id="prep-policy" @ref='fields["prep-policy"]' class="input" aria-invalid='@Invalid("prep-policy")' aria-describedby='@Describe("prep-policy", false)' type="text" dir="ltr" autocomplete="off" maxlength="100" @bind="policy" @bind:event="oninput" />
+                    </FormField>
                     @if (!string.IsNullOrWhiteSpace(policy))
                     {
-                        <label class="field">پوشش<select class="input" @bind="coverage" required>
-                            <option value="">انتخاب کنید</option><option value="ThirdParty">شخص ثالث</option><option value="Body">بدنه</option>
-                        </select></label>
+                        <FormField Id="prep-coverage" Label="پوشش" Error='@Error("prep-coverage")'>
+                            <select id="prep-coverage" @ref='fields["prep-coverage"]' class="input" aria-invalid='@Invalid("prep-coverage")' aria-describedby='@Describe("prep-coverage", false)' @bind="coverage">
+                                <option value="">انتخاب کنید</option><option value="ThirdParty">شخص ثالث</option><option value="Body">بدنه</option>
+                            </select>
+                        </FormField>
                     }
                 }
             </div>
-            <label class="field">نشانی محل حادثه<textarea class="input" maxlength="1000" required @bind="address"></textarea></label>
-            @if (error is not null) { <p role="alert">@error</p> }
             <button class="button" type="submit">مرور اطلاعات</button>
         </form>
     }
@@ -115,7 +152,28 @@
     [Parameter] public EventCallback Submitted { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private string mobile = "", role = "", coverage = "";
-    private bool review, busy;
+    private bool review, busy, focusError;
+    private static readonly string[] Stages = ["ورود اطلاعات", "مرور و ثبت نهایی", "دریافت رسید"];
+    private int Stage => receipt != null ? 2 : review ? 1 : 0;
+    private readonly Dictionary<string, ElementReference> fields = [];
+    private readonly List<(string Id, string Label, string Text)> errors = [];
+    private bool Dirty => receipt is null && new[] { side, loss, kind, when, participant, vehicle, second, policy, address, mobile }.Any(x => x.Length > 0);
+
+    private string? Error(string id) => errors.FirstOrDefault(x => x.Id == id).Text;
+    private string? Describe(string id, bool hint) => FormField.Describe(id, hint, Error(id) is not null);
+    private string? Invalid(string id) => Error(id) is null ? null : "true";
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        if (Dirty && !await Js.InvokeAsync<bool>("confirm", "تغییرات ذخیره نشده‌اند. از صفحه خارج می‌شوید؟")) context.PreventNavigation();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusError) return;
+        focusError = false;
+        if (errors.Count > 0 && fields.TryGetValue(errors[0].Id, out ElementReference field)) await field.FocusAsync();
+    }
     private string key = Guid.NewGuid().ToString("N");
     private DateTimeOffset occurred;
     private IntakeReceipt? receipt;
@@ -154,7 +212,7 @@
                 facts = new
                 {
                     accidentKind = kind, lossKind = loss, accidentOccurredAt = occurred, manualAddress = address.Trim(),
-                    registrantMobile = Destination == null ? null : PersianDigits.ToAscii(mobile),
+                    registrantMobile = Destination == null ? null : PersianDigits.ToAscii(mobile.Trim()),
                     vehicles = (kind == "TwoVehicle" ? new[] { vehicle, second } : [vehicle]).Select(vehicleModel => new { vehicleModel }),
                 },
                 relationshipId = Destination?.RelationshipId, proposalVersionId = Destination?.ProposalVersionId,
@@ -182,19 +240,43 @@
 
     private void Review()
     {
+        errors.Clear();
+        error = null;
+        bool personal = Destination is null;
+        Require(personal && side.Length == 0, "prep-side", "نقش شما", "نقش خود را انتخاب کنید.");
+        Require(!personal && !CaseApi.IsMobile(PersianDigits.ToAscii(mobile.Trim())), "prep-mobile", "موبایل", UiText.InvalidRegistrantMobile);
+        Require(kind.Length == 0, "prep-kind", "نوع حادثه", "نوع حادثه را انتخاب کنید.");
+        Require(loss.Length == 0, "prep-loss", "نوع خسارت", "نوع خسارت را انتخاب کنید.");
+        if (!TryReadMoment(out DateTime local))
+            Require(true, "prep-when", "زمان حادثه", "تاریخ شمسی و ساعت معتبر وارد کنید، مانند ۱۴۰۵/۰۱/۲۱ ۱۴:۳۰.");
+        else
+            Require(local > DateTimeOffset.UtcNow.ToOffset(Zone.Offset).DateTime, "prep-when", "زمان حادثه", UiText.FieldOccurredAtFuture);
+        Require(string.IsNullOrWhiteSpace(address), "prep-address", "نشانی", "نشانی محل حادثه را بنویسید.");
+        Require(string.IsNullOrWhiteSpace(vehicle), "prep-vehicle", "مدل خودرو", "مدل خودرو را بنویسید.");
+        Require(kind == "TwoVehicle" && string.IsNullOrWhiteSpace(second), "prep-second", "مدل خودروی دوم", "مدل خودروی دوم را بنویسید.");
+        Require(personal && !string.IsNullOrWhiteSpace(policy) && coverage.Length == 0, "prep-coverage", "پوشش", "پوشش بیمه‌نامه را انتخاب کنید.");
+        if (errors.Count > 0)
+        {
+            focusError = true;
+            return;
+        }
+
+        occurred = new DateTimeOffset(local, Zone.Offset);
+        review = true;
+    }
+
+    private void Require(bool missing, string id, string label, string text)
+    {
+        if (missing) errors.Add((id, label, text));
+    }
+
+    private bool TryReadMoment(out DateTime local)
+    {
+        local = default;
         var parts = PersianDigits.ToAscii(when).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length != 2 || !PersianDate.TryParse(parts[0], out var date) ||
-            !TimeOnly.TryParseExact(parts[1], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ||
-            date.ToDateTime(time) > DateTimeOffset.UtcNow.ToOffset(Zone.Offset).DateTime)
-            error = "تاریخ شمسی و ساعت معتبر وارد کنید. زمان حادثه نمی‌تواند در آینده باشد.";
-        else if (string.IsNullOrWhiteSpace(address) || string.IsNullOrWhiteSpace(vehicle) ||
-            kind == "TwoVehicle" && string.IsNullOrWhiteSpace(second))
-            error = "نشانی و مدل خودروهای درگیر را کامل کنید.";
-        else
-        {
-            error = null;
-            occurred = new DateTimeOffset(date.ToDateTime(time), Zone.Offset);
-            review = true;
-        }
+            !TimeOnly.TryParseExact(parts[1], "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)) return false;
+        local = date.ToDateTime(time);
+        return true;
     }
 }

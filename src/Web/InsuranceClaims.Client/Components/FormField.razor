@@ -1,0 +1,31 @@
+@* One labelled field: its hint and its error have the identifiers that Describe gives to the control. *@
+<div class="field @Class">
+    <label for="@Id">@Label</label>
+    @ChildContent
+    @if (Hint is not null)
+    {
+        <p id="@(Id)-hint" class="field-hint">@Hint</p>
+    }
+    @if (Error is not null)
+    {
+        <p id="@(Id)-error" class="field-error">@Error</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>The value of aria-describedby for the control of this field.</summary>
+    public static string? Describe(string id, bool hint, bool error) => (hint, error) switch
+    {
+        (true, true) => $"{id}-hint {id}-error",
+        (true, false) => $"{id}-hint",
+        (false, true) => $"{id}-error",
+        _ => null,
+    };
+}

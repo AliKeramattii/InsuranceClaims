@@ -84,6 +84,10 @@ public sealed class CaseApi(HttpClient http, AuthApi auth)
     public const string FieldRegistrantMobile = "registrantMobile";
     public const string FieldVehicles = "vehicles";
 
+    /// <summary>The rule the server applies to a mobile number, in ASCII digits.</summary>
+    public static bool IsMobile(string digits) =>
+        digits.Length == 11 && digits.StartsWith("09", StringComparison.Ordinal) && digits.All(char.IsAsciiDigit);
+
     public Task<CaseResult<CasePage<CaseItem>>> ListAsync(
         CaseFilters filters, int offset, int limit, CancellationToken cancellationToken = default)
     {

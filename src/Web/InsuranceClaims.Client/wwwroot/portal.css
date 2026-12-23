@@ -34,6 +34,7 @@
     overflow-wrap: anywhere;
 }
 .portal-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-portal-card)), 1fr)); align-items: end; }
+.portal-grid:has(> .field > :is(.field-hint, .field-error)) { align-items: start; }
 .portal-card, .portal-profile {
     background: var(--color-surface);
     border: var(--border-width) solid var(--color-divider);

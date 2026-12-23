@@ -74,7 +74,7 @@ else
             <Icon Name="IconName.Alert" />
             <div>
                 <p>@UiText.CaseStaleHelp</p>
-                <button type="button" id="reload-latest" class="button button-secondary" @onclick="LoadAsync">@UiText.CaseReloadLatest</button>
+                <button type="button" id="reload-latest" class="button button-secondary" @onclick="ReloadLatestAsync">@UiText.CaseReloadLatest</button>
             </div>
         </div>
     }
@@ -83,6 +83,35 @@ else
         <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@savedMessage</p></div>
     }
     <div hidden="@(section != "accident")">
+    @if (unsaved.Count > 0)
+    {
+        <section id="unsaved-entries" class="notice" aria-labelledby="unsaved-heading">
+            <Icon Name="IconName.Alert" />
+            <div>
+                <h2 id="unsaved-heading">@UiText.CaseUnsavedHeading</h2>
+                <p>@UiText.CaseUnsavedHelp</p>
+                <dl class="unsaved-entries">
+                    @foreach (var (label, value) in unsaved)
+                    {
+                        <dt>@label</dt><dd><bdi>@value</bdi></dd>
+                    }
+                </dl>
+                <button type="button" class="button button-secondary" @onclick="() => unsaved = []">@UiText.CaseUnsavedDismiss</button>
+            </div>
+        </section>
+    }
+    @if (!readOnly && !correcting)
+    {
+        <ol class="steps case-steps" aria-label="@UiText.CaseStepsLabel">
+            <li class="step @(IsNew ? null : "step-done")" aria-current="@(IsNew ? "step" : null)">
+                <span class="step-number" aria-hidden="true">@PersianDigits.Of(1)</span>@UiText.CaseStepDraft
+            </li>
+            <li class="step" aria-current="@(IsNew ? null : "step")">
+                <span class="step-number" aria-hidden="true">@PersianDigits.Of(2)</span>@UiText.CaseStepRegister
+            </li>
+            <li class="step"><span class="step-number" aria-hidden="true">@PersianDigits.Of(3)</span>@UiText.CaseStepDocuments</li>
+        </ol>
+    }
     @if (readOnly && canCorrect)
     {
         <div class="toolbar">
@@ -94,7 +123,14 @@ else
         <p class="field-hint">اطلاعات ثبت‌شده در این وضعیت فقط خواندنی است.</p>
     }
     <form id="case-form" class="form form-wide documents case-entry" @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
-        <h2 class="case-field-wide">اطلاعات پایهٔ حادثه</h2>
+        @if (invalid.Count > 0)
+        {
+            <div id="case-form-errors" class="alert case-field-wide" role="alert">
+                <Icon Name="IconName.Alert" />
+                <p>@UiText.CaseFixFields @string.Join("، ", InvalidLabels())</p>
+            </div>
+        }
+        <h2 class="case-field-wide form-step"><span class="step-number" aria-hidden="true">۱</span>اطلاعات پایهٔ حادثه</h2>
         <div class="field">
             @if (!readOnly)
             {
@@ -105,7 +141,7 @@ else
                 }
             }
             <label for="accident-kind">@UiText.FieldAccidentKind</label>
-            <select id="accident-kind" class="input" disabled="@FieldsDisabled" @bind="accidentKind"
+            <select id="accident-kind" @ref="fields[CaseApi.FieldAccidentKind]" class="input" disabled="@FieldsDisabled" @bind="accidentKind"
                    aria-invalid="@Invalid(CaseApi.FieldAccidentKind)"
                    aria-describedby="@(Has(CaseApi.FieldAccidentKind) ? "accident-kind-error" : null)">
                 <option value="">انتخاب کنید</option>
@@ -126,7 +162,7 @@ else
 
         <div class="field">
             <label for="loss-kind">@UiText.FieldLossKind</label>
-            <select id="loss-kind" class="input" disabled="@FieldsDisabled" @bind="lossKind"
+            <select id="loss-kind" @ref="fields[CaseApi.FieldLossKind]" class="input" disabled="@FieldsDisabled" @bind="lossKind"
                     aria-invalid="@Invalid(CaseApi.FieldLossKind)"
                     aria-describedby="@(Has(CaseApi.FieldLossKind) ? "loss-kind-error" : null)">
                 <option value="">@UiText.LossUnset</option>
@@ -147,7 +183,8 @@ else
 
         <div class="field">
             <label for="occurred-at">@UiText.FieldOccurredAt</label>
-            <input id="occurred-at" class="input" dir="ltr" disabled="@FieldsDisabled" maxlength="24"
+            <input id="occurred-at" @ref="fields[OccurredAtField]" class="input" type="text" dir="ltr" autocomplete="off" spellcheck="false"
+                   disabled="@FieldsDisabled" maxlength="24"
                    value="@occurredAt" @oninput="OnOccurredChanged" @onchange="OnOccurredChanged"
                    placeholder="۱۴۰۵/۰۱/۲۱ ۱۴:۳۰" aria-invalid="@Invalid(OccurredAtField)"
                    aria-describedby="@Describe("occurred-at", OccurredAtField)" />
@@ -159,9 +196,9 @@ else
         </div>
 
         <div class="field case-field-wide case-location">
-            <h2>موقعیت حادثه</h2>
+            <h2 class="form-step"><span class="step-number" aria-hidden="true">۲</span>موقعیت حادثه</h2>
             <label for="manual-address">@UiText.FieldManualAddress</label>
-            <textarea id="manual-address" class="input input-area" rows="4" maxlength="1000" disabled="@FieldsDisabled"
+            <textarea id="manual-address" @ref="fields[CaseApi.FieldManualAddress]" class="input input-area" rows="4" maxlength="1000" disabled="@FieldsDisabled"
                       @bind="manualAddress" @bind:event="oninput" @bind:after="ClearPoint"
                       aria-invalid="@Invalid(CaseApi.FieldManualAddress)"
                       aria-describedby="@Describe("manual-address", CaseApi.FieldManualAddress)"></textarea>
@@ -192,9 +229,10 @@ else
             }
         </div>
 
+        <h2 class="case-field-wide form-step"><span class="step-number" aria-hidden="true">۳</span>ثبت‌کننده و خودروها</h2>
         <div class="field">
             <label for="registrant-mobile">@UiText.FieldRegistrantMobile</label>
-            <input id="registrant-mobile" class="input" dir="ltr" inputmode="numeric" maxlength="11" autocomplete="off"
+            <input id="registrant-mobile" @ref="fields[CaseApi.FieldRegistrantMobile]" class="input" type="tel" dir="ltr" inputmode="numeric" maxlength="11" autocomplete="off"
                    disabled="@FieldsDisabled" @bind="registrantMobile" @bind:event="oninput"
                    aria-invalid="@Invalid(CaseApi.FieldRegistrantMobile)"
                    aria-describedby="@Describe("registrant-mobile", CaseApi.FieldRegistrantMobile)" />
@@ -399,6 +437,7 @@ else
         error = null;
         loadError = null;
         savedMessage = null;
+        unsaved = [];
         invalid = [];
         correcting = canCorrect = false;
         current = null;
@@ -479,10 +518,16 @@ else
         stale = false;
         savedMessage = null;
         invalid = [];
+        // Every field is checked before anything is sent, so one attempt names all of them.
         if (vehicles.Count > MaxVehicles)
         {
             invalid.Add(CaseApi.FieldVehicles);
-            return;
+        }
+
+        string mobile = PersianDigits.ToAscii(registrantMobile.Trim());
+        if (mobile.Length > 0 && !CaseApi.IsMobile(mobile))
+        {
+            invalid.Add(CaseApi.FieldRegistrantMobile);
         }
 
         DateTimeOffset? moment = null;
@@ -495,10 +540,17 @@ else
             if (!TryReadLocal(occurredAt, out DateTime local))
             {
                 invalid.Add(OccurredAtField);
-                return;
             }
+            else
+            {
+                moment = new DateTimeOffset(local, Zone.Offset);
+            }
+        }
 
-            moment = new DateTimeOffset(local, Zone.Offset);
+        if (invalid.Count > 0)
+        {
+            focusInvalid = true;
+            return;
         }
 
         CaseFacts facts = new(
@@ -506,7 +558,7 @@ else
             lossKind.Length > 0 ? lossKind : null,
             moment,
             manualAddress.Length > 0 ? manualAddress : null,
-            PersianDigits.ToAscii(registrantMobile.Trim()) is { Length: > 0 } mobile ? mobile : null,
+            mobile.Length > 0 ? mobile : null,
             [.. vehicles.Select(x => new VehicleFact(x.Trim()))], point);
 
         busy = true;
@@ -548,6 +600,7 @@ else
             }
 
             Fill(result.Value!, result.ETag);
+            unsaved = [];
             savedMessage = correcting ? "اصلاح اطلاعات ثبت ذخیره شد." : UiText.CaseSaved;
             correcting = false;
             return;
@@ -561,10 +614,60 @@ else
 
         error = result.Error;
         invalid = [.. result.InvalidFields ?? []];
+        focusInvalid = invalid.Count > 0;
     }
 
     private bool registering;
     private bool futureTime;
+    private bool focusInvalid;
+    private readonly Dictionary<string, ElementReference> fields = [];
+    private IReadOnlyList<(string Label, string Value)> unsaved = [];
+
+    // The order of the form, which is also the order the errors are read in.
+    private static readonly (string Field, string Label)[] FieldOrder =
+    [
+        (CaseApi.FieldAccidentKind, UiText.FieldAccidentKind), (CaseApi.FieldLossKind, UiText.FieldLossKind),
+        (OccurredAtField, UiText.FieldOccurredAt), (CaseApi.FieldManualAddress, UiText.FieldManualAddress),
+        (CaseApi.FieldRegistrantMobile, UiText.FieldRegistrantMobile), (CaseApi.FieldVehicles, UiText.FieldVehicles),
+    ];
+
+    private IEnumerable<string> InvalidLabels() => FieldOrder.Where(x => Has(x.Field)).Select(x => x.Label);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusInvalid || busy)
+        {
+            return;
+        }
+
+        focusInvalid = false;
+        if (FieldOrder.FirstOrDefault(x => Has(x.Field)).Field is { } first && fields.TryGetValue(first, out ElementReference field))
+        {
+            await field.FocusAsync();
+        }
+    }
+
+    /// <summary>
+    /// Loads the version someone else saved. What was typed here is listed beside it, not merged into it:
+    /// the person decides again what to enter.
+    /// </summary>
+    private async Task ReloadLatestAsync()
+    {
+        string[] typed = Entries();
+        await LoadAsync();
+        if (loadError is null)
+        {
+            string[] latest = Entries();
+            unsaved = [.. FieldOrder.Select((x, i) => (x.Label, Value: typed[i])).Where((x, i) => x.Value.Length > 0 && x.Value != latest[i])];
+        }
+    }
+
+    /// <summary>What the form shows, in the order of <see cref="FieldOrder"/>.</summary>
+    private string[] Entries() =>
+    [
+        accidentKind.Length > 0 ? CaseLabels.Accident(accidentKind) : "", lossKind.Length > 0 ? CaseLabels.Loss(lossKind) : "",
+        occurredAt, manualAddress, registrantMobile, string.Join("، ", vehicles.Where(x => x.Length > 0)),
+    ];
 
     private string FieldError(string text) => registering ? UiText.FieldRequiredToRegister : text;
 
@@ -631,6 +734,7 @@ else
             && new DateTimeOffset(asked, Zone.Offset) > DateTimeOffset.UtcNow;
         error = result.Error;
         invalid = [.. result.InvalidFields ?? []];
+        focusInvalid = invalid.Count > 0;
     }
 
     private static bool TryReadLocal(string text, out DateTime local)

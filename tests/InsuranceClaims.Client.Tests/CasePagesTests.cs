@@ -498,6 +498,48 @@ public sealed class CasePagesTests : ClientTestContext
     }
 
     [Fact]
+    public void WrongEntries_AreAllNamedAtOnce_AndNothingIsSentOrLost()
+    {
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        page.WaitForElement("#case-form");
+        Assert.Equal("step", page.Find(".case-steps li").GetAttribute("aria-current"));
+        Assert.Equal("tel", page.Find("#registrant-mobile").GetAttribute("type"));
+
+        page.Find("#occurred-at").Change("۱۴۰۵/۱۳/۴۵ ۱۰:۰۰");
+        page.Find("#registrant-mobile").Input("۰۹۱۲");
+        page.Find("#manual-address").Input("نشانی ساختگی");
+        page.Find("#case-form").Submit();
+
+        Assert.Equal(UiText.InvalidOccurredAt, page.Find("#occurred-at-error").TextContent);
+        Assert.Equal(UiText.InvalidRegistrantMobile, page.Find("#registrant-mobile-error").TextContent);
+        Assert.Contains($"{UiText.FieldOccurredAt}، {UiText.FieldRegistrantMobile}", page.Find("#case-form-errors[role=alert]").TextContent);
+        Assert.Equal("نشانی ساختگی", page.Find("#manual-address").GetAttribute("value"));
+        Assert.Equal("۰۹۱۲", page.Find("#registrant-mobile").GetAttribute("value"));
+        Assert.Empty(Server.Posts);
+    }
+
+    [Fact]
+    public void AfterAStaleAnswer_TheLatestIsShown_AndWhatWasTypedIsListedBesideIt()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(FactsPath, HttpStatusCode.PreconditionFailed, ScriptedServer.Problem(412, "stale_version"));
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#manual-address");
+        string? saved = page.Find("#manual-address").GetAttribute("value");
+        page.Find("#manual-address").Input("نشانی تایپ‌شدهٔ من");
+        page.Find("#case-form").Submit();
+
+        page.WaitForElement("#reload-latest").Click();
+
+        page.WaitForElement("#unsaved-entries");
+        Assert.Equal(["نشانی تایپ‌شدهٔ من"], page.FindAll("#unsaved-entries dd").Select(x => x.TextContent));
+        Assert.Equal(saved, page.Find("#manual-address").GetAttribute("value"));
+        page.Find("#unsaved-entries button").Click();
+        Assert.Empty(page.FindAll("#unsaved-entries"));
+    }
+
+    [Fact]
     public void AFutureAccidentTime_IsNamedAsFuture_WhenRegistrationRefusesIt()
     {
         Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");

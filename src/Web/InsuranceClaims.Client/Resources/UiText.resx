@@ -194,4 +194,12 @@
   <data name="RecordIdCopyName" xml:space="preserve"><value>رونوشت شناسهٔ کامل</value></data>
   <data name="RecordIdCopied" xml:space="preserve"><value>شناسهٔ کامل رونوشت شد.</value></data>
   <data name="RecordIdCopyFailed" xml:space="preserve"><value>رونوشت ممکن نشد. شناسه را انتخاب و دستی رونوشت کنید.</value></data>
+  <data name="CaseStepsLabel" xml:space="preserve"><value>مراحل ثبت حادثه</value></data>
+  <data name="CaseStepDraft" xml:space="preserve"><value>ورود اطلاعات و ساخت پیش‌نویس</value></data>
+  <data name="CaseStepRegister" xml:space="preserve"><value>تکمیل و ثبت نهایی</value></data>
+  <data name="CaseStepDocuments" xml:space="preserve"><value>مدارک و بررسی</value></data>
+  <data name="CaseFixFields" xml:space="preserve"><value>این موارد را اصلاح کنید:</value></data>
+  <data name="CaseUnsavedHeading" xml:space="preserve"><value>تغییرهای ذخیره‌نشدهٔ شما</value></data>
+  <data name="CaseUnsavedHelp" xml:space="preserve"><value>فرم اکنون اطلاعات تازهٔ پرونده را نشان می‌دهد. در صورت نیاز، موارد زیر را دوباره وارد کنید.</value></data>
+  <data name="CaseUnsavedDismiss" xml:space="preserve"><value>بستن این فهرست</value></data>
 </root>

@@ -192,6 +192,9 @@ public sealed class PortalTests : ClientTestContext
     public void ReportPagesKeepTheAppliedScopeAndDropRowsWhenPermissionEnds()
     {
         Server.SignedIn = true;
+        // An insurer session: it reads referrals and no cases of a brokerage.
+        Server.CanReadCaseNav = false;
+        Server.CanReadReferralNav = true;
         const string path = "/api/insurer/reports/referrals";
         Ok(path, Sample(21));
         Ok(path, Sample(21));
@@ -207,5 +210,33 @@ public sealed class PortalTests : ClientTestContext
         Assert.Equal("?offset=20&limit=20&state=Submitted", Server.Requests.Last(r => r.Path == path).Query);
         Assert.Empty(page.FindAll("[download]"));
         Assert.DoesNotContain(Server.Requests, r => r.Path.Contains("export") || r.Path.Contains("feature-flags"));
+    }
+
+    [Fact]
+    public void AccidentFormNamesEveryMissingFieldInPersianAndKeepsWhatWasEntered()
+    {
+        Server.Answer("/registrations/options", HttpStatusCode.OK, """{"accidentKinds":["TwoVehicle"],"lossKinds":["Financial"]}""");
+        var form = Render<AccidentPreparation>(p => p.Add(x => x.Path, "registrations").AddCascadingValue(new InsuranceClaims.Client.Branding.BrandSettings(null, null)));
+        form.WaitForElement("#prep-address").Change("نشانی ساختگی");
+        Assert.True(form.Find("form").HasAttribute("novalidate"));
+        form.Find("#prep-kind").Change("TwoVehicle");
+        form.Find("#prep-when").Change("۱۴۰۵/۱۳/۴۵ ۱۰:۰۰");
+        form.Find("form").Submit();
+
+        Assert.Equal(["prep-side-error", "prep-loss-error", "prep-when-error", "prep-vehicle-error", "prep-second-error"],
+            form.FindAll(".field-error").Select(x => x.Id));
+        Assert.Equal("true", form.Find("#prep-when").GetAttribute("aria-invalid"));
+        Assert.Equal("prep-when-hint prep-when-error", form.Find("#prep-when").GetAttribute("aria-describedby"));
+
+        form.Find("#prep-side").Change("زیان‌دیده");
+        form.Find("#prep-loss").Change("Financial");
+        form.Find("#prep-when").Change("۱۴۰۴/۱۰/۱۱ ۱۰:۰۰");
+        form.Find("#prep-vehicle").Change("خودروی یک");
+        form.Find("#prep-second").Change("خودروی دو");
+        form.Find("form").Submit();
+        Assert.Contains("مرور پیش از ثبت", form.Markup);
+        form.FindAll(".toolbar button")[0].Click();
+        Assert.Equal("نشانی ساختگی", form.Find("#prep-address").GetAttribute("value"));
+        Assert.Empty(Server.Posts);
     }
 }

@@ -11,6 +11,8 @@
 }
 
 html {
+    /* A field that takes the focus, or a heading that is linked to, stops clear of the top bar. */
+    scroll-padding-block: calc(var(--size-topbar) + var(--space-6)) var(--space-6);
     -webkit-text-size-adjust: 100%;
 }
 
@@ -512,6 +514,31 @@ select.input {
 .step-done .step-number {
     border-color: var(--brand-primary);
     color: var(--brand-primary);
+}
+
+/* The numbered heading of one part of a long form. */
+.form-step {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.form-step .step-number {
+    flex: none;
+    border-color: var(--brand-primary);
+    color: var(--brand-primary);
+    font-size: var(--font-small);
+}
+
+.unsaved-entries dt {
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+.unsaved-entries dd {
+    margin: 0 0 var(--space-2);
+    overflow-wrap: anywhere;
 }
 
 .step[aria-current="step"] {

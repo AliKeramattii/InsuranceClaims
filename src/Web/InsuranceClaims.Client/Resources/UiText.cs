@@ -171,6 +171,22 @@ public static class UiText
 
     public static string ValueUnset => Get();
 
+    public static string CaseStepsLabel => Get();
+
+    public static string CaseStepDraft => Get();
+
+    public static string CaseStepRegister => Get();
+
+    public static string CaseStepDocuments => Get();
+
+    public static string CaseFixFields => Get();
+
+    public static string CaseUnsavedHeading => Get();
+
+    public static string CaseUnsavedHelp => Get();
+
+    public static string CaseUnsavedDismiss => Get();
+
     public static string RecordIdCopy => Get();
 
     public static string RecordIdCopyName => Get();
