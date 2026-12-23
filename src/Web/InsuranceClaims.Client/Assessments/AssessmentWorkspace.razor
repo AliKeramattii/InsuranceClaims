@@ -23,7 +23,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
 {
     <section class="documents" aria-labelledby="assignment-facts">
         <h2 id="assignment-facts">حادثه و پیشرفت</h2>
-        <StatusBadge Text="@AssessmentText.State(assignment.ProgressState)" />
+        <StatusBadge Look="@StatusCatalog.Assessment(assignment.ProgressState)" />
         <dl class="assessment-facts">
             <dt>نوع حادثه</dt><dd>@CaseLabels.Accident(facts.AccidentKind)</dd>
             <dt>نوع خسارت</dt><dd>@CaseLabels.Loss(facts.LossKind)</dd>

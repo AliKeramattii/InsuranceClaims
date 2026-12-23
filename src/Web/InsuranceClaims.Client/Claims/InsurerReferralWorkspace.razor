@@ -23,7 +23,7 @@ else
             <dt>شناسه ارجاع</dt><dd><bdi>@referral.ReferralId</bdi></dd>
             <dt>نسخه درخواست</dt><dd>@PersianDigits.Of(referral.ClaimVersionNumber)</dd>
             <dt>زمان ارجاع</dt><dd>@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</dd>
-            <dt>وضعیت</dt><dd><StatusBadge Text="@ClaimText.State(referral.State)" /></dd>
+            <dt>وضعیت</dt><dd><StatusBadge Look="@StatusCatalog.Claim(referral.State)" /></dd>
             @if (referral.Basis is { } basis)
             {
                 @if (basis.ClaimKind is "Financial" or "Bodily")

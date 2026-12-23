@@ -1,6 +1,7 @@
 @* Line icons drawn for this interface: one grid, one stroke. Always decorative; the control or text
-   beside it carries the meaning. *@
-<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+   beside it carries the meaning. The ones that point along the line of reading are drawn for left to
+   right and mirrored by the document's direction. *@
+<svg class="@(Name is IconName.Previous or IconName.Next or IconName.SignOut or IconName.Send ? "icon icon-directional" : "icon")" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     <path d="@Paths[Name]" />
 </svg>
@@ -26,6 +27,19 @@
         [IconName.Upload] = "M4 15v5h16v-5M12 15V4M7 9l5-5 5 5",
         [IconName.Document] = "M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6M9 17h4",
         [IconName.Photograph] = "M3 5h18v14H3ZM3 16l5-5 4 4 3-3 6 6M16 9h.2",
+        [IconName.Previous] = "M14.500 6l-6 6 6 6",
+        [IconName.Next] = "M9.500 6l6 6-6 6",
+        [IconName.Filter] = "M4 5h16l-6.500 7.500V19l-3-1.500v-5Z",
+        [IconName.Plus] = "M12 5v14M5 12h14",
+        [IconName.User] = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.500 20a7.500 7.500 0 0 1 15 0",
+        [IconName.Users] = "M9 12a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7ZM2.500 19.500a6.500 6.500 0 0 1 13 0M16 5.300a3.500 3.500 0 0 1 0 6.400M18 14.500a6.500 6.500 0 0 1 3.500 5",
+        [IconName.Clipboard] = "M9 5H6v15h12V5h-3M9 3.500h6v3H9ZM9 11h6M9 15h4",
+        [IconName.Building] = "M5 20V4h9v16M14 9h5v11M3 20h18M8 8h3M8 12h3M8 16h3",
+        [IconName.Card] = "M3 6h18v12H3ZM3 10h18M7 14.500h3",
+        [IconName.Send] = "M20.500 3.500 3.500 10.500l6.500 3 3 6.500ZM10 13.500l4-4",
+        [IconName.Copy] = "M9 9h11v11H9ZM5.500 15H4V4h11v1.500",
+        [IconName.Info] = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 8h.010",
+        [IconName.SignOut] = "M14 4h5v16h-5M4 12h10M10.500 8.500 14 12l-3.500 3.500",
     };
 
     [Parameter, EditorRequired]

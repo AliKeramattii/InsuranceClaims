@@ -25,7 +25,7 @@
         <article @key="item.ItemId" class="portal-card" data-item="@item.ItemId">
             <h3>@item.Description</h3>
             <p>@item.Category @(item.IsRequired switch { true => "ضروری", false => "اختیاری", _ => "" })</p>
-            <StatusBadge Text="@ResponseLabel(item.ResponseState)" />
+            <StatusBadge Look="@StatusCatalog.Look(ResponseLabel(item.ResponseState), item.ResponseState)" />
             @if (item.SubmittedAt is { } time) { <p>زمان ارسال @PersianDate.Of(time, Zone.Offset)</p> }
             @if (Active && version is not null && selected.State == "Open" &&
                 item.ResponseState is "AwaitingResponse" or "CorrectionRequired" or "Rejected")

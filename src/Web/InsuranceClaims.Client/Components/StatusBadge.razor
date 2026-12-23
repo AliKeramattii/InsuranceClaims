@@ -1,6 +1,15 @@
-<span class="status-badge" data-tone="@Tone">@Text</span>
+@* A status as a word, an icon and a colour, so the colour is never the only sign. Give it a look from
+   StatusCatalog; the text and tone are for a label that is not a status code. *@
+<span class="status-badge" data-tone="@(Look?.Tone ?? Tone)">
+    @if (Look?.Icon is { } icon)
+    {
+        <Icon Name="icon" />
+    }
+    <span>@(Look?.Label ?? Text)</span>
+</span>
 
 @code {
-    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public StatusLook? Look { get; set; }
+    [Parameter] public string Text { get; set; } = "";
     [Parameter] public string? Tone { get; set; }
 }

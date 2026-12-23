@@ -7,13 +7,8 @@ public static class CaseLabels
 {
     public const string DraftState = "Draft";
 
-    public static string Tone(string state) => state switch
-    {
-        "Open" or "DestinationReview" => "warning",
-        "Closed" => "success",
-        "Duplicate" or "Cancelled" => "danger",
-        _ => "neutral",
-    };
+    /// <summary>Every case state, in the order a case usually passes through them.</summary>
+    public static readonly string[] States = [DraftState, "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"];
 
     public static string Accident(string? code) => code switch
     {

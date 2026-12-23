@@ -1,0 +1,20 @@
+@* The top of a page: its title, one line about it, and its main actions beside it. *@
+<header class="page-header">
+    <div class="page-heading">
+        <Title Text="@Text" />
+        @if (Lead is not null)
+        {
+            <p class="lead">@Lead</p>
+        }
+    </div>
+    @if (ChildContent is not null)
+    {
+        <div class="page-actions">@ChildContent</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = default!;
+    [Parameter] public string? Lead { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -98,8 +98,7 @@
                                 <bdi>@(item.FileName ?? UiText.ValueUnset)</bdi>
                             </td>
                             <td role="cell" data-label="@UiText.DocsColSize"><bdi dir="ltr">@SizeOf(item.SizeBytes)</bdi></td>
-                            <td role="cell" data-label="@UiText.DocsColState"><StatusBadge Text="@(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined)"
-                                             Tone="@(item.State == "Available" ? "success" : "warning")" /></td>
+                            <td role="cell" data-label="@UiText.DocsColState"><StatusBadge Look="@StatusCatalog.Look(item.State == "Available" ? UiText.DocsStateAvailable : UiText.DocsStateQuarantined, item.State)" /></td>
                             <td role="cell" class="case-document-actions">
                                 @if (item.State == "Available")
                                 {

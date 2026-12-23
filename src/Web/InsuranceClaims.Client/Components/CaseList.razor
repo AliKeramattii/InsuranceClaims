@@ -108,7 +108,7 @@ else if (result?.Value is { } page)
                             <td role="cell" data-label="تاریخ حادثه">@(item.AccidentOccurredAt is { } date ? PersianDate.Of(date, Zone.Offset) : UiText.ValueUnset)</td>
                             <td role="cell" data-label="نوع حادثه"><bdi>@CaseLabels.Accident(item.AccidentKind)</bdi></td>
                             <td role="cell" data-label="نوع خسارت">@CaseLabels.Loss(item.LossKind)</td>
-                            <td role="cell" data-label="وضعیت"><StatusBadge Text="@CaseLabels.State(item.State)" Tone="@CaseLabels.Tone(item.State)" /></td>
+                            <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Case(item.State)" /></td>
                             <td role="cell" data-label="آمادگی ارزیابی">@ReviewText.Readiness(item.ReviewReadiness)</td>
                         </tr>
                     }

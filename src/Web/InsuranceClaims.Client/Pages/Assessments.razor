@@ -52,7 +52,7 @@ else
                             @if (confirmDecline == offer.OfferId)
                             {
                                 <p>پس از رد، دیگر نمی‌توانید این عرضه را بپذیرید.</p>
-                                <button class="button" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد عرضه</button>
+                                <button class="button button-danger" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد عرضه</button>
                                 <button class="button button-secondary" disabled="@busy" @onclick="() => confirmDecline = null">انصراف</button>
                             }
                             else
@@ -88,7 +88,7 @@ else
                 @foreach (AssessmentAssignment assignment in assignments.Value!.Items)
                 {
                     <article class="assessment-card" @key="assignment.AssignmentId">
-                        <StatusBadge Text="@AssessmentText.State(assignment.State == "Active" ? assignment.ProgressState : assignment.State)" />
+                        <StatusBadge Look="@StatusCatalog.Assessment(assignment.State == "Active" ? assignment.ProgressState : assignment.State)" />
                         <p>تخصیص @PersianDate.Of(assignment.AcceptedAt, Zone.Offset)</p>
                         @if (assignment.Case is { } facts && assignment.State == "Active")
                         {

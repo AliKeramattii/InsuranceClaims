@@ -51,7 +51,7 @@ else
                 <span class="field-hint">شناسهٔ پرونده</span>
                 <strong><bdi dir="ltr">@item.CaseId</bdi></strong>
             </div>
-            <StatusBadge Text="@CaseLabels.State(item.State)" Tone="@CaseLabels.Tone(item.State)" />
+            <StatusBadge Look="@StatusCatalog.Case(item.State)" />
             <span>@ReviewText.Readiness(item.ReviewReadiness)</span>
             @if (item.DuplicateOfCaseId is { } original)
             {

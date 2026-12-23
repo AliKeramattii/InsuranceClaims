@@ -5,12 +5,14 @@
     <nav class="toolbar pager" aria-label="@Label">
         <button id="@PreviousId" type="button" class="button button-secondary"
                 disabled="@(Page <= 1 || Busy)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">
+            <Icon Name="IconName.Previous" />
             @MemberText.Get("Previous")
         </button>
-        <span role="status">@Position</span>
+        <span class="pager-position" role="status">@Position</span>
         <button id="@NextId" type="button" class="button button-secondary"
                 disabled="@(!HasNext || Busy)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">
             @MemberText.Get("Next")
+            <Icon Name="IconName.Next" />
         </button>
     </nav>
 }

@@ -43,6 +43,8 @@
     --color-warning-bg: #FEFCE8;
     --color-info: #1E40AF;
     --color-info-bg: #EFF6FF;
+    --color-review: #5B21B6;
+    --color-review-bg: #F5F3FF;
 
     /* Space, base 4 */
     --space-1: .25rem;
@@ -80,6 +82,7 @@
     --size-topbar: 3.75rem;
     --size-signin: 26rem;
     --size-content: 64rem;
+    --size-content-wide: 80rem;
     --size-prose: 36rem;
     --size-figure: 10rem;
     --size-spinner: 1rem;
@@ -88,6 +91,15 @@
     --size-brand-rule-thickness: 3px;
     --size-case-filter: 14rem;
     --size-case-preview: 32rem;
+    --size-tile: 8rem;
+    --size-metric: 14rem;
+    --size-portal-card: 18rem;
+    --size-portal-table: 38rem;
+
+    /* Stacking order: what sticks to the page, what floats over it, and the fatal error over all */
+    --layer-sticky: 1;
+    --layer-overlay: 2;
+    --layer-fatal: 3;
 
     /* Type */
     --font-family: "Vazirmatn", system-ui, sans-serif;

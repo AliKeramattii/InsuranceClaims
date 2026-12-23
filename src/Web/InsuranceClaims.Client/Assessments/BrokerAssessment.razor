@@ -10,7 +10,7 @@
     <div class="toolbar">
         @if (currentCase is { } readiness)
         {
-            <StatusBadge Text="@(readiness.ReviewReadiness == "Ready" ? "آمادگی تأییدشده" : "در انتظار تأیید آمادگی")" />
+            <StatusBadge Look="@StatusCatalog.Look(readiness.ReviewReadiness == "Ready" ? "آمادگی تأییدشده" : "در انتظار تأیید آمادگی", readiness.ReviewReadiness)" />
         }
         <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی وضعیت</button>
     </div>
@@ -81,7 +81,7 @@
                 AssessmentAssignment? assigned = assessment.Assignments.Select(x => x.Assignment).FirstOrDefault(x => x.OfferId == offer.OfferId);
                 <article class="assessment-card" @key="offer.OfferId">
                     <h4>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه")، @PersianDate.Of(offer.CreatedAt, Zone.Offset)</h4>
-                    <StatusBadge Text="@AssessmentText.State(offer.Resolution?.Outcome ?? offer.State)" />
+                    <StatusBadge Look="@StatusCatalog.Assessment(offer.Resolution?.Outcome ?? offer.State)" />
                     @if (offer.State == "Open")
                     {
                         <p>مهلت @PersianDate.Of(offer.ExpiresAt, Zone.Offset)</p>
@@ -120,7 +120,7 @@
             AssessmentVersion? latest = report.Versions.MaxBy(x => x.VersionNumber);
             <article class="assessment-card" @key="assigned.AssignmentId">
                 <h4>تخصیص @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
-                <StatusBadge Text="@AssessmentText.State(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
+                <StatusBadge Look="@StatusCatalog.Assessment(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
                 <p>شناسه حساب ارزیاب <bdi>@assigned.AcceptedByAccountId</bdi></p>
                 @if (assigned.RevocationReason is { } revoked)
                 {

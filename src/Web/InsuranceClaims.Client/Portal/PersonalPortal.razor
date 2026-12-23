@@ -130,7 +130,7 @@
     }
 
     private static RenderFragment Card(Tracking row) => @<div class="tracking">
-        <StatusBadge Text="@Status(row.Status)" Tone="@(row.Status == "InProgress" ? "warning" : "neutral")" />
+        <StatusBadge Look="@StatusCatalog.Look(Status(row.Status), row.Status)" />
         <p>شناسهٔ پرونده <bdi class="portal-id">@row.CaseId</bdi></p>
         @foreach (var party in row.Parties)
         {

@@ -55,7 +55,7 @@ else if (result?.Value is { } queue)
                                 <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات ارجاع {item.ReferralId}")"><bdi>@item.ReferralId</bdi></a></td>
                                 <td role="cell" data-label="نسخه">@PersianDigits.Of(item.ClaimVersionNumber)</td>
                                 <td role="cell" data-label="ارجاع">@PersianDate.Of(item.SubmittedAt, Zone.Offset)</td>
-                                <td role="cell" data-label="وضعیت"><StatusBadge Text="@ClaimText.State(item.State)" /></td>
+                                <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Claim(item.State)" /></td>
                             </tr>
                         }
                     </tbody>

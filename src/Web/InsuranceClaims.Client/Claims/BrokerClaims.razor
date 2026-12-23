@@ -30,7 +30,7 @@
                 @foreach (ClaimSummary request in data.Items)
                 {
                     <li @key="request.RequestId" class="assessment-card">
-                        <StatusBadge Text="@ClaimText.State(request.State)" />
+                        <StatusBadge Look="@StatusCatalog.Claim(request.State)" />
                         @if (request.VersionNumber is { } version)
                         {
                             <span>نسخه @PersianDigits.Of(version)</span>

@@ -80,11 +80,20 @@ a {
     block-size: var(--size-icon);
 }
 
+/* Drawn for left to right; the document's direction turns them. */
+[dir="rtl"] .icon-directional {
+    transform: scaleX(-1);
+}
+
+[hidden] {
+    display: none !important;
+}
+
 .skip-link {
     position: absolute;
     inset-block-start: var(--space-2);
     inset-inline-start: var(--space-2);
-    z-index: 2;
+    z-index: var(--layer-overlay);
     padding: var(--space-2) var(--space-4);
     border-radius: var(--radius-control);
     background: var(--color-surface);
@@ -163,14 +172,33 @@ button {
     color: var(--color-text);
 }
 
+.button-danger {
+    border-color: var(--color-danger);
+    background: var(--color-danger);
+}
+
+.button-text {
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+}
+
 .button:active:not(:disabled),
 .icon-button:active:not(:disabled) {
     transform: scale(var(--press-scale));
 }
 
 .button:disabled {
+    cursor: not-allowed;
+    opacity: .6;
+}
+
+/* Working, not refused: it stays readable and says so. */
+.button[aria-busy="true"]:disabled {
     cursor: progress;
-    opacity: .75;
+    opacity: .85;
 }
 
 .button-block {
@@ -198,7 +226,17 @@ button {
         background: var(--brand-hover);
     }
 
-    .button-secondary:hover:not(:disabled) {
+    .button-secondary:hover:not(:disabled),
+    .button-text:hover:not(:disabled) {
+        background: var(--color-control-hover);
+    }
+
+    .button-danger:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--color-danger), var(--color-text) 30%);
+    }
+
+    .topbar-account:hover,
+    .action-list a:hover {
         background: var(--color-control-hover);
     }
 
@@ -262,6 +300,38 @@ button {
     font: inherit;
     caret-color: var(--color-focus);
     transition: border-color var(--duration-state) ease;
+}
+
+.input::placeholder {
+    color: var(--color-text-muted);
+    opacity: 1;
+}
+
+.input:disabled {
+    background: var(--color-control-hover);
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+}
+
+/* One arrow for every list, clear of the edge. Its colour follows the text. */
+select.input {
+    appearance: none;
+    padding-inline-end: var(--space-6);
+    background-image:
+        linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+        left var(--space-3) center,
+        left calc(var(--space-3) + var(--space-1)) center;
+    background-size: var(--space-1) var(--space-1);
+    background-repeat: no-repeat;
+}
+
+/* The mark is drawn, not read out: the field itself is announced as required. */
+.field-required::after {
+    margin-inline-start: var(--space-1);
+    color: var(--color-danger);
+    content: "*" / "";
 }
 
 .input[aria-invalid="true"] {
@@ -467,11 +537,10 @@ button {
 .topbar {
     position: sticky;
     inset-block-start: 0;
-    z-index: 1;
+    z-index: var(--layer-sticky);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-3);
     min-block-size: var(--size-topbar);
     padding: var(--space-2) var(--space-3);
     border-block-end: var(--border-width) solid var(--color-divider);
@@ -491,21 +560,68 @@ button {
 
 .topbar-user {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: var(--space-4);
+    gap: var(--space-1);
     margin-inline-start: auto;
-    min-inline-size: 0;
+}
+
+.topbar-inbox {
+    position: relative;
+}
+
+.topbar-inbox .count {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+}
+
+/* A number beside a bell or a menu entry. */
+.count {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: var(--size-icon);
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-pill);
+    background: var(--color-danger);
+    color: var(--color-on-dark);
+    font-size: var(--font-caption);
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+}
+
+.nav-link .count {
+    margin-inline-start: auto;
+}
+
+.topbar-account {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: var(--size-control);
+    min-block-size: var(--size-control);
+    justify-content: center;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    color: inherit;
+    font-size: var(--font-small);
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+}
+
+/* A phone has one row for the bar, so the way out is its icon; the word stays its name. */
+.sign-out-text {
+    position: absolute;
+    inline-size: var(--border-width);
+    block-size: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .organization {
     display: none;
-    color: var(--color-text-muted);
-    font-size: var(--font-small);
-}
-
-.organization bdi {
-    color: var(--color-text);
-    font-weight: var(--weight-medium);
 }
 
 .sign-out {
@@ -575,6 +691,11 @@ button {
     gap: var(--space-1);
 }
 
+.nav-secondary {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--border-width) solid var(--brand-selected);
+}
+
 .nav-link {
     display: flex;
     align-items: center;
@@ -613,6 +734,40 @@ button {
     padding: var(--space-5) var(--space-4);
 }
 
+/* Tables and dashboards use the width the approved references give them; text and forms do not. */
+.page:has(> .case-list-table, > .case-filters, > .dashboard) {
+    max-inline-size: var(--size-content-wide);
+}
+
+/* The page's own gap is the one distance between its blocks. */
+.page > :is(.toolbar, .notice, .documents.case-banner) {
+    margin-block: 0;
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+}
+
+.page-heading {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+}
+
+.page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.page-actions:not(:has(*)) {
+    display: none;
+}
+
 /* Pages outside a session: no menu to show. */
 .plain-header {
     display: flex;
@@ -624,12 +779,15 @@ button {
 }
 
 @media (min-width: 48rem) {
-    .organization {
-        display: inline;
+    .sign-out-text {
+        position: static;
+        inline-size: auto;
+        block-size: auto;
+        clip-path: none;
     }
 
-    .sidebar-organization {
-        display: none;
+    .topbar-user {
+        gap: var(--space-4);
     }
 
     .topbar {
@@ -661,6 +819,10 @@ button {
     .drawer-close,
     .topbar-brand {
         display: none;
+    }
+
+    .organization {
+        display: inline;
     }
 
     .sidebar-organization {
@@ -732,6 +894,14 @@ button {
     border-radius: var(--radius-card);
 }
 
+.skeleton-late {
+    animation: appear var(--duration-state) ease var(--delay-skeleton) both;
+}
+
+.panel > .skeleton + .skeleton {
+    margin-block-start: var(--space-3);
+}
+
 @keyframes appear {
     from {
         opacity: 0;
@@ -770,7 +940,7 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     position: fixed;
     inset-block-end: var(--space-4);
     inset-inline: var(--space-4);
-    z-index: 3;
+    z-index: var(--layer-fatal);
     display: none;
     flex-wrap: wrap;
     align-items: center;
@@ -836,7 +1006,9 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     margin-block: var(--space-4);
 }
 
+/* Positioned, so a hidden caption is clipped with its table and cannot widen the page. */
 .table-wrap {
+    position: relative;
     overflow-x: auto;
     border: var(--border-width) solid var(--color-divider);
     border-radius: var(--radius-card);
@@ -858,8 +1030,13 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 }
 
 .table th {
+    background: var(--color-page);
     color: var(--color-text-muted);
     font-weight: var(--weight-medium);
+}
+
+.table .row-actions .button {
+    padding-inline: var(--space-3);
 }
 
 .table tbody tr:last-child td {
@@ -924,20 +1101,29 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 
 .pager {
     align-items: center;
+    justify-content: center;
+}
+
+.pager-position {
+    min-inline-size: var(--space-7);
+    text-align: center;
 }
 
 .toast {
     position: fixed;
     inset-block-end: var(--space-4);
     inset-inline-end: var(--space-4);
-    z-index: 2;
+    z-index: var(--layer-overlay);
     max-inline-size: min(var(--size-prose), calc(100% - var(--space-6)));
     color: var(--color-success);
     box-shadow: var(--elevation-2);
 }
 
 .status-badge {
-    display: inline-block;
+    display: inline-flex;
+    inline-size: fit-content;
+    align-items: center;
+    gap: var(--space-1);
     border-radius: var(--radius-pill);
     padding: var(--space-1) var(--space-3);
     background: var(--color-page);
@@ -946,22 +1132,39 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     font-weight: var(--weight-medium);
 }
 
-.status-badge[data-tone="success"] {
+.status-badge .icon {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+}
+
+/* The colours of a status, wherever it is drawn: a badge, a tile or the icon of a card. */
+:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="success"] {
     background: var(--color-success-bg);
     color: var(--color-success);
 }
 
-.status-badge[data-tone="warning"] {
+:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="warning"] {
     background: var(--color-warning-bg);
     color: var(--color-warning);
 }
 
-.status-badge[data-tone="info"] {
+:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="info"] {
     background: var(--color-info-bg);
     color: var(--color-info);
 }
 
+:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="review"] {
+    background: var(--color-review-bg);
+    color: var(--color-review);
+}
+
+:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="danger"] {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+}
+
 .card,
+.panel,
 .ui-dialog {
     padding: var(--space-4);
     border: var(--border-width) solid var(--color-divider);
@@ -969,6 +1172,16 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     background: var(--color-surface);
     color: var(--color-text);
     box-shadow: var(--elevation-1);
+}
+
+.panel {
+    min-inline-size: 0;
+}
+
+.panel-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 .ui-dialog {
@@ -1094,10 +1307,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 }
 
 /* Brokerage case workspace */
-.case-list-actions:empty {
-    display: none;
-}
-
 .case-filters,
 .case-entry {
     display: grid;
@@ -1131,6 +1340,7 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     max-inline-size: none;
 }
 
+.case-filters > .panel-title,
 .case-filters > .field-hint,
 .case-filters > .field-error,
 .case-field-wide {
@@ -1148,6 +1358,25 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 .case-filters input,
 .case-filters select {
     inline-size: 100%;
+}
+
+.case-filters > .actions {
+    align-self: end;
+}
+
+.filters-toggle {
+    display: none;
+}
+
+@media (max-width: 47.99rem) {
+    .case-filters > .panel-title,
+    .case-filters[data-open="false"] > :not(.filters-toggle, .field-error) {
+        display: none;
+    }
+
+    .filters-toggle {
+        display: inline-flex;
+    }
 }
 
 .case-location {
@@ -1198,15 +1427,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 
 .case-list-table {
     padding: var(--space-2);
-}
-
-.case-list-table th {
-    background: var(--color-page);
-}
-
-.status-badge[data-tone="danger"] {
-    background: var(--color-danger-bg);
-    color: var(--color-danger);
 }
 
 .case-document-actions a,
@@ -1326,6 +1546,30 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
         display: inline-flex;
         min-block-size: var(--size-control);
         align-items: center;
+    }
+}
+
+/* A value sits level with its label, and what can be pressed is large enough for a finger. */
+@media (max-width: 860px) {
+    :is(.case-list-table, .case-file-table) td[data-label] {
+        align-items: center;
+    }
+
+    :is(.case-list-table, .case-file-table) td :is(a, button) {
+        min-block-size: var(--size-control);
+    }
+
+    .case-list-table .row-actions .button {
+        inline-size: 100%;
+    }
+}
+
+@media (max-width: 47.99rem), (pointer: coarse) {
+    label:has(> input:is([type="checkbox"], [type="radio"])) {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-block-size: var(--size-control);
     }
 }
 
