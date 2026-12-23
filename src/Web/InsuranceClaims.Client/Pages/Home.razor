@@ -1,78 +1,49 @@
 @page "/"
 @implements IDisposable
 
-<HeadContent>
-    <link rel="stylesheet" href="home.css" />
-</HeadContent>
-
-<header class="home-intro">
-    <Title Text="@UiText.NavHome" />
-    <p class="lead">صف‌های کاری و گزارش‌های در دسترس شما</p>
-</header>
-
-<Operations Dashboard="true" />
-<section class="home-results" aria-label="@UiText.SummaryByState" tabindex="-1" @ref="results">
-    @if (state == LoadState.Loading)
+<PageHeader Text="@UiText.NavHome" Lead="صف‌های کاری و گزارش‌های در دسترس شما">
+    @if (summary is not null)
     {
-        <div class="home-loading" role="status">
-            <span class="visually-hidden">@UiText.Loading</span>
-            <div class="home-grid" aria-hidden="true">
-                @for (int index = 0; index < 4; index++)
-                {
-                    <div class="home-card">
-                        <span class="skeleton home-skeleton-label"></span>
-                        <span class="skeleton home-skeleton-count"></span>
-                        <span class="skeleton home-skeleton-meter"></span>
-                    </div>
-                }
-            </div>
-        </div>
+        <a class="button" href="cases/new"><Icon Name="IconName.Plus" />@UiText.CaseNew</a>
     }
-    else if (summary is { } data)
-    {
-        int draft = data.Of("Draft");
-        int open = data.Of("Open");
+</PageHeader>
 
-        <dl class="figures home-grid">
-            @SummaryCard(UiText.SummaryTotal, data.Total, data.Total, isTotal: true)
-            @SummaryCard(UiText.SummaryDraft, draft, data.Total)
-            @SummaryCard(UiText.SummaryOpen, open, data.Total)
-            @SummaryCard(UiText.SummaryOther, data.Total - draft - open, data.Total)
-        </dl>
-
-        @if (data.Total == 0)
+<Operations Dashboard="true">
+    <section class="home-results" aria-label="@UiText.SummaryByState" tabindex="-1" @ref="results"
+             hidden="@(state is LoadState.Denied or LoadState.Redirecting)">
+        @if (state == LoadState.Loading)
         {
-            <div class="state home-empty">
-                <span class="home-empty-icon" aria-hidden="true"><Icon Name="IconName.Folder" /></span>
-                <h2>@UiText.SummaryEmpty</h2>
-                <p>@UiText.SummaryEmptyHelp</p>
-                <a class="button home-new-case" href="cases/new">@UiText.CaseNew</a>
+            <div class="panel skeleton-late" role="status">
+                <span class="visually-hidden">@UiText.Loading</span>
+                <div class="skeleton skeleton-title" aria-hidden="true"></div>
+                <div class="skeleton skeleton-block" aria-hidden="true"></div>
             </div>
         }
-    }
-    else if (state is LoadState.Failed)
-    {
-        <div class="alert home-message" role="alert">
-            <Icon Name="IconName.Alert" />
-            <div class="home-message-body">
-                <h2>@ReadFailedTitle</h2>
-                <p>@ErrorMessage</p>
-                @if (error?.TraceId is string traceId)
-                {
-                    <p class="home-error-reference">@UiText.ErrorReference <bdi dir="ltr">@traceId</bdi></p>
-                }
-                <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
+        else if (summary is { Total: 0 })
+        {
+            <StatePanel Icon="IconName.Folder" Heading="@UiText.SummaryEmpty" Text="@UiText.SummaryEmptyHelp" />
+        }
+        else if (summary is { } data)
+        {
+            <div class="panel">
+                <h2 class="panel-title"><Icon Name="IconName.Folder" />@UiText.SummaryByState</h2>
+                <dl class="figures status-tiles">
+                    <div class="figure"><dt><Icon Name="IconName.Folder" />@UiText.SummaryTotal</dt><dd>@PersianDigits.Of(data.Total)</dd></div>
+                    @foreach (string code in CaseLabels.States)
+                    {
+                        @if (data.Of(code) is > 0 and int count)
+                        {
+                            StatusLook look = StatusCatalog.Case(code);
+                            <div class="figure" data-tone="@look.Tone"><dt><Icon Name="look.Icon" />@look.Label</dt><dd>@PersianDigits.Of(count)</dd></div>
+                        }
+                    }
+                </dl>
             </div>
-        </div>
-    }
-</section>
-
-@code {
-    private static RenderFragment SummaryCard(string label, int count, int total, bool isTotal = false) =>
-        @<div class="figure home-card">
-            <dt>@label</dt>
-            <dd><span class="@(count >= 1_000_000_000 ? "home-long-count" : null)">@PersianDigits.Of(count)</span><span class="home-meter" aria-hidden="true"><span
-                class="@(isTotal ? "home-meter-fill home-meter-total" : "home-meter-fill")"
-                style="@MeterSize(count, total)"></span></span></dd>
-        </div>;
-}
+        }
+        else if (state is LoadState.Failed)
+        {
+            <ProblemAlert Error="error" Message="@ErrorMessage" />
+            <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
+        }
+    </section>
+</Operations>

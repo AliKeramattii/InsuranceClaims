@@ -4,47 +4,96 @@
 @inject InsuranceClaims.Client.Admin.AdminApi Access
 
 <HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
-<section class="portal" aria-label="عملیات مجاز">
-    @if (loading) { <p role="status">@UiText.Loading</p> }
-    else
-    {
-        @if (Dashboard)
+@if (Dashboard)
+{
+    <section class="portal dashboard" aria-label="عملیات مجاز">
+        @if (loading)
         {
-            <div class="toolbar">
-                @foreach (var link in links)
+            <div class="metrics skeleton-late" role="status">
+                <span class="visually-hidden">@UiText.Loading</span>
+                @for (int index = 0; index < 4; index++)
                 {
-                    <a class="button button-secondary" href="@link.Address">@link.Text</a>
-                    @if (link.Address == "cases")
-                    {
-                        <a class="button button-secondary" href="cases/review">صف بررسی اولیه</a>
-                    }
-                }
-                @if (unread is int count)
-                {
-                    <a class="button" href="notifications">اعلان‌ها (@PersianDigits.Of(count) خوانده‌نشده)</a>
-                }
-            </div>
-            @if (links.Length == 0 && allowed.Length == 0 && unread is null)
-            {
-                <p role="status">صف یا گزارشی برای این نشست در دسترس نیست.</p>
-            }
-            <div class="portal-grid metrics">
-                @foreach (var (definition, data) in allowed)
-                {
-                    <a class="portal-card metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">
-                        <span>@definition.Label</span>
-                        <strong>@PersianDigits.Of(data.Total.ToString())</strong>
-                        @if (data.ValidAmountRials is string amount) { <span>پرداخت معتبر @FinancialText.Money(amount)</span> }
-                        @foreach (var group in data.Counts)
-                        {
-                            <small>@definition.State(group.State): @PersianDigits.Of(group.Count.ToString())</small>
-                        }
-                        <span>مشاهدهٔ گزارش ←</span>
-                    </a>
+                    <div class="panel" aria-hidden="true">
+                        <div class="skeleton skeleton-line"></div>
+                        <div class="skeleton skeleton-title"></div>
+                    </div>
                 }
             </div>
         }
         else if (allowed.Length > 0)
+        {
+            <div class="metrics">
+                @foreach (var (definition, data) in allowed)
+                {
+                    <a class="panel metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">
+                        <span class="tile-icon" data-tone="@definition.Tone"><Icon Name="definition.Icon" /></span>
+                        <span class="metric-label">@(oneScope ? definition.KindLabel : definition.Label)</span>
+                        <strong>@PersianDigits.Of(data.Total.ToString())</strong>
+                        @if (data.ValidAmountRials is string amount) { <span class="metric-note">پرداخت معتبر @FinancialText.Money(amount)</span> }
+                        @* The status panel already breaks the brokerage's own cases down. *@
+                        @if (definition is not { Scope: "", Kind: "cases" })
+                        {
+                            <span class="metric-states">
+                                @foreach (var group in data.Counts)
+                                {
+                                    <small>@definition.State(group.State): @PersianDigits.Of(group.Count.ToString())</small>
+                                }
+                            </span>
+                        }
+                        <span class="metric-more">مشاهدهٔ گزارش<Icon Name="IconName.Next" /></span>
+                    </a>
+                }
+            </div>
+        }
+        <div class="dashboard-columns">
+            <div class="dashboard-main">@ChildContent</div>
+            @if (!loading)
+            {
+                <section class="panel" aria-labelledby="dashboard-actions">
+                    <h2 id="dashboard-actions" class="panel-title"><Icon Name="IconName.Clipboard" />صف‌ها و کارهای شما</h2>
+                    @if (links.Length == 0 && unread is null)
+                    {
+                        <p class="lead" role="status">@(allowed.Length == 0 ? "صف یا گزارشی برای این نشست در دسترس نیست." : "صفی برای این نشست در دسترس نیست.")</p>
+                    }
+                    else
+                    {
+                        <ul class="action-list">
+                            @if (unread is int count)
+                            {
+                                <li>
+                                    <a href="notifications">
+                                        <Icon Name="IconName.Bell" /><span>اعلان‌ها</span>
+                                        <span class="status-badge" data-tone="@(count > 0 ? "warning" : "neutral")">@PersianDigits.Of(count) خوانده‌نشده</span>
+                                        <Icon Name="IconName.Next" />
+                                    </a>
+                                </li>
+                            }
+                            @foreach (var link in links)
+                            {
+                                <li><a href="@link.Address"><Icon Name="link.Icon" /><span>@link.Text</span><Icon Name="IconName.Next" /></a></li>
+                                @if (link.Address == "cases")
+                                {
+                                    <li><a href="cases/review"><Icon Name="IconName.Clock" /><span>صف بررسی اولیه</span><Icon Name="IconName.Next" /></a></li>
+                                }
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        </div>
+        @if (failed && !loading)
+        {
+            @PartialFailure
+        }
+    </section>
+}
+else
+{
+<section class="portal" aria-label="عملیات مجاز">
+    @if (loading) { <p role="status">@UiText.Loading</p> }
+    else
+    {
+        @if (allowed.Length > 0)
         {
             <div class="toolbar">
                 @foreach (var pair in allowed)
@@ -70,32 +119,42 @@
         else { <p role="status">گزارشی در دسترس این نشست نیست.</p> }
         @if (failed)
         {
-            <p role="alert">دریافت بخشی از گزارش‌ها ممکن نشد.</p>
-            <button class="button button-secondary" @onclick="DiscoverAsync">بازخوانی گزارش‌ها</button>
+            @PartialFailure
         }
     }
 </section>
+}
 
 @code {
     [Parameter] public bool Dashboard { get; set; }
     [Parameter] public string? View { get; set; }
+    /// <summary>What the dashboard shows beside the queues.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
     private readonly CancellationTokenSource lifetime = new();
-    private bool loading, failed, legacyCases;
+    private bool loading, failed, legacyCases, oneScope;
     private int? unread;
     private ReportDefinition? selected;
     private (ReportDefinition Definition, OperationalReport Data)[] allowed = [];
-    private (string Address, string Text)[] links = [];
-    private static readonly (string Check, string Address, string Text)[] Queues =
+    private (string Address, string Text, IconName Icon)[] links = [];
+    private static readonly (string Check, string Address, string Text, IconName Icon)[] Queues =
     [
-        ("api/platform/organizations", "platform", "ادارهٔ پلتفرم"),
-        ("api/members?pageSize=1", "members", "اعضای کارگزاری"),
-        ("api/insurer/members?pageSize=1", "insurer/members", "اعضای بیمه‌گر"),
-        ("api/cases?limit=1", "cases", "پرونده‌ها"),
-        ("api/intakes?probe=true", "intakes", "بررسی تحویل حادثه"),
-        ("api/insurer/intakes/destinations", "insurer/intakes", "ثبت و تحویل حادثه"),
-        ("api/assignments/mine?limit=1", "assessments", "صف ارزیابی"),
-        ("api/insurer/claim-referrals?limit=1", "insurer/claim-referrals", "صف ارجاع بیمه‌گر")
+        ("api/platform/organizations", "platform", "ادارهٔ پلتفرم", IconName.Settings),
+        ("api/members?pageSize=1", "members", "اعضای کارگزاری", IconName.Users),
+        ("api/insurer/members?pageSize=1", "insurer/members", "اعضای بیمه‌گر", IconName.Users),
+        ("api/cases?limit=1", "cases", "پرونده‌ها", IconName.Folder),
+        ("api/intakes?probe=true", "intakes", "بررسی تحویل حادثه", IconName.Send),
+        ("api/insurer/intakes/destinations", "insurer/intakes", "ثبت و تحویل حادثه", IconName.Send),
+        ("api/assignments/mine?limit=1", "assessments", "صف ارزیابی", IconName.Clipboard),
+        ("api/insurer/claim-referrals?limit=1", "insurer/claim-referrals", "صف ارجاع بیمه‌گر", IconName.Building)
     ];
+
+    private RenderFragment PartialFailure => @<div class="alert" role="alert">
+        <Icon Name="IconName.Alert" />
+        <div>
+            <p>دریافت بخشی از گزارش‌ها ممکن نشد.</p>
+            <button type="button" class="button button-secondary" @onclick="DiscoverAsync">بازخوانی گزارش‌ها</button>
+        </div>
+    </div>;
 
     protected override Task OnInitializedAsync() => DiscoverAsync();
 
@@ -108,10 +167,11 @@
             (definition, result: await Api.ReadAsync<OperationalReport>(definition.Path + "?limit=1", token))));
         failed = reports.Any(r => (int)r.result.Status >= 500);
         allowed = reports.Where(r => r.result.Value is not null).Select(r => (r.definition, r.result.Value!)).ToArray();
+        oneScope = allowed.Select(r => r.Definition.Scope).Distinct().Count() == 1;
         if (Dashboard)
         {
             var checks = await Task.WhenAll(Queues.Select(async q => (q, visible: await Access.CanReadAsync(q.Check, token))));
-            links = checks.Where(x => x.visible).Select(x => (x.q.Address, x.q.Text)).ToArray();
+            links = checks.Where(x => x.visible).Select(x => (x.q.Address, x.q.Text, x.q.Icon)).ToArray();
             unread = (await Api.ReadAsync<Unread>("api/notifications/unread-count", token)).Value?.UnreadCount;
         }
         else

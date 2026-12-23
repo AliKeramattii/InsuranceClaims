@@ -1,5 +1,6 @@
 using System.Globalization;
 using InsuranceClaims.Client.Cases;
+using InsuranceClaims.Client.Components;
 using InsuranceClaims.Client.Claims;
 using InsuranceClaims.Client.Resources;
 
@@ -29,10 +30,23 @@ public sealed record ReportDefinition(string Scope, string Kind)
     internal string Label => (Scope switch
     {
         "platform/" => "پلتفرم", "insurer/" => "شرکت بیمه", "assessor/" => "تخصیص‌های من", _ => "کارگزاری"
-    }) + " – " + (Kind switch
+    }) + " – " + KindLabel;
+
+    internal string KindLabel => Kind switch
     {
         "cases" => "پرونده‌ها", "assessments" => "نوبت‌های ارزیابی", "referrals" => "ارجاع‌ها", _ => "پرداخت‌ها"
-    });
+    };
+
+    internal IconName Icon => Kind switch
+    {
+        "cases" => IconName.Folder, "assessments" => IconName.Clipboard, "referrals" => IconName.Send, _ => IconName.Card
+    };
+
+    /// <summary>Tells the kinds apart on the dashboard; it says nothing about urgency.</summary>
+    internal string Tone => Kind switch
+    {
+        "cases" => "neutral", "assessments" => "info", "referrals" => "review", _ => "success"
+    };
 
     internal string[] States => Kind switch
     {

@@ -14,7 +14,7 @@
     background: var(--color-page);
 }
 .portal-stats strong { font-size: var(--font-heading); color: var(--color-link); }
-.personal > nav.toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.personal > nav.toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-metric)), 1fr)); }
 .portal-history li { position: relative; }
 .portal-history li::before {
     content: "";
@@ -24,7 +24,7 @@
     inline-size: var(--space-3);
     block-size: var(--space-3);
     background: var(--brand-primary);
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
 }
 .portal, .portal-card, .portal-grid, .portal-history, .portal-history li, .portal-profile[open] {
     display: grid;
@@ -33,7 +33,7 @@
     min-inline-size: 0;
     overflow-wrap: anywhere;
 }
-.portal-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: end; }
+.portal-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-portal-card)), 1fr)); align-items: end; }
 .portal-card, .portal-profile {
     background: var(--color-surface);
     border: var(--border-width) solid var(--color-divider);
@@ -42,30 +42,76 @@
 }
 .portal .field, .portal input, .portal select, .portal button { min-inline-size: 0; max-inline-size: 100%; white-space: normal; }
 .portal .button[aria-pressed=false] { background: var(--color-surface); color: var(--color-text); border-color: var(--color-control-border); }
-.portal .button[aria-pressed=true], .metric { box-shadow: inset 0 calc(-1 * var(--space-1)) var(--brand-accent); }
+.portal .button[aria-pressed=true] { box-shadow: inset 0 calc(-1 * var(--space-1)) var(--brand-accent); }
 .metrics {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-metric)), 1fr));
+    gap: var(--space-4);
+}
+/* Four cards stand two by two until the row holds them all, so none is left alone. */
+@media (min-width: 48rem) and (max-width: 79.99rem) {
+    .metrics:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .metric {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto 1fr auto;
+    gap: var(--space-1) var(--space-3);
     text-decoration: none;
     color: var(--color-text);
+    transition: border-color var(--duration-state) ease;
 }
-.metric strong { font-size: var(--font-title); line-height: var(--leading-tight); }
-.metric small { font-size: var(--font-small); color: var(--color-text-muted); }
+.metric > * { grid-column: 1 / -1; }
+.metric > .metric-label { grid-area: 1 / 1; font-weight: var(--weight-bold); }
+.metric > strong { grid-area: 2 / 1; font-size: var(--font-title); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
+.metric > .tile-icon { grid-area: 1 / 2 / span 2; }
+.metric-note { font-size: var(--font-small); }
+.metric-states { display: flex; flex-wrap: wrap; align-content: start; gap: var(--space-1) var(--space-3); grid-row: 4; }
+.metric small { font-size: var(--font-caption); color: var(--color-text-muted); white-space: nowrap; }
+.metric-more { grid-row: 5; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-link); font-size: var(--font-small); }
 .metric:hover { border-color: var(--color-link); }
-.metric span:last-child { color: var(--color-link); margin-block-start: auto; }
-.metric:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+.tile-icon {
+    display: grid;
+    place-items: center;
+    inline-size: var(--size-control);
+    block-size: var(--size-control);
+    border-radius: var(--radius-card);
+    background: var(--color-page);
+}
+.dashboard-columns { display: grid; gap: var(--space-4); min-inline-size: 0; align-items: start; }
+.dashboard-columns > *, .home-results { min-inline-size: 0; }
+.dashboard-main:has(> [hidden]) { display: none; }
+.home-results { display: grid; gap: var(--space-4); }
+.home-results > .button { justify-self: start; }
+.panel:has(> .action-list, > .status-tiles) { display: grid; gap: var(--space-4); }
+.status-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-tile)), 1fr)); gap: var(--space-3); margin: 0; }
+.status-tiles .figure { border-color: transparent; background: var(--color-page); padding: var(--space-3); text-align: center; }
+.status-tiles dt { display: grid; justify-items: center; gap: var(--space-1); color: inherit; font-size: var(--font-small); font-weight: var(--weight-medium); }
+.status-tiles dd { margin-block-start: var(--space-1); font-variant-numeric: tabular-nums; }
+.action-list { margin: 0; padding: 0; list-style: none; }
+.action-list li + li { border-block-start: var(--border-width) solid var(--color-divider); }
+.action-list a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: var(--size-control);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-control);
+    color: inherit;
+    text-decoration: none;
+}
+.action-list a > span:not(.status-badge) { flex: 1; }
+@media (max-width: 47.99rem) { .status-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 64rem) {
+    .dashboard-columns:not(:has(> .dashboard-main > [hidden])) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
 .portal-card[data-unread=yes], .portal-note, .portal-history { border-inline-start: var(--space-1) solid var(--brand-accent); }
 .portal-history, .portal-note { padding-inline-start: var(--space-4); }
 .portal-history li { justify-items: start; }
-.portal-profile summary { cursor: pointer; font-weight: bold; }
+.portal-profile summary { cursor: pointer; font-weight: var(--weight-bold); }
 .portal-id { display: block; direction: ltr; text-align: right; font-size: var(--font-small); overflow-wrap: anywhere; }
 .portal-table { overflow: auto; }
-.portal-table .table { min-inline-size: 38rem; }
+.portal-table .table { min-inline-size: var(--size-portal-table); }
 .portal-bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--space-3); }
 .portal-bar meter { inline-size: 100%; accent-color: var(--color-link); }
 .portal-bar meter::-webkit-meter-optimum-value { background: var(--color-link); }

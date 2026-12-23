@@ -43,8 +43,6 @@ public partial class Home
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
-    private static string ReadFailedTitle => Texts.GetString(nameof(ReadFailedTitle))!;
-
     private string ErrorMessage => error?.Code == InvalidSummaryCode
         ? Texts.GetString("InvalidSummary")!
         : UiText.ForProblem(error?.Code ?? ApiError.Unknown);
@@ -102,8 +100,8 @@ public partial class Home
         }
         finally
         {
-            focusResults = !cancellationToken.IsCancellationRequested
-                && (state == LoadState.Failed || (state == LoadState.Ready && retry));
+            // A failure takes the focus itself, in ProblemAlert.
+            focusResults = !cancellationToken.IsCancellationRequested && state == LoadState.Ready && retry;
         }
     }
 
@@ -151,7 +149,4 @@ public partial class Home
 
         return counted == summary.Total;
     }
-
-    private static string MeterSize(int count, int total) =>
-        FormattableString.Invariant($"inline-size:{(total == 0 ? 0 : (100d * count) / total):0.######}%");
 }
