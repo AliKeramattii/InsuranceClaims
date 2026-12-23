@@ -5,12 +5,10 @@
 @inject TimeZoneService Zone
 @inject SessionAuthenticationStateProvider Session
 
-<Title Text="@Heading" />
-
-<div class="toolbar case-list-actions">
+<PageHeader Text="@Heading" Lead="@(IsReview ? null : UiText.CasesLead)">
     @if (IsReview)
     {
-        <a href="cases" class="button button-secondary">@UiText.BackToCases</a>
+        <a href="cases" class="button button-secondary"><Icon Name="IconName.Previous" />@UiText.BackToCases</a>
     }
     else if (loaded)
     {
@@ -18,24 +16,28 @@
             @if (access.User.IsInRole(ReviewText.Operator) || access.User.IsInRole(ReviewText.Broker)
                 || !access.User.Identities.Any(identity => identity.HasClaim(claim => claim.Type == identity.RoleClaimType)))
             {
-                <a class="button" href="cases/new">@UiText.CaseNew</a>
+                <a class="button" href="cases/new"><Icon Name="IconName.Plus" />@UiText.CaseNew</a>
                 <a class="button button-secondary" href="cases/review">@ReviewText.Queue</a>
             }
         </AuthorizeView>
     }
-</div>
+</PageHeader>
 
-<form class="case-filters documents" aria-label="جست‌وجو و فیلتر پرونده‌ها" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+<form class="case-filters" aria-label="جست‌وجو و فیلتر پرونده‌ها" data-open="@(filtersOpen ? "true" : "false")" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+    <h2 class="panel-title"><Icon Name="IconName.Filter" />جست‌وجو و فیلتر</h2>
+    @* On a phone the fields fold away, so the list is not a screen and a half down. *@
+    <button type="button" class="button button-secondary filters-toggle" aria-expanded="@(filtersOpen ? "true" : "false")"
+            @onclick="() => filtersOpen = !filtersOpen"><Icon Name="IconName.Filter" />@(filtersOpen ? "بستن جست‌وجو و فیلتر" : "جست‌وجو و فیلتر")</button>
     <div class="field">
         <label for="case-reference">شناسهٔ دقیق پرونده</label>
         <input id="case-reference" class="input" dir="ltr" spellcheck="false" maxlength="36" @bind="reference"
-               aria-invalid="@(invalidReference ? "true" : null)" disabled="@loading" />
+               aria-invalid="@(invalidReference ? "true" : null)" aria-describedby="@(invalidReference ? "case-filter-error" : null)" disabled="@loading" />
     </div>
     <div class="field">
         <label for="review-state">وضعیت پرونده</label>
         <select id="review-state" class="input" @bind="state" disabled="@loading">
             <option value="">همه</option>
-            @foreach (string value in States)
+            @foreach (string value in CaseLabels.States)
             {
                 <option value="@value">@CaseLabels.State(value)</option>
             }
@@ -52,21 +54,21 @@
     <div class="field">
         <label for="cases-from">از تاریخ ایجاد</label>
         <input id="cases-from" class="input" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" maxlength="10" @bind="from"
-               aria-describedby="case-date-help" aria-invalid="@(invalidDates ? "true" : null)" disabled="@loading" />
+               aria-describedby="@(invalidDates ? "case-date-help case-filter-error" : "case-date-help")" aria-invalid="@(invalidDates ? "true" : null)" disabled="@loading" />
     </div>
     <div class="field">
         <label for="cases-before">پیش از تاریخ ایجاد</label>
         <input id="cases-before" class="input" dir="ltr" placeholder="۱۴۰۵/۱۲/۲۹" maxlength="10" @bind="before"
-               aria-describedby="case-date-help" aria-invalid="@(invalidDates ? "true" : null)" disabled="@loading" />
+               aria-describedby="@(invalidDates ? "case-date-help case-filter-error" : "case-date-help")" aria-invalid="@(invalidDates ? "true" : null)" disabled="@loading" />
     </div>
     <div class="actions">
-        <button type="submit" class="button" disabled="@loading">اعمال فیلتر</button>
+        <BusyButton Busy="loading">اعمال فیلتر</BusyButton>
         <button type="button" class="button button-secondary" disabled="@loading" @onclick="ClearAsync">پاک‌سازی</button>
     </div>
     <p id="case-date-help" class="field-hint">روز را به‌صورت جلالی وارد کنید. مرز هر روز در جست‌وجو ساعت ۰۰:۰۰ به وقت UTC است.</p>
     @if (validation is not null)
     {
-        <p class="field-error" role="alert">@validation</p>
+        <p id="case-filter-error" class="field-error" role="alert"><Icon Name="IconName.Alert" />@validation</p>
     }
 </form>
 
@@ -83,11 +85,20 @@ else if (result?.Value is { } page)
 {
     @if (page.Items.Count == 0)
     {
-        <StatePanel Icon="IconName.Folder" Heading="@UiText.CasesEmpty" Text="می‌توانید فیلترها را تغییر دهید." />
+        @if (applied == new CaseFilters(IsReview ? ReviewText.Open : "", ""))
+        {
+            <StatePanel Icon="IconName.Folder" Heading="@UiText.CasesEmpty" Text="می‌توانید فیلترها را تغییر دهید." />
+        }
+        else
+        {
+            <StatePanel Icon="IconName.Search" Heading="پرونده‌ای با این فیلترها پیدا نشد" Text="فیلترها را تغییر دهید یا پاک کنید.">
+                <button type="button" class="button button-secondary" @onclick="ClearAsync">پاک‌سازی فیلترها</button>
+            </StatePanel>
+        }
     }
     else
     {
-        <div class="case-list-table documents">
+        <div class="case-list-table">
             <table class="table" role="table">
                 <caption class="visually-hidden">@(IsReview ? ReviewText.Queue : UiText.CasesTableCaption)</caption>
                 <thead role="rowgroup">
@@ -98,6 +109,7 @@ else if (result?.Value is { } page)
                         <th role="columnheader" scope="col">@UiText.ColumnLoss</th>
                         <th role="columnheader" scope="col">@UiText.ColumnState</th>
                         <th role="columnheader" scope="col">آمادگی ارزیابی</th>
+                        <th role="columnheader" scope="col">عملیات</th>
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
@@ -110,6 +122,8 @@ else if (result?.Value is { } page)
                             <td role="cell" data-label="نوع خسارت">@CaseLabels.Loss(item.LossKind)</td>
                             <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Case(item.State)" /></td>
                             <td role="cell" data-label="آمادگی ارزیابی">@ReviewText.Readiness(item.ReviewReadiness)</td>
+                            <td role="cell" class="row-actions"><a class="button button-secondary" aria-label="@($"مشاهدهٔ پروندهٔ {item.CaseId.ToString("N")[^6..]}")"
+                                href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")"><Icon Name="IconName.Eye" />مشاهده</a></td>
                         </tr>
                     }
                 </tbody>
@@ -123,7 +137,6 @@ else if (result?.Value is { } page)
 
 @code {
     private const int PageSize = 15;
-    private static readonly string[] States = ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"];
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<int> offsets = [0];
     private CaseResult<CasePage<CaseItem>>? result;
@@ -131,6 +144,7 @@ else if (result?.Value is { } page)
     private int requestedOffset;
     private bool loading;
     private bool loaded;
+    private bool filtersOpen;
     private bool invalidReference;
     private bool invalidDates;
     private string? validation;

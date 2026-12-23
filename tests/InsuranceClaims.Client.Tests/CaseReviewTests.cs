@@ -104,8 +104,8 @@ public sealed class CaseReviewTests : ClientTestContext
         Server.Answer("/api/cases", HttpStatusCode.OK, EmptyItems);
         IRenderedComponent<Routes> page = Open("/cases", role);
 
-        page.WaitForElement(".case-list-actions, .case-list-table, .state");
-        Assert.Equal(visible, page.FindAll(".toolbar a[href='cases/review']").Count > 0);
+        page.WaitForElement(".case-list-table, .state");
+        Assert.Equal(visible, page.FindAll(".page-actions a[href='cases/review']").Count > 0);
     }
 
     [Theory]

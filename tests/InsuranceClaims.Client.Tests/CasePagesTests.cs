@@ -70,6 +70,25 @@ public sealed class CasePagesTests : ClientTestContext
     }
 
     [Fact]
+    public void AFilterThatFindsNothing_SaysSo_AndCanBeCleared()
+    {
+        Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
+        IRenderedComponent<Routes> page = Open("/cases");
+        page.WaitForElement(".state");
+
+        page.Find("#review-state").Change("Closed");
+        page.Find(".case-filters").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal("پرونده‌ای با این فیلترها پیدا نشد", page.Find(".state h2").TextContent));
+        page.Find(".state button").Click();
+        page.WaitForAssertion(() => Assert.Equal(UiText.CasesEmpty, page.Find(".state h2").TextContent));
+        Assert.Equal(["?limit=15", "?state=Closed&limit=15", "?limit=15"],
+            Server.Requests.Where(x => x.Path == "/api/cases").Select(x => x.Query));
+    }
+
+    [Fact]
     public void ListRejectsInvalidSearchBeforeCallingTheServer()
     {
         Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
