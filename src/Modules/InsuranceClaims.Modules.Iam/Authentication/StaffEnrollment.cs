@@ -1,6 +1,7 @@
 using System.Data.Common;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace InsuranceClaims.Modules.Iam.Authentication;
@@ -40,6 +41,8 @@ internal sealed class StaffEnrollment(
 
     public string? NormalizePhone(string typed) => PhoneNumbers.Normalize(typed);
 
+    public byte[] PhoneDigest(string normalizedPhone) => phones.LookupKey(normalizedPhone);
+
     public async Task<PendingEnrollment> SendPhoneCodeAsync(
         string loginIdentifier, string password, string normalizedPhone, CancellationToken cancellationToken)
     {
@@ -76,15 +79,59 @@ internal sealed class StaffEnrollment(
             throw new InvalidOperationException("The phone has not been confirmed.");
         }
 
-        DbConnection connection = transaction.Connection
-            ?? throw new InvalidOperationException("The transaction has already ended.");
-        await using IamDbContext database = IamDbContext.Create(connection);
-        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+        await using IamDbContext database = await JoinAsync(transaction, cancellationToken);
+        AddAccount(
+            database, enrollment.AccountId, enrollment.LoginIdentifierKey, enrollment.PasswordVerifier, null,
+            enrollment.PhoneCredentialId, enrollment.ProtectedPhone, enrollment.PhoneKey, confirmedAt);
+        await database.SaveChangesAsync(cancellationToken);
+    }
 
+    public async Task<TemporaryPassword?> CreateWithTemporaryPasswordAsync(
+        DbTransaction transaction, Guid creatorAccountId, string loginIdentifier, string normalizedPhone,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(loginIdentifier);
+        ArgumentNullException.ThrowIfNull(normalizedPhone);
+
+        string login = StaffSignIn.NormalizeLogin(loginIdentifier);
+        byte[] phoneKey = phones.LookupKey(normalizedPhone);
+        await using IamDbContext database = await JoinAsync(transaction, cancellationToken);
+        // A creator who could receive the code would hold a second identity with other roles.
+        if (await database.StaffCredentials.AnyAsync(x => x.LoginIdentifierKey == login && x.RevokedAt == null, cancellationToken)
+            || await database.PhoneCredentials.AnyAsync(
+                x => x.AccountId == creatorAccountId && x.NormalizedPhoneKey == phoneKey, cancellationToken))
+        {
+            return null;
+        }
+
+        TemporaryPassword password = new(
+            Guid.NewGuid(), Passwords.NewTemporary(), clock.GetUtcNow() + AuthenticationPolicy.TemporaryPasswordLifetime);
+        Guid phoneCredentialId = Guid.NewGuid();
+        AddAccount(
+            database, password.AccountId, login, passwords.Hash(password.Value), password.ExpiresAt,
+            phoneCredentialId, phones.Protect(phoneCredentialId, normalizedPhone), phoneKey, null);
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException failure) when (failure.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // Another request took the login since it was looked up.
+            return null;
+        }
+
+        return password;
+    }
+
+    private void AddAccount(
+        IamDbContext database, Guid accountId, string login, string passwordVerifier, DateTimeOffset? temporaryUntil,
+        Guid phoneCredentialId, byte[] protectedPhone, byte[] phoneKey, DateTimeOffset? phoneVerifiedAt)
+    {
         DateTimeOffset now = clock.GetUtcNow();
         database.Add(new Account
         {
-            AccountId = enrollment.AccountId,
+            AccountId = accountId,
             AccountStatus = Active,
             SecurityGeneration = 1,
             CreatedAt = now,
@@ -92,23 +139,31 @@ internal sealed class StaffEnrollment(
         database.Add(new StaffCredential
         {
             StaffCredentialId = Guid.NewGuid(),
-            AccountId = enrollment.AccountId,
-            LoginIdentifierKey = enrollment.LoginIdentifierKey,
+            AccountId = accountId,
+            LoginIdentifierKey = login,
             CredentialState = Active,
-            PasswordVerifier = enrollment.PasswordVerifier,
+            PasswordVerifier = passwordVerifier,
+            TemporaryPasswordExpiresAt = temporaryUntil,
             FactorVersion = 1,
             ChangedAt = now,
         });
         database.Add(new PhoneCredential
         {
-            PhoneCredentialId = enrollment.PhoneCredentialId,
-            AccountId = enrollment.AccountId,
-            ProtectedPhone = enrollment.ProtectedPhone,
-            NormalizedPhoneKey = enrollment.PhoneKey,
+            PhoneCredentialId = phoneCredentialId,
+            AccountId = accountId,
+            ProtectedPhone = protectedPhone,
+            NormalizedPhoneKey = phoneKey,
             BindingState = "Current",
-            VerifiedAt = confirmedAt,
+            VerifiedAt = phoneVerifiedAt,
             ValidFrom = now,
         });
-        await database.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task<IamDbContext> JoinAsync(DbTransaction transaction, CancellationToken cancellationToken)
+    {
+        IamDbContext database = IamDbContext.Create(transaction.Connection
+            ?? throw new InvalidOperationException("The transaction has already ended."));
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+        return database;
     }
 }

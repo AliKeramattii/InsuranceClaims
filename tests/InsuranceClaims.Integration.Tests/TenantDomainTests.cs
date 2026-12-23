@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using InsuranceClaims.Modules.Iam;
+using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Org.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -259,6 +261,127 @@ public sealed class TenantDomainTests
         using HttpResponseMessage created = await ForwardAsync(client, DomainA, prefix + "/api/synthetic/location");
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal(prefix + "/api/synthetic/resource", created.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task BehindATrustedProxy_EachClientHasItsOwnSignInAllowance()
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true);
+        using HttpClient client = await ProxiedAsync(host);
+
+        await ExhaustAsync(client, _ => "198.51.100.7");
+        await AssertLimitedAsync(client, "198.51.100.7");
+        // The port some proxies append is not part of the client, and the mapped form is the same address.
+        await AssertLimitedAsync(client, "198.51.100.7:50123");
+        await AssertLimitedAsync(client, "::ffff:198.51.100.7");
+        await AssertCountedAsync(client, "198.51.100.8");
+    }
+
+    /// <summary>The proxy appends the peer it saw. What the client wrote stands to the left of it.</summary>
+    [Fact]
+    public async Task BehindATrustedProxy_ASpoofedAddress_BuysNoFurtherAttempts_AndBlocksNobodyElse()
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true);
+        using HttpClient client = await ProxiedAsync(host);
+
+        await ExhaustAsync(client, attempt => $"203.0.113.{attempt}, 198.51.100.7");
+        await AssertLimitedAsync(client, "203.0.113.200, 198.51.100.7");
+        // Nor does naming the trusted proxy itself hide the client behind it.
+        await AssertLimitedAsync(client, "203.0.113.201, 198.51.100.7, 127.0.0.1");
+        await AssertCountedAsync(client, "203.0.113.1");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("192.0.2.1")]
+    public async Task WithoutATrustedPeer_ForwardedForIsIgnored(string? trustedProxy)
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: trustedProxy, withProviders: true);
+        using HttpClient client = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(client);
+
+        await ExhaustAsync(client, attempt => $"203.0.113.{attempt}");
+        await AssertLimitedAsync(client, "203.0.113.200");
+    }
+
+    [Fact]
+    public async Task BehindATrustedProxy_WithoutForwardedFor_AllClientsShareOneAllowance()
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true);
+        using HttpClient client = await ProxiedAsync(host);
+
+        await ExhaustAsync(client, _ => null);
+        await AssertLimitedAsync(client, null);
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("198.51.100.7, ")]
+    [InlineData("1")]
+    [InlineData("0x7f.0.0.1")]
+    [InlineData("0.0.0.0")]
+    [InlineData("::")]
+    [InlineData("fe80::1%3")]
+    public async Task BehindATrustedProxy_AnAddressThatIsNone_IsRejected(string forwardedFor)
+    {
+        await using ApiTestHost host = await HostAsync(trustedProxy: "127.0.0.1", withProviders: true);
+        using HttpClient client = await ProxiedAsync(host);
+
+        using HttpResponseMessage answer = await AttemptAsync(client, forwardedFor);
+
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.BadRequest, "tenant_host_unavailable");
+    }
+
+    [Theory]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2:ffff::9", true)]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:3::1", false)]
+    [InlineData("198.51.100.7", "::ffff:198.51.100.7", true)]
+    [InlineData("198.51.100.7", "198.51.100.8", false)]
+    public void OneAllowance_CoversOneIpv4Address_OrOneIpv6Network(string first, string second, bool same) =>
+        Assert.Equal(same, IamModule.ClientPartition(IPAddress.Parse(first)) == IamModule.ClientPartition(IPAddress.Parse(second)));
+
+    private static async Task<HttpClient> ProxiedAsync(ApiTestHost host)
+    {
+        HttpClient client = host.Anonymous();
+        client.DefaultRequestHeaders.Host = ProxyHost;
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        client.DefaultRequestHeaders.Add("X-Forwarded-Host", DomainA);
+        await ApiTestHost.AddCsrfTokenAsync(client);
+        return client;
+    }
+
+    private static async Task<HttpResponseMessage> AttemptAsync(HttpClient client, string? forwardedFor)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, "/api/auth/staff/sign-in")
+        {
+            Content = JsonContent.Create(new { loginIdentifier = "synthetic", password = "synthetic", captchaResponse = "reject" }),
+        };
+        if (forwardedFor is not null)
+        {
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", forwardedFor);
+        }
+
+        return await client.SendAsync(request, Cancel);
+    }
+
+    private static async Task ExhaustAsync(HttpClient client, Func<int, string?> forwardedFor)
+    {
+        for (int attempt = 1; attempt <= AuthenticationPolicy.RequestsPerMinutePerAddress; attempt++)
+        {
+            await AssertCountedAsync(client, forwardedFor(attempt));
+        }
+    }
+
+    private static async Task AssertCountedAsync(HttpClient client, string? forwardedFor)
+    {
+        using HttpResponseMessage answer = await AttemptAsync(client, forwardedFor);
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.BadRequest, "captcha_rejected");
+    }
+
+    private static async Task AssertLimitedAsync(HttpClient client, string? forwardedFor)
+    {
+        using HttpResponseMessage answer = await AttemptAsync(client, forwardedFor);
+        await TenantApiGateTests.AssertProblemAsync(answer, HttpStatusCode.TooManyRequests, "rate_limited");
     }
 
     private static async Task<HttpResponseMessage> ForwardAsync(

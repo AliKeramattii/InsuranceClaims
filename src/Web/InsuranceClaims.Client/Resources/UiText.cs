@@ -35,6 +35,24 @@ public static class UiText
 
     public static string Reload => Get();
 
+    public static string NewPassword => Get();
+
+    public static string NewPasswordAgain => Get();
+
+    public static string NewPasswordHint => Get();
+
+    public static string NewPasswordIntro => Get();
+
+    public static string NewPasswordLength => Get();
+
+    public static string NewPasswordMismatch => Get();
+
+    public static string NewPasswordSaved => Get();
+
+    public static string NewPasswordSubmit => Get();
+
+    public static string NewPasswordTitle => Get();
+
     public static string ShowPassword => Get();
 
     public static string StepCode => Get();

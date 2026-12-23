@@ -50,6 +50,10 @@ else
 }
 
 <span class="visually-hidden" role="status">@(busy ? UiText.Working : null)</span>
+@if (passwordSaved)
+{
+    <StatusNotice Text="@UiText.NewPasswordSaved" Dismiss="() => passwordSaved = false" />
+}
 
 @if (checkingSession)
 {
@@ -149,18 +153,34 @@ else if (!codeRequired)
 else
 {
     <div class="signin-intro">
-        <Title Text="@UiText.OtpTitle" />
-        <p id="code-intro">@UiText.OtpIntro</p>
+        <Title Text="@(passwordChange ? UiText.NewPasswordTitle : UiText.OtpTitle)" />
+        <p id="code-intro">@(passwordChange ? UiText.NewPasswordIntro : UiText.OtpIntro)</p>
     </div>
     <form id="code-form" class="form" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
         <div class="field">
             <label for="code" class="field-required">@UiText.OtpCode</label>
             <OtpInput Id="code" @ref="codeInput" @bind-Value="code" @bind-Value:after="ClearCodeFeedback" Busy="busy"
-                      Invalid="@(hint is not null || error?.Code == "otp_rejected")"
-                      DescribedBy="@(hint is null ? "code-intro code-help" : "code-intro code-help signin-validation")" />
+                      Invalid="@(hint == UiText.OtpFormat || error?.Code == "otp_rejected")"
+                      DescribedBy="@(hint == UiText.OtpFormat ? "code-intro code-help signin-validation" : "code-intro code-help")" />
             <p id="code-help" class="field-hint signin-code-help"><Icon Name="IconName.Clock" />@UiText.OtpHelp</p>
         </div>
-        <BusyButton Class="button-block" Busy="busy">@UiText.OtpSubmit</BusyButton>
+        @if (passwordChange)
+        {
+            <div class="field">
+                <label for="new-password" class="field-required">@UiText.NewPassword</label>
+                <input id="new-password" class="input" type="password" dir="ltr" autocomplete="new-password" maxlength="128" required
+                       readonly="@busy" @ref="newPasswordInput" aria-invalid="@Invalid(PasswordHint)"
+                       aria-describedby="@(PasswordHint ? "new-password-hint signin-validation" : "new-password-hint")"
+                       @bind="newPassword" @bind:event="oninput" />
+                <p id="new-password-hint" class="field-hint">@UiText.NewPasswordHint</p>
+            </div>
+            <div class="field">
+                <label for="new-password-again" class="field-required">@UiText.NewPasswordAgain</label>
+                <input id="new-password-again" class="input" type="password" dir="ltr" autocomplete="new-password" maxlength="128" required
+                       readonly="@busy" @bind="newPasswordAgain" @bind:event="oninput" />
+            </div>
+        }
+        <BusyButton Class="button-block" Busy="busy">@(passwordChange ? UiText.NewPasswordSubmit : UiText.OtpSubmit)</BusyButton>
         <button type="button" class="button button-secondary button-block" id="start-over" disabled="@busy" @onclick="StartOver">
             @UiText.StartOver
         </button>
@@ -180,6 +200,10 @@ else
     private bool checkingSession = true;
     private bool canRetrySession;
     private bool codeRequired;
+    private bool passwordChange;
+    private bool passwordSaved;
+    private string newPassword = string.Empty;
+    private string newPasswordAgain = string.Empty;
     private bool busy;
     private bool showPassword;
     // Empty fields are reported only after the user has tried to send the form.
@@ -190,6 +214,7 @@ else
     private ElementReference loginInput;
     private ElementReference passwordInput;
     private ElementReference captchaInput;
+    private ElementReference newPasswordInput;
     private ElementReference membershipGroup;
     private OtpInput codeInput = default!;
     private Func<ElementReference>? focusNext;
@@ -231,6 +256,8 @@ else
     private bool CaptchaMissing => submitted && string.IsNullOrWhiteSpace(captcha);
 
     private bool MembershipMissing => submitted && memberships is not null && membershipId is null;
+
+    private bool PasswordHint => hint == UiText.NewPasswordLength || hint == UiText.NewPasswordMismatch;
 
     private static string? Invalid(bool missing) => missing ? "true" : null;
 
@@ -285,6 +312,7 @@ else
         }
 
         Clear();
+        passwordSaved = false;
         submitted = true;
         if (LoginMissing || PasswordMissing || CaptchaMissing || MembershipMissing)
         {
@@ -310,10 +338,12 @@ else
                     await FinishAsync();
                     break;
                 case SignInStep.CodeRequired:
+                case SignInStep.PasswordChangeRequired:
                     // The browser keeps the server-issued challenge in its cookie.
                     password = string.Empty;
                     captcha = string.Empty;
                     codeRequired = true;
+                    passwordChange = result.Step == SignInStep.PasswordChangeRequired;
                     focusNext = () => codeInput.Element;
                     break;
                 case SignInStep.MembershipRequired:
@@ -350,12 +380,32 @@ else
             return;
         }
 
+        if (passwordChange && (newPassword.Length < 12 || newPassword != newPasswordAgain))
+        {
+            hint = newPassword.Length < 12 ? UiText.NewPasswordLength : UiText.NewPasswordMismatch;
+            focusNext = () => newPasswordInput;
+            return;
+        }
+
         busy = true;
         try
         {
-            error = await Api.CompleteSignInAsync(digits);
-            code = string.Empty;
-            if (error is null)
+            error = passwordChange
+                ? await Api.ReplaceTemporaryPasswordAsync(digits, newPassword)
+                : await Api.CompleteSignInAsync(digits);
+            // The code is still good when only the new password was refused.
+            if (error?.Code != "password_unchanged")
+            {
+                code = string.Empty;
+            }
+
+            if (error is null && passwordChange)
+            {
+                ResetCredentialsStep();
+                passwordSaved = true;
+                focusNext = () => loginInput;
+            }
+            else if (error is null)
             {
                 await FinishAsync();
             }
@@ -379,6 +429,9 @@ else
     {
         Clear();
         codeRequired = false;
+        passwordChange = false;
+        newPassword = string.Empty;
+        newPasswordAgain = string.Empty;
         submitted = false;
         code = string.Empty;
         ClearMemberships();

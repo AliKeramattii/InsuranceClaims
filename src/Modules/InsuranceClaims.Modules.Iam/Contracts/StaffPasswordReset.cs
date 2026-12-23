@@ -3,8 +3,8 @@ using System.Data.Common;
 namespace InsuranceClaims.Modules.Iam.Contracts;
 
 /// <summary>
-/// Replaces the password of an existing staff login after a one-time code for its verified phone.
-/// Used by a Development-only operator command; there is no endpoint for it.
+/// Replaces the password of an existing staff login: by an operator command, after a one-time code
+/// for its verified phone, or with a temporary one at the request of an administrator.
 /// </summary>
 public interface IStaffPasswordReset
 {
@@ -21,10 +21,21 @@ public interface IStaffPasswordReset
     /// <summary>
     /// In the given transaction: stores the new hash, clears the failed attempts and the lock, ends
     /// every session and open sign-in code of the account, and writes the audit records. False if the
-    /// account can no longer be reset; the caller must then not commit. Throws unless the code has been
-    /// confirmed.
+    /// account can no longer be reset, or is a platform administrator and no owner approval is given; the
+    /// caller must then not commit. Throws unless the code has been confirmed.
     /// </summary>
-    Task<bool> ApplyAsync(DbTransaction transaction, PendingPasswordReset reset, CancellationToken cancellationToken);
+    /// <param name="operatorId">Who ran the command, for the audit records; null in Development.</param>
+    /// <param name="ownerApprovalId">The platform owner's approval, for a platform administrator (ADR-083).</param>
+    Task<bool> ApplyAsync(DbTransaction transaction, PendingPasswordReset reset, CancellationToken cancellationToken,
+        string? operatorId = null, Guid? ownerApprovalId = null);
+
+    /// <summary>
+    /// In the given transaction: replaces the password by a temporary one and ends every session and open
+    /// code of the account. The caller has checked its own authority and writes the audit record. Null, and
+    /// nothing written, for an account that is not active, has no phone or holds a platform role.
+    /// </summary>
+    Task<TemporaryPassword?> IssueTemporaryAsync(
+        DbTransaction transaction, Guid accountId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -41,6 +52,7 @@ public sealed class PendingPasswordReset
     internal PendingPasswordReset(
         Guid accountId,
         Guid staffCredentialId,
+        bool isPlatformAdministrator,
         string passwordVerifier,
         string code,
         DateTimeOffset expiresAt,
@@ -48,9 +60,13 @@ public sealed class PendingPasswordReset
     {
         AccountId = accountId;
         StaffCredentialId = staffCredentialId;
+        IsPlatformAdministrator = isPlatformAdministrator;
         PasswordVerifier = passwordVerifier;
         this.code = new OperatorCode(code, expiresAt, clock);
     }
+
+    /// <summary>True when the reset also needs the platform owner's approval.</summary>
+    public bool IsPlatformAdministrator { get; }
 
     public bool PhoneConfirmed => code.ConfirmedAt is not null;
 

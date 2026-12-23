@@ -50,7 +50,9 @@ public sealed class MemberCommandGateTests
 
         Assert.True(await RefusedAsync(host, verb, person));
         Assert.Empty(person.Asked);
-        Assert.Contains("only in Development", person.Output, StringComparison.Ordinal);
+        Assert.Contains(
+            verb == OperatorCommands.CreateStaffAccountVerb ? TenantDomainDeploymentCommand.AdministratorGroup : "only in Development",
+            person.Output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -63,6 +65,21 @@ public sealed class MemberCommandGateTests
 
         Assert.Equal(2, exit);
         Assert.Empty(person.Asked);
+    }
+
+    [Fact]
+    public async Task InProduction_ADeploymentAdministrator_MayStartToCreateAnAccount()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(
+            new ApiTestHost.Settings(Offline) { WithProviders = true });
+        ScriptedConsole person = new(new() { ["Type the database name to continue"] = "SomeOtherDatabase" });
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+
+        StaffAccountResult result = await ActivatorUtilities.CreateInstance<StaffAccountCommand>(scope.ServiceProvider)
+            .RunAsync(person, TestContext.Current.CancellationToken, "S-1-5-21-1");
+
+        Assert.Equal(StaffAccountResult.Cancelled, result);
+        Assert.Single(person.Asked);
     }
 
     [Theory]

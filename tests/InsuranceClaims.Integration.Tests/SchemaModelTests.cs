@@ -114,6 +114,7 @@ public sealed class SchemaModelTests
 
     [Theory]
     [InlineData("Iam_", "AddPlatformOrganizationSessions", "IndexOrganizationSessions", "CREATE INDEX", "DROP INDEX")]
+    [InlineData("Iam_", "IndexOrganizationSessions", "AddTemporaryStaffPassword", "ADD [TemporaryPasswordExpiresAt] datetimeoffset NULL", "DROP COLUMN [TemporaryPasswordExpiresAt]")]
     [InlineData("Org_", "AddOrganizationAuthorityDelegations", "AddOrganizationAccessHistory", "CREATE TABLE", "DROP TABLE")]
     [InlineData("Org_", "AddOrganizationAccessHistory", "AddBrokerageSubscriptionRecords", "CREATE TABLE [dbo].[Org_SubscriptionRecord]", "DROP TABLE [dbo].[Org_SubscriptionRecord]")]
     [InlineData("Asm_", "PinReportAttachmentVersions", "AddVehicleDamageItems", "ADD [DamageItemsJson] nvarchar(max) NULL", "DROP COLUMN [DamageItemsJson]")]

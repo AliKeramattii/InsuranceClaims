@@ -21,9 +21,10 @@ internal enum StaffAccountResult
 }
 
 /// <summary>
-/// Creates a staff account with a verified phone and no membership, in Development only: there is no
-/// invitation in the product yet. An administrator then adds it through the member API. Nothing typed
-/// here is printed, logged or audited.
+/// Creates a staff account with a verified phone and no membership, for someone no administrator can
+/// create: the first administrator of a further organization. A platform administrator then assigns it.
+/// Outside Development it needs a deployment administrator, whose Windows identifier is audited.
+/// Nothing typed here is printed, logged or audited.
 /// </summary>
 internal sealed class StaffAccountCommand(
     IStaffEnrollment enrollment,
@@ -35,11 +36,12 @@ internal sealed class StaffAccountCommand(
     internal const string Action = "Staff.CreateAccount";
     internal const string ServiceActor = "StaffAccountCommand";
 
-    internal async Task<StaffAccountResult> RunAsync(IOperatorConsole console, CancellationToken cancellationToken)
+    internal async Task<StaffAccountResult> RunAsync(
+        IOperatorConsole console, CancellationToken cancellationToken, string? operatorId = null)
     {
-        if (!environment.IsDevelopment())
+        if (!environment.IsDevelopment() && operatorId is null)
         {
-            console.WriteLine($"Refused: {OperatorCommands.CreateStaffAccountVerb} runs only in Development.");
+            console.WriteLine($"Refused: outside Development, {OperatorCommands.CreateStaffAccountVerb} needs {OperatorCommands.OperatorRule}.");
             return StaffAccountResult.Refused;
         }
 
@@ -62,7 +64,7 @@ internal sealed class StaffAccountCommand(
 
         try
         {
-            return await CollectAndCreateAsync(console, connectionString, cancellationToken);
+            return await CollectAndCreateAsync(console, connectionString, operatorId, cancellationToken);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
@@ -76,7 +78,7 @@ internal sealed class StaffAccountCommand(
     }
 
     private async Task<StaffAccountResult> CollectAndCreateAsync(
-        IOperatorConsole console, string connectionString, CancellationToken cancellationToken)
+        IOperatorConsole console, string connectionString, string? operatorId, CancellationToken cancellationToken)
     {
         string login = console.Ask("Staff login (for example an email address)").Trim();
         if (login.Length is 0 or > 256 || login.Any(char.IsWhiteSpace))
@@ -135,7 +137,7 @@ internal sealed class StaffAccountCommand(
             new AuditEffect(Action, null, null, null, "Account", pending.AccountId)
             {
                 AuditKind = "SecurityAdministration",
-                ServiceActor = ServiceActor,
+                ServiceActor = operatorId ?? ServiceActor,
             },
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);

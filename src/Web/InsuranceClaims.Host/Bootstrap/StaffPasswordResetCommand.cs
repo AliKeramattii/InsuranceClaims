@@ -21,20 +21,23 @@ internal enum PasswordResetResult
 }
 
 /// <summary>
-/// Sets a new password for one staff login, in Development only. The operator proves control of the
-/// verified phone with a one-time code, and everything is written in one transaction with its audit
-/// records. Nothing typed here is printed, logged or audited.
+/// Sets a new password for one staff login, for someone no administrator can reset. Whoever holds the
+/// verified phone proves it with a one-time code, and everything is written in one transaction with its
+/// audit records. Outside Development it needs a deployment administrator, whose Windows identifier is
+/// audited; a platform administrator also needs the owner's approval (ADR-083). Nothing typed here is
+/// printed, logged or audited, except the reference of that approval.
 /// </summary>
 internal sealed class StaffPasswordResetCommand(
     IStaffPasswordReset passwordReset,
     IConfiguration configuration,
     IHostEnvironment environment)
 {
-    internal async Task<PasswordResetResult> RunAsync(IOperatorConsole console, CancellationToken cancellationToken)
+    internal async Task<PasswordResetResult> RunAsync(
+        IOperatorConsole console, CancellationToken cancellationToken, string? operatorId = null)
     {
-        if (!environment.IsDevelopment())
+        if (!environment.IsDevelopment() && operatorId is null)
         {
-            console.WriteLine($"Refused: {OperatorCommands.ResetPasswordVerb} runs only in Development.");
+            console.WriteLine($"Refused: outside Development, {OperatorCommands.ResetPasswordVerb} needs {OperatorCommands.OperatorRule}.");
             return PasswordResetResult.Refused;
         }
 
@@ -57,7 +60,7 @@ internal sealed class StaffPasswordResetCommand(
 
         try
         {
-            return await CollectAndResetAsync(console, connectionString, cancellationToken);
+            return await CollectAndResetAsync(console, connectionString, operatorId, cancellationToken);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
@@ -71,7 +74,7 @@ internal sealed class StaffPasswordResetCommand(
     }
 
     private async Task<PasswordResetResult> CollectAndResetAsync(
-        IOperatorConsole console, string connectionString, CancellationToken cancellationToken)
+        IOperatorConsole console, string connectionString, string? operatorId, CancellationToken cancellationToken)
     {
         string login = console.Ask("Staff login to reset").Trim();
         if (login.Length is 0 or > 256 || login.Any(char.IsWhiteSpace))
@@ -113,14 +116,25 @@ internal sealed class StaffPasswordResetCommand(
             }
         }
 
+        Guid? approval = null;
+        if (pending.IsPlatformAdministrator)
+        {
+            console.WriteLine("This is a platform administrator. The platform owner must have approved the reset.");
+            approval = OperatorCommands.AskReference(console, "Owner approval reference (UUID)");
+            if (approval is null)
+            {
+                return Cancel(console, "A valid reference is required.");
+            }
+        }
+
         await using SqlConnection connection = new(connectionString);
         await connection.OpenAsync(cancellationToken);
         // Disposed without a commit, it rolls everything back.
         await using DbTransaction transaction =
             await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-        if (!await passwordReset.ApplyAsync(transaction, pending, cancellationToken))
+        if (!await passwordReset.ApplyAsync(transaction, pending, cancellationToken, operatorId, approval))
         {
-            return Cancel(console, "The account is no longer active.");
+            return Cancel(console, "The account can no longer be reset.");
         }
 
         await transaction.CommitAsync(cancellationToken);

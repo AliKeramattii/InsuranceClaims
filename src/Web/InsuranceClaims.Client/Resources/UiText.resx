@@ -56,6 +56,16 @@
   <data name="OpenMenu" xml:space="preserve"><value>باز کردن منو</value></data>
   <data name="PasswordRequired" xml:space="preserve"><value>رمز عبور را وارد کنید.</value></data>
   <data name="Reload" xml:space="preserve"><value>بارگذاری دوباره</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>رمز تازه</value></data>
+  <data name="NewPasswordAgain" xml:space="preserve"><value>تکرار رمز تازه</value></data>
+  <data name="NewPasswordHint" xml:space="preserve"><value>۱۲ تا ۱۲۸ نویسه.</value></data>
+  <data name="NewPasswordIntro" xml:space="preserve"><value>رمز شما موقت است. کد پیامکی را وارد کنید و رمز تازه‌ای بسازید.</value></data>
+  <data name="NewPasswordLength" xml:space="preserve"><value>رمز تازه باید ۱۲ تا ۱۲۸ نویسه باشد.</value></data>
+  <data name="NewPasswordMismatch" xml:space="preserve"><value>دو رمز تازه یکسان نیستند.</value></data>
+  <data name="NewPasswordSaved" xml:space="preserve"><value>رمز تازه ذخیره شد. با رمز تازه وارد شوید.</value></data>
+  <data name="NewPasswordSubmit" xml:space="preserve"><value>ذخیرهٔ رمز تازه</value></data>
+  <data name="NewPasswordTitle" xml:space="preserve"><value>ساخت رمز تازه</value></data>
+  <data name="Error_password_unchanged" xml:space="preserve"><value>رمز تازه باید با رمز موقت فرق داشته باشد.</value></data>
   <data name="ShowPassword" xml:space="preserve"><value>نمایش رمز عبور</value></data>
   <data name="StepCode" xml:space="preserve"><value>کد پیامکی</value></data>
   <data name="StepDone" xml:space="preserve"><value>انجام شد</value></data>

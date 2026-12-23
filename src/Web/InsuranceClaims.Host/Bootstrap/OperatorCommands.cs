@@ -16,24 +16,32 @@ internal static class OperatorCommands
     internal const string MigrateVerb = "migrate-database";
     internal const string ScriptVerb = "script-database";
     internal const string BootstrapVerb = "bootstrap-first-admin";
+    internal const string BootstrapPlatformVerb = "bootstrap-platform-admin";
     internal const string ResetPasswordVerb = "reset-staff-password";
     internal const string CreateStaffAccountVerb = "create-staff-account";
     internal const string GrantMemberAdministrationVerb = "grant-member-administration";
     internal const string ManageTenantDomainVerb = "manage-tenant-domain";
+
+    internal const string OperatorRule =
+        "an interactive member of the '" + TenantDomainDeploymentCommand.AdministratorGroup + "' Windows group";
+
+    /// <summary>A reference to a record kept outside the product, or null if what was typed is none.</summary>
+    internal static Guid? AskReference(IOperatorConsole console, string prompt) =>
+        Guid.TryParse(console.Ask(prompt).Trim(), out Guid reference) && reference != Guid.Empty ? reference : null;
 
     /// <summary>A first argument that is not an option is meant as a command, even if misspelled.</summary>
     internal static bool IsCommand(string[] args) => args.Length > 0 && !args[0].StartsWith('-');
 
     internal static async Task<int> RunAsync(string[] args, IOperatorConsole console)
     {
-        bool known = args[0] is MigrateVerb or ScriptVerb or BootstrapVerb or ResetPasswordVerb
+        bool known = args[0] is MigrateVerb or ScriptVerb or BootstrapVerb or BootstrapPlatformVerb or ResetPasswordVerb
             or CreateStaffAccountVerb or GrantMemberAdministrationVerb or ManageTenantDomainVerb;
         bool onlyEnvironment = args.Length == 1 || (args.Length == 3 && args[1] == "--environment");
         if (!known || !onlyEnvironment)
         {
             // The arguments are not repeated: someone may have typed a secret there.
             console.WriteLine(
-                $"Usage: {MigrateVerb} | {ScriptVerb} | {BootstrapVerb} | {ResetPasswordVerb} | {CreateStaffAccountVerb} | "
+                $"Usage: {MigrateVerb} | {ScriptVerb} | {BootstrapVerb} | {BootstrapPlatformVerb} | {ResetPasswordVerb} | {CreateStaffAccountVerb} | "
                 + $"{GrantMemberAdministrationVerb} | {ManageTenantDomainVerb}  [--environment Development]");
             return 2;
         }
@@ -75,9 +83,9 @@ internal static class OperatorCommands
         }
 
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        string? operatorId = TenantDomainDeploymentCommand.AuthorizedWindowsOperator();
         if (args[0] == ManageTenantDomainVerb)
         {
-            string? operatorId = TenantDomainDeploymentCommand.AuthorizedWindowsOperator();
             if (operatorId is null || !console.IsInteractive)
             {
                 console.WriteLine("Refused: an interactive member of the deployment administrators group is required.");
@@ -93,7 +101,7 @@ internal static class OperatorCommands
         if (args[0] == ResetPasswordVerb)
         {
             PasswordResetResult reset = await scope.ServiceProvider.GetRequiredService<StaffPasswordResetCommand>()
-                .RunAsync(console, CancellationToken.None);
+                .RunAsync(console, CancellationToken.None, operatorId);
             return reset switch
             {
                 PasswordResetResult.Reset => 0,
@@ -106,7 +114,7 @@ internal static class OperatorCommands
         {
             StaffAccountResult created = await ActivatorUtilities
                 .CreateInstance<StaffAccountCommand>(scope.ServiceProvider)
-                .RunAsync(console, CancellationToken.None);
+                .RunAsync(console, CancellationToken.None, operatorId);
             return created switch
             {
                 StaffAccountResult.Created => 0,
@@ -128,8 +136,11 @@ internal static class OperatorCommands
             };
         }
 
-        BootstrapResult result = await scope.ServiceProvider.GetRequiredService<FirstAdminBootstrap>()
-            .RunAsync(console, CancellationToken.None);
+        BootstrapResult result = args[0] == BootstrapPlatformVerb
+            ? await ActivatorUtilities.CreateInstance<PlatformAdminBootstrap>(scope.ServiceProvider)
+                .RunAsync(console, operatorId, CancellationToken.None)
+            : await scope.ServiceProvider.GetRequiredService<FirstAdminBootstrap>()
+                .RunAsync(console, CancellationToken.None);
         return result switch
         {
             BootstrapResult.Created => 0,

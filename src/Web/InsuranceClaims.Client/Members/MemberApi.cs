@@ -12,7 +12,7 @@ public sealed record MemberPage(IReadOnlyList<MemberRow> Items, int Page, int Pa
     public bool HasNext => (long)Page * PageSize < Total && Page < 1_000_000;
 }
 
-public sealed record MemberActions(bool CanChangeRoles, bool CanDeactivate);
+public sealed record MemberActions(bool CanChangeRoles, bool CanDeactivate, bool CanResetPassword = false);
 
 public sealed record MemberDetail(
     Guid MembershipId,
@@ -22,6 +22,14 @@ public sealed record MemberDetail(
     DateTimeOffset? EffectiveFrom,
     DateTimeOffset? EffectiveUntil,
     MemberActions? Actions);
+
+/// <summary>A class, so that formatting it cannot print the password.</summary>
+public sealed class MemberCredential(MemberDetail member, string? temporaryPassword, DateTimeOffset? expiresAt)
+{
+    public MemberDetail Member { get; } = member;
+    public string? TemporaryPassword { get; } = temporaryPassword;
+    public DateTimeOffset? ExpiresAt { get; } = expiresAt;
+}
 
 public sealed record MemberResult<T>(T? Value, string? ETag, HttpStatusCode Status, ApiError? Error = null)
     where T : class;
@@ -40,28 +48,39 @@ public sealed class MemberApi(HttpClient http, AuthApi auth)
 
     public Task<MemberResult<MemberDetail>> AddAsync(
         string loginIdentifier, string[] roles, string key, CancellationToken cancellationToken, bool insurer = false) =>
-        ChangeAsync(HttpMethod.Post, Path(insurer), JsonContent.Create(new { loginIdentifier, roles }),
+        ChangeAsync<MemberDetail>(HttpMethod.Post, Path(insurer), JsonContent.Create(new { loginIdentifier, roles }),
             new CommandHeaders(IdempotencyKey: key), HttpStatusCode.Created, cancellationToken);
+
+    public Task<MemberResult<MemberCredential>> CreateAccountAsync(
+        string loginIdentifier, string mobile, string[] roles, string key, CancellationToken cancellationToken, bool insurer = false) =>
+        ChangeAsync<MemberCredential>(HttpMethod.Post, $"{Path(insurer)}/accounts",
+            JsonContent.Create(new { loginIdentifier, mobile, roles }),
+            new CommandHeaders(IdempotencyKey: key), HttpStatusCode.Created, cancellationToken);
+
+    public Task<MemberResult<MemberCredential>> ResetPasswordAsync(
+        Guid id, string version, string freshCode, CancellationToken cancellationToken, bool insurer = false) =>
+        ChangeAsync<MemberCredential>(HttpMethod.Post, $"{Path(insurer)}/{id}/password-reset", null,
+            new CommandHeaders(Version: version, FreshCode: freshCode), HttpStatusCode.OK, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> ChangeRolesAsync(
         Guid id, string[] roles, string version, CancellationToken cancellationToken, bool insurer = false, string? freshCode = null) =>
-        ChangeAsync(HttpMethod.Put, $"{Path(insurer)}/{id}/roles", JsonContent.Create(new { roles }),
+        ChangeAsync<MemberDetail>(HttpMethod.Put, $"{Path(insurer)}/{id}/roles", JsonContent.Create(new { roles }),
             new CommandHeaders(Version: version, FreshCode: freshCode), HttpStatusCode.OK, cancellationToken);
 
     public Task<MemberResult<MemberDetail>> DeactivateAsync(
         Guid id, string version, CancellationToken cancellationToken, bool insurer = false, string? freshCode = null) =>
-        ChangeAsync(HttpMethod.Post, $"{Path(insurer)}/{id}/deactivate", null,
+        ChangeAsync<MemberDetail>(HttpMethod.Post, $"{Path(insurer)}/{id}/deactivate", null,
             new CommandHeaders(Version: version, FreshCode: freshCode), HttpStatusCode.OK, cancellationToken);
 
     private static string Path(bool insurer) => insurer ? "api/insurer/members" : "api/members";
 
-    private async Task<MemberResult<MemberDetail>> ChangeAsync(
+    private async Task<MemberResult<T>> ChangeAsync<T>(
         HttpMethod method, string path, HttpContent? content, CommandHeaders headers,
-        HttpStatusCode expected, CancellationToken cancellationToken)
+        HttpStatusCode expected, CancellationToken cancellationToken) where T : class
     {
         using (content)
         {
-            return await ReadAsync<MemberDetail>(
+            return await ReadAsync<T>(
                 () => auth.SendProtectedAsync(method, path, content, headers.Apply, cancellationToken),
                 expected, requiresVersion: true, cancellationToken);
         }

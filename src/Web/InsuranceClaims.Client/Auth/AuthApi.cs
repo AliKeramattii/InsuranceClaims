@@ -29,6 +29,7 @@ public enum SignInStep
 {
     SignedIn,
     CodeRequired,
+    PasswordChangeRequired,
     MembershipRequired,
     Failed,
 }
@@ -100,7 +101,8 @@ public sealed class AuthApi(HttpClient http)
 
             if (response.StatusCode == HttpStatusCode.Accepted)
             {
-                return new SignInResult(SignInStep.CodeRequired);
+                return new SignInResult(await RequiresPasswordChangeAsync(response, cancellationToken)
+                    ? SignInStep.PasswordChangeRequired : SignInStep.CodeRequired);
             }
 
             JsonElement? problem = await ReadProblemAsync(response, cancellationToken);
@@ -118,6 +120,26 @@ public sealed class AuthApi(HttpClient http)
     /// <summary>Null when the code was accepted and the session has begun.</summary>
     public Task<ApiError?> CompleteSignInAsync(string code, CancellationToken cancellationToken = default) =>
         ExpectNoContentAsync("api/auth/staff/otp", JsonContent.Create(new { code }), cancellationToken);
+
+    /// <summary>Null when the temporary password was replaced. It starts no session.</summary>
+    public Task<ApiError?> ReplaceTemporaryPasswordAsync(
+        string code, string newPassword, CancellationToken cancellationToken = default) =>
+        ExpectNoContentAsync("api/auth/staff/password", JsonContent.Create(new { code, newPassword }), cancellationToken);
+
+    /// <summary>An answer without a readable body means the ordinary code step.</summary>
+    private static async Task<bool> RequiresPasswordChangeAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(cancellationToken))
+                is { ValueKind: JsonValueKind.Object } body
+                && body.TryGetProperty("passwordChangeRequired", out JsonElement required) && required.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     internal async Task<ApiError?> StartPersonalAsync(string mobile, string? brandKey, CancellationToken token)
     {

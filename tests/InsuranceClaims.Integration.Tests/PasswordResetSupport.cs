@@ -14,6 +14,8 @@ internal sealed class ResetOperator(string database, string login, Func<string> 
 
     public string NewPassword { get; init; } = $"Replaced-{Guid.NewGuid():N}";
 
+    public string Approval { get; init; } = Guid.NewGuid().ToString();
+
     /// <summary>What is typed the second time; the same unless a test says otherwise.</summary>
     public string? Repeated { get; init; }
 
@@ -27,6 +29,7 @@ internal sealed class ResetOperator(string database, string login, Func<string> 
     {
         "Type the database name to continue" => database,
         "Staff login to reset" => login,
+        "Owner approval reference (UUID)" => Approval,
         "Code" => code(),
         _ => throw new InvalidOperationException($"Unexpected question: {prompt}"),
     };
@@ -38,11 +41,12 @@ internal sealed class ResetOperator(string database, string login, Func<string> 
         _ => throw new InvalidOperationException($"Unexpected secret question: {prompt}"),
     };
 
-    internal static async Task<PasswordResetResult> RunAsync(ApiTestHost host, ResetOperator person)
+    internal static async Task<PasswordResetResult> RunAsync(
+        ApiTestHost host, ResetOperator person, string? operatorId = null)
     {
         await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<StaffPasswordResetCommand>()
-            .RunAsync(person, TestContext.Current.CancellationToken);
+            .RunAsync(person, TestContext.Current.CancellationToken, operatorId);
     }
 
     private string Record(string prompt)

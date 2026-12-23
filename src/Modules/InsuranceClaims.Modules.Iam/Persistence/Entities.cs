@@ -39,6 +39,12 @@ internal sealed class StaffCredential
     /// <summary>One-way password hash. Required while the credential is active.</summary>
     public string? PasswordVerifier { get; set; }
 
+    /// <summary>
+    /// Set while the password is one an administrator had made. It then never starts a session: until
+    /// this moment it can only be replaced, with a code sent to the phone of the account.
+    /// </summary>
+    public DateTimeOffset? TemporaryPasswordExpiresAt { get; set; }
+
     public int FactorVersion { get; set; }
 
     /// <summary>Wrong passwords in a row. Five of them lock the credential until <see cref="LockedUntil"/>.</summary>

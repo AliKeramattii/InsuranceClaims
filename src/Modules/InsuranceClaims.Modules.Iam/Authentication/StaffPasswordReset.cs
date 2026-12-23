@@ -22,6 +22,7 @@ internal sealed class StaffPasswordReset(
     private const string SessionReason = "PasswordReset";
     private const string ServiceActor = "PasswordResetCommand";
     private const string Active = "Active";
+    private const string Revoked = "Revoked";
 
     public IReadOnlyList<string> MissingConfiguration
     {
@@ -72,10 +73,12 @@ internal sealed class StaffPasswordReset(
             return null;
         }
 
+        bool platform = await accounts.PlatformRoleGrants
+            .AnyAsync(x => x.AccountId == credential.AccountId && x.GrantState != Revoked, cancellationToken);
         string code = OtpCodes.NewCode();
         DateTimeOffset expiresAt = clock.GetUtcNow() + AuthenticationPolicy.OtpLifetime;
         PendingPasswordReset reset = new(
-            credential.AccountId, credential.StaffCredentialId, passwords.Hash(newPassword), code, expiresAt, clock);
+            credential.AccountId, credential.StaffCredentialId, platform, passwords.Hash(newPassword), code, expiresAt, clock);
 
         await delivery.DeliverAsync(
             new OtpDeliveryRequest(phone.PhoneCredentialId, phone.ProtectedPhone, code, expiresAt),
@@ -84,7 +87,8 @@ internal sealed class StaffPasswordReset(
     }
 
     public async Task<bool> ApplyAsync(
-        DbTransaction transaction, PendingPasswordReset reset, CancellationToken cancellationToken)
+        DbTransaction transaction, PendingPasswordReset reset, CancellationToken cancellationToken,
+        string? operatorId = null, Guid? ownerApprovalId = null)
     {
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(reset);
@@ -101,31 +105,18 @@ internal sealed class StaffPasswordReset(
         IAuditTrail audit = services.GetRequiredService<IAuditTrail>();
         IStaffMembershipDirectory directory = services.GetRequiredService<IStaffMembershipDirectory>();
 
-        // The account first: its new generation voids even a session that is being created right now.
-        int account = await database.Accounts
-            .Where(x => x.AccountId == reset.AccountId && x.AccountStatus == Active)
-            .ExecuteUpdateAsync(
-                set => set.SetProperty(x => x.SecurityGeneration, x => x.SecurityGeneration + 1),
-                cancellationToken);
-        int credential = await database.StaffCredentials
-            .Where(x => x.StaffCredentialId == reset.StaffCredentialId && x.AccountId == reset.AccountId
-                && x.RevokedAt == null && x.CredentialState == Active)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(x => x.PasswordVerifier, reset.PasswordVerifier)
-                    .SetProperty(x => x.FailedSignInCount, 0)
-                    .SetProperty(x => x.LockedUntil, (DateTimeOffset?)null)
-                    .SetProperty(x => x.ChangedAt, now),
-                cancellationToken);
-        if (account != 1 || credential != 1)
+        if ((ownerApprovalId is null || ownerApprovalId == Guid.Empty)
+            && await database.PlatformRoleGrants.AnyAsync(
+                x => x.AccountId == reset.AccountId && x.GrantState != Revoked, cancellationToken))
         {
             return false;
         }
 
-        // A sign-in begun with the old password must not be finished.
-        await database.AuthenticationChallenges
-            .Where(x => x.AccountId == reset.AccountId && x.ChallengeState == Active)
-            .ExecuteUpdateAsync(set => set.SetProperty(x => x.ChallengeState, "Revoked"), cancellationToken);
+        if (!await ReplaceAsync(
+            database, reset.AccountId, reset.StaffCredentialId, reset.PasswordVerifier, null, now, cancellationToken))
+        {
+            return false;
+        }
 
         var sessions = await database.ReferenceSessions.AsNoTracking()
             .Where(x => x.AccountId == reset.AccountId && x.SessionState == Active)
@@ -137,7 +128,7 @@ internal sealed class StaffPasswordReset(
                 .Where(x => x.SessionId == session.SessionId)
                 .ExecuteUpdateAsync(
                     set => set
-                        .SetProperty(x => x.SessionState, "Revoked")
+                        .SetProperty(x => x.SessionState, Revoked)
                         .SetProperty(x => x.RevokedAt, now)
                         .SetProperty(x => x.RevocationReasonCode, SessionReason),
                     cancellationToken);
@@ -152,7 +143,7 @@ internal sealed class StaffPasswordReset(
                 {
                     AuditKind = "SecurityEvent",
                     OutcomeCode = SessionReason,
-                    ServiceActor = ServiceActor,
+                    ServiceActor = operatorId ?? ServiceActor,
                 },
                 cancellationToken);
         }
@@ -163,9 +154,83 @@ internal sealed class StaffPasswordReset(
             new AuditEffect(ResetAction, null, null, null, "Account", reset.AccountId)
             {
                 AuditKind = "SecurityAdministration",
-                ServiceActor = ServiceActor,
+                ServiceActor = operatorId ?? ServiceActor,
+                OutcomeCode = ownerApprovalId?.ToString("N") ?? "Succeeded",
             },
             cancellationToken);
+        return true;
+    }
+
+    public async Task<TemporaryPassword?> IssueTemporaryAsync(
+        DbTransaction transaction, Guid accountId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        DbConnection connection = transaction.Connection
+            ?? throw new InvalidOperationException("The transaction has already ended.");
+        await using IamDbContext database = IamDbContext.Create(connection);
+        await database.Database.UseTransactionAsync(transaction, cancellationToken);
+        // Without a phone nobody could replace the temporary password.
+        Guid? credentialId = await database.StaffCredentials
+            .Where(x => x.AccountId == accountId && x.RevokedAt == null && x.CredentialState == Active
+                && database.PhoneCredentials.Any(p => p.AccountId == accountId && p.BindingState == "Current" && p.RevokedAt == null)
+                && !database.PlatformRoleGrants.Any(g => g.AccountId == accountId && g.GrantState != Revoked))
+            .Select(x => (Guid?)x.StaffCredentialId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (credentialId is not Guid credential)
+        {
+            return null;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        TemporaryPassword password = new(
+            accountId, Passwords.NewTemporary(), now + AuthenticationPolicy.TemporaryPasswordLifetime);
+        if (!await ReplaceAsync(
+            database, accountId, credential, passwords.Hash(password.Value), password.ExpiresAt, now, cancellationToken))
+        {
+            return null;
+        }
+
+        await database.ReferenceSessions
+            .Where(x => x.AccountId == accountId && x.SessionState == Active)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(x => x.SessionState, Revoked)
+                    .SetProperty(x => x.RevokedAt, now)
+                    .SetProperty(x => x.RevocationReasonCode, SessionReason),
+                cancellationToken);
+        return password;
+    }
+
+    private static async Task<bool> ReplaceAsync(
+        IamDbContext database, Guid accountId, Guid staffCredentialId, string passwordVerifier,
+        DateTimeOffset? temporaryUntil, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // The account first: its new generation voids even a session that is being created right now.
+        int account = await database.Accounts
+            .Where(x => x.AccountId == accountId && x.AccountStatus == Active)
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(x => x.SecurityGeneration, x => x.SecurityGeneration + 1),
+                cancellationToken);
+        int credential = await database.StaffCredentials
+            .Where(x => x.StaffCredentialId == staffCredentialId && x.AccountId == accountId
+                && x.RevokedAt == null && x.CredentialState == Active)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(x => x.PasswordVerifier, passwordVerifier)
+                    .SetProperty(x => x.TemporaryPasswordExpiresAt, temporaryUntil)
+                    .SetProperty(x => x.FailedSignInCount, 0)
+                    .SetProperty(x => x.LockedUntil, (DateTimeOffset?)null)
+                    .SetProperty(x => x.ChangedAt, now),
+                cancellationToken);
+        if (account != 1 || credential != 1)
+        {
+            return false;
+        }
+
+        // A sign-in begun with the old password must not be finished.
+        await database.AuthenticationChallenges
+            .Where(x => x.AccountId == accountId && x.ChallengeState == Active)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.ChallengeState, Revoked), cancellationToken);
         return true;
     }
 }

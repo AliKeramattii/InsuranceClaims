@@ -24,7 +24,19 @@ public sealed class PasswordResetGateTests
 
         Assert.Equal(PasswordResetResult.Refused, result);
         Assert.Empty(person.Asked);
-        Assert.Contains("only in Development", person.Output, StringComparison.Ordinal);
+        Assert.Contains(TenantDomainDeploymentCommand.AdministratorGroup, person.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>A deployment administrator passes this gate and is asked to confirm the database next.</summary>
+    [Fact]
+    public async Task InProduction_ADeploymentAdministrator_MayStart()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync(
+            new ApiTestHost.Settings(Offline) { WithProviders = true });
+        ResetOperator person = new("SomeOtherDatabase", "synthetic@example.invalid", () => "000000");
+
+        Assert.Equal(PasswordResetResult.Cancelled, await ResetOperator.RunAsync(host, person, "S-1-5-21-1"));
+        Assert.Single(person.Asked);
     }
 
     [Fact]

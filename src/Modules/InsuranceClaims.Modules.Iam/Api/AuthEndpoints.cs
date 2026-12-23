@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Iam.Authentication;
 using InsuranceClaims.Modules.Iam.Contracts;
 using Microsoft.AspNetCore.Antiforgery;
@@ -28,6 +29,10 @@ internal static class AuthEndpoints
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapPost("staff/otp", CompleteStaffSignInAsync)
             .WithName("CompleteStaffSignIn")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapPost("staff/password", ReplaceTemporaryPasswordAsync)
+            .WithName("ReplaceTemporaryPassword")
             .AllowAnonymous()
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapPost("personal/sign-in", StartPersonalSignInAsync)
@@ -129,10 +134,12 @@ internal static class AuthEndpoints
                 return await BeginSessionAsync(http, sessions, start.Staff!, AuthLevels.Password, cancellationToken)
                     ? Results.NoContent() : Problem(StatusCodes.Status401Unauthorized, "invalid_credentials");
             case SignInOutcome.CodeSent:
+            case SignInOutcome.PasswordChangeCodeSent:
                 http.Response.Cookies.Append(
                     ChallengeCookie, start.Challenge!.Serialize(), ChallengeCookieOptions());
                 return Results.Json(
-                    new CodeSentResponse(start.Challenge.ExpiresAt), statusCode: StatusCodes.Status202Accepted);
+                    new CodeSentResponse(start.Challenge.ExpiresAt, start.Outcome == SignInOutcome.PasswordChangeCodeSent),
+                    statusCode: StatusCodes.Status202Accepted);
             case SignInOutcome.CaptchaRejected:
                 return Problem(StatusCodes.Status400BadRequest, "captcha_rejected");
             case SignInOutcome.InvalidCredentials:
@@ -171,6 +178,39 @@ internal static class AuthEndpoints
 
         return await BeginSessionAsync(http, sessions, staff, AuthLevels.Mfa, cancellationToken)
             ? Results.NoContent() : Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+    }
+
+    /// <summary>The second step for a temporary password. It ends without a session.</summary>
+    private static async Task<IResult> ReplaceTemporaryPasswordAsync(
+        ReplaceTemporaryPasswordRequest request, HttpContext http, StaffSignIn signIn, CancellationToken cancellationToken)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (request.NewPassword is not
+            { Length: >= AuthenticationPolicy.MinNewPasswordLength and <= AuthenticationPolicy.MaxPasswordLength } password)
+        {
+            return ApiProblem.InvalidFields(new Dictionary<string, string[]>
+            {
+                ["newPassword"] =
+                    [$"Must be {AuthenticationPolicy.MinNewPasswordLength} to {AuthenticationPolicy.MaxPasswordLength} characters."],
+            });
+        }
+
+        if (PendingChallenge.Parse(http.Request.Cookies[ChallengeCookie]) is not { } pending
+            || request.Code is not string code || !OtpCodes.IsWellFormed(code))
+        {
+            return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+        }
+
+        switch (await signIn.ChangeTemporaryPasswordAsync(pending, code, password, cancellationToken))
+        {
+            case PasswordChange.Changed:
+                http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions());
+                return Results.NoContent();
+            case PasswordChange.SamePassword:
+                return Problem(StatusCodes.Status400BadRequest, "password_unchanged");
+            default:
+                return Problem(StatusCodes.Status401Unauthorized, "otp_rejected");
+        }
     }
 
     private static async Task<IResult> StartPersonalSignInAsync(
@@ -368,7 +408,13 @@ internal static class AuthEndpoints
 
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 
-internal sealed record CodeSentResponse(DateTimeOffset ExpiresAt);
+/// <param name="PasswordChangeRequired">
+/// Present only when the password was temporary: the code then goes to staff/password, not to staff/otp.
+/// </param>
+internal sealed record CodeSentResponse(
+    DateTimeOffset ExpiresAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PasswordChangeRequired = false);
+
 internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
     Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null,
     Guid? DelegationId = null, Guid? MembershipId = null);
@@ -394,6 +440,13 @@ internal sealed class StaffSignInRequest
 internal sealed class OtpRequest
 {
     public string? Code { get; init; }
+}
+
+internal sealed class ReplaceTemporaryPasswordRequest
+{
+    public string? Code { get; init; }
+
+    public string? NewPassword { get; init; }
 }
 
 internal sealed class PersonalSignInRequest

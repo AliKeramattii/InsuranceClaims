@@ -5,8 +5,8 @@ using System.Text;
 namespace InsuranceClaims.Modules.Iam.Contracts;
 
 /// <summary>
-/// Creates a staff account whose phone has been proved by a one-time code. Used by the one-time
-/// bootstrap of the first administrator; there is no endpoint for it.
+/// Creates staff accounts. An operator command proves the phone first; an administrator's request
+/// leaves that to the member of staff, who cannot sign in before doing so.
 /// </summary>
 public interface IStaffEnrollment
 {
@@ -15,6 +15,9 @@ public interface IStaffEnrollment
 
     /// <summary>The number in international form, or null if it is not a phone number.</summary>
     string? NormalizePhone(string typed);
+
+    /// <summary>The keyed digest under which a number is stored, to recognize a repeated request.</summary>
+    byte[] PhoneDigest(string normalizedPhone);
 
     /// <summary>
     /// Hashes the password, encrypts the number and sends a code to it. Nothing is stored.
@@ -28,6 +31,14 @@ public interface IStaffEnrollment
     /// </summary>
     Task CreateAccountAsync(
         DbTransaction transaction, PendingEnrollment enrollment, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Writes, in the given transaction, an account with a temporary password and an unproved phone.
+    /// Null, and nothing written, when the login is in use or the phone is the creator's own.
+    /// </summary>
+    Task<TemporaryPassword?> CreateWithTemporaryPasswordAsync(
+        DbTransaction transaction, Guid creatorAccountId, string loginIdentifier, string normalizedPhone,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>

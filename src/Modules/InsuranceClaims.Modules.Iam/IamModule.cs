@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using InsuranceClaims.Modules.Iam.Api;
 using InsuranceClaims.Modules.Iam.Authentication;
@@ -64,6 +66,7 @@ public static class IamModule
         services.AddScoped<IVerifiedNotificationPhone, VerifiedNotificationPhone>();
         services.AddScoped<IStaffEnrollment, StaffEnrollment>();
         services.AddScoped<IStaffPasswordReset, StaffPasswordReset>();
+        services.AddSingleton<IFirstPlatformAdministrator, FirstPlatformAdministrator>();
         services.AddScoped<IStaffAccountDirectory, StaffAccountDirectory>();
         services.AddScoped<IPersonalAudience, PersonalAudience>();
         services.AddScoped<IPlatformStaffAccountDirectory, StaffAccountDirectory>();
@@ -82,7 +85,7 @@ public static class IamModule
         {
             options.AddPolicy(AuthenticationPolicy.RateLimitPolicy, http =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    ClientPartition(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = AuthenticationPolicy.RequestsPerMinutePerAddress,
@@ -93,6 +96,27 @@ public static class IamModule
                 await new ApiProblem(StatusCodes.Status429TooManyRequests).ExecuteAsync(context.HttpContext);
         });
         return services;
+    }
+
+    /// <summary>
+    /// One allowance per client. The host has already put the client's own address here for a trusted
+    /// proxy. One IPv6 client controls at least a /64 and could otherwise use each address in it.
+    /// </summary>
+    internal static string ClientPartition(IPAddress? address)
+    {
+        if (address is null)
+        {
+            return "unknown";
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return address.AddressFamily == AddressFamily.InterNetworkV6
+            ? Convert.ToHexString(address.GetAddressBytes().AsSpan(0, 8))
+            : address.ToString();
     }
 
     /// <summary>Throws if a Dev stand-in for SMS or CAPTCHA is switched on outside Development.</summary>

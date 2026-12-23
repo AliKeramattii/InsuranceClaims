@@ -782,7 +782,7 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
             await using var ledger = OperationsDbContext.Create(connection);
             await ledger.TechnicalReceipts.IgnoreQueryFilters().Where(x => x.OwnerTenantId == null
                 && x.ActorAccountId == candidate.AccountId && x.ActingOrganizationId == insurerId
-                && x.OperationCode == "Member.Add" && x.IdempotencyKey == memberKey).ExecuteDeleteAsync(CancellationToken.None);
+                && x.IdempotencyKey == memberKey).ExecuteDeleteAsync(CancellationToken.None);
         }
 
         async Task VerifyInsurerMemberLifecycleAsync()
@@ -817,11 +817,32 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
             Assert.Empty((await ReadBodyAsync(removedRole)).GetProperty("roles").EnumerateArray());
             using HttpResponseMessage sessionAfterRoleRemoval = await operatorSession.GetAsync("/api/auth/session", Cancel);
             Assert.Equal(HttpStatusCode.OK, sessionAfterRoleRemoval.StatusCode);
+
+            // The insurer's administrator creates accounts under the same rules, for its own role only.
+            object NewAccount(string role) => new
+            {
+                loginIdentifier = $"insurer-staff-{Guid.NewGuid():N}@example.invalid",
+                mobile = $"0900{Random.Shared.Next(1_000_000, 9_999_999)}", roles = new[] { role },
+            };
+            using HttpResponseMessage brokerRole = await insurerStaff.PostWithKeyAsync(
+                membersPath + "/accounts", NewAccount(RoleTypes.Broker), memberKey);
+            await AssertProblemAsync(brokerRole, HttpStatusCode.BadRequest, "invalid_request");
+            using HttpResponseMessage account = await insurerStaff.PostWithKeyAsync(
+                membersPath + "/accounts", NewAccount(RoleTypes.InsuranceClaimsOperator), memberKey);
+            Assert.Equal(HttpStatusCode.Created, account.StatusCode);
+            Assert.False(string.IsNullOrEmpty((await ReadBodyAsync(account)).GetProperty("temporaryPassword").GetString()));
+            using HttpResponseMessage reset = await SendAsync(insurerStaff, HttpMethod.Post, memberPath + "/password-reset",
+                new { }, nextMemberVersion, await MemberCodeAsync("Member.ResetPassword", nextMemberVersion));
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+            using HttpResponseMessage endedByReset = await operatorSession.GetAsync("/api/auth/session", Cancel);
+            await AssertProblemAsync(endedByReset, HttpStatusCode.Unauthorized, "authentication_required");
+            using HttpClient thirdOperatorSession = await host.SignedInAsync(newStaff.AccountId, membershipId, insurerId);
+            using HttpClient fourthOperatorSession = await host.SignedInAsync(newStaff.AccountId, membershipId, insurerId);
             await ExpectAsync(HttpStatusCode.PreconditionFailed, insurerStaff, HttpMethod.Post, memberPath + "/deactivate",
                 new { }, memberVersion);
             await using var iam = IamDbContext.Create(connection);
             var operatorSessions = iam.ReferenceSessions.AsNoTracking().Where(x =>
-                x.AccountId == newStaff.AccountId && x.MembershipId == membershipId && x.ActingOrganizationId == insurerId);
+                x.RevocationReasonCode != "PasswordReset" && x.AccountId == newStaff.AccountId && x.MembershipId == membershipId && x.ActingOrganizationId == insurerId);
             var before = await operatorSessions.ToListAsync(Cancel);
             Assert.Equal(2, before.Count);
             Assert.All(before, x => Assert.Equal("Active", x.SessionState));
@@ -838,9 +859,9 @@ public sealed class SqlPlatformOrganizationTests(SqlSchemaFixture schema)
                 Assert.NotNull(x.RevokedAt);
                 Assert.Equal("MembershipChanged", x.RevocationReasonCode);
             });
-            using HttpResponseMessage inactiveSession = await operatorSession.GetAsync("/api/auth/session", Cancel);
+            using HttpResponseMessage inactiveSession = await thirdOperatorSession.GetAsync("/api/auth/session", Cancel);
             await AssertProblemAsync(inactiveSession, HttpStatusCode.Unauthorized, "authentication_required");
-            await ExpectAsync(HttpStatusCode.Unauthorized, secondOperatorSession, HttpMethod.Post, memberPath + "/deactivate",
+            await ExpectAsync(HttpStatusCode.Unauthorized, fourthOperatorSession, HttpMethod.Post, memberPath + "/deactivate",
                 new { }, inactiveVersion, problem: "authentication_required");
             using HttpResponseMessage persisted = await insurerStaff.GetAsync(memberPath, Cancel);
             Assert.Equal(inactiveVersion, await RequireVersionAsync(persisted, HttpStatusCode.OK));

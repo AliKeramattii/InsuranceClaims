@@ -1,0 +1,115 @@
+@implements IDisposable
+@inject MemberApi Api
+
+@if (created is not null)
+{
+    @if (created.TemporaryPassword is null)
+    {
+        <p role="status">@MemberText.Get("AccountAlreadyCreated")</p>
+    }
+    else
+    {
+        <TemporaryPasswordPanel Credential="created" />
+    }
+    <div class="toolbar">
+        <a id="open-created-member" class="button" href="@($"{Route}/{created.Member.MembershipId}")">@MemberText.Get("Detail")</a>
+    </div>
+}
+else
+{
+    <form id="create-account" class="form form-wide" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <ProblemAlert Error="error" Message="@(error is null ? null : MemberText.Error(error.Code))" />
+        <div class="field">
+            <label for="account-login">@MemberText.Get("Login")</label>
+            <input id="account-login" class="input" type="text" dir="ltr" spellcheck="false" autocomplete="off" maxlength="256"
+                   aria-describedby="@(loginInvalid ? "account-login-error" : null)" aria-invalid="@(loginInvalid ? "true" : null)"
+                   disabled="@saving" @bind="login" @bind:event="oninput" />
+            @if (loginInvalid)
+            {
+                <span id="account-login-error" class="field-error" role="alert">@MemberText.Get("InvalidLogin")</span>
+            }
+        </div>
+        <div class="field">
+            <label for="account-mobile">@MemberText.Get("Mobile")</label>
+            <input id="account-mobile" class="input" type="tel" dir="ltr" inputmode="tel" autocomplete="off" maxlength="64"
+                   aria-describedby="account-mobile-hint @(mobileInvalid ? "account-mobile-error" : null)"
+                   aria-invalid="@(mobileInvalid ? "true" : null)" disabled="@saving" @bind="mobile" @bind:event="oninput" />
+            <span id="account-mobile-hint" class="field-hint">@MemberText.Get("MobileHint")</span>
+            @if (mobileInvalid)
+            {
+                <span id="account-mobile-error" class="field-error" role="alert">@MemberText.Get("InvalidMobile")</span>
+            }
+        </div>
+        <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Disabled="saving" Options="RoleOptions"
+                     DescribedBy="@(rolesInvalid ? "account-roles-error" : null)" />
+        @if (rolesInvalid)
+        {
+            <span id="account-roles-error" class="field-error" role="alert">@MemberText.Get("ChooseRole")</span>
+        }
+        <div class="toolbar">
+            <button class="button" type="submit" disabled="@saving">@MemberText.Get("CreateAccount")</button>
+            <button class="button button-secondary" type="button" disabled="@saving" @onclick="Closed">@MemberText.Get("CloseForm")</button>
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter] public bool Insurer { get; set; }
+    [Parameter, EditorRequired] public string Route { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<string> RoleOptions { get; set; } = [];
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private MemberCredential? created;
+    private ApiError? error;
+    private bool saving;
+    private bool loginInvalid;
+    private bool mobileInvalid;
+    private bool rolesInvalid;
+    private string login = string.Empty;
+    private string mobile = string.Empty;
+    private string[] roles = [];
+    private (string Login, string Mobile, string Roles)? submitted;
+    private string idempotencyKey = string.Empty;
+
+    private async Task CreateAsync()
+    {
+        if (saving)
+        {
+            return;
+        }
+
+        error = null;
+        string name = login.Trim();
+        string number = PersianDigits.ToAscii(mobile.Trim());
+        loginInvalid = name.Length is 0 or > 256 || name.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
+        mobileInvalid = number.Count(char.IsAsciiDigit) < 8;
+        rolesInvalid = roles.Length == 0;
+        if (loginInvalid || mobileInvalid || rolesInvalid)
+        {
+            return;
+        }
+
+        // A missing response may hide a completed creation. Retry the same payload with the same key.
+        var request = (name, number, string.Join(',', roles));
+        if (submitted != request)
+        {
+            submitted = request;
+            idempotencyKey = Guid.NewGuid().ToString("N");
+        }
+
+        saving = true;
+        MemberResult<MemberCredential> result =
+            await Api.CreateAccountAsync(name, number, roles, idempotencyKey, lifetime.Token, Insurer);
+        saving = false;
+        error = result.Error;
+        mobileInvalid = error?.InvalidFields?.Contains("mobile") == true;
+        created = result.Value;
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

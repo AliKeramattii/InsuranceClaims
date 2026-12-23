@@ -13,6 +13,7 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
 {
     private const string ForwardedHost = "X-Forwarded-Host";
     private const string ForwardedProto = "X-Forwarded-Proto";
+    private const string ForwardedFor = "X-Forwarded-For";
     private const string DefaultSharedHosts = "localhost;127.0.0.1;[::1]";
     private static readonly HashSet<string> PathScopedAuthRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -67,6 +68,18 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
             {
                 await RejectAsync(http, StatusCodes.Status400BadRequest);
                 return;
+            }
+
+            // Without the header the proxy's address stays, and all its clients share one allowance.
+            if (http.Request.Headers.TryGetValue(ForwardedFor, out var chain))
+            {
+                if (ClientOf(chain) is not { } client)
+                {
+                    await RejectAsync(http, StatusCodes.Status400BadRequest);
+                    return;
+                }
+
+                http.Connection.RemoteIpAddress = client;
             }
 
             hostname = forwarded;
@@ -148,6 +161,41 @@ internal sealed class TenantRequestRouting : ITenantDomainReservations
         header.Equals("Forwarded", StringComparison.OrdinalIgnoreCase)
         || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase)
         || header.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The nearest address that is not a trusted proxy, read from the right: each proxy appends the peer
+    /// it saw, so whatever a client wrote itself stands further left and is never reached.
+    /// </summary>
+    private IPAddress? ClientOf(IEnumerable<string?> chain)
+    {
+        IPAddress? client = null;
+        foreach (string entry in string.Join(',', chain).Split(',').Reverse())
+        {
+            client = ForwardedAddress(entry.Trim());
+            if (client is null || !trustedProxies.Contains(client))
+            {
+                return client;
+            }
+        }
+
+        return client;
+    }
+
+    /// <summary>An address, with or without a port. Shorthand such as "1" or "0x7f.1" is not one.</summary>
+    private static IPAddress? ForwardedAddress(string value)
+    {
+        if (!IPEndPoint.TryParse(value, out IPEndPoint? endpoint))
+        {
+            return null;
+        }
+
+        IPAddress address = endpoint.Address;
+        bool exact = address.AddressFamily == AddressFamily.InterNetworkV6
+            ? address.ScopeId == 0
+            : value.Split(':')[0] == address.ToString();
+        address = CanonicalIp(address);
+        return exact && !address.Equals(IPAddress.Any) && !address.Equals(IPAddress.IPv6Any) ? address : null;
+    }
 
     private static IPAddress CanonicalIp(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 

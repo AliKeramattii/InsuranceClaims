@@ -24,6 +24,11 @@ internal static class AuthenticationPolicy
 
     internal const string RateLimitPolicy = "authentication";
 
+    /// <summary>The rule for a chosen staff password (ADR-254).</summary>
+    internal const int MinNewPasswordLength = 12;
+
+    internal static readonly TimeSpan TemporaryPasswordLifetime = TimeSpan.FromHours(24);
+
     internal const int MaxLoginIdentifierLength = 256;
 
     /// <summary>Bounds the cost of hashing what an anonymous caller sends.</summary>

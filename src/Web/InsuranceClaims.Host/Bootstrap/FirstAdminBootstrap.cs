@@ -195,7 +195,7 @@ internal sealed class FirstAdminBootstrap(
         || await auditHistory.HasRecordAsync(transaction, AdminAction, cancellationToken);
 
     /// <summary>Held until the transaction ends, so two runs cannot both find no administrator.</summary>
-    private static async Task LockAsync(DbTransaction transaction, CancellationToken cancellationToken)
+    internal static async Task LockAsync(DbTransaction transaction, CancellationToken cancellationToken)
     {
         await using DbCommand command = transaction.Connection!.CreateCommand();
         command.Transaction = transaction;

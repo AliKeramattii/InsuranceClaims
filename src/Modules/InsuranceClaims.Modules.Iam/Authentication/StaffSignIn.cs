@@ -3,6 +3,7 @@ using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Iam.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace InsuranceClaims.Modules.Iam.Authentication;
@@ -10,6 +11,7 @@ namespace InsuranceClaims.Modules.Iam.Authentication;
 internal enum SignInOutcome
 {
     CodeSent,
+    PasswordChangeCodeSent,
     SignedIn,
     Unavailable,
     CaptchaRejected,
@@ -24,6 +26,13 @@ internal sealed record SignInStart(
     PendingChallenge? Challenge = null,
     IReadOnlyList<StaffMembership>? Memberships = null,
     VerifiedStaff? Staff = null);
+
+internal enum PasswordChange
+{
+    Changed,
+    Rejected,
+    SamePassword,
+}
 
 internal sealed record VerifiedStaff(Guid AccountId, StaffMembership? Membership, DateTimeOffset VerifiedAt,
     Guid? PlatformGrantId = null);
@@ -50,6 +59,7 @@ internal sealed partial class StaffSignIn(
 {
     private const string Purpose = "StaffSignIn";
     private const string PlatformPurpose = "PlatformSignIn";
+    private const string PasswordChangePurpose = "StaffPasswordChange";
     private const string Active = "Active";
 
     internal static string NormalizeLogin(string loginIdentifier) => loginIdentifier.Trim().ToLowerInvariant();
@@ -113,6 +123,11 @@ internal sealed partial class StaffSignIn(
             return await RefuseAsync("AccountNotActive", credential.AccountId, cancellationToken);
         }
 
+        if (credential.TemporaryPasswordExpiresAt is DateTimeOffset temporaryUntil)
+        {
+            return await StartPasswordChangeAsync(credential, temporaryUntil, platform, destination, cancellationToken);
+        }
+
         if (platform)
         {
             Guid? grantId = await platformGrants.FindCurrentAsync(credential.AccountId, cancellationToken);
@@ -151,6 +166,126 @@ internal sealed partial class StaffSignIn(
             ? await RefuseAsync("NoVerifiedPhone", credential.AccountId, cancellationToken)
             : await challenges.IssueAsync(OtpTarget.Registered(phone), Purpose, chosen.MembershipId, cancellationToken,
                 staffTenantId: destination?.TenantId);
+    }
+
+    /// <summary>
+    /// A temporary password proves only that an administrator gave it. The code goes to the phone of
+    /// the account, also when that phone has not been proved yet: receiving the code is the proof.
+    /// </summary>
+    private async Task<SignInStart> StartPasswordChangeAsync(
+        StaffCredential credential, DateTimeOffset temporaryUntil, bool platform, TenantRequestContext? destination,
+        CancellationToken cancellationToken)
+    {
+        if (platform || temporaryUntil <= clock.GetUtcNow())
+        {
+            return await RefuseAsync("TemporaryPasswordNotUsable", credential.AccountId, cancellationToken);
+        }
+
+        if ((await directory.FindActiveAsync(credential.AccountId, cancellationToken, destination?.OrganizationId)).Count == 0)
+        {
+            return await RefuseAsync("NoUsableMembership", credential.AccountId, cancellationToken);
+        }
+
+        PhoneCredential? phone = await CurrentPhoneAsync(credential.AccountId, cancellationToken);
+        if (phone is null)
+        {
+            return await RefuseAsync("NoVerifiedPhone", credential.AccountId, cancellationToken);
+        }
+
+        SignInStart start = await challenges.IssueAsync(
+            OtpTarget.Registered(phone), PasswordChangePurpose, credential.StaffCredentialId, cancellationToken);
+        return start.Outcome == SignInOutcome.CodeSent
+            ? start with { Outcome = SignInOutcome.PasswordChangeCodeSent } : start;
+    }
+
+    /// <summary>
+    /// Replaces a temporary password. No session is started: the person signs in with the new password,
+    /// and the rules of an ordinary sign-in apply.
+    /// </summary>
+    internal async Task<PasswordChange> ChangeTemporaryPasswordAsync(
+        PendingChallenge pending, string code, string newPassword, CancellationToken cancellationToken)
+    {
+        if (!codes.IsConfigured)
+        {
+            return PasswordChange.Rejected;
+        }
+
+        AuthenticationChallenge? challenge = await database.AuthenticationChallenges.AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.ChallengeId == pending.ChallengeId && x.PurposeCode == PasswordChangePurpose, cancellationToken);
+        if (challenge?.OtpVerifier is not byte[] expected
+            || challenge.AccountId is not Guid accountId
+            || !CryptographicOperations.FixedTimeEquals(challenge.ContextBinding, pending.Binding())
+            || !await challenges.ClaimAttemptAsync(challenge.ChallengeId, cancellationToken)
+            || !CryptographicOperations.FixedTimeEquals(expected, codes.Verifier(challenge.ChallengeId, code)))
+        {
+            return await RejectAsync("CodeRejected", challenge?.AccountId);
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Guid credentialId = pending.MembershipId;
+        StaffCredential? credential = await database.StaffCredentials.AsNoTracking().SingleOrDefaultAsync(
+            x => x.StaffCredentialId == credentialId && x.AccountId == accountId && x.RevokedAt == null
+                && x.CredentialState == Active && x.TemporaryPasswordExpiresAt > now,
+            cancellationToken);
+        PhoneCredential? phone = await CurrentPhoneAsync(accountId, cancellationToken);
+        if (credential?.PasswordVerifier is not string verifier
+            || phone is null || phone.PhoneCredentialId != challenge.PhoneCredentialId)
+        {
+            return await RejectAsync("NoLongerEligible", accountId);
+        }
+
+        if (passwords.Verify(verifier, newPassword) != PasswordVerificationResult.Failed)
+        {
+            return PasswordChange.SamePassword;
+        }
+
+        string replacement = passwords.Hash(newPassword);
+        await using (IDbContextTransaction transaction = await database.Database.BeginTransactionAsync(cancellationToken))
+        {
+            // Each statement repeats its condition, so a reset or suspension made meanwhile wins.
+            bool changed = await database.Accounts
+                    .Where(x => x.AccountId == accountId && x.AccountStatus == Active)
+                    .ExecuteUpdateAsync(
+                        set => set.SetProperty(x => x.SecurityGeneration, x => x.SecurityGeneration + 1),
+                        cancellationToken) == 1
+                && await database.StaffCredentials
+                    .Where(x => x.StaffCredentialId == credentialId && x.PasswordVerifier == verifier
+                        && x.RevokedAt == null && x.CredentialState == Active && x.TemporaryPasswordExpiresAt > now)
+                    .ExecuteUpdateAsync(
+                        set => set
+                            .SetProperty(x => x.PasswordVerifier, replacement)
+                            .SetProperty(x => x.TemporaryPasswordExpiresAt, (DateTimeOffset?)null)
+                            .SetProperty(x => x.ChangedAt, now),
+                        cancellationToken) == 1
+                && await challenges.ConsumeAsync(challenge.ChallengeId, cancellationToken)
+                && await database.PhoneCredentials
+                    .Where(x => x.PhoneCredentialId == phone.PhoneCredentialId && x.BindingState == "Current" && x.RevokedAt == null)
+                    .ExecuteUpdateAsync(
+                        set => set.SetProperty(x => x.VerifiedAt, x => x.VerifiedAt ?? now), cancellationToken) == 1;
+            if (changed)
+            {
+                await audit.AppendAsync(
+                    transaction.GetDbTransaction(),
+                    new AuditEffect("Staff.ReplaceTemporaryPassword", accountId, null, null, "Account", accountId)
+                    {
+                        AuditKind = "SecurityEvent",
+                        OutcomeCode = phone.VerifiedAt is null ? "PhoneVerified" : "Succeeded",
+                    },
+                    cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return PasswordChange.Changed;
+            }
+        }
+
+        return await RejectAsync("NoLongerEligible", accountId);
+
+        async Task<PasswordChange> RejectAsync(string reason, Guid? account)
+        {
+            await audit.RecordRefusalAsync(
+                new AuditRefusal("Staff.ReplaceTemporaryPassword", reason, account), cancellationToken);
+            return PasswordChange.Rejected;
+        }
     }
 
     private async Task<SignInStart> RefuseAsync(string reason, Guid? accountId, CancellationToken cancellationToken)
@@ -228,6 +363,13 @@ internal sealed partial class StaffSignIn(
         database.PhoneCredentials.AsNoTracking()
             .Where(x => x.AccountId == accountId && x.BindingState == "Current"
                 && x.VerifiedAt != null && x.RevokedAt == null)
+            .OrderByDescending(x => x.VerifiedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>The proved phone of the account or, only if it has none, the one it was created with.</summary>
+    private Task<PhoneCredential?> CurrentPhoneAsync(Guid accountId, CancellationToken cancellationToken) =>
+        database.PhoneCredentials.AsNoTracking()
+            .Where(x => x.AccountId == accountId && x.BindingState == "Current" && x.RevokedAt == null)
             .OrderByDescending(x => x.VerifiedAt)
             .FirstOrDefaultAsync(cancellationToken);
 

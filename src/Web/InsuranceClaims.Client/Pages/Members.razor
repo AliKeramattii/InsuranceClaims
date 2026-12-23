@@ -23,8 +23,14 @@ else if (members is not null)
     {
         <div class="toolbar">
             <button type="button" id="open-add-member" class="button" aria-expanded="@(adding ? "true" : "false")"
-                    @onclick="() => adding = true" disabled="@adding">@MemberText.Get("Add")</button>
+                    @onclick="() => adding = true" disabled="@(adding || creating)">@MemberText.Get("Add")</button>
+            <button type="button" id="open-create-account" class="button button-secondary" aria-expanded="@(creating ? "true" : "false")"
+                    @onclick="() => creating = true" disabled="@(adding || creating)">@MemberText.Get("CreateAccount")</button>
         </div>
+        @if (creating)
+        {
+            <NewAccountForm Insurer="Insurer" Route="@Route" RoleOptions="RoleOptions" Closed="() => creating = false" />
+        }
         @if (adding)
         {
             <form id="add-member" class="form form-wide" @onsubmit="AddAsync" @onsubmit:preventDefault>
@@ -105,6 +111,7 @@ else if (members is not null)
     private int requestedPage = 1;
     private bool loading;
     private bool adding;
+    private bool creating;
     private bool saving;
     private bool loginInvalid;
     private bool rolesInvalid;

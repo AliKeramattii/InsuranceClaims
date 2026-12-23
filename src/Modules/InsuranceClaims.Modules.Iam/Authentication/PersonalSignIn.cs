@@ -92,10 +92,11 @@ internal sealed class PersonalSignIn(
         byte[] key, string mobile, DateTimeOffset issuedAt, DbTransaction transaction, CancellationToken cancellationToken)
     {
         // The serializable transaction holds the matching key range until the session is committed.
-        // Historical-only and ambiguous numbers require the approved recovery process.
+        // Historical-only and ambiguous numbers require the approved recovery process. A number that an
+        // administrator typed for new staff claims nothing until its owner has proved it.
         var bindings = await database.PhoneCredentials.FromSql($"""
             SELECT * FROM dbo.Iam_PhoneCredential WITH (UPDLOCK, HOLDLOCK)
-            WHERE NormalizedPhoneKey = {key}
+            WHERE NormalizedPhoneKey = {key} AND VerifiedAt IS NOT NULL
             """).AsNoTracking()
             .Select(x => new { x.AccountId, x.BindingState, x.RevokedAt, x.VerifiedAt, x.ValidFrom })
             .ToListAsync(cancellationToken);

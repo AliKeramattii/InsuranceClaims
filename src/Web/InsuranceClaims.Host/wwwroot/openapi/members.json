@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Member API",
-    "version": "0.2.1",
-    "description": "The members of the brokerage of the authenticated session. No parameter, header or body field selects a tenant. Only a brokerage administrator holding the right of the operation may call it, with a session made with the one-time code: Member.Read for the two reads, Member.Manage and Role.Assign together to add, Role.Assign to change roles, Member.Manage to deactivate. Nobody changes their own membership, and a membership holding the administrator role cannot be changed here. Changing requests also need the antiforgery token (auth.json). A single member carries a strong ETag, which a change must send back in If-Match. An addition needs an Idempotency-Key. Every change is committed together with its audit records and takes effect on the next request of the member."
+    "version": "0.3.0",
+    "description": "The members of the brokerage of the authenticated session. No parameter, header or body field selects a tenant. Only a brokerage administrator holding the right of the operation may call it, with a session made with the one-time code: Member.Read for the two reads, Member.Manage and Role.Assign together to add, Role.Assign to change roles, Member.Manage to deactivate or to reset a password, Member.Manage and Role.Assign together to create an account. Nobody changes their own membership, and a membership holding the administrator role cannot be changed here. Changing requests also need the antiforgery token (auth.json). A single member carries a strong ETag, which a change must send back in If-Match. An addition needs an Idempotency-Key. Every change is committed together with its audit records and takes effect on the next request of the member."
   },
   "paths": {
     "/api/insurer/members": {
@@ -56,6 +56,138 @@
           "409": { "description": "membership_exists, idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "415": { "$ref": "#/components/responses/UnsupportedMedia" },
           "422": { "description": "account_not_eligible", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/insurer/members/accounts": {
+      "post": {
+        "operationId": "CreateInsurerMemberAccount",
+        "summary": "Create a staff account that is a member of the insurer at once. Needs Member.Manage and Role.Assign.",
+        "description": "The answer holds a random temporary password, valid for 24 hours, exactly once. It never starts a session: the person signs in with it, receives a code on their own mobile, and chooses a password with ReplaceTemporaryPassword. The mobile counts as verified only then. Until an SMS and a CAPTCHA provider are connected nobody can do this, and without an SMS provider the request is refused with 503. For a login that already has an account use the addition of an existing account.",
+        "x-permission": "Member.Manage+Role.Assign",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["loginIdentifier", "mobile", "roles"],
+          "properties": {
+            "loginIdentifier": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "mobile": { "type": "string", "minLength": 1, "maxLength": 64, "writeOnly": true, "description": "The person's own number, not the administrator's." },
+            "roles": { "type": "array", "minItems": 1, "items": { "enum": ["InsuranceClaimsOperator"] } }
+          }
+        } } } },
+        "responses": {
+          "201": {
+            "description": "The member and the temporary password. A repetition with the same key returns the member with a null password.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotency-Replayed": { "schema": { "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberCredential" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "code account_not_available (the login is in use, or the mobile is the caller's own), idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "503": { "description": "code authentication_unavailable: no SMS provider or key is configured, so nobody could sign in to the account", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/insurer/members/{membershipId}/password-reset": {
+      "post": {
+        "operationId": "ResetInsurerMemberPassword",
+        "summary": "Replace a member's password by a temporary one and end all their sessions. Needs Member.Manage.",
+        "description": "Needs a fresh code for Member.ResetPassword (auth.json). The mobile of the account does not change, so the temporary password is of no use without it. Refused for the caller, for an administrator, and for an account that also belongs to another organization or holds a platform role.",
+        "x-permission": "Member.Manage",
+        "parameters": [
+          { "$ref": "#/components/parameters/MembershipId" }, { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member and the temporary password, which is not shown again.",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberCredential" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "As for every operation, or code own_membership_change_refused or fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/MemberNotFound" },
+          "409": { "description": "code administrator_change_not_supported, membership_not_active or password_reset_not_available", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/Failure" },
+          "428": { "$ref": "#/components/responses/Failure" },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/members/accounts": {
+      "post": {
+        "operationId": "CreateMemberAccount",
+        "summary": "Create a staff account that is a member of the brokerage at once. Needs Member.Manage and Role.Assign.",
+        "description": "The answer holds a random temporary password, valid for 24 hours, exactly once. It never starts a session: the person signs in with it, receives a code on their own mobile, and chooses a password with ReplaceTemporaryPassword. The mobile counts as verified only then. Until an SMS and a CAPTCHA provider are connected nobody can do this, and without an SMS provider the request is refused with 503. For a login that already has an account use the addition of an existing account.",
+        "x-permission": "Member.Manage+Role.Assign",
+        "parameters": [
+          { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,128}$" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["loginIdentifier", "mobile", "roles"],
+          "properties": {
+            "loginIdentifier": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "mobile": { "type": "string", "minLength": 1, "maxLength": 64, "writeOnly": true, "description": "The person's own number, not the administrator's." },
+            "roles": { "type": "array", "minItems": 1, "items": { "enum": ["Broker", "Operator", "Assessor"] } }
+          }
+        } } } },
+        "responses": {
+          "201": {
+            "description": "The member and the temporary password. A repetition with the same key returns the member with a null password.",
+            "headers": {
+              "ETag": { "$ref": "#/components/headers/ETag" },
+              "Location": { "schema": { "type": "string" } },
+              "Idempotency-Replayed": { "schema": { "const": "true" } }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberCredential" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": { "description": "code account_not_available (the login is in use, or the mobile is the caller's own), idempotency_conflict or operation_in_progress", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "415": { "$ref": "#/components/responses/UnsupportedMedia" },
+          "503": { "description": "code authentication_unavailable: no SMS provider or key is configured, so nobody could sign in to the account", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/members/{membershipId}/password-reset": {
+      "post": {
+        "operationId": "ResetMemberPassword",
+        "summary": "Replace a member's password by a temporary one and end all their sessions. Needs Member.Manage.",
+        "description": "Needs a fresh code for Member.ResetPassword (auth.json). The mobile of the account does not change, so the temporary password is of no use without it. Refused for the caller, for an administrator, and for an account that also belongs to another organization or holds a platform role.",
+        "x-permission": "Member.Manage",
+        "parameters": [
+          { "$ref": "#/components/parameters/MembershipId" }, { "$ref": "#/components/parameters/CsrfToken" },
+          { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-Fresh-MFA-Code", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[0-9]{6}$" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member and the temporary password, which is not shown again.",
+            "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MemberCredential" } } }
+          },
+          "400": { "$ref": "#/components/responses/Failure" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "description": "As for every operation, or code own_membership_change_refused or fresh_mfa_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "404": { "$ref": "#/components/responses/MemberNotFound" },
+          "409": { "description": "code administrator_change_not_supported, membership_not_active or password_reset_not_available", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "412": { "$ref": "#/components/responses/Failure" },
+          "428": { "$ref": "#/components/responses/Failure" },
           "default": { "$ref": "#/components/responses/Failure" }
         }
       }
@@ -451,7 +583,7 @@
     "/api/members/{membershipId}/deactivate": {
       "post": {
         "operationId": "DeactivateMember",
-        "summary": "End the membership and revoke its roles. There is no reactivation. Needs Member.Manage.",
+        "summary": "End the membership, its roles and its sessions. There is no reactivation. Needs Member.Manage.",
         "parameters": [
           {
             "$ref": "#/components/parameters/MembershipId"
@@ -735,12 +867,22 @@
           "actions": {
             "type": "object",
             "description": "Returned by GetMember. The server checks authorization again for every change.",
-            "required": ["canChangeRoles", "canDeactivate"],
+            "required": ["canChangeRoles", "canDeactivate", "canResetPassword"],
             "properties": {
               "canChangeRoles": { "type": "boolean" },
-              "canDeactivate": { "type": "boolean" }
+              "canDeactivate": { "type": "boolean" },
+              "canResetPassword": { "type": "boolean" }
             }
           }
+        }
+      },
+      "MemberCredential": {
+        "type": "object",
+        "required": ["member", "temporaryPassword", "expiresAt"],
+        "properties": {
+          "member": { "$ref": "#/components/schemas/MemberDetail" },
+          "temporaryPassword": { "type": ["string", "null"], "readOnly": true },
+          "expiresAt": { "type": ["string", "null"], "format": "date-time" }
         }
       },
       "MemberList": {

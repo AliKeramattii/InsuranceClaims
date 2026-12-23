@@ -448,6 +448,9 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateTimeOffset?>("TemporaryPasswordExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.HasKey("StaffCredentialId");
 
                     b.HasIndex("AccountId");
@@ -471,6 +474,8 @@ namespace InsuranceClaims.Modules.Iam.Persistence.Migrations
                             t.HasCheckConstraint("CK_Iam_StaffCredential_RevokedAt_Utc", "DATEPART(tzoffset, [RevokedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Iam_StaffCredential_State", "[CredentialState] IN ('Active','Suspended','Revoked')");
+
+                            t.HasCheckConstraint("CK_Iam_StaffCredential_TemporaryPasswordExpiresAt_Utc", "DATEPART(tzoffset, [TemporaryPasswordExpiresAt]) = 0");
                         });
                 });
 

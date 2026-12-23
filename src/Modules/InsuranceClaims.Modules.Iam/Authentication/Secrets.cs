@@ -15,6 +15,9 @@ internal sealed class Passwords
 {
     private const int Iterations = 210_000;
 
+    // Without the characters that are easily confused when read aloud or copied by hand.
+    private const string TemporaryAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+
     private readonly PasswordHasher<StaffCredential> hasher =
         new(Options.Create(new PasswordHasherOptions { IterationCount = Iterations }));
 
@@ -24,6 +27,10 @@ internal sealed class Passwords
     {
         decoy = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
     }
+
+    /// <summary>Twenty random characters, about 116 bits, in groups of five.</summary>
+    internal static string NewTemporary() => string.Join('-', Enumerable.Range(0, 4)
+        .Select(_ => RandomNumberGenerator.GetString(TemporaryAlphabet, 5)));
 
     internal string Hash(string password) => hasher.HashPassword(null!, password);
 

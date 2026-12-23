@@ -286,6 +286,47 @@ public sealed class SignInPageTests : ClientTestContext
         Assert.Equal(string.Empty, page.Find("#password").GetAttribute("value") ?? string.Empty);
     }
 
+    [Fact]
+    public void ATemporaryPassword_IsReplacedWithTheCode_AndThenTheFormAsksForTheNewOne()
+    {
+        const string passwordPath = "/api/auth/staff/password";
+        Server.Answer(SignInPath, HttpStatusCode.Accepted, """{"expiresAt":"2030-01-01T00:00:00Z","passwordChangeRequired":true}""");
+        Server.Answer(passwordPath, HttpStatusCode.BadRequest, ScriptedServer.Problem(400, "password_unchanged"));
+        Server.Answer(passwordPath, HttpStatusCode.NoContent);
+        IRenderedComponent<Routes> page = Open("/sign-in");
+        Submit(page);
+
+        page.WaitForElement("#new-password");
+        Assert.Equal(UiText.NewPasswordTitle, page.Find("h1").TextContent);
+        Assert.Equal("new-password", page.Find("#new-password").GetAttribute("autocomplete"));
+        page.Find("#code").Input("123456");
+        Choose("Elevenchars", "Elevenchars");
+        Assert.Contains(UiText.NewPasswordLength, page.Find("[role=alert]").TextContent);
+        Choose("Synthetic-chosen-1", "Synthetic-chosen-2");
+        Assert.Contains(UiText.NewPasswordMismatch, page.Find("[role=alert]").TextContent);
+        Assert.Equal("true", page.Find("#new-password").GetAttribute("aria-invalid"));
+        Assert.DoesNotContain(Server.Posts, x => x.Path == passwordPath);
+
+        Choose("Synthetic-temporary", "Synthetic-temporary");
+        page.WaitForAssertion(() =>
+            Assert.Contains(UiText.ForProblem("password_unchanged"), page.Find("[role=alert]").TextContent));
+        Choose("Synthetic-chosen-1", "Synthetic-chosen-1");
+
+        page.WaitForElement("#credentials-form");
+        Assert.Contains(UiText.NewPasswordSaved, page.Markup);
+        Assert.Equal(string.Empty, page.Find("#password").GetAttribute("value") ?? string.Empty);
+        Assert.DoesNotContain("Synthetic-chosen-1", page.Markup);
+        Assert.DoesNotContain(Server.Posts, x => x.Path == OtpPath);
+        Assert.Equal("""{"code":"123456","newPassword":"Synthetic-chosen-1"}""", Server.Posts.Last().Body);
+
+        void Choose(string first, string second)
+        {
+            page.Find("#new-password").Input(first);
+            page.Find("#new-password-again").Input(second);
+            page.Find("#code-form").Submit();
+        }
+    }
+
     private IRenderedComponent<Routes> Open(string address)
     {
         Navigation.NavigateTo(address);

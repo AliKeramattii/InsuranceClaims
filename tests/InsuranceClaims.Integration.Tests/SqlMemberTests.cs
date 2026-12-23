@@ -357,7 +357,8 @@ public sealed class SqlMemberTests(SqlSchemaFixture schema)
         JsonElement body = await ReadBodyAsync(done);
         Assert.Equal("Inactive", body.GetProperty("state").GetString());
         Assert.Empty(Roles(body));
-        await AssertProblemAsync(after, HttpStatusCode.Forbidden, "tenant_context_unavailable");
+        // The session ends with the membership, not only the access.
+        await AssertProblemAsync(after, HttpStatusCode.Unauthorized, "authentication_required");
         await using (OrgDbContext org = OrgDbContext.Create(s.ConnectionString))
         {
             Assert.All(

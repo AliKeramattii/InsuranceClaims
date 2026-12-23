@@ -128,6 +128,63 @@ public sealed class MemberPagesTests : ClientTestContext
         Assert.Equal("\"v1\"", change.IfMatch);
     }
 
+    [Fact]
+    public void ANewAccount_ShowsItsTemporaryPasswordOnce_AndReusesTheKeyForAnUncertainRetry()
+    {
+        const string accounts = $"{Members}/accounts";
+        Server.Answer(Members, HttpStatusCode.OK, Page(1, 0, canAdd: true));
+        Server.Answer(accounts, HttpStatusCode.ServiceUnavailable, ScriptedServer.Problem(503, "unexpected_failure"));
+        Server.Answer(accounts, HttpStatusCode.Created, Credential("Synt-hetic"), eTag: "\"v1\"");
+        IRenderedComponent<Routes> page = Open("/members");
+        page.WaitForElement("#open-create-account").Click();
+        page.Find("#create-account").Submit();
+
+        page.WaitForElement("#account-login-error");
+        page.WaitForElement("#account-mobile-error");
+        page.WaitForElement("#account-roles-error");
+        Assert.Empty(Server.Posts);
+        Assert.Empty(page.FindAll("input[value=BrokerageAdmin]"));
+
+        page.Find("#account-login").Input("synthetic-staff");
+        page.Find("#account-mobile").Input("۰۹۰۰۱۲۳۴۵۶۷");
+        page.Find("input[value=Operator]").Change(true);
+        page.Find("#create-account").Submit();
+        page.WaitForElement("#create-account [role=alert]");
+        page.Find("#create-account").Submit();
+
+        Assert.Equal("Synt-hetic", page.WaitForElement("#temporary-password-value").TextContent);
+        Assert.Equal($"members/{Id}", page.Find("#open-created-member").GetAttribute("href"));
+        Sent[] attempts = [.. Server.Posts];
+        Assert.Equal(2, attempts.Length);
+        Assert.Equal(attempts[0].IdempotencyKey, attempts[1].IdempotencyKey);
+        Assert.All(attempts, x => Assert.Equal(
+            """{"loginIdentifier":"synthetic-staff","mobile":"09001234567","roles":["Operator"]}""", x.Body));
+    }
+
+    [Fact]
+    public void AReset_NeedsAFreshCode_AndShowsTheTemporaryPasswordOnce()
+    {
+        Server.Answer(Detail, HttpStatusCode.OK, Member(actions: true), eTag: "\"v1\"");
+        Server.Answer("/api/auth/fresh-action", HttpStatusCode.Accepted, """{"expiresAt":"2030-01-01T00:00:00Z"}""");
+        Server.Answer($"{Detail}/password-reset", HttpStatusCode.OK, Credential("Synt-reset"), eTag: "\"v1\"");
+        IRenderedComponent<Routes> page = Open($"/members/{Id}");
+
+        page.WaitForElement("#reset-member-password").Click();
+        Assert.Empty(Server.Posts);
+        page.Find("#reset-explanation");
+        page.Find("input[maxlength='4096']").Input("synthetic-captcha");
+        page.FindAll("button").Single(x => x.TextContent.Contains("دریافت کد اقدام")).Click();
+        page.WaitForElement("input[autocomplete=one-time-code]").Input("123456");
+        page.FindAll("button").Single(x => x.TextContent.Contains("تأیید اقدام")).Click();
+
+        Assert.Equal("Synt-reset", page.WaitForElement("#temporary-password-value").TextContent);
+        Assert.Empty(page.FindAll("#reset-member-password"));
+        Sent started = Server.Posts.First();
+        Assert.Contains("\"operation\":\"Member.ResetPassword\"", started.Body);
+        Assert.Contains(Id, started.Body);
+        Assert.Equal("\"v1\"", Server.Posts.Last().IfMatch);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -137,7 +194,7 @@ public sealed class MemberPagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open($"/members/{Id}");
 
         page.WaitForElement(hasVersion ? "#member-state" : "#reload-member");
-        Assert.Empty(page.FindAll("#change-member-roles, #deactivate-member"));
+        Assert.Empty(page.FindAll("#change-member-roles, #deactivate-member, #reset-member-password"));
     }
 
     [Fact]
@@ -167,6 +224,9 @@ public sealed class MemberPagesTests : ClientTestContext
             loginIdentifier = "synthetic-staff",
             state,
             roles = role is null ? [] : new[] { role },
-            actions = new { canChangeRoles = actions, canDeactivate = actions },
+            actions = new { canChangeRoles = actions, canDeactivate = actions, canResetPassword = actions },
         });
+
+    private static string Credential(string password) =>
+        $$"""{"member":{{Member()}},"temporaryPassword":"{{password}}","expiresAt":"2030-01-01T00:00:00Z"}""";
 }
