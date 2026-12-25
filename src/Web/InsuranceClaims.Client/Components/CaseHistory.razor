@@ -1,11 +1,11 @@
-﻿@using System.Net
+@using System.Net
 @implements IDisposable
 @inject CaseApi Api
 @inject TimeZoneService Zone
 @inject SessionAuthenticationStateProvider Session
 
 <section class="documents" aria-labelledby="case-history-title">
-    <h2 id="case-history-title">تاریخچهٔ پرونده</h2>
+    <SectionHead Id="case-history-title" Icon="IconName.Clock" Text="تاریخچهٔ پرونده" Lead="تازه‌ترین رویداد بالاست." />
     @if (loading)
     {
         <LoadingSkeleton InApplication="true" />
@@ -19,7 +19,7 @@
     {
         @if (page.Items.Count == 0)
         {
-            <p class="field-hint">رویدادی برای نمایش وجود ندارد.</p>
+            <EmptyNote Text="رویدادی برای نمایش وجود ندارد." />
         }
         else
         {
@@ -28,8 +28,8 @@
                 {
                     <li @key="entry.ChangeId">
                         <strong><bdi>@EventLabel(entry.ChangeKind)</bdi></strong>
-                        <span>@PersianDate.Of(entry.OccurredAt, Zone.Offset)</span>
-                        <span>@CaseLabels.State(entry.AfterState)</span>
+                        <StatusBadge Look="@StatusCatalog.Case(entry.AfterState)" />
+                        <time class="event-time" datetime="@entry.OccurredAt.ToString("O")">@PersianDate.Of(entry.OccurredAt, Zone.Offset)</time>
                     </li>
                 }
             </ol>

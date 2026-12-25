@@ -7,12 +7,14 @@
 @inject TimeZoneService Zone
 
 <HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
-<Title Text="@(sender ? "ثبت و تحویل حادثه" : "بررسی تحویل حادثه")" />
-<div class="portal">
-    <ProblemAlert Error="error" />
-    @if (sender && destinations.Length > 0)
-    {
-        <label class="field">کارگزاری دارای رابطهٔ فعال
+<PageHeader Text="@(sender ? "ثبت و تحویل حادثه" : "بررسی تحویل حادثه")"
+            Lead="@(sender ? "حادثه را برای کارگزاری طرف قرارداد بفرستید و نتیجه را همین‌جا دنبال کنید." : "حادثه‌هایی که بیمه‌گرها فرستاده‌اند. با پذیرش، پرونده ثبت می‌شود.")" />
+<ProblemAlert Error="error" />
+@if (sender && destinations.Length > 0)
+{
+    <section class="documents" aria-labelledby="intake-new">
+        <SectionHead Id="intake-new" Icon="IconName.Send" Text="تحویل تازه" />
+        <label class="field field-short">کارگزاری دارای رابطهٔ فعال
             <select class="input" @bind="target" disabled="@busy">
                 <option value="">انتخاب کارگزاری</option>
                 @foreach (var destination in destinations)
@@ -21,14 +23,18 @@
                 }
             </select>
         </label>
-        @if (destinations.SingleOrDefault(x => x.RelationshipId == target) is { } selected)
-        {
+    </section>
+    @if (destinations.SingleOrDefault(x => x.RelationshipId == target) is { } selected)
+    {
+        <div class="portal">
             <AccidentPreparation @key="selected" Destination="selected" Path="@Path" Submitted="LoadAsync" />
-        }
+        </div>
     }
-    else if (sender && !busy && error == null) { <p>مقصد فعالی در دسترس نیست.</p> }
-    <h2>سوابق تحویل</h2>
-    <div class="toolbar">
+}
+else if (sender && !busy && error == null) { <EmptyNote Icon="IconName.Building" Text="مقصد فعالی در دسترس نیست." /> }
+<section class="documents" aria-labelledby="intake-list">
+    <SectionHead Id="intake-list" Icon="IconName.Clipboard" Text="سوابق تحویل" />
+    <div class="filter-bar">
         <label class="field">وضعیت تحویل
             <select class="input" @bind="filter" disabled="@busy">
                 <option value="">همه</option>
@@ -39,54 +45,61 @@
             </select>
         </label>
         <label class="field">شناسهٔ تحویل<input class="input" maxlength="36" dir="ltr" @bind="search" disabled="@busy" /></label>
-        <button class="button button-secondary" disabled="@busy" @onclick="ApplyAsync">جست‌وجو در صف</button>
+        <button class="button button-secondary" type="button" disabled="@busy" @onclick="ApplyAsync"><Icon Name="IconName.Search" />جست‌وجو در صف</button>
     </div>
-    @if (invalid) { <p role="alert">شناسهٔ معتبر وارد کنید.</p> }
+    @if (invalid) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />شناسهٔ معتبر وارد کنید.</p> }
     @if (busy) { <LoadingSkeleton InApplication="true" /> }
-    @if (rows.Length == 0 && !busy && error == null) { <p>تحویلی برای نمایش وجود ندارد.</p> }
+    @if (rows.Length == 0 && !busy && error == null) { <EmptyNote Text="تحویلی برای نمایش وجود ندارد." /> }
     @foreach (var row in rows)
     {
-        <article class="portal-card" @key="row.IntakeId">
-            <h3>@Status(row.State)، @PersianDate.Of(row.SubmittedAt, Zone.Offset)</h3>
-            <p>شناسهٔ تحویل <RecordId Value="row.IntakeId" Copy="true" /></p>
-            <p>مسئول پیگیری @(row.State == "Accepted" ? "کارگزاری" : "بیمه‌گر فرستنده")</p>
-            @if (sender)
-            {
-                <p>@destinations.FirstOrDefault(x => x.RelationshipId == row.RelationshipId)?.BrokerageName</p>
-                @foreach (var decision in row.Decisions ?? [])
+        <article class="group portal-card" @key="row.IntakeId">
+            <SectionHead Level="3" Text="@(sender ? destinations.FirstOrDefault(x => x.RelationshipId == row.RelationshipId)?.BrokerageName ?? "کارگزاری مقصد" : row.InsurerName ?? "بیمه‌گر فرستنده")"
+                         Lead="@($"فرستاده‌شده در {PersianDate.Of(row.SubmittedAt, Zone.Offset)}")">
+                <StatusBadge Look="@Look(row.State)" />
+            </SectionHead>
+            <dl class="facts">
+                <Fact Label="شناسهٔ تحویل"><RecordId Value="row.IntakeId" Copy="true" /></Fact>
+                <Fact Label="مسئول پیگیری">@(row.State == "Accepted" ? "کارگزاری" : "بیمه‌گر فرستنده")</Fact>
+                @if (!sender)
                 {
-                    <p>@Status(decision.Outcome)، @PersianDate.Of(decision.RecordedAt, Zone.Offset)</p>
+                    <Fact Label="حادثه">@CaseLabels.Accident(row.AccidentKind)، @CaseLabels.Loss(row.LossKind)</Fact>
+                    @if (row.AccidentOccurredAt is { } time) { <Fact Label="زمان حادثه">@PersianDate.Of(time, Zone.Offset)</Fact> }
                 }
-                @if (row.State == "Rejected")
+                else if (row.Decisions is not { Length: > 0 } && row.DecidedAt is { } decisionTime)
                 {
-                    <p>تحویل رد شده است. پیش از اقدام جدید، مقصد و دلیل رد را از مسیر مجاز بررسی کنید. این تحویل قابل ویرایش نیست.</p>
+                    <Fact Label="آخرین تصمیم">@PersianDate.Of(decisionTime, Zone.Offset)</Fact>
                 }
-                @if (row.Decisions is not { Length: > 0 } && row.DecidedAt is { } decisionTime) { <p>آخرین تصمیم: @PersianDate.Of(decisionTime, Zone.Offset)</p> }
-            }
-            else
-            {
-                <p>بیمه‌گر فرستنده: @row.InsurerName</p>
-                <p>@CaseLabels.Accident(row.AccidentKind)، @CaseLabels.Loss(row.LossKind)
-                    @if (row.AccidentOccurredAt is { } time) { @PersianDate.Of(time, Zone.Offset) }
-                </p>
-                @foreach (var decision in row.Decisions ?? [])
+                @if (row.RegisteredCaseId is Guid registered)
                 {
-                    <p>@Status(decision.Outcome)، @PersianDate.Of(decision.RecordedAt, Zone.Offset)، @decision.Reason</p>
+                    <Fact Label="رسید پذیرش: شناسهٔ پرونده" Wide="true"><bdi dir="ltr">@registered</bdi></Fact>
                 }
-            }
-            @if (row.RegisteredCaseId is Guid id)
+            </dl>
+            @if (row.Decisions is { Length: > 0 } decisions)
             {
-                <p>رسید پذیرش: شناسهٔ پرونده <bdi dir="ltr">@id</bdi></p>
+                <ol class="timeline" aria-label="تصمیم‌های این تحویل">
+                    @foreach (var decision in decisions)
+                    {
+                        <li>
+                            <strong>@Status(decision.Outcome)</strong>
+                            <span class="event-time">@PersianDate.Of(decision.RecordedAt, Zone.Offset)</span>
+                            @if (!sender) { <p>@decision.Reason</p> }
+                        </li>
+                    }
+                </ol>
             }
-            else if (!sender && row.Version != null && row.State is "Pending" or "DestinationReview")
+            @if (sender && row.State == "Rejected")
+            {
+                <EmptyNote Icon="IconName.Alert" Text="تحویل رد شده است. پیش از اقدام جدید، مقصد و دلیل رد را از مسیر مجاز بررسی کنید. این تحویل قابل ویرایش نیست." />
+            }
+            @if (row.RegisteredCaseId is null && !sender && row.Version != null && row.State is "Pending" or "DestinationReview")
             {
                 @if (current != row.IntakeId)
                 {
-                    <button class="button" disabled="@busy" @onclick="() => Begin(row)">بررسی و تصمیم</button>
+                    <button class="button" type="button" disabled="@busy" @onclick="() => Begin(row)">بررسی و تصمیم</button>
                 }
                 else
                 {
-                    <form class="form" @onsubmit="() => DecideAsync(row)" @onsubmit:preventDefault>
+                    <form class="form form-wide confirm-panel" @onsubmit="() => DecideAsync(row)" @onsubmit:preventDefault>
                         <label class="field">نتیجه
                             <select class="input" required @bind="outcome" disabled="@busy">
                                 <option value="">انتخاب نتیجه</option>
@@ -104,7 +117,7 @@
     }
     <Pagination Page="page" HasNext="hasNext" Busy="busy" Label="صفحه‌های تحویل"
         Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="PageAsync" />
-</div>
+</section>
 
 @code {
     private readonly CancellationTokenSource lifetime = new();
@@ -120,6 +133,9 @@
         "Accepted" => "پذیرفته شد", "Rejected" => "رد شد", "DestinationReview" => "بررسی مقصد",
         "Pending" => "در انتظار پذیرش", _ => "نامشخص",
     };
+
+    /// <summary>A delivery that nobody has decided on waits; it is not one of the states of a case.</summary>
+    private static StatusLook Look(string code) => code == "Pending" ? new(Status(code), "warning", IconName.Clock) : StatusCatalog.Look(Status(code), code);
 
     protected override Task OnParametersSetAsync()
     {

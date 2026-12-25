@@ -1,7 +1,8 @@
-<details class="documents">
+<details class="disclosure">
     <summary>بررسی دسترسی مستقیم به پنل شخصی</summary>
     <p>این اقدام مخصوص کارگزار یا اپراتور دارای اختیار است. شمارهٔ همراه برای تأیید کافی نیست. برای نمایندهٔ قانونی از این فرم استفاده نکنید.</p>
     <p>سمت و شناسهٔ طرف را با تصمیم ثبت‌شده تطبیق دهید. تغییر اطلاعات طرف می‌تواند دسترسی او را لغو کند.</p>
+    <div class="field-grid">
     <label class="field">طرف ثبت‌شده
         <select class="input" id="grant-party" @bind="partyId" @bind:after="ClearReference" disabled="@Busy">
             <option value="">انتخاب کنید</option>
@@ -18,6 +19,7 @@
             <option value="Revoke">لغو دسترسی مستقیم</option>
         </select>
     </label>
+    </div>
     @if (operation.Length > 0 && partyId is Guid id && Parties.Any(x => Direct(x) && x.PartyId == id))
     {
         bool revoke = operation == "Revoke";
@@ -36,9 +38,10 @@
     }
 </details>
 
-<details class="documents">
+<details class="disclosure">
     <summary>بررسی نمایندگی برای پیگیری وضعیت</summary>
     <p>شناسه‌های درخواست و تصمیم را با سند مرجع حقوقی تطبیق دهید. اختیار مشاهدهٔ مدرک یا عملیات مالی ایجاد نمی‌شود.</p>
+    <div class="field-grid">
     <label class="field">طرف مورد نمایندگی
         <select class="input" @bind="principal" disabled="@Busy">
             <option value="">انتخاب کنید</option>
@@ -47,7 +50,8 @@
     </label>
     <label class="field">شناسهٔ درخواست نمایندگی<input class="input" dir="ltr" @bind="application" disabled="@Busy" /></label>
     <label class="field">شناسهٔ تصمیم مستند<input class="input" dir="ltr" @bind="decision" disabled="@Busy" /></label>
-    <label><input type="checkbox" @bind="withdraw" disabled="@Busy" /> لغو اختیار پیگیری</label>
+    </div>
+    <label class="check field-short"><input type="checkbox" @bind="withdraw" disabled="@Busy" /><span>لغو اختیار پیگیری</span></label>
     @if (principal is Guid person && Parties.Any(x => Direct(x) && x.PartyId == person)
         && Guid.TryParse(application, out var request) && request != Guid.Empty
         && Guid.TryParse(decision, out var record) && record != Guid.Empty)

@@ -1,4 +1,4 @@
-﻿@using System.Net
+@using System.Net
 @using InsuranceClaims.Client.Review
 @implements IDisposable
 @inject CaseApi Api
@@ -6,12 +6,9 @@
 @inject SessionAuthenticationStateProvider Session
 @inject NavigationManager Navigation
 
-<PageHeader Text="@Heading" Lead="@(IsReview ? null : UiText.CasesLead)">
-    @if (IsReview)
-    {
-        <a href="cases" class="button button-secondary"><Icon Name="IconName.Previous" />@UiText.BackToCases</a>
-    }
-    else if (loaded)
+<PageHeader Text="@Heading" Lead="@(IsReview ? "پرونده‌های ثبت‌شده‌ای که پیش از ارزیابی باید بررسی و تأیید شوند." : UiText.CasesLead)"
+            BackHref="@(IsReview ? "cases" : null)" BackText="@UiText.NavCases">
+    @if (!IsReview && loaded)
     {
         <AuthorizeView Context="access">
             @if (access.User.IsInRole(ReviewText.Operator) || access.User.IsInRole(ReviewText.Broker)
@@ -139,9 +136,9 @@ else if (result?.Value is { } page)
                             <td role="cell" data-label="نوع حادثه"><bdi>@CaseLabels.Accident(item.AccidentKind)</bdi></td>
                             <td role="cell" data-label="نوع خسارت">@CaseLabels.Loss(item.LossKind)</td>
                             <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Case(item.State)" /></td>
-                            <td role="cell" data-label="آمادگی ارزیابی">@ReviewText.Readiness(item.ReviewReadiness)</td>
-                            <td role="cell" class="row-actions"><a class="button button-secondary" aria-label="@($"مشاهدهٔ پروندهٔ {item.CaseId.ToString("N")[^6..]}")"
-                                href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")"><Icon Name="IconName.Eye" />مشاهده</a></td>
+                            <td role="cell" data-label="آمادگی ارزیابی"><span class="@(item.ReviewReadiness == ReviewText.Ready ? "answer answer-yes" : "answer")"><Icon Name="@(item.ReviewReadiness == ReviewText.Ready ? IconName.Check : IconName.Clock)" />@ReviewText.Readiness(item.ReviewReadiness)</span></td>
+                            <td role="cell" class="row-actions"><a class="button button-quiet" aria-label="@($"مشاهدهٔ پروندهٔ {item.CaseId.ToString("N")[^6..]}")"
+                                href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")">مشاهده<Icon Name="IconName.Next" /></a></td>
                         </tr>
                     }
                 </tbody>

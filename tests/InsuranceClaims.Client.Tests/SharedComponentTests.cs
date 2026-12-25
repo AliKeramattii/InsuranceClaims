@@ -105,4 +105,23 @@ public sealed class SharedComponentTests : ClientTestContext
         Assert.NotNull(page.Find("#personal-mobile"));
         Assert.Single(Server.Posts);
     }
+
+    /// <summary>The path in the head of a case says only what the case itself says.</summary>
+    [Theory]
+    [InlineData("Open", "NotConfirmed", 1, "بررسی اولیه")]
+    [InlineData("Open", "Ready", 2, "ارزیابی و خسارت")]
+    [InlineData("Closed", "Ready", 4, null)]
+    [InlineData("Draft", "NotConfirmed", null, null)]
+    [InlineData("Cancelled", "Ready", null, null)]
+    [InlineData("Duplicate", "NotConfirmed", null, null)]
+    public void TheHeadOfACase_ShowsHowFarItIs(string state, string readiness, int? done, string? present)
+    {
+        CaseItem item = new(Guid.NewGuid(), state, DateTimeOffset.UnixEpoch, "TwoVehicle", "Financial", null, null, ReviewReadiness: readiness);
+
+        IRenderedComponent<CaseHead> head = Render<CaseHead>(x => x.Add(p => p.Item, item));
+
+        Assert.Equal(done is null ? 0 : 4, head.FindAll(".case-path .step").Count);
+        Assert.Equal(done ?? 0, head.FindAll(".case-path .step-done").Count);
+        Assert.Equal(present, head.FindAll(".case-path [aria-current=step] .step-name").SingleOrDefault()?.TextContent);
+    }
 }

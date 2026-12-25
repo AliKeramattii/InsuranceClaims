@@ -1,0 +1,50 @@
+@using InsuranceClaims.Client.Review
+@inject TimeZoneService Zone
+
+@* Which case this is, whatever section is open: its identifier, state and facts, and how far along its road it is. *@
+<section class="documents case-banner" aria-label="مشخصات پرونده">
+    <div class="case-banner-head">
+        <span class="tile-icon" aria-hidden="true"><Icon Name="IconName.Folder" /></span>
+        <div class="case-banner-id">
+            <span class="field-hint">شناسهٔ پرونده</span>
+            <RecordId Value="Item.CaseId" Copy="true" />
+        </div>
+        <StatusBadge Look="@StatusCatalog.Case(Item.State)" />
+        @if (Item.DuplicateOfCaseId is { } original)
+        {
+            <a class="button button-quiet" href="cases/@original">مشاهدهٔ پروندهٔ اصلی<Icon Name="IconName.Next" /></a>
+        }
+    </div>
+    <dl class="facts">
+        <Fact Label="@UiText.FieldAccidentKind"><bdi>@CaseLabels.Accident(Item.AccidentKind)</bdi></Fact>
+        <Fact Label="@UiText.ColumnLoss">@CaseLabels.Loss(Item.LossKind)</Fact>
+        <Fact Label="@UiText.FieldOccurredAt">@(Item.AccidentOccurredAt is { } when ? PersianDate.Of(when, Zone.Offset) : UiText.ValueUnset)</Fact>
+        <Fact Label="آمادگی ارزیابی">@ReviewText.Readiness(Item.ReviewReadiness)</Fact>
+    </dl>
+    @if (Stage is { } stage)
+    {
+        <ol class="steps case-path" aria-label="@UiText.RouteLabel">
+            @for (int index = 0; index < Stages.Length; index++)
+            {
+                <li class="step @(index < stage ? "step-done" : null)" aria-current="@(index == stage ? "step" : null)">
+                    <span class="step-number" aria-hidden="true">@if (index < stage) { <Icon Name="IconName.Check" /> } else { @PersianDigits.Of(index + 1) }</span><span class="step-name">@Stages[index]</span>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    private static readonly string[] Stages = ["ثبت حادثه", "بررسی اولیه", "ارزیابی و خسارت", "خاتمه"];
+
+    [Parameter, EditorRequired] public CaseItem Item { get; set; } = default!;
+
+    /// <summary>Only what the case itself says. A draft has its own steps, and a case that left the road has none.</summary>
+    private int? Stage => (Item.State, Item.ReviewReadiness) switch
+    {
+        ("Open", ReviewText.NotConfirmed) => 1,
+        ("Open", ReviewText.Ready) => 2,
+        ("Closed", _) => Stages.Length,
+        _ => null,
+    };
+}

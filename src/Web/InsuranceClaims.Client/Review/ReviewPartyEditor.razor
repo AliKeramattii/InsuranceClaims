@@ -1,10 +1,10 @@
 @if (Data.Parties.Count == 0)
 {
-    <p class="field-hint">طرفی برای این پرونده ثبت نشده است.</p>
+    <EmptyNote Icon="IconName.Users" Text="طرفی برای این پرونده ثبت نشده است." />
 }
 else
 {
-    <div class="table-wrap">
+    <div class="table-wrap member-table">
         <table class="table">
             <caption class="visually-hidden">طرفین حادثه</caption>
             <thead>
@@ -14,10 +14,10 @@ else
                 @foreach (CaseParty party in Data.Parties)
                 {
                     <tr>
-                        <td><bdi>@(party.FullName ?? UiText.ValueUnset)</bdi></td>
-                        <td>@ReviewText.Side(party.Side)</td>
-                        <td>@string.Join("، ", party.Roles.Select(ReviewText.PartyRole))</td>
-                        <td>@(party.VehiclePosition is int position ? PersianDigits.Of(position) : UiText.ValueUnset)</td>
+                        <td class="record-name"><Icon Name="IconName.User" /><bdi>@(party.FullName ?? UiText.ValueUnset)</bdi></td>
+                        <td data-label="سمت">@if (party.Side is null) { <span class="unset">@UiText.ValueUnset</span> } else { <StatusBadge Tone="@(party.Side switch { "AtFaultParty" => "warning", "InjuredParty" => "info", _ => null })" Text="@ReviewText.Side(party.Side)" /> }</td>
+                        <td data-label="نقش‌ها">@string.Join("، ", party.Roles.Select(ReviewText.PartyRole))</td>
+                        <td data-label="خودرو">@(party.VehiclePosition is int position ? PersianDigits.Of(position) : UiText.ValueUnset)</td>
                     </tr>
                 }
             </tbody>
@@ -31,53 +31,57 @@ else
 }
 else if (CanEdit && rows is not null)
 {
-    <form id="review-party-form" class="form form-wide" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <form id="review-party-form" class="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
         @if (validation is not null)
         {
             <p class="field-error" role="alert">@validation</p>
         }
-        <fieldset disabled="@Busy">
+        <fieldset class="group-list" disabled="@Busy">
             <legend>ویرایش فهرست طرفین</legend>
             @for (int index = 0; index < rows.Count; index++)
             {
                 PartyInput row = rows[index];
-                <fieldset @key="row">
+                <fieldset class="group" @key="row">
                     <legend>طرف @PersianDigits.Of(index + 1)</legend>
-                    <div class="field"><label>نام <input class="input" @bind="row.FullName" maxlength="200" /></label></div>
-                    <div class="field"><label>موبایل <input class="input" dir="ltr" type="tel" inputmode="numeric" @bind="row.Mobile" maxlength="11" /></label></div>
-                    <div class="field">
-                        <label>سمت
-                            <select class="input" @bind="row.Side">
-                                <option value="">نامشخص</option>
-                                <option value="InjuredParty">@ReviewText.Side("InjuredParty")</option>
-                                <option value="AtFaultParty">@ReviewText.Side("AtFaultParty")</option>
-                            </select>
-                        </label>
+                    <div class="field-grid">
+                        <div class="field"><label>نام <input class="input" @bind="row.FullName" maxlength="200" /></label></div>
+                        <div class="field"><label>موبایل <input class="input" dir="ltr" type="tel" inputmode="numeric" @bind="row.Mobile" maxlength="11" /></label></div>
+                        <div class="field">
+                            <label>سمت
+                                <select class="input" @bind="row.Side">
+                                    <option value="">نامشخص</option>
+                                    <option value="InjuredParty">@ReviewText.Side("InjuredParty")</option>
+                                    <option value="AtFaultParty">@ReviewText.Side("AtFaultParty")</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="field">
+                            <label>خودرو
+                                <select class="input" @bind="row.VehiclePosition">
+                                    <option value="">بدون انتخاب</option>
+                                    @for (int position = 1; position <= Math.Min(2, VehicleCount); position++)
+                                    {
+                                        <option value="@position">@PersianDigits.Of(position)</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
                     </div>
-                    <fieldset>
+                    <fieldset class="group-plain">
                         <legend>نقش‌ها</legend>
-                        @foreach (string role in RoleCodes)
-                        {
-                            <label><input type="checkbox" checked="@row.Roles.Contains(role)" @onchange="e => Toggle(row, role, e)" /> @ReviewText.PartyRole(role)</label>
-                        }
+                        <div class="check-grid">
+                            @foreach (string role in RoleCodes)
+                            {
+                                <label class="check"><input type="checkbox" checked="@row.Roles.Contains(role)" @onchange="e => Toggle(row, role, e)" /><span>@ReviewText.PartyRole(role)</span></label>
+                            }
+                        </div>
                     </fieldset>
-                    <div class="field">
-                        <label>خودرو
-                            <select class="input" @bind="row.VehiclePosition">
-                                <option value="">بدون انتخاب</option>
-                                @for (int position = 1; position <= Math.Min(2, VehicleCount); position++)
-                                {
-                                    <option value="@position">@PersianDigits.Of(position)</option>
-                                }
-                            </select>
-                        </label>
-                    </div>
-                    <button type="button" class="button button-secondary" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
+                    <button type="button" class="button button-secondary button-harsh" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
                 </fieldset>
             }
             @if (rows.Count < 20)
             {
-                <button type="button" class="button button-secondary" @onclick="() => rows.Add(new())">افزودن طرف</button>
+                <button type="button" class="button button-secondary" @onclick="() => rows.Add(new())"><Icon Name="IconName.Plus" />افزودن طرف</button>
             }
         </fieldset>
         <div class="toolbar">

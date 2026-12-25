@@ -2,7 +2,7 @@
 @typeparam T
 
 <section class="documents" aria-labelledby="@SectionId">
-    <h2 id="@SectionId">@Heading</h2>
+    <SectionHead Id="@SectionId" Icon="Icon" Text="@Heading" Lead="@Lead" />
     @if (Result is null)
     {
         <LoadingSkeleton InApplication="true" />
@@ -13,7 +13,7 @@
     }
     else if (Result.Status is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented or HttpStatusCode.MethodNotAllowed)
     {
-        <p class="field-hint" role="status">این بخش در نسخهٔ فعلی سرویس یا برای این پرونده در دسترس نیست.</p>
+        <EmptyNote Role="status" Text="این بخش در نسخهٔ فعلی سرویس یا برای این پرونده در دسترس نیست." />
     }
     else
     {
@@ -24,6 +24,8 @@
 @code {
     [Parameter, EditorRequired] public string SectionId { get; set; } = default!;
     [Parameter, EditorRequired] public string Heading { get; set; } = default!;
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public string? Lead { get; set; }
     [Parameter] public CaseResult<T>? Result { get; set; }
     [Parameter, EditorRequired] public RenderFragment<T> ChildContent { get; set; } = default!;
 }

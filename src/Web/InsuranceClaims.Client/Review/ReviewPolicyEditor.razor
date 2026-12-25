@@ -1,10 +1,10 @@
 @if (Data.Policies.Count == 0)
 {
-    <p class="field-hint">بیمه‌نامه‌ای برای این پرونده ثبت نشده است.</p>
+    <EmptyNote Icon="IconName.Shield" Text="بیمه‌نامه‌ای برای این پرونده ثبت نشده است." />
 }
 else
 {
-    <div class="table-wrap">
+    <div class="table-wrap member-table">
         <table class="table">
             <caption class="visually-hidden">بیمه‌نامه‌ها</caption>
             <thead>
@@ -14,12 +14,12 @@ else
                 @foreach (CasePolicy policy in Data.Policies)
                 {
                     <tr>
-                        <td>@ReviewText.Side(policy.Side)</td>
-                        <td>@ReviewText.Coverage(policy.Coverage)</td>
-                        <td><bdi>@(policy.InsurerName ?? UiText.ValueUnset)</bdi></td>
-                        <td><bdi dir="ltr">@(policy.PolicyNumber ?? UiText.ValueUnset)</bdi></td>
-                        <td>@(policy.ValidFrom is { } start ? PersianDate.Of(start) : UiText.ValueUnset)</td>
-                        <td>@(policy.ValidTo is { } end ? PersianDate.Of(end) : UiText.ValueUnset)</td>
+                        <td>@if (policy.Side is null) { <span class="unset">@UiText.ValueUnset</span> } else { <StatusBadge Tone="@(policy.Side switch { "AtFaultParty" => "warning", "InjuredParty" => "info", _ => null })" Text="@ReviewText.Side(policy.Side)" /> }</td>
+                        <td data-label="پوشش">@ReviewText.Coverage(policy.Coverage)</td>
+                        <td data-label="بیمه‌گر"><bdi>@(policy.InsurerName ?? UiText.ValueUnset)</bdi></td>
+                        <td data-label="شمارهٔ بیمه‌نامه"><bdi dir="ltr">@(policy.PolicyNumber ?? UiText.ValueUnset)</bdi></td>
+                        <td data-label="شروع">@(policy.ValidFrom is { } start ? PersianDate.Of(start) : UiText.ValueUnset)</td>
+                        <td data-label="پایان">@(policy.ValidTo is { } end ? PersianDate.Of(end) : UiText.ValueUnset)</td>
                     </tr>
                 }
             </tbody>
@@ -33,18 +33,19 @@ else
 }
 else if (CanEdit && rows is not null)
 {
-    <form id="review-policy-form" class="form form-wide" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <form id="review-policy-form" class="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
         @if (validation is not null)
         {
             <p class="field-error" role="alert">@validation</p>
         }
-        <fieldset disabled="@Busy">
+        <fieldset class="group-list" disabled="@Busy">
             <legend>ویرایش فهرست بیمه‌نامه‌ها</legend>
             @for (int index = 0; index < rows.Count; index++)
             {
                 PolicyInput row = rows[index];
-                <fieldset @key="row">
+                <fieldset class="group" @key="row">
                     <legend>بیمه‌نامه @PersianDigits.Of(index + 1)</legend>
+                    <div class="field-grid">
                     <div class="field">
                         <label>سمت
                             <select class="input" @bind="row.Side">
@@ -67,12 +68,13 @@ else if (CanEdit && rows is not null)
                     <div class="field"><label>شمارهٔ بیمه‌نامه <input class="input" dir="ltr" @bind="row.PolicyNumber" maxlength="100" /></label></div>
                     <div class="field"><label>شروع اعتبار (جلالی) <input class="input" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۰۱/۰۱" @bind="row.ValidFrom" /></label></div>
                     <div class="field"><label>پایان اعتبار (جلالی) <input class="input" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۱۲/۲۹" @bind="row.ValidTo" /></label></div>
-                    <button type="button" class="button button-secondary" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
+                    </div>
+                    <button type="button" class="button button-secondary button-harsh" @onclick="() => rows.Remove(row)">حذف از فهرست</button>
                 </fieldset>
             }
             @if (rows.Count < 4)
             {
-                <button type="button" class="button button-secondary" @onclick="() => rows.Add(new())">افزودن بیمه‌نامه</button>
+                <button type="button" class="button button-secondary" @onclick="() => rows.Add(new())"><Icon Name="IconName.Plus" />افزودن بیمه‌نامه</button>
             }
         </fieldset>
         <div class="toolbar">

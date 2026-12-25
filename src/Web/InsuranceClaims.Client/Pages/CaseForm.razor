@@ -15,7 +15,7 @@
 @inject IJSRuntime Js
 @inject SessionAuthenticationStateProvider Session
 
-<Title Text="@PageTitle" />
+<PageHeader Text="@PageTitle" BackHref="cases" BackText="@UiText.NavCases" />
 <NavigationLock ConfirmExternalNavigation="@HasUnsavedChanges" OnBeforeInternalNavigation="ConfirmNavigationAsync" />
 
 @if (loading)
@@ -46,18 +46,7 @@ else
 {
     @if (current is { } item)
     {
-        <div class="documents case-banner">
-            <div>
-                <span class="field-hint">شناسهٔ پرونده</span>
-                <RecordId Value="item.CaseId" Copy="true" />
-            </div>
-            <StatusBadge Look="@StatusCatalog.Case(item.State)" />
-            <span>@ReviewText.Readiness(item.ReviewReadiness)</span>
-            @if (item.DuplicateOfCaseId is { } original)
-            {
-                <a href="cases/@original">مشاهدهٔ پروندهٔ اصلی</a>
-            }
-        </div>
+        <CaseHead Item="item" />
         <nav class="route-tabs" aria-label="بخش‌های پرونده">
             @foreach (var tab in Tabs)
             {

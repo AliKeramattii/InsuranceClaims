@@ -11,24 +11,21 @@
 
 @if (items.Count == 0)
 {
-    <p class="field-hint">درخواستی برای تکمیل مدارک ثبت نشده است.</p>
+    <EmptyNote Icon="IconName.Document" Text="درخواستی برای تکمیل مدارک ثبت نشده است." />
 }
 else
 {
-    <ul>
+    <ul class="records">
         @foreach (CaseDocumentRequest request in items)
         {
-            <li @key="request.RequestId">
-                <button type="button" class="button button-secondary" disabled="@Busy" @onclick="() => OpenAsync(request.RequestId)">
-                    جزئیات درخواست <bdi>@PersianDate.Of(request.CreatedAt, Zone.Offset)</bdi>
-                </button>
-                <span>@State(request.State)</span>
-                <ul>
-                    @foreach (DocumentRequestItem line in request.Items)
-                    {
-                        <li><bdi>@line.Description</bdi></li>
-                    }
-                </ul>
+            <li class="record" @key="request.RequestId">
+                <div class="record-main">
+                    <strong><bdi>@string.Join("، ", request.Items.Select(line => line.Description))</bdi></strong>
+                    <span class="field-hint">@PersianDate.Of(request.CreatedAt, Zone.Offset)</span>
+                </div>
+                <StatusBadge Look="@StatusCatalog.Look(State(request.State), request.State)" />
+                <button type="button" class="button button-secondary" disabled="@Busy" aria-pressed="@(selected?.Value?.RequestId == request.RequestId ? "true" : "false")"
+                        aria-label="@($"جزئیات درخواست {PersianDate.Of(request.CreatedAt, Zone.Offset)}")" @onclick="() => OpenAsync(request.RequestId)">جزئیات درخواست</button>
             </li>
         }
     </ul>
@@ -36,29 +33,41 @@ else
 
 @if (selected?.Value is { } current)
 {
-    <section aria-labelledby="selected-request-title">
-        <h3 id="selected-request-title">جزئیات درخواست مدرک</h3>
-        <p>@State(current.State) ، @PersianDate.Of(current.CreatedAt, Zone.Offset)</p>
-        <ul>
+    <section class="group" aria-labelledby="selected-request-title">
+        <SectionHead Id="selected-request-title" Level="3" Text="جزئیات درخواست مدرک" Lead="@PersianDate.Of(current.CreatedAt, Zone.Offset)">
+            <StatusBadge Look="@StatusCatalog.Look(State(current.State), current.State)" />
+        </SectionHead>
+        <ul class="records">
             @foreach (DocumentRequestItem line in current.Items)
             {
-                <li>
-                    <bdi>@line.Description</bdi>
-                    @if (line.Category is { } category)
-                    {
-                        <span>، کد دسته <bdi dir="ltr">@category</bdi></span>
-                    }
-                    @if (Parties.FirstOrDefault(x => x.PartyId is not null && x.PartyId == line.RecipientPartyId) is { } recipient)
-                    {
-                        <span>، مخاطب <bdi>@(recipient.FullName ?? ReviewText.Side(recipient.Side))</bdi></span>
-                    }
+                <li class="record">
+                    <Icon Name="IconName.Document" />
+                    <div class="record-main">
+                        <bdi>@line.Description</bdi>
+                        <span class="field-hint">
+                            @if (Parties.FirstOrDefault(x => x.PartyId is not null && x.PartyId == line.RecipientPartyId) is { } recipient)
+                            {
+                                <span>مخاطب <bdi>@(recipient.FullName ?? ReviewText.Side(recipient.Side))</bdi></span>
+                            }
+                            else
+                            {
+                                <span>بدون مخاطب مشخص</span>
+                            }
+                            @if (line.Category is { } category)
+                            {
+                                <span>، کد دسته <bdi dir="ltr">@category</bdi></span>
+                            }
+                        </span>
+                    </div>
                 </li>
             }
         </ul>
         @if (current.CancelledAt is { } cancelled)
         {
-            <p>زمان لغو @PersianDate.Of(cancelled, Zone.Offset)</p>
-            <p>دلیل لغو <bdi>@current.CancellationReason</bdi></p>
+            <dl class="facts">
+                <Fact Label="زمان لغو">@PersianDate.Of(cancelled, Zone.Offset)</Fact>
+                <Fact Label="دلیل لغو"><bdi>@current.CancellationReason</bdi></Fact>
+            </dl>
         }
         @if (CanManage && current.State == ReviewText.Open)
         {
@@ -73,9 +82,9 @@ else
                 <form id="review-cancel-doc-request" class="form form-wide" @onsubmit="CancelAsync" @onsubmit:preventDefault>
                     <div class="field">
                         <label for="review-cancel-reason">دلیل لغو درخواست</label>
-                        <textarea id="review-cancel-reason" class="input" @bind="cancelReason" maxlength="500" required disabled="@Busy"></textarea>
+                        <textarea id="review-cancel-reason" class="input input-area" rows="2" @bind="cancelReason" maxlength="500" required disabled="@Busy"></textarea>
                     </div>
-                    <button class="button button-secondary" type="submit" disabled="@Busy">لغو درخواست مدرک</button>
+                    <button class="button button-secondary button-harsh" type="submit" disabled="@Busy">لغو درخواست مدرک</button>
                 </form>
             }
         }
@@ -84,40 +93,42 @@ else
 
 @if (CanManage && CanCreate)
 {
-    <form id="review-new-doc-request" class="form form-wide" @onsubmit="CreateAsync" @onsubmit:preventDefault>
-        <fieldset disabled="@Busy">
+    <form id="review-new-doc-request" class="form" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <fieldset class="group-list" disabled="@Busy">
             <legend>درخواست تکمیل مدارک</legend>
             <p class="field-hint">ثبت درخواست، پیامی برای مخاطب ارسال نمی‌کند.</p>
             @for (int index = 0; index < draft.Count; index++)
             {
                 DraftItem row = draft[index];
-                <fieldset @key="row">
+                <fieldset class="group" @key="row">
                     <legend>مدرک @PersianDigits.Of(index + 1)</legend>
-                    <div class="field"><label>شرح مدرک <textarea class="input" @bind="row.Description" maxlength="500" required></textarea></label></div>
-                    <div class="field"><label>کد دسته (اختیاری) <input class="input" dir="ltr" @bind="row.Category" maxlength="64" pattern="[A-Za-z0-9]{1,64}" /></label></div>
-                    @if (Parties.Any(party => party.PartyId.HasValue))
-                    {
-                        <div class="field">
-                            <label>مخاطب (اختیاری)
-                                <select class="input" @bind="row.Recipient">
-                                    <option value="">بدون انتخاب</option>
-                                    @foreach (CaseParty party in Parties.Where(party => party.PartyId.HasValue))
-                                    {
-                                        <option value="@party.PartyId">@(party.FullName ?? ReviewText.Side(party.Side))</option>
-                                    }
-                                </select>
-                            </label>
-                        </div>
-                    }
+                    <div class="field"><label>شرح مدرک <textarea class="input input-area" rows="2" @bind="row.Description" maxlength="500" required></textarea></label></div>
+                    <div class="field-grid">
+                        <div class="field"><label>کد دسته (اختیاری) <input class="input" dir="ltr" @bind="row.Category" maxlength="64" pattern="[A-Za-z0-9]{1,64}" /></label></div>
+                        @if (Parties.Any(party => party.PartyId.HasValue))
+                        {
+                            <div class="field">
+                                <label>مخاطب (اختیاری)
+                                    <select class="input" @bind="row.Recipient">
+                                        <option value="">بدون انتخاب</option>
+                                        @foreach (CaseParty party in Parties.Where(party => party.PartyId.HasValue))
+                                        {
+                                            <option value="@party.PartyId">@(party.FullName ?? ReviewText.Side(party.Side))</option>
+                                        }
+                                    </select>
+                                </label>
+                            </div>
+                        }
+                    </div>
                     @if (draft.Count > 1)
                     {
-                        <button type="button" class="button button-secondary" @onclick="() => draft.Remove(row)">حذف مدرک از درخواست</button>
+                        <button type="button" class="button button-secondary button-harsh" @onclick="() => draft.Remove(row)">حذف مدرک از درخواست</button>
                     }
                 </fieldset>
             }
             @if (draft.Count < 20)
             {
-                <button type="button" class="button button-secondary" @onclick="() => draft.Add(new())">افزودن مدرک به درخواست</button>
+                <button type="button" class="button button-secondary" @onclick="() => draft.Add(new())"><Icon Name="IconName.Plus" />افزودن مدرک به درخواست</button>
             }
         </fieldset>
         <button type="submit" class="button" disabled="@Busy" aria-busy="@(busy ? "true" : "false")">ثبت درخواست مدارک</button>
