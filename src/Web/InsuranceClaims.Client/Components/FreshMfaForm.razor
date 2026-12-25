@@ -1,7 +1,8 @@
 @implements IDisposable
 @inject AuthApi Api
 
-<div class="form form-wide">
+<div class="form form-wide confirm-panel fresh-check">
+    <p class="fresh-title"><Icon Name="IconName.Shield" /><span>تأیید هویت برای همین اقدام</span></p>
     <ProblemAlert Error="error" />
     @if (expires is null)
     {
@@ -21,7 +22,7 @@
     {
         <label class="field">
             <span>کد شش‌رقمی این اقدام</span>
-            <input class="input" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code"
+            <input class="input input-code" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code"
                    maxlength="6" @bind="code" @bind:event="oninput" readonly="@(busy || Disabled)" />
         </label>
         <div class="actions">

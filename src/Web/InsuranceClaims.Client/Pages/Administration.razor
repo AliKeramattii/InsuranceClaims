@@ -7,64 +7,71 @@
 
 @if (Section is null)
 {
-    <Title Text="مدیریت سازمان و پلتفرم" />
+    <PageHeader Text="مدیریت سازمان و پلتفرم" Lead="بخش‌هایی که نقش شما به آن‌ها دسترسی دارد." />
     @if (loading)
     {
         <LoadingSkeleton InApplication="true" />
     }
     else if (available.Length == 0)
     {
-        <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.AccessDenied" Role="alert" />
-        <button class="button button-secondary" type="button" @onclick="LoadAsync">@UiText.Retry</button>
+        <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.AccessDenied" Role="alert">
+            <button class="button button-secondary" type="button" @onclick="LoadAsync">@UiText.Retry</button>
+        </StatePanel>
     }
     else
     {
-        <nav class="toolbar" aria-label="بخش‌های مدیریتی">
-            @foreach (var link in available)
-            {
-                <a class="button button-secondary" href="@link.Path">@link.Label</a>
-            }
+        <nav aria-label="بخش‌های مدیریتی">
+            <ul class="card-links">
+                @foreach (var entry in available)
+                {
+                    <li>
+                        <a class="card-link" href="@entry.Link.Path">
+                            <span class="tile-icon" aria-hidden="true"><Icon Name="entry.Icon" /></span>
+                            <span class="card-link-text"><strong>@entry.Link.Label</strong><span class="field-hint">@entry.Detail</span></span>
+                            <Icon Name="IconName.Next" />
+                        </a>
+                    </li>
+                }
+            </ul>
         </nav>
     }
 }
 else if (Section is "catalogs" or "central-catalogs")
 {
-    <a href="administration">بازگشت به مدیریت</a>
     <CatalogEditor @key="Section" Central="@(Section == "central-catalogs")" />
 }
 else if (TenantScreens.Find(Section, Id) is { } screen)
 {
-    <a href="administration">بازگشت به مدیریت</a>
-    @if (Section == "domains")
-    {
-        <p class="field-hint">ثبت و فعال‌سازی دامنه با فرمان محلی استقرار و تأیید HTTPS انجام می‌شود.</p>
-    }
-    <AdminDirectory @key="(Section, Id)" Screen="screen" />
+    <AdminDirectory @key="(Section, Id)" Screen="screen" BackHref="@(Id is null ? "administration" : screen.Links[0].Path)"
+                    BackText="@(Id is null ? "مدیریت سازمان و پلتفرم" : screen.Links[0].Label)" />
 }
 else
 {
-    <StatePanel Icon="IconName.Lock" Heading="نمای مدیریتی در دسترس نیست" Text="بخش مورد نظر را از منوی مدیریت باز کنید." Role="alert" />
+    <PageState Icon="IconName.Search" Heading="بخش مدیریتی پیدا نشد" Text="این بخش وجود ندارد یا در دسترس شما نیست. بخش مورد نظر را از فهرست مدیریت باز کنید." Role="alert">
+        <a class="button" href="administration"><Icon Name="IconName.Settings" />فهرست بخش‌های مدیریت</a>
+    </PageState>
 }
 
 @code {
     [Parameter] public string? Section { get; set; }
     [Parameter] public Guid? Id { get; set; }
     private readonly CancellationTokenSource lifetime = new();
-    private AdminLink[] available = [];
+    private Entry[] available = [];
     private bool loading;
-    private static readonly (string Api, AdminLink Link)[] Entries =
+    private sealed record Entry(string Api, AdminLink Link, IconName Icon, string Detail);
+    private static readonly Entry[] Entries =
     [
-        ("api/platform/organizations", new("ادارهٔ پلتفرم", "platform")),
-        ("api/members?pageSize=1", new("اعضای کارگزاری", "members")),
-        ("api/insurer/members?pageSize=1", new("اعضای شرکت بیمه", "insurer/members")),
-        ("api/organization/domains?limit=1", new("دامنه‌های کارگزاری", "administration/domains")),
-        ("api/brand", new("تنظیمات برند", "settings")),
-        ("api/organization/catalogs/AccidentKind", new("انتخاب کدهای کارگزاری", "administration/catalogs")),
-        ("api/platform/catalogs/00000000-0000-0000-0000-000000000000/AccidentKind", new("انتشار کاتالوگ", "administration/central-catalogs")),
-        ("api/organization/delegations", new("تفویض اختیار کارگزاری", "administration/brokerage-delegations")),
-        ("api/insurer/organization-delegations", new("تفویض اختیار بیمه‌گر", "administration/insurer-delegations")),
-        ("api/organization/relationships?limit=1", new("روابط کارگزاری", "administration/brokerage-relationships")),
-        ("api/insurer/organization-relationships?limit=1", new("روابط بیمه‌گر", "administration/insurer-relationships")),
+        new("api/platform/organizations", new("ادارهٔ پلتفرم", "platform"), IconName.Settings, "سازمان‌ها، حساب‌های کارکنان، قابلیت‌ها و سرویس‌ها"),
+        new("api/members?pageSize=1", new("اعضای کارگزاری", "members"), IconName.Users, "افزودن عضو، نقش‌ها و بازنشانی رمز"),
+        new("api/insurer/members?pageSize=1", new("اعضای شرکت بیمه", "insurer/members"), IconName.Users, "کارشناسان و مدیران شرکت و نقش‌های آن‌ها"),
+        new("api/organization/domains?limit=1", new("دامنه‌های کارگزاری", "administration/domains"), IconName.Device, "نشانی اختصاصی کارگزاری و وضعیت آن"),
+        new("api/brand", new("تنظیمات برند", "settings"), IconName.Photograph, "رنگ‌ها، پیش‌نمایش، انتشار و تاریخچه"),
+        new("api/organization/catalogs/AccidentKind", new("انتخاب کدهای کارگزاری", "administration/catalogs"), IconName.Clipboard, "نوع حادثه و خسارتی که در فرم‌ها دیده می‌شود"),
+        new("api/platform/catalogs/00000000-0000-0000-0000-000000000000/AccidentKind", new("انتشار کاتالوگ", "administration/central-catalogs"), IconName.Clipboard, "نسخه‌های مرکزی نوع حادثه و خسارت"),
+        new("api/organization/delegations", new("تفویض اختیار کارگزاری", "administration/brokerage-delegations"), IconName.Shield, "اختیارهای واگذارشده و لغو آن‌ها"),
+        new("api/insurer/organization-delegations", new("تفویض اختیار بیمه‌گر", "administration/insurer-delegations"), IconName.Shield, "اختیارهای واگذارشدهٔ شرکت و لغو آن‌ها"),
+        new("api/organization/relationships?limit=1", new("روابط کارگزاری", "administration/brokerage-relationships"), IconName.Building, "بیمه‌گرهای طرف قرارداد و تأیید پیشنهادها"),
+        new("api/insurer/organization-relationships?limit=1", new("روابط بیمه‌گر", "administration/insurer-relationships"), IconName.Building, "کارگزاری‌های طرف قرارداد و تأیید پیشنهادها"),
     ];
 
     protected override Task OnParametersSetAsync() => Section is null ? LoadAsync() : Task.CompletedTask;
@@ -74,8 +81,8 @@ else
         loading = true;
         available = [];
         var results = await Task.WhenAll(Entries.Select(async entry => (
-            entry.Link, Allowed: await Access.CanReadAsync(entry.Api))));
-        available = [.. results.Where(x => x.Allowed).Select(x => x.Link)];
+            entry, Allowed: await Access.CanReadAsync(entry.Api))));
+        available = [.. results.Where(x => x.Allowed).Select(x => x.entry)];
         loading = false;
     }
 

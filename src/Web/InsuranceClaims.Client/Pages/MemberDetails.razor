@@ -5,8 +5,7 @@
 @inject MemberApi Api
 @inject TimeZoneService Zone
 
-<Title Text="@MemberText.Get("Detail")" />
-<div class="toolbar"><a class="button button-secondary" href="@(Insurer ? "insurer/members" : "members")">@MemberText.Get("Back")</a></div>
+<PageHeader Text="@MemberText.Get("Detail")" BackHref="@(Insurer ? "insurer/members" : "members")" BackText="@MemberText.Get("Back")" />
 
 @if (loading)
 {
@@ -23,74 +22,82 @@ else
     }
     @if (notice is not null)
     {
-        <p role="status">@notice</p>
+        <StatusNotice Text="@notice" Dismiss="() => notice = null" />
     }
     @if (member is not null)
     {
-        <dl class="member-facts">
-            <dt>@MemberText.Get("Login")</dt>
-            <dd><bdi>@(member.LoginIdentifier ?? UiText.ValueUnset)</bdi></dd>
-            <dt>@UiText.ColumnState</dt>
-            <dd id="member-state">@MemberText.State(member.State)</dd>
-            <dt>@MemberText.Get("Roles")</dt>
-            <dd>@MemberText.Roles(member.Roles)</dd>
-            <dt>@MemberText.Get("From")</dt>
-            <dd>@DateLabel(member.EffectiveFrom)</dd>
-            <dt>@MemberText.Get("Until")</dt>
-            <dd>@DateLabel(member.EffectiveUntil)</dd>
-        </dl>
+        <section class="documents" aria-labelledby="member-heading">
+            <SectionHead Id="member-heading" Icon="IconName.User" Text="@(member.LoginIdentifier ?? UiText.ValueUnset)" Lead="@MemberText.Roles(member.Roles)">
+                <span id="member-state"><StatusBadge Look="@MemberText.Look(member.State)" /></span>
+            </SectionHead>
+            <dl class="facts">
+                <Fact Label="@MemberText.Get("From")">@DateLabel(member.EffectiveFrom)</Fact>
+                <Fact Label="@MemberText.Get("Until")">@DateLabel(member.EffectiveUntil)</Fact>
+            </dl>
+        </section>
 
-        @if (member.Actions?.CanChangeRoles == true)
-        {
-            <form id="change-member-roles" class="form form-wide" @onsubmit="SaveRolesAsync" @onsubmit:preventDefault>
-                <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Options="RoleOptions"
-                             Disabled="@(saving || reloadRequired || confirming || freshOperation is not null)" />
-                <button class="button" type="submit" disabled="@(saving || reloadRequired || confirming || !RolesChanged || freshOperation is not null)">
-                    @MemberText.Get("SaveRoles")
-                </button>
-            </form>
-        }
-        @if (member.Actions?.CanDeactivate == true)
-        {
-            <div class="toolbar">
-                @if (confirming)
-                {
-                    <p id="deactivate-explanation" role="status">@MemberText.Get("DeactivateConfirm")</p>
-                    <button id="confirm-deactivate" class="button" type="button" aria-describedby="deactivate-explanation"
-                            disabled="@saving" @onclick="DeactivateAsync">@MemberText.Get("Deactivate")</button>
-                    <button id="cancel-deactivate" class="button button-secondary" type="button" disabled="@saving"
-                            @onclick="CancelChange">@MemberText.Get("CloseForm")</button>
-                }
-                else
-                {
-                    <button id="deactivate-member" class="button button-secondary" type="button"
-                            disabled="@(saving || reloadRequired || freshOperation is not null)" @onclick="() => confirming = true">
-                        @MemberText.Get("Deactivate")
-                    </button>
-                }
-            </div>
-        }
-        @if (member.Actions?.CanResetPassword == true && credential is null)
-        {
-            <div class="toolbar">
-                <button id="reset-member-password" class="button button-secondary" type="button"
-                        disabled="@(saving || reloadRequired || confirming || freshOperation is not null)"
-                        @onclick="() => freshOperation = ResetPassword">@MemberText.Get("ResetPassword")</button>
-            </div>
-        }
-        @if (freshOperation == ResetPassword)
-        {
-            <p id="reset-explanation" role="status">@MemberText.Get("ResetPasswordConfirm")</p>
-        }
         @if (credential is not null)
         {
             <TemporaryPasswordPanel Credential="credential" />
         }
-        @if (freshOperation is { } operation && version is { } tag)
+        @if (member.Actions?.CanChangeRoles == true)
         {
-            <FreshMfaForm @key="operation" Action="@(new FreshAction(operation, tag, "") { MembershipId = MembershipId })"
-                          SubmitLabel="تأیید اقدام" Confirmed="ApplyFreshAsync" Disabled="saving" />
-            <button class="button button-secondary" type="button" @onclick="CancelChange" disabled="@saving">انصراف</button>
+            <section class="documents" aria-labelledby="member-roles-heading">
+                <SectionHead Id="member-roles-heading" Icon="IconName.Shield" Text="نقش‌های این عضو" Lead="هر نقش، بخش‌ها و کارهایی را که این عضو می‌بیند تعیین می‌کند." />
+                <form id="change-member-roles" class="form" @onsubmit="SaveRolesAsync" @onsubmit:preventDefault>
+                    <RoleChoices Selected="roles" SelectedChanged="value => roles = value" Options="RoleOptions"
+                                 Disabled="@(saving || reloadRequired || confirming || freshOperation is not null)" />
+                    <button class="button" type="submit" disabled="@(saving || reloadRequired || confirming || !RolesChanged || freshOperation is not null)">
+                        @MemberText.Get("SaveRoles")
+                    </button>
+                </form>
+            </section>
+        }
+        @if (member.Actions is { CanDeactivate: true } or { CanResetPassword: true } || freshOperation is not null)
+        {
+            <section class="documents" aria-labelledby="member-access-heading">
+                <SectionHead Id="member-access-heading" Icon="IconName.Lock" Text="دسترسی و رمز" />
+                @if (confirming)
+                {
+                    <div class="confirm-panel">
+                        <p id="deactivate-explanation" role="status"><Icon Name="IconName.Alert" />@MemberText.Get("DeactivateConfirm")</p>
+                        <div class="actions">
+                            <button id="confirm-deactivate" class="button button-danger" type="button" aria-describedby="deactivate-explanation"
+                                    disabled="@saving" @onclick="DeactivateAsync">@MemberText.Get("Deactivate")</button>
+                            <button id="cancel-deactivate" class="button button-secondary" type="button" disabled="@saving"
+                                    @onclick="CancelChange">@MemberText.Get("CloseForm")</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="actions">
+                        @if (member.Actions?.CanResetPassword == true && credential is null)
+                        {
+                            <button id="reset-member-password" class="button button-secondary" type="button"
+                                    disabled="@(saving || reloadRequired || freshOperation is not null)"
+                                    @onclick="() => freshOperation = ResetPassword">@MemberText.Get("ResetPassword")</button>
+                        }
+                        @if (member.Actions?.CanDeactivate == true)
+                        {
+                            <button id="deactivate-member" class="button button-secondary button-harsh" type="button"
+                                    disabled="@(saving || reloadRequired || freshOperation is not null)" @onclick="() => confirming = true">
+                                @MemberText.Get("Deactivate")
+                            </button>
+                        }
+                    </div>
+                }
+                @if (freshOperation == ResetPassword)
+                {
+                    <p id="reset-explanation" role="status">@MemberText.Get("ResetPasswordConfirm")</p>
+                }
+                @if (freshOperation is { } operation && version is { } tag)
+                {
+                    <FreshMfaForm @key="operation" Action="@(new FreshAction(operation, tag, "") { MembershipId = MembershipId })"
+                                  SubmitLabel="تأیید اقدام" Confirmed="ApplyFreshAsync" Disabled="saving" />
+                    <button class="button button-secondary" type="button" @onclick="CancelChange" disabled="@saving">انصراف</button>
+                }
+            </section>
         }
     }
 }

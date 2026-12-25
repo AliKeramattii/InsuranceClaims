@@ -1,9 +1,13 @@
 @page "/setup/runtime"
 @attribute [AllowAnonymous]
 
-<Title Text="@UiText.RuntimeCheckTitle" />
-<button type="button" class="button" id="wasm-check-button" @onclick="CheckRuntime">@UiText.RuntimeCheckButton</button>
-<p id="wasm-check-result" role="status" data-runtime="@runtime">@message</p>
+<PageHeader Text="@UiText.RuntimeCheckTitle" />
+<section class="documents">
+    <p id="wasm-check-result" class="check-result" role="status" data-runtime="@runtime">
+        <Icon Name="@(runtime == "browser-wasm" ? IconName.Check : runtime == "pending" ? IconName.Device : IconName.Alert)" /><span>@message</span>
+    </p>
+    <button type="button" class="button" id="wasm-check-button" @onclick="CheckRuntime">@UiText.RuntimeCheckButton</button>
+</section>
 
 @code {
     private string runtime = "pending";

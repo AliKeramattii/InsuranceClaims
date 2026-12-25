@@ -123,6 +123,7 @@ internal static class ApplicationComposition
         app.Use(tenantRouting.InvokeAsync);
         app.UseApiStatusCodes();
         app.UseRouting();
+        app.UseNotFoundPage();
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseApiAntiforgery();

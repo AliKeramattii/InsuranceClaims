@@ -1,0 +1,15 @@
+@* A road that stops: the page that is not there, or not open to this person. Decoration only. *@
+<div class="road-end" aria-hidden="true">
+    <svg viewBox="0 0 320 120" fill="none" focusable="false">
+        <path class="case-route-edge" d="@Road" />
+        <path class="case-route-surface" d="@Road" />
+        <path class="case-route-line" d="@Road" />
+    </svg>
+    <span class="case-route-mark"><Icon Name="Icon" /></span>
+</div>
+
+@code {
+    /// <summary>In from the side the reading starts on; it ends in the middle, where the mark stands.</summary>
+    private const string Road = "M360 84H262C214 84 214 48 160 48";
+    [Parameter, EditorRequired] public IconName Icon { get; set; }
+}

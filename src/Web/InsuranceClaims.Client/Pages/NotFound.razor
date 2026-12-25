@@ -1,7 +1,6 @@
 @page "/not-found"
 @attribute [AllowAnonymous]
 
-<Title Text="@UiText.NotFoundTitle" />
-<StatePanel Icon="IconName.Search" Heading="@UiText.NotFoundHeading" Text="@UiText.NotFoundHelp">
-    <a class="button button-secondary" href="">@UiText.BackHome</a>
-</StatePanel>
+<PageState Icon="IconName.Search" Heading="@UiText.NotFoundTitle" Text="@UiText.NotFoundHelp">
+    <a class="button" href=""><Icon Name="IconName.Home" />@UiText.BackHome</a>
+</PageState>

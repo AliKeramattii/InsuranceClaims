@@ -121,7 +121,7 @@ public sealed class MemberPagesTests : ClientTestContext
         Assert.Empty(Server.Posts);
         page.Find("#confirm-deactivate").Click();
 
-        page.WaitForAssertion(() => Assert.Equal("غیرفعال", page.Find("#member-state").TextContent));
+        page.WaitForAssertion(() => Assert.Equal("غیرفعال", page.Find("#member-state").TextContent.Trim()));
         Assert.Empty(page.FindAll("#deactivate-member, #change-member-roles"));
         Sent change = Assert.Single(Server.Posts);
         Assert.Equal("synthetic-csrf", change.CsrfToken);

@@ -36,8 +36,7 @@ internal static class FeatureScreens
                 new("ready", "آمادهٔ فعال‌سازی"), new("revision", "نسخهٔ تغییر")])
         {
             Single = true,
-            Links = [new("بازگشت به قابلیت‌ها", $"platform/features/{scope}"),
-                new("تاریخچهٔ تغییرات", $"platform/feature-history/{scope}/{feature}")],
+            Links = [new("تاریخچهٔ تغییرات", $"platform/feature-history/{scope}/{feature}")],
             Commands = (row, _, tag) => tag is null ? [] : [Set(scope, feature, path, tag, row)],
         };
     }
@@ -46,10 +45,7 @@ internal static class FeatureScreens
         "تاریخچهٔ " + title, $"api/platform/feature-flags/{scope}/{feature}/history",
         [new("revision", "نسخه"), new("previousValue", "مقدار قبلی"), new("enabled", "مقدار تازه"),
          new("actorAccountId", "حساب اقدام‌کننده"), new("effectiveAt", "زمان اثر"),
-         new("reason", "دلیل"), new("decisionReference", "مرجع تصمیم")], "beforeVersion", "nextBeforeVersion")
-    {
-        Links = [new("بازگشت به تنظیم قابلیت", $"platform/features/{scope}/{feature}")],
-    };
+         new("reason", "دلیل"), new("decisionReference", "مرجع تصمیم")], "beforeVersion", "nextBeforeVersion");
 
     private static AdminCommand Set(Guid scope, string feature, string path, string version, JsonElement row)
     {

@@ -1,0 +1,16 @@
+@* A whole page that has nothing to show: not found, or not open to this person. It has the page's only heading, so the
+   focus after navigation lands on what happened, and it always offers a way on. *@
+<section class="page-state" role="@Role">
+    <RoadEnd Icon="Icon" />
+    <Title Text="@Heading" />
+    <p class="lead">@Text</p>
+    <div class="actions">@ChildContent</div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IconName Icon { get; set; }
+    [Parameter, EditorRequired] public string Heading { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public string? Role { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

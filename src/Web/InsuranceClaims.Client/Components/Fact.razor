@@ -1,0 +1,12 @@
+@* One name and its value inside <dl class="facts">. A long value takes the whole row. *@
+<div class="@(Wide ? "fact fact-wide" : "fact")">
+    <dt>@Label</dt>
+    <dd id="@Id">@ChildContent</dd>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public bool Wide { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

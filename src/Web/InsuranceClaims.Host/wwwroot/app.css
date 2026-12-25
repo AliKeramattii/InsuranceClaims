@@ -1055,7 +1055,7 @@ select.input {
     flex-direction: column;
     gap: var(--space-5);
     inline-size: 100%;
-    max-inline-size: var(--size-content);
+    max-inline-size: var(--size-content-wide);
     margin-inline: auto;
     padding: var(--space-5) var(--space-4);
 }
@@ -1065,13 +1065,13 @@ select.input {
     align-self: flex-start;
 }
 
-/* Tables and dashboards use the width the approved references give them; text and forms do not. */
-.page:has(> .case-list-table, > .case-filters, > .dashboard, > .assessment-layout) {
-    max-inline-size: var(--size-content-wide);
+/* Outside a session there is no menu beside the page, so its lines stay short. */
+.plain > .page {
+    max-inline-size: var(--size-content);
 }
 
 /* The page's own gap is the one distance between its blocks. */
-.page > :is(.toolbar, .notice, .documents.case-banner) {
+.page > :is(.toolbar, .notice, .documents, .actions) {
     margin-block: 0;
 }
 
@@ -1107,7 +1107,7 @@ select.input {
     justify-content: space-between;
     gap: var(--space-2);
     min-block-size: var(--size-topbar);
-    padding-inline: var(--space-4);
+    padding: var(--space-2) var(--space-4);
     background: var(--brand-primary);
     color: var(--color-on-dark);
 }
@@ -1424,36 +1424,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     max-inline-size: var(--size-prose);
 }
 
-.member-roles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-4);
-    min-inline-size: 0;
-    margin: 0;
-    padding: var(--space-3);
-    border: var(--border-width) solid var(--color-divider);
-    border-radius: var(--radius-control);
-}
-
-.member-roles label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-block-size: var(--size-control);
-}
-
-.member-facts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: var(--space-3);
-    max-inline-size: var(--size-prose);
-}
-
-.member-facts dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-
 .input-area {
     padding-block: var(--space-2);
     resize: vertical;
@@ -1694,19 +1664,49 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     min-inline-size: 0;
 }
 
+/* One section of a page: a card with its own heading. */
 .documents {
-    border-block-start: var(--border-width) solid var(--color-divider);
     display: grid;
-    gap: var(--space-3);
-    margin-block-start: var(--space-6);
-    padding-block-start: var(--space-5);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    min-inline-size: 0;
+    padding: var(--space-5);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-1);
+}
+
+/* A button is as wide as its words; a grid would stretch it across the card. */
+:is(.documents, .form, .assessment-editor, .command-panel) > :is(.button, .status-badge) {
+    justify-self: start;
+    align-self: flex-start;
+}
+
+.documents .documents {
+    padding: var(--space-4);
+    box-shadow: none;
+}
+
+.documents .skeleton-page {
+    padding: 0;
+}
+
+.documents .toolbar {
+    margin-block: 0;
+}
+
+@media (max-width: 47.99rem) {
+    .documents {
+        padding: var(--space-4);
+    }
 }
 
 .figures {
     display: grid;
     gap: var(--space-4);
     grid-template-columns: repeat(auto-fit, minmax(var(--size-figure), 1fr));
-    margin: 0 0 var(--space-5);
+    margin: 0;
 }
 
 .figure {
@@ -1726,15 +1726,87 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     margin: var(--space-2) 0 0;
 }
 
+/* A small page in the colours being chosen: the menu, the marked entry and the main button. */
 .brand-sample {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: var(--size-control);
-    padding-inline: var(--space-3);
-    border-inline-start: var(--space-1) solid var(--brand-accent);
-    border-radius: var(--radius-control);
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    max-inline-size: var(--size-prose);
+    overflow: hidden;
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-page);
+    font-size: var(--font-caption);
+}
+
+.brand-sample-menu {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    padding: var(--space-3);
     background: var(--brand-primary);
     color: var(--color-on-dark);
+}
+
+.brand-sample-menu > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+}
+
+.brand-sample-menu > .brand-sample-active {
+    background: var(--brand-selected);
+    font-weight: var(--weight-bold);
+}
+
+.brand-sample-active .icon {
+    color: var(--brand-accent);
+}
+
+.brand-sample-page {
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: var(--space-3);
+    padding: var(--space-4);
+}
+
+.brand-sample-line {
+    inline-size: 90%;
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-skeleton);
+}
+
+.brand-sample-line + .brand-sample-line {
+    inline-size: 55%;
+}
+
+.brand-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-aside)), 1fr));
+    gap: var(--space-5);
+    align-items: start;
+}
+
+.colour-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+input[type="color"].input {
+    padding: var(--space-1);
+    cursor: pointer;
+}
+
+.swatches {
+    flex: none;
+    inline-size: var(--size-control);
+    block-size: var(--size-control);
+    border-radius: var(--radius-control);
+    background: linear-gradient(135deg, var(--brand-primary) 60%, var(--brand-accent) 0);
 }
 
 .admin-table td:last-child {
@@ -1745,8 +1817,519 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     margin-block: 0;
 }
 
+/* ---------- What pages are made of: headings, facts, records, panels ---------- */
+
+/* The way back, above the title. */
+.page-back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: var(--space-6);
+    inline-size: fit-content;
+    font-size: var(--font-small);
+    text-decoration: none;
+}
+
+.page-back .icon {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+}
+
+.tile-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--size-control);
+    block-size: var(--size-control);
+    border-radius: var(--radius-card);
+    background: var(--brand-tint);
+    color: var(--brand-fill);
+}
+
+.section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.section-heading {
+    flex: 1 1 var(--size-case-filter);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.section-heading :is(h2, h3) {
+    margin: 0;
+    font-size: var(--font-heading);
+    line-height: var(--leading-tight);
+}
+
+.section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* A title inside a section. */
+.documents :is(h3, h4, h5, h6),
+.command-panel h2 {
+    margin: 0;
+    font-size: var(--font-body);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+}
+
+/* Names and values: the name small above, the value under it, as many to a row as fit. */
+.facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-fact)), 1fr));
+    gap: var(--space-4) var(--space-5);
+    margin: 0;
+}
+
+.fact {
+    min-inline-size: 0;
+}
+
+.fact-wide {
+    grid-column: 1 / -1;
+}
+
+.fact dt {
+    color: var(--color-text-muted);
+    font-size: var(--font-caption);
+}
+
+.fact dd {
+    margin: 0;
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+}
+
+.unset {
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+}
+
+/* Two to a row on a phone: a record stays on one screen. */
+@media (max-width: 47.99rem) {
+    :is(.facts, .figures) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+    }
+}
+
+/* Yes or no, with a sign beside the word. */
+.answer {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+}
+
+.answer .icon {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+}
+
+.answer-yes {
+    color: var(--color-link);
+}
+
+/* Records under each other, a line between them: what it is, its state, what can be done. */
+.records {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.record {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-inline-size: 0;
+    padding-block: var(--space-3);
+}
+
+.record + .record {
+    border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.record-main {
+    display: grid;
+    flex: 1 1 var(--size-fact);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Nothing here yet, inside a section that stays. */
+.empty-note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: var(--border-width) dashed var(--color-path-rest);
+    border-radius: var(--radius-control);
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chips > li {
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--brand-tint);
+    font-size: var(--font-small);
+}
+
+/* The parts of a place, each one a card that leads there. */
+.card-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--size-card-link)), 1fr));
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.card-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    block-size: 100%;
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-1);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color var(--duration-state) ease;
+}
+
+.card-link-text {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+    line-height: var(--leading-tight);
+    gap: var(--space-1);
+}
+
+/* An action that repeats on every row stays quiet; the row itself is what is read. */
+.button-quiet {
+    padding-inline: var(--space-2);
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-link);
+}
+
+.button-harsh {
+    border-color: var(--color-danger-border);
+    color: var(--color-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .card-link:hover {
+        border-color: var(--color-link);
+    }
+
+    .button-quiet:hover:not(:disabled) {
+        background: var(--color-control-hover);
+    }
+
+    .button-harsh:hover:not(:disabled) {
+        background: var(--color-danger-bg);
+    }
+
+    .page-back:hover {
+        text-decoration: underline;
+    }
+}
+
+/* A step that asks once more, and the check of identity that some steps need. */
+.confirm-panel {
+    display: grid;
+    gap: var(--space-4);
+    max-inline-size: var(--size-prose);
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-divider);
+    border-inline-start: var(--space-1) solid var(--color-path);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-sunken);
+}
+
+.confirm-panel > p:has(> .icon),
+.fresh-title,
+.check-result {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+:is(.confirm-panel > p, .fresh-title, .check-result) > .icon {
+    margin-block-start: calc((1lh - var(--size-icon)) / 2);
+}
+
+.fresh-title {
+    font-weight: var(--weight-bold);
+}
+
+.fresh-title .icon {
+    color: var(--color-link);
+}
+
+/* One command, opened where it was chosen. */
+.command-panel {
+    padding: var(--space-5);
+    border: var(--border-width) solid var(--color-path);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-2);
+}
+
+/* A secret that is shown once. */
+.secret-panel {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: var(--path-width) solid var(--color-path);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+}
+
+.secret-value {
+    font-size: var(--font-code);
+    font-variant-numeric: tabular-nums;
+    user-select: all;
+}
+
+/* Fields that belong together: a quiet frame, its name inside it at the top. */
+.group {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--space-4);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-control);
+}
+
+.group > legend {
+    float: inline-start;
+    inline-size: 100%;
+    padding: 0;
+    font-weight: var(--weight-bold);
+}
+
+.group > legend + * {
+    clear: both;
+}
+
+.group > .button {
+    justify-self: start;
+}
+
+.field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-case-filter)), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.field-short {
+    inline-size: 100%;
+    max-inline-size: var(--size-aside);
+}
+
+/* Several groups of one form under a single name. */
+.group-list,
+.group-plain {
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.group-plain {
+    gap: var(--space-2);
+}
+
+:is(.group-list, .group-plain) > legend {
+    float: inline-start;
+    padding: 0;
+}
+
+.group-list > legend {
+    font-weight: var(--weight-bold);
+}
+
+:is(.group-list, .group-plain) > .button {
+    justify-self: start;
+}
+
+/* A few filters over a list, on the line of the fields. */
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3) var(--space-4);
+}
+
+.filter-bar > .field {
+    flex: 0 1 var(--size-aside);
+}
+
+.filter-bar > .check {
+    flex: none;
+}
+
+.upload-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: var(--border-width) dashed var(--color-control-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-sunken);
+}
+
+.upload-row > .case-file-picker {
+    flex: 1 1 var(--size-case-filter);
+}
+
+/* What is needed now and then stays folded, with a sign that turns when it opens. */
+.disclosure {
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-control);
+    padding-inline: var(--space-4);
+}
+
+.disclosure > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--size-control);
+    font-weight: var(--weight-medium);
+    list-style: none;
+}
+
+.disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.disclosure > summary::before {
+    flex: none;
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border: solid var(--color-link);
+    border-width: 0 0 var(--path-width) var(--path-width);
+    rotate: 45deg;
+    content: "";
+}
+
+.disclosure[open] > summary::before {
+    rotate: -45deg;
+}
+
+.disclosure > :not(summary) {
+    margin-block-end: var(--space-4);
+}
+
+.check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: var(--size-control);
+    padding-inline: var(--space-3);
+    border: var(--border-width) solid var(--color-divider);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.check:has(input:checked) {
+    border-color: var(--brand-fill);
+    background: var(--brand-tint);
+}
+
+.check input {
+    flex: none;
+    inline-size: var(--size-check);
+    block-size: var(--size-check);
+    margin: 0;
+}
+
+.check-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--size-fact)), 1fr));
+    gap: var(--space-2);
+}
+
+.record-name .icon {
+    margin-inline-end: var(--space-2);
+    color: var(--color-text-muted);
+    vertical-align: middle;
+}
+
+.event-time {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+/* The page that is not there, or not open: a road that ends, what happened, and the way on. */
+.page-state {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    padding: var(--space-7) var(--space-4);
+    text-align: center;
+}
+
+.page-state > .actions {
+    justify-content: center;
+}
+
+.road-end {
+    position: relative;
+    inline-size: min(100%, var(--size-road-end));
+    aspect-ratio: 8 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--brand-primary);
+    color: var(--color-on-dark);
+}
+
+.road-end > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    stroke-linecap: round;
+}
+
+.road-end > .case-route-mark {
+    position: absolute;
+    inset-block-start: 40%;
+    inset-inline-start: 50%;
+    translate: 50% -50%;
+}
+
 /* Brokerage case workspace */
-.case-filters,
 .case-entry {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-case-filter)), 1fr));
@@ -1754,10 +2337,17 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     align-items: start;
 }
 
+/* The five questions stand in one row where there is room. */
+.case-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-fact)), 1fr));
+    gap: var(--space-4);
+    align-items: start;
+}
+
 .case-filters,
 .case-entry,
-.case-list-table,
-.case-banner {
+.case-list-table {
     background: var(--color-surface);
     border: var(--border-width) solid var(--color-divider);
     border-radius: var(--radius-card);
@@ -1790,7 +2380,7 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 }
 
 .case-filters > .actions {
-    align-self: end;
+    grid-column: 1 / -1;
 }
 
 .filters-toggle {
@@ -1820,16 +2410,76 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     padding-block: var(--space-4);
 }
 
-.case-banner {
+.case-banner-head {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3) var(--space-5);
     align-items: center;
+    gap: var(--space-3);
 }
 
-.case-banner > div {
+.case-banner-id {
     display: grid;
+    flex: 1 1 var(--size-fact);
     min-inline-size: 0;
+}
+
+/* How far the case is; it closes the card, under a line. */
+.case-path {
+    padding-block-start: var(--space-4);
+    border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.case-path .step-number .icon {
+    inline-size: var(--space-4);
+    block-size: var(--space-4);
+}
+
+/* On a phone the head stays short, so the chosen section starts on the first screen: the state stands beside
+   the identifier, and of the path only the present stage keeps its name in sight. */
+@media (max-width: 47.99rem) {
+    .case-banner {
+        gap: var(--space-3);
+    }
+
+    .case-banner .tile-icon {
+        display: none;
+    }
+
+    .case-banner-id {
+        flex-basis: 0;
+    }
+
+    .case-banner .facts {
+        gap: var(--space-2) var(--space-3);
+    }
+
+    .case-path {
+        padding-block-start: var(--space-3);
+    }
+
+    .case-path .step {
+        padding-inline: 0;
+        white-space: nowrap;
+    }
+
+    .case-path .step:not([aria-current="step"]) .step-name {
+        position: absolute;
+        inline-size: var(--border-width);
+        block-size: var(--border-width);
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+
+/* Where an answer appears; until then it takes no room. */
+#review-operations-feedback:not(:has(*)) {
+    display: none;
+}
+
+/* The steps of a draft stand clear of its form. */
+.page > div:has(> #case-form):not([hidden]) {
+    display: grid;
+    gap: var(--space-5);
 }
 
 .case-banner bdi,
@@ -1839,11 +2489,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 
 .case-banner .record-id > bdi {
     font-weight: var(--weight-bold);
-}
-
-.case-banner + .route-tabs ~ .documents {
-    margin-block-start: 0;
-    padding-block-start: var(--space-4);
 }
 
 /* The chosen section: weight, colour and a line, so it is not told by colour alone. */
@@ -1901,29 +2546,48 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     object-fit: contain;
 }
 
-.case-history li > span {
-    display: inline-block;
-    margin-inline-start: var(--space-3);
+.case-history li > .status-badge {
+    margin-inline-start: var(--space-2);
+}
+
+/* The same in both cases: what makes them look like one. */
+.same {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-inline-start: var(--space-2);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+    font-size: var(--font-caption);
+}
+
+.same .icon {
+    inline-size: var(--space-3);
+    block-size: var(--space-3);
 }
 
 .case-comparison {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-case-filter)), 1fr));
-    gap: var(--space-3);
-    margin-block: var(--space-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-aside)), 1fr));
+    gap: var(--space-4);
 }
 
 .case-comparison > section {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
     min-inline-size: 0;
     overflow-wrap: anywhere;
-    padding: var(--space-3);
+    padding: var(--space-4);
     border: var(--border-width) solid var(--color-divider);
     border-radius: var(--radius-card);
     background: var(--color-surface);
 }
 
 @media (max-width: 860px) {
-    :is(.case-list-table, .case-file-table, .member-table) thead {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) thead {
         position: absolute;
         inline-size: var(--border-width);
         block-size: var(--border-width);
@@ -1931,38 +2595,38 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
         clip-path: inset(50%);
     }
 
-    :is(.case-list-table, .case-file-table, .member-table) .table,
-    :is(.case-list-table, .case-file-table, .member-table) tbody {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) .table,
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) tbody {
         display: block;
         min-inline-size: 0;
     }
 
-    :is(.case-list-table, .case-file-table, .member-table) tr {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) tr {
         display: grid;
         gap: var(--space-1);
         padding: var(--space-3);
         border-block-end: var(--border-width) solid var(--color-divider);
     }
 
-    :is(.case-list-table, .case-file-table, .member-table) td {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) td {
         padding: 0;
         border: 0;
         white-space: normal;
     }
 
-    :is(.case-list-table, .case-file-table, .member-table) td[data-label] {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) td[data-label] {
         display: flex;
         flex-wrap: wrap;
         gap: var(--space-2);
         justify-content: space-between;
     }
 
-    :is(.case-list-table, .case-file-table, .member-table) td[data-label]::before {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) td[data-label]::before {
         content: attr(data-label);
         color: var(--color-text-muted);
     }
 
-    :is(.case-list-table, .member-table) a {
+    :is(.case-list-table, .member-table, .admin-records) a {
         display: inline-flex;
         min-block-size: var(--size-control);
         align-items: center;
@@ -1971,7 +2635,7 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 
 /* A value sits level with its label, and what can be pressed is large enough for a finger. */
 @media (max-width: 860px) {
-    :is(.case-list-table, .case-file-table) td[data-label] {
+    :is(.case-list-table, .case-file-table, .member-table, .admin-records) td[data-label] {
         align-items: center;
     }
 
@@ -2053,19 +2717,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     align-items: start;
-}
-
-.assessment-layout .documents {
-    margin: 0;
-    padding: var(--space-4);
-    background: var(--color-surface);
-    border: var(--border-width) solid var(--color-divider);
-    border-radius: var(--radius-card);
-    box-shadow: var(--elevation-1);
-}
-
-.assessment-layout .documents > .button {
-    justify-self: start;
 }
 
 .assessment-aside > .assessment-facts {

@@ -4,7 +4,9 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<Title Text="برند کارگزاری" />
+<PageHeader Text="برند کارگزاری" Lead="رنگ منو، سربرگ و دکمه‌ها. تغییر تا پیش از انتشار فقط اینجا دیده می‌شود."
+            BackHref="@(OrganizationId is Guid home ? $"platform/organizations/{home}" : "administration")"
+            BackText="@(OrganizationId is null ? "مدیریت سازمان و پلتفرم" : "ادارهٔ سازمان")" />
 @if (loading)
 {
     <LoadingSkeleton InApplication="true" />
@@ -16,28 +18,33 @@ else
     {
         <button type="button" class="button button-secondary" @onclick="LoadAsync">بازخوانی تنظیمات</button>
     }
+    @if (notice is not null)
+    {
+        <StatusNotice Text="@notice" Dismiss="() => notice = null" />
+    }
     @if (settings is not null)
     {
-        <section class="card" aria-label="برند منتشرشده">
-            <h2>برند منتشرشده</h2>
-            @if (settings.Published is { } publication)
-            {
-                <p>نسخهٔ @PersianDigits.Of(publication.Version)، @PersianDate.Of(publication.PublishedAt, Zone.Offset)</p>
-                @Sample(publication.Colors, "نمای رنگ منتشرشده")
-            }
-            else
-            {
-                <p>رنگ‌های پیش‌فرض سامانه فعال‌اند.</p>
-            }
+        <div class="brand-columns">
+        <section class="documents" aria-label="برند منتشرشده">
+            <SectionHead Icon="IconName.Check" Text="برند منتشرشده"
+                         Lead="@(settings.Published is { } live ? $"نسخهٔ {PersianDigits.Of(live.Version)}، {PersianDate.Of(live.PublishedAt, Zone.Offset)}" : "رنگ‌های پیش‌فرض سامانه فعال‌اند.")" />
+            @Sample(settings.Published?.Colors ?? Default, "نمای رنگ منتشرشده")
         </section>
         @if (CanManage)
         {
-            <section class="card form form-wide" aria-label="پیش‌نویس برند">
-                <h2>پیش‌نویس برند</h2>
-                <label class="field"><span>رنگ اصلی</span><input class="input" type="color" @bind="primary" disabled="@Locked" /></label>
-                <label class="field"><span>رنگ تأکیدی</span><input class="input" type="color" @bind="accent" disabled="@Locked" /></label>
+            <section class="documents" aria-label="پیش‌نویس برند">
+                <SectionHead Icon="IconName.Photograph" Text="پیش‌نویس برند" Lead="نمونه با هر تغییر رنگ به‌روز می‌شود." />
+                <div class="colour-fields">
+                    <label class="field"><span>رنگ اصلی</span><input class="input" type="color" @bind="primary" @bind:event="oninput" disabled="@Locked" /></label>
+                    <label class="field"><span>رنگ تأکیدی</span><input class="input" type="color" @bind="accent" @bind:event="oninput" disabled="@Locked" /></label>
+                </div>
+                @Sample(new Colors(primary, accent), "نمای رنگ پیش‌نویس")
+                @if (settings is { Draft: not null, DraftReadable: false } && SameDraft)
+                {
+                    <p class="field-error" role="status"><Icon Name="IconName.Alert" />کنتراست این پیش‌نویس برای انتشار کافی نیست.</p>
+                }
                 <div class="actions">
-                    <button type="button" class="button" disabled="@Locked" @onclick='() => SelectAsync("draft", "ذخیرهٔ پیش‌نویس")'>ذخیرهٔ پیش‌نویس</button>
+                    <button type="button" class="@(SameDraft && settings.Draft is not null ? "button button-secondary" : "button")" disabled="@Locked" @onclick='() => SelectAsync("draft", "ذخیرهٔ پیش‌نویس")'>ذخیرهٔ پیش‌نویس</button>
                     @if (settings.Draft is not null && SameDraft)
                     {
                         <button type="button" class="button button-secondary" disabled="@Locked" @onclick='() => SelectAsync("preview", "تأیید پیش‌نمایش")'>تأیید پیش‌نمایش</button>
@@ -45,14 +52,18 @@ else
                 </div>
             </section>
         }
-        @if (settings.Draft is { } draft)
+        else if (settings.Draft is { } draft)
         {
-            @Sample(draft, "نمای رنگ پیش‌نویس")
-            @if (!settings.DraftReadable)
-            {
-                <p role="status">کنتراست این پیش‌نویس برای انتشار کافی نیست.</p>
-            }
+            <section class="documents" aria-label="پیش‌نویس برند">
+                <SectionHead Icon="IconName.Photograph" Text="پیش‌نویس برند" />
+                @Sample(draft, "نمای رنگ پیش‌نویس")
+                @if (!settings.DraftReadable)
+                {
+                    <p class="field-error" role="status"><Icon Name="IconName.Alert" />کنتراست این پیش‌نویس برای انتشار کافی نیست.</p>
+                }
+            </section>
         }
+        </div>
         @if (CanPublish)
         {
             <div class="actions">
@@ -65,42 +76,52 @@ else
         }
         @if (pending is { } action && version is { } tag)
         {
-            <section class="card" aria-label="@action.Label">
+            <section class="command-panel form form-wide" aria-label="@action.Label">
                 <h2>@action.Label</h2>
                 @if (OrganizationId is Guid id)
                 {
                     <FreshMfaForm @key="action" Action="@(new FreshAction("PlatformOrganization.Brand." + action.Operation, tag, "") { OrganizationId = id })"
                                   SubmitLabel="@action.Label" Confirmed="ExecuteAsync" Disabled="saving" />
                 }
-                else
-                {
-                    <button type="button" class="button" disabled="@saving" @onclick="() => ExecuteAsync(null)">تأیید</button>
-                }
-                <button type="button" class="button button-secondary" disabled="@saving" @onclick="() => pending = null">انصراف</button>
+                <div class="actions">
+                    @if (OrganizationId is null)
+                    {
+                        <button type="button" class="button" disabled="@saving" @onclick="() => ExecuteAsync(null)">تأیید</button>
+                    }
+                    <button type="button" class="button button-secondary" disabled="@saving" @onclick="() => pending = null">انصراف</button>
+                </div>
             </section>
         }
-        @if (notice is not null)
-        {
-            <p role="status">@notice</p>
-        }
-        <section aria-label="تاریخچهٔ برند">
-            <h2>تاریخچهٔ انتشار</h2>
+        <section class="documents" aria-label="تاریخچهٔ برند">
+            <SectionHead Icon="IconName.Clock" Text="تاریخچهٔ انتشار" />
             <ProblemAlert Error="historyError" />
             @if (history.Count == 0 && historyError is null)
             {
-                <p>نسخه‌ای برای نمایش وجود ندارد.</p>
+                <EmptyNote Text="نسخه‌ای برای نمایش وجود ندارد." />
             }
-            @foreach (var entry in history)
+            else
             {
-                <div class="toolbar" @key="entry.Version">
-                    <span>نسخهٔ @PersianDigits.Of(entry.Version)، @PersianDate.Of(entry.PublishedAt, Zone.Offset)</span>
-                    @Sample(entry.Colors, "رنگ نسخه")
-                    @if (CanPublish && settings.Published?.Version != entry.Version)
+                <ol class="records">
+                    @foreach (var entry in history)
                     {
-                        <button type="button" class="button button-secondary" disabled="@Locked"
-                                @onclick='() => SelectAsync($"rollback/{entry.Version}", $"بازگردانی نسخهٔ {PersianDigits.Of(entry.Version)}")'>بازگردانی</button>
+                        <li class="record" @key="entry.Version">
+                            <span class="swatches" data-brand style="@BrandSettings.ColorVariables(entry.Colors.PrimaryColor, entry.Colors.AccentColor)" aria-hidden="true"></span>
+                            <div class="record-main">
+                                <strong>نسخهٔ @PersianDigits.Of(entry.Version)</strong>
+                                <span class="field-hint">@PersianDate.Of(entry.PublishedAt, Zone.Offset)، رنگ‌ها <bdi dir="ltr">@entry.Colors.PrimaryColor @entry.Colors.AccentColor</bdi></span>
+                            </div>
+                            @if (settings.Published?.Version == entry.Version)
+                            {
+                                <StatusBadge Tone="success" Text="نسخهٔ فعال" />
+                            }
+                            else if (CanPublish)
+                            {
+                                <button type="button" class="button button-secondary" disabled="@Locked"
+                                        @onclick='() => SelectAsync($"rollback/{entry.Version}", $"بازگردانی نسخهٔ {PersianDigits.Of(entry.Version)}")'>بازگردانی</button>
+                            }
+                        </li>
                     }
-                </div>
+                </ol>
             }
             @if (next is { } cursor)
             {
@@ -218,8 +239,17 @@ else
         readingHistory = false;
     }
 
-    private static RenderFragment Sample(Colors colors, string label) => @<span class="brand-sample" data-brand
-        style="@BrandSettings.ColorVariables(colors.PrimaryColor, colors.AccentColor)">@label</span>;
+    private static readonly Colors Default = new("#16325c", "#14b8a6");
+
+    /// <summary>The menu, the bar and the main button as this pair of colours draws them. Nothing in it can be used.</summary>
+    private static RenderFragment Sample(Colors colors, string label) => @<div class="brand-sample" role="img" aria-label="@label" data-brand
+        style="@BrandSettings.ColorVariables(colors.PrimaryColor, colors.AccentColor)">
+        <span class="brand-sample-menu">
+            <span class="brand-sample-active"><Icon Name="IconName.Folder" />پرونده‌ها</span>
+            <span><Icon Name="IconName.Chart" />گزارش‌ها</span>
+        </span>
+        <span class="brand-sample-page"><span class="brand-sample-line"></span><span class="brand-sample-line"></span><span class="button">دکمهٔ اصلی</span></span>
+    </div>;
 
     public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
 

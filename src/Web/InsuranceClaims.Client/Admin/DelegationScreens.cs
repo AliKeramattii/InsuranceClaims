@@ -29,7 +29,7 @@ internal static class DelegationScreens
             [.. Columns, new("sourceDelegationId", "شناسهٔ اختیار مبدأ"), new("effectiveFrom", "آغاز")])
         {
             Single = true,
-            Links = [new("بازگشت به تفویض‌ها", ui)],
+            Links = [new("فهرست تفویض‌ها", ui)],
             Commands = (row, _, tag) =>
             {
                 List<AdminCommand> actions = [];

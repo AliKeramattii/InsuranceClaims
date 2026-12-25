@@ -61,15 +61,17 @@ internal static class PlatformScreens
         ("relationships", Guid relation, null, null) => new AdminScreen("سوابق تصمیم رابطه", Prefix + $"organization-relationships/{relation}/history",
             [new("approvalSide", "طرف تصمیم"), new("approvalOutcome", "نتیجه"), new("decidedAt", "زمان تصمیم"),
              new("proposalVersionId", "نسخهٔ پیشنهاد")]),
-        ("providers", null, null, null) => new AdminScreen("پیکربندی سرویس‌ها – اتصال واقعی جداگانه بررسی می‌شود", Prefix + "providers",
-            [new("service", "سرویس"), new("configured", "پیکربندی شده"), new("development", "جانشین توسعه")]),
+        ("providers", null, null, null) => new AdminScreen("پیکربندی سرویس‌ها", Prefix + "providers",
+            [new("service", "سرویس"), new("configured", "پیکربندی شده"), new("development", "جانشین توسعه")])
+            { Lead = "اتصال واقعی هر سرویس جداگانه بررسی می‌شود." },
         ("features", var scope, var feature, null) => FeatureScreens.Find(scope ?? Guid.Empty, feature),
         ("feature-history", Guid scope, string feature, null) => FeatureScreens.Find(scope, feature, history: true),
         _ => null,
-    } is { } screen ? screen with { Links = [.. Navigation, .. screen.Links] } : null;
+    } is { } screen ? screen with { Tabs = Navigation } : null;
 
     private static AdminScreen Organizations() => new("ادارهٔ پلتفرم و فهرست سازمان‌ها", Prefix + "organizations", OrganizationFields)
     {
+        Lead = "سازمان‌ها، حساب‌های کارکنان، روابط و قابلیت‌های سراسری.",
         RowLinks = row => MemberLink(row, "organizationId", "ادارهٔ سازمان", "platform/organizations"),
         HeaderCommands = (_, _) =>
         {

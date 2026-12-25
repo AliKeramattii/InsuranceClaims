@@ -9,6 +9,7 @@ internal static class TenantScreens
         ("domains", null) => new("دامنه‌های کارگزاری", "api/organization/domains",
             [new("hostname", "نام دامنه"), new("isActive", "فعال")], "offset", "nextOffset")
         {
+            Lead = "ثبت و فعال‌سازی دامنه با فرمان محلی استقرار و تأیید HTTPS انجام می‌شود.",
             RowLinks = row => row.Id("domainId") is Guid domain ? [new("وضعیت دامنه", $"administration/domains/{domain}")] : [],
         },
         ("domains", Guid domain) => new("وضعیت دامنهٔ کارگزاری", $"api/organization/domains/{domain}",

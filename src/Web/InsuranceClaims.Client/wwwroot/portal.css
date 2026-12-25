@@ -67,8 +67,7 @@
 .metric > * { grid-column: 1 / -1; }
 .metric > .metric-label { grid-area: 1 / 1; font-weight: var(--weight-bold); }
 .metric > strong { grid-area: 2 / 1; font-size: var(--font-title); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
-.metric > .tile-icon { grid-area: 1 / 2 / span 2; }
-.metric-note { font-size: var(--font-small); }
+.metric > .metric-note { font-size: var(--font-small); }
 .metric-states { display: flex; flex-wrap: wrap; align-content: start; gap: var(--space-1) var(--space-3); grid-row: 4; }
 .metric small { font-size: var(--font-caption); color: var(--color-text-muted); white-space: nowrap; }
 .metric-more { grid-row: 5; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-link); font-size: var(--font-small); }

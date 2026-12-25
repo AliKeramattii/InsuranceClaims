@@ -51,6 +51,18 @@ const quiet = summary => async page => {
     await answer('**/api/notifications/unread-count', 200, { unreadCount: 0 })(page);
 };
 
+/** Pictures carry no name of a person, not even an invented one: a party is shown by its place in the case. Runs in the page. */
+function nameless() {
+    const send = window.fetch;
+    window.fetch = async (input, init) => {
+        const answer = await send(input, init);
+        if (!answer.ok || !/\/api\/cases\/[^/]+\/parties$/.test(new URL(answer.url).pathname)) return answer;
+        const body = await answer.json();
+        body.parties?.forEach((party, index) => { if (party.fullName) party.fullName = 'طرف ساختگی ' + '۱۲۳۴۵۶۷۸۹'[index]; });
+        return new Response(JSON.stringify(body), { status: answer.status, headers: answer.headers });
+    };
+}
+
 const staffSignIn = '**/api/auth/staff/sign-in';
 /** Sends made-up credentials; the answer is always one of the scripted ones below, so no account is touched. */
 const credentials = async page => {
@@ -77,7 +89,7 @@ export const pages = {
         // What the page shows until the application has started: the start script never arrives.
         ['shell', 'boot-sign-in', '/sign-in', null, page => page.route('**/blazor.web*.js', () => {}), { hold: '.boot .skeleton' }],
         ['shell', 'boot-page', '/cases', null, page => page.route('**/blazor.web*.js', () => {}), { hold: '.boot .skeleton' }],
-        ['public', 'not-found', '/not-found'], ['public', 'runtime-check', '/setup/runtime'],
+        ['public', 'not-found', '/not-found'], ['public', 'unknown-address-typed', '/no-such-page'], ['public', 'runtime-check', '/setup/runtime'],
     ],
     broker: [
         ['home', 'home', '/'], ['shell', 'dialog-drawer', '/', async page => { if (page.viewportSize().width < 1024) await page.locator('.menu-button').click(); }],
@@ -96,7 +108,8 @@ export const pages = {
         ['intakes', 'intakes', '/intakes'], ['account', 'account', '/account'],
         ['account', 'account-confirm', '/account', press('خروج از همهٔ نشست‌ها')],
         ['admin', 'administration', '/administration'], ['admin', 'administration-unknown', '/administration/unknown'],
-        // The server answers an unknown address itself; inside the application the router shows the page.
+        // Typed into the browser the server answers, inside the application the router does: the same page.
+        ['public', 'unknown-address-typed', '/no-such-page'],
         ['public', 'unknown-address', '/', page => page.evaluate(() => globalThis.Blazor.navigateTo('no-such-page'))],
         ['states', 'cases-empty', '/cases', null, answer('**/api/cases?*', 200, { items: [] })],
         ['states', 'cases-error', '/cases', null, answer('**/api/cases?*', 500, problem(500, 'unexpected'))],
@@ -328,6 +341,7 @@ async function capture() {
             const context = await browser.newContext({ viewport: { width, height: width < 768 ? 844 : 1000 }, locale: 'fa-IR',
                 storageState: role !== 'anonymous' && existsSync(file) ? file : undefined, reducedMotion: 'reduce' });
             await context.addInitScript(value => { try { localStorage.setItem('ic-theme', value); } catch { } }, theme);
+            await context.addInitScript(nameless);
             const page = await context.newPage();
             page.setDefaultTimeout(12000);
             const errors = [];

@@ -7,13 +7,13 @@
 <div class="actions">
     @foreach (AdminCommand command in Commands)
     {
-        <button type="button" class="button button-secondary" disabled="@(selected is not null)"
+        <button type="button" class="@Look(command)" disabled="@(selected is not null)"
                 @onclick="() => Open(command)">@command.Label</button>
     }
 </div>
 @if (selected is { } current)
 {
-    <section class="card form form-wide" aria-label="@current.Label">
+    <section class="command-panel form form-wide" aria-label="@current.Label">
         <h2>@current.Label</h2>
         <ProblemAlert Error="error" />
         @if (payload is null)
@@ -22,6 +22,15 @@
                 @foreach (AdminField field in current.Fields)
                 {
                     if (field.Kind == "fixed-id") { continue; }
+                    if (field.Kind == "bool")
+                    {
+                        <label class="check">
+                            <input type="checkbox" checked="@(values[field.Key] == "true")"
+                                   @onchange="args => SetBoolean(field.Key, args)" />
+                            <span>@field.Label</span>
+                        </label>
+                        continue;
+                    }
                     <label class="field">
                         <span>@field.Label @(field.Kind == "date" ? " (UTC)" : null)</span>
                         @if (field.Choices is { } choices)
@@ -35,11 +44,6 @@
                                 }
                             </select>
                         }
-                        else if (field.Kind == "bool")
-                        {
-                            <input type="checkbox" checked="@(values[field.Key] == "true")"
-                                   @onchange="args => SetBoolean(field.Key, args)" />
-                        }
                         else
                         {
                             <input class="input" type="@(field.Kind == "date" ? "datetime-local" : "text")"
@@ -49,22 +53,41 @@
                         }
                     </label>
                 }
-                <button class="button" type="submit">آماده‌سازی اقدام</button>
+                <div class="actions">
+                    <button class="button" type="submit">آماده‌سازی اقدام</button>
+                    <button class="button button-secondary" type="button" disabled="@saving" @onclick="Close">انصراف</button>
+                </div>
             </form>
-        }
-        else if (current.FreshAction is { } action)
-        {
-            <FreshMfaForm Action="action" SubmitLabel="@current.Label" Confirmed="ExecuteAsync" Disabled="saving" />
         }
         else
         {
-            <button type="button" class="button" disabled="@saving" @onclick="() => ExecuteAsync(null)">تأیید @current.Label</button>
+            @if (current.FreshAction is { } action)
+            {
+                <FreshMfaForm Action="action" SubmitLabel="@current.Label" Confirmed="ExecuteAsync" Disabled="saving" />
+            }
+            <div class="actions">
+                @if (current.FreshAction is null)
+                {
+                    <button type="button" class="@(IsHarsh(current) ? "button button-danger" : "button")" disabled="@saving" @onclick="() => ExecuteAsync(null)">تأیید @current.Label</button>
+                }
+                <button class="button button-secondary" type="button" disabled="@saving" @onclick="Close">انصراف</button>
+            </div>
         }
-        <button class="button button-secondary" type="button" disabled="@saving" @onclick="Close">انصراف</button>
     </section>
 }
 
 @code {
+    /// <summary>The one thing a page is opened for, such as creating what it lists.</summary>
+    [Parameter] public bool Primary { get; set; }
+
+    private string Look(AdminCommand command) => IsHarsh(command) ? "button button-secondary button-harsh"
+        : Primary ? "button" : "button button-secondary";
+
+    /// <summary>What takes access away is marked before it is opened, and again where it is confirmed.</summary>
+    private static bool IsHarsh(AdminCommand command) =>
+        command.Path.EndsWith("/suspend", StringComparison.Ordinal) || command.Path.EndsWith("/revoke", StringComparison.Ordinal)
+        || command.Path.EndsWith("/deactivate", StringComparison.Ordinal);
+
     [Parameter, EditorRequired] public IReadOnlyList<AdminCommand> Commands { get; set; } = [];
     [Parameter] public EventCallback<ApiError?> Changed { get; set; }
     private readonly CancellationTokenSource lifetime = new();

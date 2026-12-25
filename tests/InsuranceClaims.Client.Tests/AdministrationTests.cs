@@ -67,4 +67,31 @@ public sealed class AdministrationTests : ClientTestContext
         Assert.Empty(page.FindAll("input[type=color]"));
         Assert.DoesNotContain("بازنشانی", page.Markup);
     }
+
+    /// <summary>A part that does not exist still has the page's heading, which the focus lands on, and a way on.</summary>
+    [Theory]
+    [InlineData("/administration/unknown", "administration")]
+    [InlineData("/platform/unknown", "platform")]
+    public void AnUnknownManagementPart_HasOneHeading_AndAWayOn(string address, string way)
+    {
+        Server.SignedIn = true;
+        Navigation.NavigateTo(address);
+        var page = Render<Routes>();
+
+        page.WaitForElement(".page-state");
+        Assert.Contains("پیدا نشد", Assert.Single(page.FindAll("h1")).TextContent);
+        Assert.Equal(way, page.Find(".page-state a").GetAttribute("href"));
+    }
+
+    [Fact]
+    public void AnEmptyManagementList_SaysThatNothingIsRecorded()
+    {
+        Server.SignedIn = true;
+        Server.Answer("/api/organization/domains", HttpStatusCode.OK, """{"items":[],"nextOffset":null}""");
+        Navigation.NavigateTo("/administration/domains");
+        var page = Render<Routes>();
+
+        Assert.Equal("هنوز موردی ثبت نشده است", page.WaitForElement(".state h2").TextContent);
+        Assert.Equal("administration", page.Find(".page-back").GetAttribute("href"));
+    }
 }

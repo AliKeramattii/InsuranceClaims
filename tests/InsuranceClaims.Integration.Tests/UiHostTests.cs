@@ -38,6 +38,75 @@ public sealed class UiHostTests
         Assert.DoesNotContain("<h1", html);
     }
 
+    /// <summary>
+    /// An address nobody has, opened as a page: the interface answers with 404 and shows its not-found page
+    /// instead of a bare problem document. It is the same public shell as every page, with the same headers.
+    /// </summary>
+    [Theory]
+    [InlineData("/no-such-page")]
+    [InlineData("/cases/not-an-identifier")]
+    [InlineData("/b/test-a/no-such-page")]
+    public async Task AnUnknownAddress_OpenedAsAPage_GetsTheInterfaceWithNotFound(string path)
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient browser = host.Anonymous();
+
+        using HttpResponseMessage response = await OpenAsync(browser, HttpMethod.Get, path, "text/html");
+        string html = await response.Content.ReadAsStringAsync(Cancel);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("<html lang=\"fa\" dir=\"rtl\">", html);
+        Assert.Contains("webassembly", html);
+        Assert.DoesNotContain("<h1", html);
+        Assert.Contains("default-src 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    /// <summary>Nothing but a person opening a page is answered differently: these stay denied by default.</summary>
+    [Theory]
+    [InlineData("GET", "/api/no-such-endpoint", "text/html")]
+    [InlineData("GET", "/api", "text/html")]
+    [InlineData("GET", "/b/test-a/api/no-such-endpoint", "text/html")]
+    [InlineData("GET", "/health/no-such-probe", "text/html")]
+    [InlineData("GET", "/no-such-file.js", "text/html")]
+    [InlineData("GET", "/_framework/no-such-file", "text/html")]
+    [InlineData("GET", "/no-such-page", "application/json")]
+    [InlineData("GET", "/no-such-page", "*/*")]
+    [InlineData("POST", "/no-such-page", "text/html")]
+    [InlineData("DELETE", "/no-such-page", "text/html")]
+    public async Task AnUnknownAddress_OfTheApiOrAFile_StaysDenied(string method, string path, string accept)
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient browser = host.Anonymous();
+
+        using HttpResponseMessage response = await OpenAsync(browser, new HttpMethod(method), path, accept);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.DoesNotContain("<html", await response.Content.ReadAsStringAsync(Cancel));
+    }
+
+    /// <summary>A known API address keeps its own policy for a browser that opens it as a page.</summary>
+    [Theory]
+    [InlineData("/api/cases")]
+    [InlineData("/api/auth/session")]
+    public async Task AKnownApiAddress_OpenedAsAPage_KeepsItsPolicy(string path)
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient browser = host.Anonymous();
+
+        using HttpResponseMessage response = await OpenAsync(browser, HttpMethod.Get, path, "text/html");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    private static async Task<HttpResponseMessage> OpenAsync(HttpClient browser, HttpMethod method, string path, string accept)
+    {
+        using HttpRequestMessage request = new(method, path);
+        request.Headers.Accept.ParseAdd(accept);
+        return await browser.SendAsync(request, Cancel);
+    }
+
     [Theory]
     [InlineData("/sign-in")]
     [InlineData("/api/auth/session")]

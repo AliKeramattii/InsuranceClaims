@@ -1,0 +1,9 @@
+@* "Nothing here yet" inside a section; a whole empty page has StatePanel. *@
+<p id="@Id" class="empty-note" role="@Role"><Icon Name="Icon" /><span>@Text</span></p>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public IconName Icon { get; set; } = IconName.Info;
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? Role { get; set; }
+}

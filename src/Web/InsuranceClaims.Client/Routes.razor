@@ -9,9 +9,9 @@
                     <NotAuthorized>
                         @if (context.User.Identity?.IsAuthenticated == true)
                         {
-                            <StatePanel Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.AccessDenied" Role="alert">
-                                <a class="button button-secondary" href="">@UiText.BackHome</a>
-                            </StatePanel>
+                            <PageState Icon="IconName.Lock" Heading="@UiText.AccessDeniedTitle" Text="@UiText.AccessDenied" Role="alert">
+                                <a class="button" href=""><Icon Name="IconName.Home" />@UiText.BackHome</a>
+                            </PageState>
                         }
                         else
                         {

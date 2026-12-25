@@ -44,7 +44,7 @@
   <data name="AccessDeniedTitle" xml:space="preserve"><value>دسترسی مجاز نیست</value></data>
   <data name="CaptchaRequired" xml:space="preserve"><value>پاسخ بررسی امنیتی را وارد کنید.</value></data>
   <data name="CloseMenu" xml:space="preserve"><value>بستن منو</value></data>
-  <data name="EmptyTitle" xml:space="preserve"><value>در دست ساخت</value></data>
+  <data name="EmptyTitle" xml:space="preserve"><value>هنوز موردی ثبت نشده است</value></data>
   <data name="FatalError" xml:space="preserve"><value>برنامه با خطا روبه‌رو شد.</value></data>
   <data name="LoginRequired" xml:space="preserve"><value>شناسه ورود را وارد کنید.</value></data>
   <data name="NotFoundHeading" xml:space="preserve"><value>این نشانی وجود ندارد</value></data>

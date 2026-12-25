@@ -4,19 +4,20 @@
 
 @if (metrics is { } report)
 {
-    <section aria-label="خلاصهٔ عملیاتی پرونده‌های پلتفرم">
-        <h2>خلاصهٔ پرونده‌ها</h2>
+    <section class="documents" aria-labelledby="platform-cases">
+        <SectionHead Id="platform-cases" Icon="IconName.Chart" Text="خلاصهٔ پرونده‌ها"
+                     Lead="@(report.Counts.Count == 0 ? null : $"{PersianDigits.Count(report.Counts.Sum(x => x.Count))} پرونده در همهٔ کارگزاری‌ها، به تفکیک وضعیت.")" />
         @if (report.Counts.Count == 0)
         {
-            <p role="status">پرونده‌ای در دامنهٔ این گزارش وجود ندارد.</p>
+            <EmptyNote Role="status" Text="پرونده‌ای در دامنهٔ این گزارش وجود ندارد." />
         }
         else
         {
             <dl class="figures">
-                @foreach (var entry in report.Counts)
+                @foreach (var entry in report.Counts.OrderByDescending(x => x.Count))
                 {
                     <div class="figure">
-                        <dt>@CaseLabels.State(entry.State)</dt>
+                        <dt><StatusBadge Look="@StatusCatalog.Case(entry.State)" /></dt>
                         <dd>@PersianDigits.Count(entry.Count)</dd>
                     </div>
                 }

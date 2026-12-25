@@ -1,13 +1,15 @@
-<fieldset class="member-roles" disabled="@Disabled" aria-describedby="@DescribedBy">
+<fieldset class="group" disabled="@Disabled" aria-describedby="@DescribedBy">
     <legend>@MemberText.Get("Roles")</legend>
-    @foreach (string role in Options)
-    {
-        <label>
-            <input type="checkbox" name="roles" value="@role" checked="@Selected.Contains(role)"
-                   @onchange="args => SetAsync(role, args.Value is true)" />
-            @MemberText.Role(role)
-        </label>
-    }
+    <div class="check-grid">
+        @foreach (string role in Options)
+        {
+            <label class="check">
+                <input type="checkbox" name="roles" value="@role" checked="@Selected.Contains(role)"
+                       @onchange="args => SetAsync(role, args.Value is true)" />
+                <span>@MemberText.Role(role)</span>
+            </label>
+        }
+    </div>
 </fieldset>
 
 @code {

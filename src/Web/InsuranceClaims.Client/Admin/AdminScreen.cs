@@ -45,7 +45,11 @@ public sealed record AdminColumn(string Key, string Label);
 public sealed record AdminScreen(string Title, string Path, AdminColumn[] Columns, string Cursor = "page",
     string Next = "nextPage", string Items = "items")
 {
+    /// <summary>One line under the title.</summary>
+    internal string? Lead { get; init; }
     internal bool Single { get; init; }
+    /// <summary>The lists this screen stands beside.</summary>
+    internal AdminLink[] Tabs { get; init; } = [];
     internal AdminLink[] Links { get; init; } = [];
     internal Func<JsonElement, AdminLink[]>? RowLinks { get; init; }
     internal Func<JsonElement, JsonElement, string?, AdminCommand[]>? Commands { get; init; }

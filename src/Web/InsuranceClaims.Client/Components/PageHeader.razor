@@ -1,6 +1,10 @@
-@* The top of a page: its title, one line about it, and its main actions beside it. *@
+@* The top of a page: the way back above its title, one line about it, and its main actions beside it. *@
 <header class="page-header">
     <div class="page-heading">
+        @if (BackHref is not null)
+        {
+            <a class="page-back" href="@BackHref"><Icon Name="IconName.Previous" />@BackText</a>
+        }
         <Title Text="@Text" />
         @if (Lead is not null)
         {
@@ -16,5 +20,8 @@
 @code {
     [Parameter, EditorRequired] public string Text { get; set; } = default!;
     [Parameter] public string? Lead { get; set; }
+    /// <summary>The page this one was opened from, and its name.</summary>
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public string? BackText { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 }

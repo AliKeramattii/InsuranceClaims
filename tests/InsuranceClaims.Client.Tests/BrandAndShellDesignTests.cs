@@ -197,9 +197,9 @@ public sealed class BrandAndShellDesignTests : ClientTestContext
 
         IRenderedComponent<Routes> page = Render<Routes>();
 
-        page.WaitForElement(".state");
-        Assert.Equal(UiText.NotFoundHeading, page.Find(".state h2").TextContent);
-        Assert.Equal(UiText.BackHome, page.Find(".state a").TextContent);
+        page.WaitForElement(".page-state");
+        Assert.Equal(UiText.NotFoundTitle, page.Find(".page-state h1").TextContent);
+        Assert.Equal(UiText.BackHome, page.Find(".page-state a").TextContent);
     }
 
     [Fact]

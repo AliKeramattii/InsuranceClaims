@@ -7,15 +7,18 @@
 
 @if (screen is { } available)
 {
-    @if (Section is null)
-    {
-        <PlatformMetrics />
-    }
-    <AdminDirectory @key="available" Screen="available" />
+    <AdminDirectory @key="available" Screen="available" BackHref="@Back?.Href" BackText="@Back?.Text">
+        @if (Section is null)
+        {
+            <PlatformMetrics />
+        }
+    </AdminDirectory>
 }
 else
 {
-    <StatePanel Icon="IconName.Lock" Heading="نمای مدیریتی در دسترس نیست" Text="بخش مورد نظر را از منوی پلتفرم باز کنید." Role="alert" />
+    <PageState Icon="IconName.Search" Heading="بخش پلتفرم پیدا نشد" Text="این بخش وجود ندارد یا در دسترس شما نیست. از فهرست سازمان‌ها ادامه دهید." Role="alert">
+        <a class="button" href="platform"><Icon Name="IconName.Building" />ادارهٔ پلتفرم</a>
+    </PageState>
 }
 
 @code {
@@ -24,6 +27,19 @@ else
     [Parameter] public string? ViewName { get; set; }
     [Parameter] public Guid? Subject { get; set; }
     private AdminScreen? screen;
+
+    // The tabs lead between the lists of the platform. One record of a list also has the way back to it.
+    private (string Href, string Text)? Back => (Section, Id, ViewName) switch
+    {
+        ("organizations", Guid, null) => ("platform", "سازمان‌ها"),
+        ("organizations", Guid id, not null) => ($"platform/organizations/{id}", "ادارهٔ سازمان"),
+        ("accounts", Guid, _) => ("platform/accounts", "حساب‌های کارکنان"),
+        ("role-grants", Guid, _) => ("platform/role-grants", "اعطای نقش سراسری"),
+        ("relationships", Guid, _) => ("platform/relationships", "روابط سازمانی"),
+        ("features", Guid scope, not null) => ($"platform/features/{scope}", "قابلیت‌های اختیاری"),
+        ("feature-history", Guid scope, not null) => ($"platform/features/{scope}/{ViewName}", "تنظیم قابلیت"),
+        _ => null,
+    };
 
     protected override void OnParametersSet() =>
         screen = PlatformScreens.Find(Section ?? "organizations", Id, ViewName, Subject);

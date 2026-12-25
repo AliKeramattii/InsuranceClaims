@@ -3,8 +3,19 @@
 @implements IDisposable
 @inject AdminApi Api
 @inject TimeZoneService Zone
+@inject NavigationManager Navigation
 
-<Title Text="@Screen.Title" />
+<PageHeader Text="@Screen.Title" Lead="@Screen.Lead" BackHref="@BackHref" BackText="@BackText" />
+@if (Screen.Tabs.Length != 0)
+{
+    <RouteTabs Label="بخش‌های پلتفرم">
+        @foreach (var link in Screen.Tabs)
+        {
+            <a class="@(IsHere(link) ? "active" : null)" aria-current="@(IsHere(link) ? "page" : null)" href="@link.Path">@link.Label</a>
+        }
+    </RouteTabs>
+}
+@ChildContent
 <ProblemAlert Error="commandError" />
 @if (loading)
 {
@@ -17,29 +28,35 @@ else if (result is { Error: { } error })
 }
 else if (result is { } response && response.Value.ValueKind == JsonValueKind.Object)
 {
-    @if (Screen.Links.Length != 0)
-    {
-        <nav class="toolbar" aria-label="@Screen.Title">
-            @foreach (var link in Screen.Links)
-            {
-                <a class="button button-secondary" href="@link.Path">@link.Label</a>
-            }
-        </nav>
-    }
     @if (Screen.HeaderCommands?.Invoke(response.Value, response.Version) is { Length: > 0 } header)
     {
-        <AdminCommands Commands="header" Changed="RefreshAfterCommandAsync" />
+        <AdminCommands Commands="header" Primary="true" Changed="RefreshAfterCommandAsync" />
     }
     @if (Screen.Single)
     {
-        <dl class="member-facts">
-            @foreach (var column in Screen.Columns)
+        <section class="documents" aria-label="@Screen.Title">
+            <dl class="facts">
+                @foreach (var column in Screen.Columns)
+                {
+                    <Fact Label="@column.Label" Wide="@(Guid.TryParse(response.Value.Text(column.Key), out _))">@Value(response.Value, column)</Fact>
+                }
+            </dl>
+            @if (Screen.Commands?.Invoke(response.Value, response.Value, response.Version) is { Length: > 0 } commands)
             {
-                <dt>@column.Label</dt>
-                <dd><bdi>@Display(response.Value.At(column.Key))</bdi></dd>
+                <AdminCommands Commands="commands" Changed="RefreshAfterCommandAsync" />
             }
-        </dl>
-        @RowActions(response.Value, response.Value, response.Version)
+        </section>
+        @if (Related(response.Value) is { Length: > 0 } related)
+        {
+            <nav aria-label="@($"بخش‌های {Screen.Title}")">
+                <ul class="card-links">
+                    @foreach (var link in related)
+                    {
+                        <li><a class="card-link" href="@link.Path"><span class="card-link-text"><strong>@link.Label</strong></span><Icon Name="IconName.Next" /></a></li>
+                    }
+                </ul>
+            </nav>
+        }
     }
     else if (Rows.Length == 0)
     {
@@ -47,7 +64,7 @@ else if (result is { } response && response.Value.ValueKind == JsonValueKind.Obj
     }
     else
     {
-        <div class="table-wrap" role="region" aria-label="@Screen.Title" tabindex="0">
+        <div class="table-wrap admin-records" role="region" aria-label="@Screen.Title" tabindex="0">
             <table class="table admin-table">
                 <caption class="visually-hidden">@Screen.Title</caption>
                 <thead><tr>
@@ -63,9 +80,9 @@ else if (result is { } response && response.Value.ValueKind == JsonValueKind.Obj
                         <tr>
                             @foreach (var column in Screen.Columns)
                             {
-                                <td><bdi>@Display(row.At(column.Key))</bdi></td>
+                                <td data-label="@column.Label">@Value(row, column)</td>
                             }
-                            @if (HasActions) { <td>@RowActions(row, response.Value, null)</td> }
+                            @if (HasActions) { <td class="row-actions">@RowActions(row, response.Value, null)</td> }
                         </tr>
                     }
                 </tbody>
@@ -78,6 +95,10 @@ else if (result is { } response && response.Value.ValueKind == JsonValueKind.Obj
 
 @code {
     [Parameter, EditorRequired] public AdminScreen Screen { get; set; } = default!;
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public string? BackText { get; set; }
+    /// <summary>What a page shows of its own between the heading and the list.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private AdminResult<JsonElement>? result;
     private ApiError? commandError;
@@ -133,13 +154,60 @@ else if (result is { } response && response.Value.ValueKind == JsonValueKind.Obj
         @<div class="toolbar">
             @foreach (var link in Screen.RowLinks?.Invoke(row) ?? [])
             {
-                <a class="button button-secondary" href="@link.Path">@link.Label</a>
+                <a class="button button-quiet" href="@link.Path">@link.Label<Icon Name="IconName.Next" /></a>
             }
             @if (Screen.Commands?.Invoke(row, document, tag) is { Length: > 0 } commands)
             {
                 <AdminCommands Commands="commands" Changed="RefreshAfterCommandAsync" />
             }
         </div>;
+
+    /// <summary>The pages of this one record; the way back already stands above the title.</summary>
+    private AdminLink[] Related(JsonElement record) =>
+        [.. Screen.Links.Where(x => x.Path != BackHref), .. Screen.RowLinks?.Invoke(record) ?? []];
+
+    /// <summary>The list a page belongs to. The organizations have the platform's own address.</summary>
+    private bool IsHere(AdminLink link)
+    {
+        string here = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+        return here == link.Path || (link.Path == "platform" ? here.StartsWith("platform/organizations", StringComparison.Ordinal)
+            : here.StartsWith(link.Path + "/", StringComparison.Ordinal));
+    }
+
+    /// <summary>A status is a badge, yes and no have a sign beside the word, an identifier has its short form.</summary>
+    private RenderFragment Value(JsonElement row, AdminColumn column)
+    {
+        JsonElement value = row.At(column.Key);
+        if (value.ValueKind == JsonValueKind.String && IsStatus(column.Key))
+        {
+            string code = value.GetString()!;
+            return @<StatusBadge Look="@Status(Translate(code), code)" />;
+        }
+
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            bool yes = value.ValueKind == JsonValueKind.True;
+            return @<span class="@(yes ? "answer answer-yes" : "answer")"><Icon Name="@(yes ? IconName.Check : IconName.Close)" />@Display(value)</span>;
+        }
+
+        if (value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out Guid id))
+        {
+            return @<RecordId Value="id" Full="@Screen.Single" Copy="true" />;
+        }
+
+        return @<bdi class="@(value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined ? "unset" : null)">@Display(value)</bdi>;
+    }
+
+    private static bool IsStatus(string key) =>
+        key is "accessState" or "accountStatus" or "state" or "grantState" or "recordedState" or "approvalOutcome";
+
+    private static StatusLook Status(string label, string code) => code switch
+    {
+        "Active" or "Approved" => new(label, "success", IconName.Check),
+        "Suspended" => new(label, "danger", IconName.Lock),
+        "Inactive" or "Deactivated" or "Revoked" or "Ended" => new(label, "neutral", IconName.Close),
+        _ => StatusCatalog.Look(label, code),
+    };
 
     private string Display(JsonElement value) => value.ValueKind switch
     {

@@ -3,42 +3,54 @@
 @inject AdminApi Api
 @inject TimeZoneService Zone
 
-<Title Text="@(Central ? "انتشار کاتالوگ مرکزی" : "انتخاب کدهای کارگزاری")" />
-<div class="toolbar">
-    <label class="field">کاتالوگ
-        <select class="input" @bind="catalog" @bind:after="LoadAsync" disabled="@busy">
-            <option value="AccidentKind">نوع حادثه</option>
-            <option value="LossKind">نوع خسارت</option>
-        </select>
-    </label>
-    <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی</button>
-</div>
+<PageHeader Text="@(Central ? "انتشار کاتالوگ مرکزی" : "انتخاب کدهای کارگزاری")" BackHref="administration" BackText="مدیریت سازمان و پلتفرم"
+            Lead="@(Central ? "گزینه‌هایی که کارگزاری‌ها می‌توانند از میان آن‌ها انتخاب کنند." : "گزینه‌هایی که در فرم ثبت پروندهٔ این کارگزاری دیده می‌شوند.")">
+    <button class="button button-secondary" type="button" disabled="@busy" @onclick="LoadAsync">بازخوانی</button>
+</PageHeader>
+<label class="field field-short">کاتالوگ
+    <select class="input" @bind="catalog" @bind:after="LoadAsync" disabled="@busy">
+        <option value="AccidentKind">نوع حادثه</option>
+        <option value="LossKind">نوع خسارت</option>
+    </select>
+</label>
 <ProblemAlert Error="error" />
-@if (saved) { <p role="status">نسخه ثبت شد.</p> }
+@if (saved)
+{
+    <StatusNotice Text="نسخه ثبت شد." Dismiss="() => saved = false" />
+}
 @if (view is not null && version is not null)
 {
-    <section class="documents">
-        <h2>مقادیر فعال</h2>
-        <p>@(view.Selected.Length == 0 ? "انتخاب فعالی وجود ندارد." : Names(view.Selected))</p>
-        @if (view.Allowed.Length == 0)
+    <section class="documents" aria-labelledby="catalog-active">
+        <SectionHead Id="catalog-active" Icon="IconName.Clipboard" Text="مقادیر فعال" />
+        @if (view.Selected.Length == 0)
         {
-            <p>هنوز نسخهٔ مرکزی قابل انتخابی منتشر نشده است.</p>
+            <EmptyNote Text="انتخاب فعالی وجود ندارد." />
         }
         else
         {
-            <fieldset disabled="@busy">
+            <ul class="chips">@foreach (string code in view.Selected) { <li>@Name(code)</li> }</ul>
+        }
+        @if (view.Allowed.Length == 0)
+        {
+            <EmptyNote Icon="IconName.Clock" Text="هنوز نسخهٔ مرکزی قابل انتخابی منتشر نشده است." />
+        }
+        else
+        {
+            <fieldset class="group" disabled="@busy">
                 <legend>مقادیر نسخهٔ بعدی</legend>
-                @foreach (var code in view.Allowed)
-                {
-                    <label class="toolbar">
-                        <input type="checkbox" checked="@chosen.Contains(code)" @onchange="e => Toggle(code, e.Value is true)" />
-                        @Name(code)
-                    </label>
-                }
+                <div class="check-grid">
+                    @foreach (var code in view.Allowed)
+                    {
+                        <label class="check">
+                            <input type="checkbox" checked="@chosen.Contains(code)" @onchange="e => Toggle(code, e.Value is true)" />
+                            <span>@Name(code)</span>
+                        </label>
+                    }
+                </div>
                 @if (Central)
                 {
-                    <p>با حذف تیک، کد در نسخهٔ بعدی غیرفعال می‌شود. سوابق حفظ می‌شوند.</p>
-                    <label class="field">شروع اعتبار به وقت جهانی (اختیاری، پیش‌فرض اکنون)
+                    <p class="field-hint">با حذف تیک، کد در نسخهٔ بعدی غیرفعال می‌شود. سوابق حفظ می‌شوند.</p>
+                    <label class="field field-short">شروع اعتبار به وقت جهانی (اختیاری، پیش‌فرض اکنون)
                         <input class="input" type="datetime-local" dir="ltr" @bind="start" />
                     </label>
                 }
@@ -51,21 +63,31 @@
             }
             else
             {
-                <button class="button" disabled="@(busy || chosen.Count == 0)" @onclick="() => SaveAsync(null)">ثبت انتخاب</button>
+                <button class="button" type="button" disabled="@(busy || chosen.Count == 0)" @onclick="() => SaveAsync(null)">ثبت انتخاب</button>
             }
         }
     </section>
-    <section class="documents">
-        <h2>تاریخچهٔ نسخه‌ها</h2>
-        @foreach (var row in view.History)
+    <section class="documents" aria-labelledby="catalog-history">
+        <SectionHead Id="catalog-history" Icon="IconName.Clock" Text="تاریخچهٔ نسخه‌ها" />
+        @if (view.History.Length == 0)
         {
-            <article class="assessment-card">
-                <h3>نسخهٔ @PersianDigits.Of(row.Revision)، انتشار مرکزی @PersianDigits.Of(row.Publication)</h3>
-                <p>شروع اعتبار @PersianDate.Of(row.EffectiveFrom, Zone.Offset)</p>
-                <p>@Names(row.Codes)</p>
-            </article>
+            <EmptyNote Text="هنوز نسخه‌ای ثبت نشده است." />
+        }
+        else
+        {
+            <Timeline TItem="CatalogEntry" Label="تاریخچهٔ نسخه‌ها" Items="view.History">
+                <ItemContent Context="row">
+                    <strong>نسخهٔ @PersianDigits.Of(row.Revision)، انتشار مرکزی @PersianDigits.Of(row.Publication)</strong>
+                    <span class="event-time">شروع اعتبار @PersianDate.Of(row.EffectiveFrom, Zone.Offset)</span>
+                    <p>@Names(row.Codes)</p>
+                </ItemContent>
+            </Timeline>
         }
     </section>
+}
+else if (busy)
+{
+    <LoadingSkeleton InApplication="true" />
 }
 
 @code {

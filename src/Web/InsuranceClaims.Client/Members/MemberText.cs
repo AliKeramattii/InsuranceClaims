@@ -1,4 +1,5 @@
 using System.Resources;
+using InsuranceClaims.Client.Components;
 using InsuranceClaims.Client.Resources;
 
 namespace InsuranceClaims.Client.Members;
@@ -13,6 +14,13 @@ internal static class MemberText
     internal static string Get(string name) => Text.GetString(name) ?? name;
 
     internal static string State(string value) => Text.GetString("State_" + value) ?? UiText.ValueUnset;
+
+    internal static StatusLook Look(string value) => value switch
+    {
+        "Active" => new(State(value), "success", IconName.Check),
+        "Suspended" => new(State(value), "danger", IconName.Lock),
+        _ => new(State(value), "neutral", IconName.Close),
+    };
 
     internal static string Role(string value) => value switch
     {

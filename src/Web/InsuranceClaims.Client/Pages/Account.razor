@@ -2,28 +2,36 @@
 @inject AuthApi Api
 @inject NavigationManager Navigation
 
-<Title Text="حساب و نشست" />
+<PageHeader Text="حساب و نشست" Lead="سازمان این نشست، سطح تأیید هویت و خروج از دستگاه‌ها." />
 <AuthorizeView>
     <Authorized>
-        <dl class="member-facts">
-            <dt>سازمان</dt>
-            <dd><bdi>@(context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value ?? UiText.ValueUnset)</bdi></dd>
-            <dt>سطح احراز</dt>
-            <dd>@(context.User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value switch
-                { "Mfa" => "چندمرحله‌ای", "Otp" => "پیامکی", "Password" => "رمز عبور", _ => UiText.ValueUnset })</dd>
-        </dl>
-        <ProblemAlert Error="error" />
-        <div class="toolbar">
-            <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => confirm = true">خروج از همهٔ نشست‌ها</button>
-        </div>
-        @if (confirm)
-        {
-            <p>همهٔ نشست‌های این حساب پایان می‌یابند.</p>
-            <div class="actions">
-                <button class="button" type="button" disabled="@busy" @onclick="SignOutAllAsync">تأیید خروج</button>
-                <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => confirm = false">انصراف</button>
-            </div>
-        }
+        <section class="documents" aria-labelledby="account-session">
+            <SectionHead Id="account-session" Icon="IconName.User" Text="نشست فعلی" />
+            <dl class="facts">
+                <Fact Label="سازمان"><bdi>@(context.User.FindFirst(SessionAuthenticationStateProvider.OrganizationClaim)?.Value ?? UiText.ValueUnset)</bdi></Fact>
+                <Fact Label="سطح احراز">@(context.User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value switch
+                    { "Mfa" => "چندمرحله‌ای", "Otp" => "پیامکی", "Password" => "رمز عبور", _ => UiText.ValueUnset })</Fact>
+            </dl>
+        </section>
+        <section class="documents" aria-labelledby="account-devices">
+            <SectionHead Id="account-devices" Icon="IconName.Device" Text="خروج از همهٔ دستگاه‌ها"
+                         Lead="اگر دستگاهی گم شده یا روی رایانهٔ مشترک وارد شده‌اید، همهٔ نشست‌های این حساب را ببندید." />
+            <ProblemAlert Error="error" />
+            @if (confirm)
+            {
+                <div class="confirm-panel">
+                    <p role="status"><Icon Name="IconName.Alert" />همهٔ نشست‌های این حساب پایان می‌یابند. همین دستگاه هم خارج می‌شود.</p>
+                    <div class="actions">
+                        <button class="button button-danger" type="button" disabled="@busy" @onclick="SignOutAllAsync">تأیید خروج</button>
+                        <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => confirm = false">انصراف</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => confirm = true"><Icon Name="IconName.SignOut" />خروج از همهٔ نشست‌ها</button>
+            }
+        </section>
     </Authorized>
 </AuthorizeView>
 
