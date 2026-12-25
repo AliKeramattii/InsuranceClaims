@@ -1,119 +1,137 @@
-.signin {
-    padding: var(--space-2);
+/* The forms of the sign-in page. Its two halves are in app.css, because they are drawn before this arrives. */
+
+/* The two steps in one line: number, name, and the path between them. */
+.signin-steps {
+    display: flex;
+    gap: var(--space-3);
 }
 
-.signin .signin-card {
-    box-shadow: var(--elevation-1);
-}
-
-.signin .signin-brand {
+.signin-steps .step {
+    display: flex;
     align-items: center;
-    padding: var(--space-5);
-    text-align: center;
+    padding: 0;
+    text-align: start;
 }
 
-.signin .signin-brand::after {
-    content: none;
+.signin-steps .step + .step {
+    flex: 1;
 }
 
-.signin-brand-lockup {
-    display: grid;
-    justify-items: center;
-    gap: var(--space-2);
-    max-inline-size: 100%;
+.signin-steps .step + .step::before {
+    position: static;
+    flex: 1;
+    margin-inline-end: var(--space-1);
 }
 
-/* The brand's rule, between its name and what the page is for. */
-.signin-brand-subtitle::before {
-    display: block;
-    inline-size: var(--size-figure);
-    max-inline-size: 100%;
-    block-size: var(--size-brand-rule-thickness);
-    margin-inline: auto;
-    margin-block-end: var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--brand-accent);
-    content: "";
-}
-
-.signin-brand-lockup .brand-glyph {
-    border: none;
-}
-
-.signin-brand-lockup .brand-glyph .icon {
-    inline-size: inherit;
-    block-size: inherit;
-}
-
-.signin-brand-subtitle {
-    font-size: var(--font-small);
-    line-height: var(--leading-tight);
-}
-
-.signin .signin-body {
-    padding: var(--space-5);
+/* What went wrong is said under the heading, next to the fields it is about. */
+.signin-steps {
+    order: -2;
 }
 
 .signin-intro {
+    order: -1;
     display: grid;
     gap: var(--space-1);
-    text-align: center;
 }
 
 .signin-intro p {
     color: var(--color-text-muted);
-    font-size: var(--font-small);
+}
+
+.signin .form {
+    gap: var(--space-4);
 }
 
 .signin .field label,
-.signin .signin-memberships legend,
-.signin .button {
+.signin .button-block {
     font-weight: var(--weight-bold);
-}
-
-.signin .input:not([type="tel"])::placeholder {
-    direction: rtl;
-    text-align: right;
 }
 
 .signin .signin-password .input {
     padding-inline: var(--size-control) var(--space-3);
 }
 
-.signin .signin-memberships {
-    gap: 0;
-    padding: var(--space-2) var(--space-3) var(--space-3);
-    border: var(--border-width) solid var(--color-divider);
-    border-radius: var(--radius-card);
+.signin-keyboard,
+.signin-code-help {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
 }
 
-.signin .signin-memberships legend {
-    margin-block-end: 0;
-    padding-inline: var(--space-1);
+.signin-keyboard {
+    color: var(--color-warning);
+}
+
+.signin-keyboard:not(:has(.icon)) {
+    display: contents;
+}
+
+/* What has been settled in the step before, with the way back to it. */
+.signin-account {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding-inline: var(--space-3) var(--space-1);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-sunken);
+}
+
+.signin-account bdi {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    text-align: end;
+}
+
+.signin-account .button {
+    padding-inline: var(--space-3);
+    font-size: var(--font-small);
 }
 
 .signin-memberships .choice {
-    padding-inline: var(--space-2);
-    border-color: transparent;
+    min-block-size: calc(var(--size-control) + var(--space-4));
     overflow-wrap: anywhere;
 }
 
+.signin-memberships .choice bdi {
+    flex: 1;
+    min-inline-size: 0;
+}
+
 .signin-memberships .choice:has(input:checked) {
-    border-color: var(--color-control-border);
-    background: var(--color-control-hover);
-    box-shadow: none;
+    font-weight: var(--weight-bold);
 }
 
 .signin-memberships input[type="radio"] {
+    appearance: none;
     flex: none;
     inline-size: var(--size-icon);
     block-size: var(--size-icon);
     margin: 0;
+    border: var(--path-width) solid var(--color-control-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-field);
 }
+
+.signin-memberships input[type="radio"]:checked {
+    border: calc(var(--space-1) + var(--path-width)) solid var(--brand-fill);
+}
+
+.signin-choice-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--size-logo);
+    block-size: var(--size-logo);
+    border-radius: var(--radius-control);
+    background: var(--brand-tint);
+    color: var(--brand-fill);
+}
+
+/* ---------- The code ---------- */
 
 .signin-code-entry {
     position: relative;
-    margin-block-end: var(--space-2);
 }
 
 .signin-code-slots {
@@ -122,16 +140,22 @@
     gap: var(--space-2);
     font-size: var(--font-code);
     font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-bold);
     pointer-events: none;
 }
 
 .signin-code-slots span {
     display: grid;
-    min-block-size: var(--size-control);
+    min-block-size: var(--size-code-slot);
     place-items: center;
     border: var(--border-width) solid var(--color-control-border);
     border-radius: var(--radius-control);
     background: var(--color-field);
+    transition: border-color var(--duration-state) ease;
+}
+
+.signin-code-slots .slot-filled {
+    border-color: var(--brand-fill);
 }
 
 .signin .signin-code-input {
@@ -159,8 +183,8 @@
     outline: none;
 }
 
-.signin-code-input:focus-visible + .signin-code-slots {
-    border-radius: var(--radius-control);
+/* The box the next digit goes into carries the focus, as a caret would. */
+.signin-code-input:focus-visible + .signin-code-slots .slot-current {
     outline: var(--focus-width) solid var(--color-focus);
     outline-offset: var(--focus-offset);
 }
@@ -169,14 +193,63 @@
     border-color: var(--color-danger);
 }
 
-.signin-code-help {
+/* ---------- The new password ---------- */
+
+.signin-rules {
     display: flex;
-    align-items: center;
-    gap: var(--space-1);
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
 }
 
+.signin-rules li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.signin-rule-mark {
+    display: grid;
+    place-items: center;
+    inline-size: var(--size-icon);
+    block-size: var(--size-icon);
+    border: var(--border-width) solid var(--color-control-border);
+    border-radius: var(--radius-pill);
+}
+
+.signin-rule-mark .icon {
+    inline-size: var(--space-3);
+    block-size: var(--space-3);
+}
+
+.signin-rule-met {
+    color: var(--color-success);
+}
+
+.signin-rule-met .signin-rule-mark {
+    border-color: currentColor;
+}
+
+/* ---------- Around the form ---------- */
+
 .signin-other {
-    align-self: center;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 var(--space-1);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--border-width) solid var(--color-divider);
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+.signin-other .button {
+    padding-inline: var(--space-2);
 }
 
 .signin-loading {
@@ -191,6 +264,10 @@
 }
 
 @media (forced-colors: active) {
+    .signin-memberships input[type="radio"] {
+        appearance: auto;
+    }
+
     .signin-code-slots {
         display: none;
     }

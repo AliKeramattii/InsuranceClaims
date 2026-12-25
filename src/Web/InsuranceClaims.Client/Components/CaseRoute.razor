@@ -1,0 +1,35 @@
+@* The road every case takes, from the accident to its end: the same five stages, in the same order, as the
+   rest of the application. The drawing and the stops share one box, so they keep together at any size. *@
+<div class="case-route">
+    <svg class="case-route-road" viewBox="0 0 480 600" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false">
+        <path class="case-route-edge" d="@Road" />
+        <path class="case-route-surface" d="@Road" />
+        <path class="case-route-line" d="@Road" />
+    </svg>
+    <ol class="case-route-stops" aria-label="@UiText.RouteLabel">
+        @foreach ((IconName icon, string name, string detail) in Stops)
+        {
+            <li>
+                <span class="case-route-mark" aria-hidden="true"><Icon Name="icon" /></span>
+                <span class="case-route-text">
+                    <strong>@name</strong>
+                    <span>@detail</span>
+                </span>
+            </li>
+        }
+    </ol>
+</div>
+
+@code {
+    /// <summary>In from the side the reading starts on, then one bend for each stage. app.css places the stops on the bends.</summary>
+    private const string Road = "M760-40C560-40 400-44 400 60S80 76 80 180S400 196 400 300S80 316 80 420S400 436 400 540";
+
+    private static readonly (IconName Icon, string Name, string Detail)[] Stops =
+    [
+        (IconName.Document, UiText.RouteRegister, UiText.RouteRegisterDetail),
+        (IconName.Search, UiText.RouteReview, UiText.RouteReviewDetail),
+        (IconName.Photograph, UiText.RouteAssess, UiText.RouteAssessDetail),
+        (IconName.Send, UiText.RouteClaim, UiText.RouteClaimDetail),
+        (IconName.Check, UiText.RouteClose, UiText.RouteCloseDetail),
+    ];
+}

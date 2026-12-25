@@ -1,0 +1,29 @@
+@* The two steps of a sign-in. The finished one is said so, not only drawn differently. *@
+<ol class="steps signin-steps" aria-label="@UiText.StepsLabel">
+    <li class="step @(FirstDone ? "step-done" : null)" aria-current="@(FirstDone ? null : "step")">
+        <span class="step-number" aria-hidden="true">
+            @if (FirstDone)
+            {
+                <Icon Name="IconName.Check" />
+            }
+            else
+            {
+                @PersianDigits.Of(1)
+            }
+        </span>@First
+        @if (FirstDone)
+        {
+            <span class="visually-hidden">(@UiText.StepDone)</span>
+        }
+    </li>
+    <li class="step" aria-current="@(FirstDone ? "step" : null)">
+        <span class="step-number" aria-hidden="true">@PersianDigits.Of(2)</span>@UiText.StepCode
+    </li>
+</ol>
+
+@code {
+    /// <summary>What the first step asks for; the second is always the code.</summary>
+    [Parameter, EditorRequired] public string First { get; set; } = default!;
+
+    [Parameter] public bool FirstDone { get; set; }
+}

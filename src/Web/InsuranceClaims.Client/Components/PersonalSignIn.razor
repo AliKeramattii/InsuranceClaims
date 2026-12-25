@@ -8,6 +8,10 @@
 }
 else
 {
+    @if (Available && !destinationUnavailable)
+    {
+        <SignInSteps First="شمارهٔ همراه" FirstDone="codeRequired" />
+    }
     <div class="signin-intro">
         <Title Text="@(codeRequired ? UiText.OtpTitle : "ورود شخصی با پیامک")" />
         @if (Available && !destinationUnavailable)
@@ -23,7 +27,10 @@ else
 }
 else if (loading)
 {
-    <LoadingSkeleton SignIn="true" />
+    <div class="signin-loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        @UiText.Loading
+    </div>
 }
 else
 {
@@ -50,16 +57,27 @@ else
     else
     {
         <form class="form" @onsubmit="SubmitAsync" @onsubmit:preventDefault novalidate aria-busy="@(busy ? "true" : "false")">
-            <div class="field">
-                <label for="personal-mobile" class="field-required">شمارهٔ همراه</label>
-                <input id="personal-mobile" class="input" type="tel" dir="ltr" maxlength="11" required placeholder="۰۹۱۲۳۴۵۶۷۸۹"
-                       inputmode="tel" autocomplete="tel-national" readonly="@(busy || codeRequired)" @ref="mobileInput" @bind="mobile"
-                       aria-invalid="@(mobileInvalid ? "true" : null)" aria-describedby="@(mobileInvalid ? "personal-mobile-error" : "personal-intro")" />
-                @if (mobileInvalid)
-                {
-                    <p id="personal-mobile-error" class="field-error" role="alert">شمارهٔ همراه باید یازده رقم باشد و با ۰۹ شروع شود.</p>
-                }
-            </div>
+            @if (codeRequired)
+            {
+                <div class="signin-account">
+                    <Icon Name="IconName.User" />
+                    <bdi dir="ltr">@PersianDigits.Of(mobile)</bdi>
+                    <button type="button" class="button button-text" disabled="@busy" @onclick="ChangeMobile">تغییر شماره</button>
+                </div>
+            }
+            else
+            {
+                <div class="field">
+                    <label for="personal-mobile" class="field-required">شمارهٔ همراه</label>
+                    <input id="personal-mobile" class="input" type="tel" dir="ltr" maxlength="11" required placeholder="۰۹۱۲۳۴۵۶۷۸۹"
+                           inputmode="tel" autocomplete="tel-national" readonly="@busy" @ref="mobileInput" @bind="mobile"
+                           aria-invalid="@(mobileInvalid ? "true" : null)" aria-describedby="@(mobileInvalid ? "personal-mobile-error" : "personal-intro")" />
+                    @if (mobileInvalid)
+                    {
+                        <p id="personal-mobile-error" class="field-error" role="alert">شمارهٔ همراه باید یازده رقم باشد و با ۰۹ شروع شود.</p>
+                    }
+                </div>
+            }
             @if (codeRequired)
             {
                 <div class="field">
@@ -75,16 +93,15 @@ else
                 </div>
             }
             <BusyButton Class="button-block" Busy="busy">@(codeRequired ? UiText.OtpSubmit : "دریافت کد پیامکی")</BusyButton>
-            @if (codeRequired)
-            {
-                <button type="button" class="button button-secondary button-block" disabled="@busy" @onclick="ChangeMobile">تغییر شماره</button>
-            }
         </form>
     }
 }
 @if (!signedIn)
 {
-    <button type="button" class="button button-text signin-other" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
+    <p class="signin-other">
+        <span>از کارکنان هستید؟</span>
+        <button type="button" class="button button-text" disabled="@busy" @onclick="OpenStaff">ورود کارکنان</button>
+    </p>
 }
 
 @code {

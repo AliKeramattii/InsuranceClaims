@@ -9,7 +9,7 @@
         @{ string shown = PersianDigits.Of(PersianDigits.ToAscii(Value)); }
         @for (int index = 0; index < Length; index++)
         {
-            <span>@(index < shown.Length ? shown[index] : '–')</span>
+            <span class="@(index < shown.Length ? "slot-filled" : null) @(index == Math.Min(shown.Length, Length - 1) ? "slot-current" : null)">@(index < shown.Length ? shown[index] : null)</span>
         }
     </div>
 </div>

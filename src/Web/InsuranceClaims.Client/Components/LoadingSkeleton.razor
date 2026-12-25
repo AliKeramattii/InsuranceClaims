@@ -1,14 +1,16 @@
-@* The shape of the page that is on its way: the sign-in card, or a page of the application. Sighted
+@* The shape of the page that is on its way: the two halves of the sign-in page, or a page of the application. Sighted
    users see the shape, others hear the sentence. *@
 @if (SignIn)
 {
     <div class="skeleton-signin" role="status" data-app-loading="@AppLoading">
         <span class="visually-hidden">@UiText.Loading</span>
+        <div class="signin-brand" aria-hidden="true"></div>
         <div class="skeleton-card" aria-hidden="true">
-            <div class="skeleton skeleton-block"></div>
             <div class="skeleton skeleton-title"></div>
-            <div class="skeleton skeleton-line"></div>
-            <div class="skeleton skeleton-line"></div>
+            <div class="skeleton skeleton-control"></div>
+            <div class="skeleton skeleton-control"></div>
+            <div class="skeleton skeleton-control"></div>
+            <div class="skeleton skeleton-control"></div>
         </div>
     </div>
 }

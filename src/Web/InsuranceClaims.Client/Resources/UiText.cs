@@ -39,8 +39,6 @@ public static class UiText
 
     public static string NewPasswordAgain => Get();
 
-    public static string NewPasswordHint => Get();
-
     public static string NewPasswordIntro => Get();
 
     public static string NewPasswordLength => Get();
@@ -119,19 +117,11 @@ public static class UiText
 
     public static string RuntimeCheckTitle => Get();
 
-    public static string SignInCaptchaPlaceholder => Get();
-
     public static string SignInIntro => Get();
-
-    public static string SignInLoginPlaceholder => Get();
 
     public static string SignInMembershipHelp => Get();
 
-    public static string SignInPasswordPlaceholder => Get();
-
     public static string SignInSubmit => Get();
-
-    public static string SignInSubtitle => Get();
 
     public static string SignInTitle => Get();
 
@@ -360,6 +350,54 @@ public static class UiText
     public static string FormLoading => Get();
 
     public static string CaseNotFoundHelp => Get();
+
+    public static string RouteLabel => Get();
+
+    public static string RouteRegister => Get();
+
+    public static string RouteRegisterDetail => Get();
+
+    public static string RouteReview => Get();
+
+    public static string RouteReviewDetail => Get();
+
+    public static string RouteAssess => Get();
+
+    public static string RouteAssessDetail => Get();
+
+    public static string RouteClaim => Get();
+
+    public static string RouteClaimDetail => Get();
+
+    public static string RouteClose => Get();
+
+    public static string RouteCloseDetail => Get();
+
+    public static string SignInHeadline => Get();
+
+    public static string SignInHeadlinePersonal => Get();
+
+    public static string SignInPlatformTitle => Get();
+
+    public static string SignInPlatformIntro => Get();
+
+    public static string SignInOrganizationTitle => Get();
+
+    public static string SignInContinue => Get();
+
+    public static string SignInChangeAccount => Get();
+
+    public static string PasswordCapsLock => Get();
+
+    public static string PasswordPersianKeyboard => Get();
+
+    public static string NewPasswordRuleLength => Get();
+
+    public static string NewPasswordRuleSame => Get();
+
+    public static string NewPasswordRuleMet => Get();
+
+    public static string NewPasswordRuleOpen => Get();
 
     public static string ForProblem(string code) =>
         Texts.GetString("Error_" + code) ?? Texts.GetString("Error_unknown")!;

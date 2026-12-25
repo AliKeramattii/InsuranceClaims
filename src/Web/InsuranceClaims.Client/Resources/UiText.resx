@@ -33,13 +33,9 @@
   <data name="RuntimeCheckPassed" xml:space="preserve"><value>تعامل در WebAssembly اجرا شد</value></data>
   <data name="RuntimeCheckReady" xml:space="preserve"><value>آمادهٔ بررسی</value></data>
   <data name="RuntimeCheckTitle" xml:space="preserve"><value>آزمون اجرای مرورگر</value></data>
-  <data name="SignInCaptchaPlaceholder" xml:space="preserve"><value>پاسخ بررسی امنیتی را وارد کنید</value></data>
   <data name="SignInIntro" xml:space="preserve"><value>برای ورود به سامانه، اطلاعات زیر را وارد کنید.</value></data>
-  <data name="SignInLoginPlaceholder" xml:space="preserve"><value>شناسهٔ حساب خود را وارد کنید</value></data>
   <data name="SignInMembershipHelp" xml:space="preserve"><value>برای ادامه، یکی از سازمان‌های زیر را انتخاب کنید.</value></data>
-  <data name="SignInPasswordPlaceholder" xml:space="preserve"><value>رمز عبور خود را وارد کنید</value></data>
   <data name="SignInSubmit" xml:space="preserve"><value>ورود</value></data>
-  <data name="SignInSubtitle" xml:space="preserve"><value>ورود به حساب کاربری</value></data>
   <data name="SignInTitle" xml:space="preserve"><value>ورود با رمز عبور</value></data>
   <data name="SignOut" xml:space="preserve"><value>خروج</value></data>
   <data name="SkipToContent" xml:space="preserve"><value>پرش به محتوا</value></data>
@@ -58,7 +54,6 @@
   <data name="Reload" xml:space="preserve"><value>بارگذاری دوباره</value></data>
   <data name="NewPassword" xml:space="preserve"><value>رمز تازه</value></data>
   <data name="NewPasswordAgain" xml:space="preserve"><value>تکرار رمز تازه</value></data>
-  <data name="NewPasswordHint" xml:space="preserve"><value>۱۲ تا ۱۲۸ نویسه.</value></data>
   <data name="NewPasswordIntro" xml:space="preserve"><value>رمز شما موقت است. کد پیامکی را وارد کنید و رمز تازه‌ای بسازید.</value></data>
   <data name="NewPasswordLength" xml:space="preserve"><value>رمز تازه باید ۱۲ تا ۱۲۸ نویسه باشد.</value></data>
   <data name="NewPasswordMismatch" xml:space="preserve"><value>دو رمز تازه یکسان نیستند.</value></data>
@@ -212,4 +207,28 @@
   <data name="CaseUnsavedHeading" xml:space="preserve"><value>تغییرهای ذخیره‌نشدهٔ شما</value></data>
   <data name="CaseUnsavedHelp" xml:space="preserve"><value>فرم اکنون اطلاعات تازهٔ پرونده را نشان می‌دهد. در صورت نیاز، موارد زیر را دوباره وارد کنید.</value></data>
   <data name="CaseUnsavedDismiss" xml:space="preserve"><value>بستن این فهرست</value></data>
+  <data name="RouteLabel" xml:space="preserve"><value>مسیر هر پرونده</value></data>
+  <data name="RouteRegister" xml:space="preserve"><value>ثبت حادثه</value></data>
+  <data name="RouteRegisterDetail" xml:space="preserve"><value>زمان، محل و خودروها</value></data>
+  <data name="RouteReview" xml:space="preserve"><value>بررسی اولیه</value></data>
+  <data name="RouteReviewDetail" xml:space="preserve"><value>کامل بودن اطلاعات و مدارک</value></data>
+  <data name="RouteAssess" xml:space="preserve"><value>ارزیابی</value></data>
+  <data name="RouteAssessDetail" xml:space="preserve"><value>تصویر و گزارش خسارت</value></data>
+  <data name="RouteClaim" xml:space="preserve"><value>درخواست خسارت</value></data>
+  <data name="RouteClaimDetail" xml:space="preserve"><value>ارجاع به شرکت بیمه</value></data>
+  <data name="RouteClose" xml:space="preserve"><value>پرداخت و خاتمه</value></data>
+  <data name="RouteCloseDetail" xml:space="preserve"><value>ثبت پرداخت و بستن پرونده</value></data>
+  <data name="SignInHeadline" xml:space="preserve"><value>هر پرونده، از حادثه تا خاتمه، در یک مسیر روشن</value></data>
+  <data name="SignInHeadlinePersonal" xml:space="preserve"><value>پروندهٔ خسارت خود را قدم‌به‌قدم دنبال کنید</value></data>
+  <data name="SignInPlatformTitle" xml:space="preserve"><value>ورود مدیر پلتفرم</value></data>
+  <data name="SignInPlatformIntro" xml:space="preserve"><value>فقط برای ادارهٔ سازمان‌ها و حساب‌های سامانه.</value></data>
+  <data name="SignInOrganizationTitle" xml:space="preserve"><value>انتخاب سازمان</value></data>
+  <data name="SignInContinue" xml:space="preserve"><value>ادامه</value></data>
+  <data name="SignInChangeAccount" xml:space="preserve"><value>تغییر حساب</value></data>
+  <data name="PasswordCapsLock" xml:space="preserve"><value>Caps Lock روشن است.</value></data>
+  <data name="PasswordPersianKeyboard" xml:space="preserve"><value>صفحه‌کلید روی فارسی است.</value></data>
+  <data name="NewPasswordRuleLength" xml:space="preserve"><value>۱۲ تا ۱۲۸ نویسه</value></data>
+  <data name="NewPasswordRuleSame" xml:space="preserve"><value>هر دو رمز یکسان</value></data>
+  <data name="NewPasswordRuleMet" xml:space="preserve"><value>رعایت شد</value></data>
+  <data name="NewPasswordRuleOpen" xml:space="preserve"><value>هنوز رعایت نشده</value></data>
 </root>

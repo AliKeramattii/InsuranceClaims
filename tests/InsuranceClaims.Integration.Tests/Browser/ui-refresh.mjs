@@ -43,12 +43,29 @@ const answer = (pattern, status, body) => async page => {
 };
 const problem = (status, code) => ({ type: 'about:blank', status, code, traceId: 'synthetic-trace-0001' });
 
+const staffSignIn = '**/api/auth/staff/sign-in';
+/** Sends made-up credentials; the answer is always one of the scripted ones below, so no account is touched. */
+const credentials = async page => {
+    await page.fill('#login', 'synthetic@example.invalid'); await page.fill('#password', 'Synthetic-only-1'); await page.fill('#captcha', 'synthetic');
+    await page.locator('#credentials-form button[type=submit]').click();
+    await page.locator('#code, input[name=membership], [role=alert]').first().waitFor();
+};
+
 export const pages = {
     anonymous: [
         ['signin', 'sign-in', '/sign-in'], ['signin', 'sign-in-platform', '/sign-in?platform=true'],
         ['signin', 'sign-in-brand-a', '/b/test-a/sign-in'], ['signin', 'sign-in-brand-b', '/b/test-b/sign-in'],
         ['signin', 'sign-in-errors', '/sign-in', page => page.locator('#credentials-form button[type=submit]').click()],
-        ['signin', 'personal-sign-in', personal],
+        ['signin', 'sign-in-refused', '/sign-in', credentials, answer(staffSignIn, 401, problem(401, 'invalid_credentials'))],
+        ['signin', 'sign-in-membership', '/sign-in', credentials, answer(staffSignIn, 409, { ...problem(409, 'membership_selection_required'),
+            memberships: [1, 2, 3].map(n => ({ membershipId: nothing.replace(/.$/, n), organizationName: `سازمان ساختگی ${'۰۱۲۳'[n]}` })) })],
+        ['signin', 'sign-in-code', '/sign-in', async page => { await credentials(page); await page.fill('#code', '123'); }, answer(staffSignIn, 202, { expiresAt: '2030-01-01T00:00:00Z' })],
+        ['signin', 'sign-in-new-password', '/sign-in', async page => { await credentials(page); await page.fill('#new-password', 'Synthetic-chosen-1'); },
+            answer(staffSignIn, 202, { expiresAt: '2030-01-01T00:00:00Z', passwordChangeRequired: true })],
+        ['signin', 'personal-sign-in', personal], ['signin', 'personal-without-brokerage', '/sign-in?personal=true'],
+        ['signin', 'personal-code', personal, async page => {
+            await page.fill('#personal-mobile', '09000000000'); await page.locator('form:has(#personal-mobile) button[type=submit]').click(); await page.locator('#personal-code').waitFor(); },
+            answer('**/api/auth/personal/*', 202, { expiresAt: '2030-01-01T00:00:00Z' })],
         // What the page shows until the application has started: the start script never arrives.
         ['shell', 'boot-sign-in', '/sign-in', null, page => page.route('**/blazor.web*.js', () => {}), { hold: '.boot .skeleton' }],
         ['shell', 'boot-page', '/cases', null, page => page.route('**/blazor.web*.js', () => {}), { hold: '.boot .skeleton' }],
@@ -148,7 +165,7 @@ async function brokerage(page, last) {
 const tracked = new WeakMap();
 function track(page) {
     const state = { inflight: 0, last: Date.now() };
-    const api = r => new URL(r.url()).pathname.startsWith('/api/');
+    const api = r => new URL(r.url()).pathname.includes('/api/'); // Personal calls are under /b/{key}/api/.
     page.on('request', r => { if (api(r)) { state.inflight++; state.last = Date.now(); } });
     for (const event of ['requestfinished', 'requestfailed']) page.on(event, r => { if (api(r)) { state.inflight--; state.last = Date.now(); } });
     tracked.set(page, state);

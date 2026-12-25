@@ -450,46 +450,245 @@ select.input {
 
 /* ---------- Sign-in ---------- */
 
-.signin {
+/* One column on a small screen: the brand, and the form as a sheet over its edge. On a wide one the brand
+   takes the side where the menu will be, and the form the rest. The skeleton has the same two parts. */
+.signin,
+.skeleton-signin {
     display: grid;
+    grid-template-rows: auto 1fr;
     min-block-size: 100dvh;
-    place-items: center;
-    padding: var(--space-4);
-}
-
-.signin-card {
-    inline-size: min(100%, var(--size-signin));
-    overflow: hidden;
-    border: var(--border-width) solid var(--color-divider);
-    border-radius: var(--radius-card);
     background: var(--color-surface);
-    box-shadow: var(--elevation-2);
 }
 
 .signin-brand {
+    position: relative;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-5);
+    gap: var(--space-2);
+    min-block-size: var(--size-signin-header);
+    padding: var(--space-5) var(--space-5) calc(var(--space-5) + var(--radius-sheet));
+    overflow: hidden;
     background: var(--brand-primary);
     color: var(--color-on-dark);
+}
+
+.signin-brand > .brand {
+    position: relative;
+    z-index: var(--layer-sticky);
     font-size: var(--font-heading);
 }
 
-.signin-brand::after {
-    content: "";
-    inline-size: var(--size-brand-rule);
-    block-size: var(--size-brand-rule-thickness);
-    border-radius: var(--radius-pill);
-    background: var(--brand-accent);
+.signin-headline {
+    position: relative;
+    z-index: var(--layer-sticky);
+    max-inline-size: 65%;
+    font-size: var(--font-small);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+}
+
+.signin-side,
+.skeleton-signin .skeleton-card {
+    position: relative;
+    z-index: var(--layer-sticky);
+    margin-block-start: calc(-1 * var(--radius-sheet));
+    padding: var(--space-6) var(--space-5) var(--space-5);
+    border-start-start-radius: var(--radius-sheet);
+    border-start-end-radius: var(--radius-sheet);
+    background: var(--color-surface);
+}
+
+.signin-side {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-6);
+    min-inline-size: 0;
 }
 
 .signin-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-5);
+    gap: var(--space-5);
+    inline-size: min(100%, var(--size-signin));
+    min-inline-size: 0;
+}
+
+.signin-side > .theme-switch {
+    margin-block-start: auto;
+    border-color: var(--color-divider);
+}
+
+/* The road: its surface is the brand's colour made darker, its edge the brand's own line. */
+.case-route {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: calc(-2 * var(--space-7));
+    inline-size: var(--size-route-mobile);
+}
+
+.case-route-road {
+    display: block;
+    inline-size: 100%;
+    overflow: visible;
+    stroke-linecap: round;
+}
+
+.case-route-edge {
+    stroke: var(--brand-line);
+    stroke-width: var(--road-edge);
+}
+
+.case-route-surface {
+    stroke: var(--brand-selected);
+    stroke-width: var(--road-width);
+}
+
+.case-route-line {
+    stroke: var(--brand-accent);
+    stroke-width: var(--road-line);
+    stroke-dasharray: var(--road-dash);
+    stroke-linecap: butt;
+    animation: road var(--duration-road) var(--ease-out) both;
+}
+
+/* Drawn once, from the accident to the end. */
+@keyframes road {
+    from {
+        clip-path: inset(-10% -10% 110% -10%);
+    }
+
+    to {
+        clip-path: inset(-10%);
+    }
+}
+
+.case-route-stops {
+    display: none;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.case-route-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--size-control);
+    block-size: var(--size-control);
+    border: var(--path-width) solid var(--brand-accent);
+    border-radius: var(--radius-pill);
+    background: var(--brand-primary);
+}
+
+.case-route-text {
+    display: grid;
+    line-height: var(--leading-tight);
+    white-space: nowrap;
+}
+
+.case-route-text span {
+    font-size: var(--font-caption);
+}
+
+@media (min-width: 64rem) {
+    .signin,
+    .skeleton-signin {
+        grid-template-rows: none;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    }
+
+    .signin-brand {
+        position: sticky;
+        inset-block-start: 0;
+        gap: var(--space-5);
+        block-size: 100dvh;
+        padding: var(--space-7);
+    }
+
+    .signin-headline {
+        max-inline-size: var(--size-prose);
+        margin-block-end: var(--space-6);
+        font-size: var(--font-display);
+        font-weight: var(--weight-bold);
+    }
+
+    .signin-side,
+    .skeleton-signin .skeleton-card {
+        margin-block-start: 0;
+        padding: var(--space-6) var(--space-7);
+        border-radius: 0;
+    }
+
+    .signin-body {
+        margin-block: auto;
+    }
+
+    .signin-side > .theme-switch {
+        margin-block-start: 0;
+    }
+
+    .case-route {
+        position: relative;
+        inset: auto;
+        flex: 1 1 0;
+        align-self: center;
+        inline-size: auto;
+        max-inline-size: 100%;
+        min-block-size: 0;
+        max-block-size: var(--size-route);
+        margin-block: auto;
+        aspect-ratio: 4 / 5;
+    }
+
+    .case-route-road {
+        block-size: 100%;
+    }
+
+    .case-route-stops {
+        display: block;
+    }
+
+    /* The bends of the drawing, in parts of its box: 80 and 400 of 480 across, every 120 of 600 down. */
+    .case-route-stops li {
+        position: absolute;
+        inset-block-start: 10%;
+        inset-inline-start: calc(100% / 6);
+        display: flex;
+        align-items: center;
+        gap: var(--space-4);
+        translate: calc(var(--size-control) / 2) -50%;
+    }
+
+    .case-route-stops li:nth-child(even) {
+        inset-inline: auto calc(100% / 6);
+        flex-direction: row-reverse;
+        text-align: end;
+        translate: calc(var(--size-control) / -2) -50%;
+    }
+
+    .case-route-stops li:nth-child(2) {
+        inset-block-start: 30%;
+    }
+
+    .case-route-stops li:nth-child(3) {
+        inset-block-start: 50%;
+    }
+
+    .case-route-stops li:nth-child(4) {
+        inset-block-start: 70%;
+    }
+
+    .case-route-stops li:nth-child(5) {
+        inset-block-start: 90%;
+    }
+}
+
+/* On a low screen the bends come closer together: the names stay, their explanations go. */
+@media (max-height: 43rem) {
+    .case-route-text span {
+        display: none;
+    }
 }
 
 /* The path of a piece of work: a line, and a node for each step. What is behind is drawn in the path's
@@ -1047,20 +1246,23 @@ select.input {
     }
 }
 
-/* The sign-in page is a card in the middle, and so is what stands in for it. */
-.skeleton-signin {
-    animation: appear var(--duration-state) ease var(--delay-skeleton) both;
-    display: grid;
-    min-block-size: 100dvh;
-    place-items: center;
-    padding: var(--space-4);
+.skeleton-control {
+    block-size: var(--size-control);
 }
 
+/* The brand's half is there at once; only the shapes of the form wait. */
 .skeleton-signin .skeleton-card {
+    animation: none;
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    inline-size: min(100%, var(--size-signin));
+    gap: var(--space-5);
+    padding-inline: max(var(--space-5), calc((100% - var(--size-signin)) / 2));
+}
+
+@media (min-width: 64rem) {
+    .skeleton-signin .skeleton-card {
+        justify-content: center;
+    }
 }
 
 /* Until the application has drawn its first screen. */
@@ -1107,7 +1309,8 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
         transform: none;
     }
 
-    .skeleton {
+    .skeleton,
+    .case-route-line {
         animation: none;
     }
 
@@ -1120,6 +1323,10 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 /* ---------- Windows high contrast ---------- */
 
 @media (forced-colors: active) {
+    .case-route-road {
+        display: none;
+    }
+
     .nav-link.active,
     .step[aria-current="step"] .step-number {
         outline: var(--border-width) solid;

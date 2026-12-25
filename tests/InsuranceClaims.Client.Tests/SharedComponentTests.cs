@@ -82,4 +82,27 @@ public sealed class SharedComponentTests : ClientTestContext
         Assert.Contains("یازده رقم", page.Find("#personal-mobile-error").TextContent);
         Assert.Empty(Server.Posts);
     }
+
+    [Fact]
+    public void PersonalSignIn_ShowsWhereTheCodeWent_AndLetsTheNumberBeChanged()
+    {
+        const string prefix = "/b/test-a/api/auth";
+        Server.Answer(prefix + "/session", HttpStatusCode.Unauthorized);
+        Server.Answer(prefix + "/antiforgery", HttpStatusCode.OK, """{"headerName":"X-CSRF-TOKEN","token":"scoped"}""");
+        Server.Answer(prefix + "/personal/sign-in", HttpStatusCode.Accepted);
+        Navigation.NavigateTo("/b/test-a/sign-in?personal=true");
+        IRenderedComponent<Routes> page = Render<Routes>(x => x.Add(p => p.BrandKey, "test-a"));
+
+        page.WaitForElement("#personal-mobile").Change("09000000000");
+        page.Find("form").Submit();
+
+        page.WaitForElement("#personal-code");
+        Assert.Equal(PersianDigits.Of("09000000000"), page.Find(".signin-account bdi").TextContent);
+        Assert.Contains(UiText.StepDone, page.Find(".step-done").TextContent);
+
+        page.Find(".signin-account button").Click();
+        Assert.Empty(page.FindAll("#personal-code, .signin-account, .step-done"));
+        Assert.NotNull(page.Find("#personal-mobile"));
+        Assert.Single(Server.Posts);
+    }
 }

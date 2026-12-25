@@ -1,6 +1,7 @@
 using System.Net;
 using Bunit;
 using InsuranceClaims.Client.Resources;
+using Microsoft.AspNetCore.Components.Web;
 using Xunit;
 
 namespace InsuranceClaims.Client.Tests;
@@ -246,6 +247,79 @@ public sealed class SignInPageTests : ClientTestContext
 
         page.WaitForElement("#code-form");
         Assert.Contains(second.ToString(), Server.Posts.Last().Body);
+    }
+
+    [Fact]
+    public void ChoosingAnOrganization_FoldsTheAccountAway_AndItCanBeChanged()
+    {
+        Server.Answer(
+            SignInPath,
+            HttpStatusCode.Conflict,
+            $$"""{"code":"membership_selection_required","status":409,"memberships":[{"membershipId":"{{Guid.NewGuid()}}","organizationName":"Synthetic one"}]}""");
+        IRenderedComponent<Routes> page = Open("/sign-in");
+        Assert.Empty(page.FindAll(".signin-account, .field[hidden]"));
+
+        Submit(page);
+        page.WaitForElement("input[type=radio]");
+        Assert.Equal(UiText.SignInOrganizationTitle, page.Find("h1").TextContent);
+        Assert.Equal(page.Find("#login").GetAttribute("value"), page.Find(".signin-account bdi").TextContent);
+        // Folded, not lost: the two fields still hold what the next request sends.
+        Assert.Equal(["login", "password"], page.FindAll(".field[hidden] input").Select(x => x.Id));
+
+        page.Find("#change-account").Click();
+        Assert.Equal(UiText.SignInTitle, page.Find("h1").TextContent);
+        Assert.Empty(page.FindAll("input[name=membership], .signin-account, .field[hidden]"));
+        Assert.Single(Server.Posts);
+    }
+
+    [Fact]
+    public void AKeyboardThatWouldSpoilThePassword_IsPointedOut_AndNothingIsRefused()
+    {
+        IRenderedComponent<Routes> page = Open("/sign-in");
+        Assert.Empty(page.Find("#password-keyboard").TextContent.Trim());
+
+        page.Find("#password").KeyDown(new KeyboardEventArgs { Key = "A" });
+        Assert.Equal(UiText.PasswordCapsLock, page.Find("#password-keyboard").TextContent.Trim());
+        page.Find("#password").KeyDown(new KeyboardEventArgs { Key = "A", ShiftKey = true });
+        Assert.Empty(page.Find("#password-keyboard").TextContent.Trim());
+
+        page.Find("#password").Input("\u0634\u0633");
+        Assert.Equal(UiText.PasswordPersianKeyboard, page.Find("#password-keyboard").TextContent.Trim());
+        Assert.Null(page.Find("#password").GetAttribute("aria-invalid"));
+        Assert.Empty(page.FindAll("[role=alert]"));
+    }
+
+    [Fact]
+    public void TheRulesOfANewPassword_AreTickedWhileItIsTyped()
+    {
+        Server.Answer(SignInPath, HttpStatusCode.Accepted, """{"expiresAt":"2030-01-01T00:00:00Z","passwordChangeRequired":true}""");
+        IRenderedComponent<Routes> page = Open("/sign-in");
+        Submit(page);
+        page.WaitForElement("#new-password");
+        Assert.Equal("new-password-rules", page.Find("#new-password").GetAttribute("aria-describedby"));
+        Assert.Equal([false, false], Met());
+
+        page.Find("#new-password").Input("Synthetic-chosen-1");
+        Assert.Equal([true, false], Met());
+        page.Find("#new-password-again").Input("Synthetic-chosen-1");
+        Assert.Equal([true, true], Met());
+
+        // Said in words too, not only with a tick.
+        bool[] Met() => [.. page.FindAll("#new-password-rules li").Select(x => x.TextContent.Contains(UiText.NewPasswordRuleMet))];
+    }
+
+    [Theory]
+    [InlineData("/sign-in", false)]
+    [InlineData("/sign-in?platform=true", true)]
+    public void TheHeading_SaysWhoseSignInThisIs_BesideTheRoadOfACase(string address, bool platform)
+    {
+        IRenderedComponent<Routes> page = Open(address);
+
+        Assert.Equal(platform ? UiText.SignInPlatformTitle : UiText.SignInTitle, page.Find("h1").TextContent);
+        Assert.Equal(
+            [UiText.RouteRegister, UiText.RouteReview, UiText.RouteAssess, UiText.RouteClaim, UiText.RouteClose],
+            page.FindAll(".signin-brand ol strong").Select(x => x.TextContent));
+        Assert.Equal("true", page.Find(".case-route svg").GetAttribute("aria-hidden"));
     }
 
     [Fact]

@@ -80,6 +80,7 @@
     --radius-control: .5rem;
     --radius-card: .875rem;
     --radius-pill: 999px;
+    --radius-sheet: 1.5rem;
     --border-width: 1px;
     --focus-width: 3px;
     --focus-offset: 2px;
@@ -87,6 +88,10 @@
     --elevation-2: 0 12px 32px var(--color-shadow), 0 2px 6px var(--color-shadow);
     --path-width: 2px;
     --path-node: .75rem;
+    --road-width: 44;
+    --road-edge: 48;
+    --road-line: 3;
+    --road-dash: 14 12;
 
     /* Sizes */
     --size-control: 2.75rem;
@@ -99,6 +104,10 @@
     --size-drawer: 18rem;
     --size-topbar: 3.75rem;
     --size-signin: 26rem;
+    --size-signin-header: 9.75rem;
+    --size-route: 42rem;
+    --size-route-mobile: 15rem;
+    --size-code-slot: 3.5rem;
     --size-content: 64rem;
     --size-content-wide: 80rem;
     --size-prose: 36rem;
@@ -128,6 +137,7 @@
     --font-heading: 1.125rem;
     --font-title: 1.625rem;
     --font-code: 1.5rem;
+    --font-display: clamp(1.625rem, 2.4vw, 2.125rem);
     --weight-regular: 400;
     --weight-medium: 500;
     --weight-bold: 700;
@@ -141,6 +151,7 @@
     --duration-state: 160ms;
     --duration-drawer-in: 260ms;
     --duration-drawer-out: 180ms;
+    --duration-road: 1100ms;
     --duration-spin: 700ms;
     --duration-pulse: 1.4s;
     --delay-skeleton: 300ms;

@@ -13,27 +13,7 @@
 }
 else
 {
-<ol class="steps" aria-label="@UiText.StepsLabel">
-    <li class="step @(codeRequired ? "step-done" : null)" aria-current="@(codeRequired ? null : "step")">
-        <span class="step-number" aria-hidden="true">
-            @if (codeRequired)
-            {
-                <Icon Name="IconName.Check" />
-            }
-            else
-            {
-                @PersianDigits.Of(1)
-            }
-        </span>@UiText.StepPassword
-        @if (codeRequired)
-        {
-            <span class="visually-hidden">(@UiText.StepDone)</span>
-        }
-    </li>
-    <li class="step" aria-current="@(codeRequired ? "step" : null)">
-        <span class="step-number" aria-hidden="true">@PersianDigits.Of(2)</span>@UiText.StepCode
-    </li>
-</ol>
+<SignInSteps First="@UiText.StepPassword" FirstDone="codeRequired" />
 
 <ProblemAlert Error="error" />
 @if (canRetrySession)
@@ -66,14 +46,31 @@ else
 else if (!codeRequired)
 {
     <div class="signin-intro">
-        <Title Text="@UiText.SignInTitle" />
-        <p>@UiText.SignInIntro</p>
+        @if (memberships is not null)
+        {
+            <Title Text="@UiText.SignInOrganizationTitle" />
+            <p id="membership-help">@UiText.SignInMembershipHelp</p>
+        }
+        else
+        {
+            <Title Text="@(PlatformMode ? UiText.SignInPlatformTitle : UiText.SignInTitle)" />
+            <p>@(PlatformMode ? UiText.SignInPlatformIntro : UiText.SignInIntro)</p>
+        }
     </div>
     <form id="credentials-form" class="form" @onsubmit="SubmitCredentialsAsync" @onsubmit:preventDefault novalidate>
-        <div class="field">
+        @* The account is settled once its organizations are listed: the fields stay, folded to one line. *@
+        @if (memberships is not null)
+        {
+            <div class="signin-account">
+                <Icon Name="IconName.User" />
+                <bdi dir="ltr">@login</bdi>
+                <button type="button" class="button button-text" id="change-account" disabled="@busy" @onclick="ChangeAccount">@UiText.SignInChangeAccount</button>
+            </div>
+        }
+        <div class="field" hidden="@(memberships is not null)">
             <label for="login" class="field-required">@UiText.LoginIdentifier</label>
             <input id="login" class="input" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false"
-                   placeholder="@UiText.SignInLoginPlaceholder" readonly="@busy" @bind:after="ClearMemberships"
+                   readonly="@busy" @bind:after="ClearMemberships"
                    maxlength="256" required @ref="loginInput" @bind="login" @bind:event="oninput"
                    aria-invalid="@Invalid(LoginMissing)" aria-describedby="@(LoginMissing ? "login-error" : null)" />
             @if (LoginMissing)
@@ -82,13 +79,13 @@ else if (!codeRequired)
             }
         </div>
 
-        <div class="field">
+        <div class="field" hidden="@(memberships is not null)">
             <label for="password" class="field-required">@UiText.Password</label>
             <div class="field-control signin-password">
                 <input id="password" class="input" type="@(showPassword ? "text" : "password")" dir="ltr"
                        autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="128" required
-                       placeholder="@UiText.SignInPasswordPlaceholder" readonly="@busy" @bind:after="ClearMemberships"
-                       @ref="passwordInput" @bind="password" @bind:event="oninput"
+                       readonly="@busy" @bind:after="ClearMemberships"
+                       @ref="passwordInput" @bind="password" @bind:event="oninput" @onkeydown="WatchCapsLock"
                        aria-invalid="@Invalid(PasswordMissing)" aria-describedby="@(PasswordMissing ? "password-error" : null)" />
                 <button type="button" id="show-password" class="icon-button" aria-controls="password" disabled="@busy"
                         aria-pressed="@(showPassword ? "true" : "false")" aria-label="@UiText.ShowPassword"
@@ -96,11 +93,35 @@ else if (!codeRequired)
                     <Icon Name="@(showPassword ? IconName.EyeOff : IconName.Eye)" />
                 </button>
             </div>
+            <p id="password-keyboard" class="field-hint signin-keyboard" role="status">
+                @if (KeyboardHint is { } keyboard)
+                {
+                    <Icon Name="IconName.Info" />@keyboard
+                }
+            </p>
             @if (PasswordMissing)
             {
                 <p id="password-error" class="field-error">@UiText.PasswordRequired</p>
             }
         </div>
+
+        @if (memberships is not null)
+        {
+            <fieldset class="choices signin-memberships" aria-describedby="@(MembershipMissing ? "membership-help signin-validation" : "membership-help")"
+                      aria-invalid="@Invalid(MembershipMissing)" tabindex="-1" @ref="membershipGroup">
+                <legend class="visually-hidden">@UiText.ChooseMembership</legend>
+                @foreach (MembershipChoice choice in memberships)
+                {
+                    <label class="choice">
+                        <span class="signin-choice-mark"><Icon Name="IconName.Building" /></span>
+                        <bdi>@PersianDigits.Of(choice.OrganizationName)</bdi>
+                        <input type="radio" name="membership" value="@choice.MembershipId"
+                               checked="@(membershipId == choice.MembershipId)" disabled="@busy" required
+                               @onchange="() => membershipId = choice.MembershipId" />
+                    </label>
+                }
+            </fieldset>
+        }
 
         <div class="field">
             <label for="captcha" class="field-required">@UiText.Captcha</label>
@@ -108,7 +129,7 @@ else if (!codeRequired)
             @if (!widget)
             {
             <input id="captcha" class="input" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"
-                   placeholder="@UiText.SignInCaptchaPlaceholder" readonly="@busy"
+                   readonly="@busy"
                    maxlength="4096" required @ref="captchaInput" @bind="captcha" @bind:event="oninput"
                    aria-invalid="@Invalid(CaptchaMissing)" aria-describedby="@(CaptchaMissing ? "captcha-error" : null)" />
             }
@@ -118,37 +139,23 @@ else if (!codeRequired)
             }
         </div>
 
-        @if (memberships is not null)
-        {
-            <fieldset class="choices signin-memberships" aria-describedby="@(MembershipMissing ? "membership-help signin-validation" : "membership-help")"
-                      aria-invalid="@Invalid(MembershipMissing)" tabindex="-1" @ref="membershipGroup">
-                <legend>@UiText.ChooseMembership</legend>
-                <p id="membership-help" class="field-hint">@UiText.SignInMembershipHelp</p>
-                @foreach (MembershipChoice choice in memberships)
-                {
-                    <label class="choice">
-                        <input type="radio" name="membership" value="@choice.MembershipId"
-                               checked="@(membershipId == choice.MembershipId)" disabled="@busy" required
-                               @onchange="() => membershipId = choice.MembershipId" />
-                        <bdi>@PersianDigits.Of(choice.OrganizationName)</bdi>
-                    </label>
-                }
-            </fieldset>
-        }
-
-        <BusyButton Class="button-block" Busy="busy">@UiText.SignInSubmit</BusyButton>
+        <BusyButton Class="button-block" Busy="busy">@(memberships is null ? UiText.SignInSubmit : UiText.SignInContinue)</BusyButton>
     </form>
     @* The other way in comes after the form, so it does not stand between the user and the fields. *@
-    @if (Brand.DedicatedTenant || Brand.Key is not null)
-    {
-        <button type="button" class="button button-text signin-other" disabled="@busy" @onclick="OpenPersonal">ورود شخصی با پیامک</button>
-    }
-    else
-    {
-        <button type="button" class="button button-text signin-other" disabled="@busy" @onclick="OpenStaffMode">
-            @(PlatformMode ? "ورود سازمانی" : "ورود مدیر پلتفرم")
-        </button>
-    }
+    <p class="signin-other">
+        @if (Brand.DedicatedTenant || Brand.Key is not null)
+        {
+            <span>پروندهٔ شخصی دارید؟</span>
+            <button type="button" class="button button-text" disabled="@busy" @onclick="OpenPersonal">ورود شخصی با پیامک</button>
+        }
+        else
+        {
+            <span>@(PlatformMode ? "عضو سازمان هستید؟" : "سامانه را اداره می‌کنید؟")</span>
+            <button type="button" class="button button-text" disabled="@busy" @onclick="OpenStaffMode">
+                @(PlatformMode ? "ورود سازمانی" : "ورود مدیر پلتفرم")
+            </button>
+        }
+    </p>
 }
 else
 {
@@ -170,18 +177,32 @@ else
                 <label for="new-password" class="field-required">@UiText.NewPassword</label>
                 <input id="new-password" class="input" type="password" dir="ltr" autocomplete="new-password" maxlength="128" required
                        readonly="@busy" @ref="newPasswordInput" aria-invalid="@Invalid(PasswordHint)"
-                       aria-describedby="@(PasswordHint ? "new-password-hint signin-validation" : "new-password-hint")"
+                       aria-describedby="@(PasswordHint ? "new-password-rules signin-validation" : "new-password-rules")"
                        @bind="newPassword" @bind:event="oninput" />
-                <p id="new-password-hint" class="field-hint">@UiText.NewPasswordHint</p>
             </div>
             <div class="field">
                 <label for="new-password-again" class="field-required">@UiText.NewPasswordAgain</label>
                 <input id="new-password-again" class="input" type="password" dir="ltr" autocomplete="new-password" maxlength="128" required
                        readonly="@busy" @bind="newPasswordAgain" @bind:event="oninput" />
             </div>
+            <ul id="new-password-rules" class="signin-rules">
+                @foreach ((string rule, bool met) in NewPasswordRules)
+                {
+                    <li class="@(met ? "signin-rule-met" : null)">
+                        <span class="signin-rule-mark" aria-hidden="true">
+                            @if (met)
+                            {
+                                <Icon Name="IconName.Check" />
+                            }
+                        </span>
+                        @rule
+                        <span class="visually-hidden">(@(met ? UiText.NewPasswordRuleMet : UiText.NewPasswordRuleOpen))</span>
+                    </li>
+                }
+            </ul>
         }
         <BusyButton Class="button-block" Busy="busy">@(passwordChange ? UiText.NewPasswordSubmit : UiText.OtpSubmit)</BusyButton>
-        <button type="button" class="button button-secondary button-block" id="start-over" disabled="@busy" @onclick="StartOver">
+        <button type="button" class="button button-text button-block" id="start-over" disabled="@busy" @onclick="StartOver">
             @UiText.StartOver
         </button>
     </form>
@@ -206,6 +227,7 @@ else
     private string newPasswordAgain = string.Empty;
     private bool busy;
     private bool showPassword;
+    private bool capsLock;
     // Empty fields are reported only after the user has tried to send the form.
     private bool submitted;
     private ApiError? error;
@@ -258,6 +280,19 @@ else
     private bool MembershipMissing => submitted && memberships is not null && membershipId is null;
 
     private bool PasswordHint => hint == UiText.NewPasswordLength || hint == UiText.NewPasswordMismatch;
+
+    /// <summary>Why a hidden password may not be what the user means to type. Nothing is refused for it.</summary>
+    private string? KeyboardHint =>
+        password.Any(x => x is >= '\u0600' and <= '\u06FF') ? UiText.PasswordPersianKeyboard
+        : capsLock ? UiText.PasswordCapsLock
+        : null;
+
+    /// <summary>The two rules the form itself checks, shown while the user types.</summary>
+    private (string Rule, bool Met)[] NewPasswordRules =>
+    [
+        (UiText.NewPasswordRuleLength, newPassword.Length is >= 12 and <= 128),
+        (UiText.NewPasswordRuleSame, newPassword.Length > 0 && newPassword == newPasswordAgain),
+    ];
 
     private static string? Invalid(bool missing) => missing ? "true" : null;
 
@@ -414,6 +449,27 @@ else
         {
             busy = false;
         }
+    }
+
+    /// <summary>The browser does not say that Caps Lock is on, but a capital without Shift does.</summary>
+    private void WatchCapsLock(KeyboardEventArgs key)
+    {
+        if (key.Key == "CapsLock")
+        {
+            capsLock = false; // The next letter tells.
+        }
+        else if (key.Key.Length == 1 && char.IsAsciiLetter(key.Key[0]))
+        {
+            capsLock = char.IsAsciiLetterUpper(key.Key[0]) != key.ShiftKey;
+        }
+    }
+
+    private void ChangeAccount()
+    {
+        Clear();
+        ClearMemberships();
+        submitted = false;
+        focusNext = () => loginInput;
     }
 
     private void StartOver()

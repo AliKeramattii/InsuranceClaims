@@ -4,22 +4,25 @@
     <link rel="stylesheet" href="sign-in.css" />
 </HeadContent>
 
+@* The brand stands where the menu will be after signing in, so the page does not turn around. *@
 <div class="signin" data-brand style="@Brand.Colors">
-    <main id="content" class="signin-card">
-        <header class="signin-brand">
-            <div class="signin-brand-lockup">
-                <BrandMark />
-                <p class="signin-brand-subtitle">@UiText.SignInSubtitle</p>
-            </div>
-        </header>
-        <div class="signin-body">
+    <header class="signin-brand">
+        <BrandMark />
+        <p class="signin-headline">@(Personal ? UiText.SignInHeadlinePersonal : UiText.SignInHeadline)</p>
+        <CaseRoute />
+    </header>
+    <div class="signin-side">
+        <main id="content" class="signin-body">
             @Body
-        </div>
-    </main>
-    <ThemeSwitch />
+        </main>
+        <ThemeSwitch />
+    </div>
 </div>
 
 @code {
     [CascadingParameter]
     public BrandSettings Brand { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "personal")]
+    public bool Personal { get; set; }
 }

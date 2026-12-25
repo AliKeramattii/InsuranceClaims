@@ -1,7 +1,9 @@
-.signin:has(.personal) { align-items: start; grid-template-columns: minmax(0, 1fr); }
-.signin .signin-card:has(.personal) { inline-size: min(100%, var(--size-content)); }
-.signin-card:has(.personal) .signin-brand-subtitle { display: none; }
-.signin-card:has(.personal) .signin-brand { padding: var(--space-4); }
+/* Signed in: the brand is a bar over the portal, which takes the whole width. */
+.signin:has(.personal) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.signin:has(.personal) .signin-brand { position: static; block-size: auto; min-block-size: 0; padding: var(--space-4) var(--space-5); }
+.signin:has(.personal) :is(.signin-headline, .case-route) { display: none; }
+.signin:has(.personal) .signin-side { margin-block-start: 0; padding: var(--space-5) var(--space-4); border-radius: 0; }
+.signin:has(.personal) .signin-body { inline-size: min(100%, var(--size-content)); margin-block: 0; }
 .portal-stats { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .portal-stats > div {
     display: flex;
