@@ -103,9 +103,17 @@ export const pages = {
         ['claims', 'case-S01-claims', c(1), tab('claims')], ['claims', 'case-S01-claim-detail', c(1), async page => {
             await tab('claims')(page); await settled(page); await page.locator('.claim-list button').first().click(); }],
         ['claims', 'case-S01-finance', c(1), tab('finance')], ['claims', 'case-S03-finance', c(3), tab('finance')],
+        ['review', 'case-S08-review-comparison', c(8), async page => { await tab('review')(page); await settled(page); await press('مقایسه')(page); },
+            answer('**/duplicate-candidates', 200, { items: [{ caseId: c(13).slice(7), state: 'Duplicate', createdAt: '2026-12-20T08:00:00Z', accidentOccurredAt: '2026-12-20T06:00:00Z', matchedOn: ['VehicleModel', 'AccidentTime'] }] })],
+        ['review', 'case-S08-review-request', c(8), async page => { await tab('review')(page); await settled(page); await press(/جزئیات درخواست/)(page); }],
+        ['assessments', 'case-S09-assessment-correction', c(9), async page => { await tab('assessment')(page); await settled(page); await press('درخواست اصلاح')(page); }],
+        ['claims', 'dialog-payment-report', c(1), async page => {
+            await tab('claims')(page); await settled(page); await page.locator('.claim-list button').first().click(); await settled(page);
+            await page.locator('.claim-workspace [data-open-dialog^=financial-action]').first().click(); }],
+        ['claims', 'dialog-case-reopen', c(3), async page => { await tab('finance')(page); await settled(page); await press('بازگشایی پرونده')(page); }],
         ['cases', 'case-S07-history', c(7), tab('history')], ['cases', 'case-missing', `/cases/${nothing}`],
         ['notifications', 'notifications', '/notifications'], ['reports', 'reports', '/reports'], ['reports', 'reports-payments', '/reports?view=payments'],
-        ['intakes', 'intakes', '/intakes'], ['account', 'account', '/account'],
+        ['intakes', 'intakes', '/intakes'], ['intakes', 'intake-decision', '/intakes', press('بررسی و تصمیم')], ['account', 'account', '/account'],
         ['account', 'account-confirm', '/account', press('خروج از همهٔ نشست‌ها')],
         ['admin', 'administration', '/administration'], ['admin', 'administration-unknown', '/administration/unknown'],
         // Typed into the browser the server answers, inside the application the router does: the same page.
@@ -127,6 +135,8 @@ export const pages = {
         ['home', 'home', '/'],
         ['cases', 'case-S02-draft', c(2)], ['review', 'review-S16', `/cases/review${c(16).slice(6)}`], ['review', 'review-S04', `/cases/review${c(4).slice(6)}`],
         ['cases', 'case-S16-parties', c(16), tab('parties')], ['cases', 'case-S16-policies', c(16), tab('policies')],
+        ['cases', 'case-S16-parties-edit', c(16), async page => { await tab('parties')(page); await settled(page); await press('ویرایش طرفین')(page); }],
+        ['cases', 'case-S16-policies-edit', c(16), async page => { await tab('policies')(page); await settled(page); await press('ویرایش بیمه‌نامه‌ها')(page); }],
         ['documents', 'case-S02-documents', c(2), tab('documents')],
     ],
     assessor: [
@@ -140,6 +150,10 @@ export const pages = {
     ],
     office: [
         ['home', 'home', '/'], ['members', 'members', '/members'], ['members', 'member-detail', '/members', follow('main a[href*="members/"]')],
+        ['members', 'member-add', '/members', page => page.locator('#open-add-member').click()],
+        ['members', 'member-create', '/members', page => page.locator('#open-create-account').click()],
+        ['members', 'member-reset', '/members', async page => { await follow('main a[href*="members/"]')(page); await page.locator('#reset-member-password').click(); }],
+        ['members', 'member-deactivate', '/members', async page => { await follow('main a[href*="members/"]')(page); await page.locator('#deactivate-member').click(); }],
         ['admin', 'administration', '/administration'], ['admin', 'settings-brand', '/settings'], ['admin', 'catalogs', '/administration/catalogs'],
         ['admin', 'domains', '/administration/domains'], ['admin', 'brokerage-delegations', '/administration/brokerage-delegations'],
         ['admin', 'brokerage-relationships', '/administration/brokerage-relationships'],
@@ -153,6 +167,8 @@ export const pages = {
     platform: [
         ['home', 'home', '/'], ['admin', 'administration', '/administration'], ['admin', 'central-catalogs', '/administration/central-catalogs'],
         ['platform', 'platform', '/platform'], ['platform', 'organization', '/platform', follow('main a[href*="platform/organizations/"]')],
+        ['platform', 'organization-create', '/platform', press('ایجاد سازمان')],
+        ['platform', 'organization-suspend', '/platform', async page => { await follow('main a[href*="platform/organizations/"]')(page); await press('تعلیق سازمان')(page); }],
         ['platform', 'organization-memberships', '/platform', follow('main a[href*="platform/organizations/"]', 'main a[href$="/memberships"]')],
         ['platform', 'organization-history', '/platform', follow('main a[href*="platform/organizations/"]', 'main a[href$="/access-history"]')],
         ['platform', 'organization-delegations', '/platform', follow('main a[href*="platform/organizations/"]', 'main a[href$="/delegations"]')],
@@ -170,6 +186,7 @@ export const pages = {
     ],
     Owner: [
         ['personal', 'personal-cases', personal], ['personal', 'personal-tracking', personal, press(/پیگیری/)],
+        ['personal', 'personal-request', personal, async page => { await press(/پیگیری/)(page); await settled(page); await page.locator('[data-request]').first().click(); }],
         ['personal', 'personal-notifications', personal, press(/اعلان‌ها/)], ['personal', 'personal-registration', personal, press('ثبت حادثه')],
     ],
     Representative: [['personal', 'personal-representation', personal, press('نمایندگی قانونی')]],

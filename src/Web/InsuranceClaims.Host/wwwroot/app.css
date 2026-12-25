@@ -1468,6 +1468,11 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     box-shadow: var(--elevation-2);
 }
 
+/* The message floats over the end of the page: there is room to scroll the last control out from under it. */
+.page:has(.toast) {
+    padding-block-end: calc(var(--size-control) * 3);
+}
+
 .status-badge {
     display: inline-flex;
     inline-size: fit-content;

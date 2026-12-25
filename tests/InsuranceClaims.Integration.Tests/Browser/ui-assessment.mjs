@@ -152,8 +152,8 @@ try {
             await openBrokerAssessment(page, root, '/cases/' + caseId);
         }
         await page.getByRole('button', { name: 'درخواست اصلاح', exact: true }).waitFor();
-        assert.ok(await page.locator('span').getByText(evidenceVersionId, { exact: true }).isVisible());
-        assert.ok(await page.getByRole('listitem').getByText(evidenceVersionId, { exact: true }).isVisible());
+        assert.ok(await page.locator('.record-main .reference').getByText(evidenceVersionId, { exact: true }).isVisible());
+        assert.ok(await page.locator('.references').getByText(evidenceVersionId, { exact: true }).isVisible());
 
         fixture.review = false;
         await page.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
@@ -170,10 +170,11 @@ try {
         await page.goto(root + '/assessments/' + assignmentId);
         await page.getByText('دلیل درخواست اصلاح: شرح مالی را تکمیل کنید.', { exact: true }).waitFor();
         // The list of files arrives after the draft: the row of the stored file stays a choice that works.
-        const stored = page.locator('#assessment-form label.check').filter({ hasText: evidence.fileName }).first();
-        await stored.locator('input').uncheck();
-        await page.getByText(/تغییرات ذخیره نشده‌اند/).waitFor();
-        await stored.locator('input').check();
+        const stored = page.locator('#assessment-form').getByLabel(evidence.fileName, { exact: true });
+        assert.equal(await stored.locator('xpath=ancestor::label').getAttribute('class'), 'check');
+        await stored.uncheck();
+        await page.getByText('برای ارسال، ابتدا پیش‌نویس را ذخیره کنید.', { exact: true }).waitFor();
+        await stored.check();
         await page.locator('#report-notes').fill('شرح تکمیل شده');
         await page.locator('#save-assessment').click();
         await page.getByText('پیش‌نویس ذخیره شد.', { exact: true }).waitFor();

@@ -159,7 +159,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                                 @if (item.State != "Available") { <span class="field-hint">در انتظار تأیید فایل</span> }
                             </label>
                         }
-                        @* A key of its own: with the same one, this row would turn into the listed file's row and lose its handler. *@
+                        @* A key of its own: with the same one, the listed file's row takes this one's place and loses its class. *@
                         @foreach (Guid unavailable in selected.Except(files.Select(x => x.AttachmentId)).ToArray())
                         {
                             <label class="check" @key="(unavailable, false)">
@@ -244,9 +244,12 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private string? validation;
     private string? notice;
 
-    private string DraftLead => Latest is { State: "Draft" } draft
-        ? $"نسخهٔ {PersianDigits.Of(draft.VersionNumber)}، {(Dirty ? "تغییرات ذخیره نشده‌اند." : "همهٔ تغییرات ذخیره شده‌اند.")}"
-        : "هنوز پیش‌نویسی ذخیره نشده است.";
+    private string DraftLead => Latest switch
+    {
+        { State: "Draft" } draft => $"نسخهٔ {PersianDigits.Of(draft.VersionNumber)}، {(Dirty ? "تغییرات ذخیره نشده‌اند." : "همهٔ تغییرات ذخیره شده‌اند.")}",
+        { State: "CorrectionRequested" } returned => $"برای نسخهٔ {PersianDigits.Of(returned.VersionNumber)} اصلاح خواسته شده است. با ذخیره، نسخهٔ تازه ساخته می‌شود.",
+        _ => "هنوز پیش‌نویسی ذخیره نشده است.",
+    };
 
     /// <summary>What still stands between this draft and sending it.</summary>
     private string NextStep(string progress) => progress switch

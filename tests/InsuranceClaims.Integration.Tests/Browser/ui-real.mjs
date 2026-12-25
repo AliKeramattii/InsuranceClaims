@@ -310,7 +310,12 @@ try {
     await withinViewport(pageB);
     journey.at('membership B: open missing route', app + '/not-found');
     await pageB.goto(app + '/not-found');
-    await visible(pageB, '#content .state');
+    await visible(pageB, '#content .page-state h1');
+    // An address nobody has, typed by someone who is signed in: the same page, and the answer says 404.
+    journey.at('membership B: open unknown address', app + '/no-such-page');
+    assert.equal((await pageB.goto(app + '/no-such-page')).status(), 404);
+    await visible(pageB, '#content .page-state h1');
+    await visible(pageB, '#sign-out');
     const brandedSignIn = app + '/b/test-b/sign-in';
     journey.at('membership B: submit sign-out', brandedSignIn);
     await Promise.all([

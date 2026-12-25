@@ -181,7 +181,7 @@ try {
 
 async function submit(page, claimPath) {
     await page.locator('[data-open-dialog="send-claim"]').click();
-    await clickFor(page, claimPath + '/submit', 'POST', 200, '#send-claim[open] button.button:not(.icon-button)');
+    await clickFor(page, claimPath + '/submit', 'POST', 200, '#send-claim[open] button.button:not([data-close-dialog])');
     await page.locator('.claim-workspace').getByText('ارجاع‌شده', { exact: true }).waitFor();
 }
 
