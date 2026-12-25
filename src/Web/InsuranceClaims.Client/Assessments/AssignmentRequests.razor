@@ -3,25 +3,31 @@
 @inject TimeZoneService Zone
 
 <section class="documents" aria-labelledby="assignment-requests">
-    <h2 id="assignment-requests">بیمه‌نامه‌ها و درخواست مدرک</h2>
-    <button type="button" class="button button-secondary" disabled="@(busy || Disabled)" @onclick="LoadAsync">
-        @(data is null ? "مشاهده و درخواست مدرک" : "به‌روزرسانی درخواست‌ها")
-    </button>
+    <SectionHead Id="assignment-requests" Icon="IconName.Send" Text="بیمه‌نامه‌ها و درخواست مدرک" Lead="اگر مدرکی کم است، از طرف مجاز همین پرونده بخواهید.">
+        <button type="button" class="button button-secondary" disabled="@(busy || Disabled)" @onclick="LoadAsync">
+            @(data is null ? "مشاهده و درخواست مدرک" : "به‌روزرسانی درخواست‌ها")
+        </button>
+    </SectionHead>
     <ProblemAlert Error="error" />
-    @if (created) { <p role="status">درخواست مدرک ثبت شد.</p> }
+    @if (created) { <div class="notice" role="status"><Icon Name="IconName.Check" /><p>درخواست مدرک ثبت شد.</p></div> }
     @if (data is not null)
     {
-        @foreach (var policy in data.Policies)
+        @if (data.Policies.Any())
         {
-            <p>@Side(policy.Side)، @(policy.Coverage == "Body" ? "بدنه" : "شخص ثالث")</p>
+            <ul class="chips" aria-label="بیمه‌نامه‌ها">
+                @foreach (var policy in data.Policies)
+                {
+                    <li>@Side(policy.Side)، @(policy.Coverage == "Body" ? "بدنه" : "شخص ثالث")</li>
+                }
+            </ul>
         }
         @if (data.Recipients.Length == 0)
         {
-            <p>مخاطب مجاز و قابل تشخیص برای درخواست مدرک وجود ندارد.</p>
+            <EmptyNote Icon="IconName.Users" Text="مخاطب مجاز و قابل تشخیص برای درخواست مدرک وجود ندارد." />
         }
         else
         {
-            <form @onsubmit="SendAsync" @onsubmit:preventDefault>
+            <form class="form form-wide" @onsubmit="SendAsync" @onsubmit:preventDefault>
                 <label class="field">مخاطب
                     <select class="input" @bind="recipient" required disabled="@(busy || Disabled)">
                         <option value="">انتخاب مخاطب</option>
@@ -32,21 +38,29 @@
                     </select>
                 </label>
                 <label class="field">مدرک مورد نیاز
-                    <textarea class="input" maxlength="500" required @bind="description" disabled="@(busy || Disabled)"></textarea>
+                    <textarea class="input input-area" rows="2" maxlength="500" required @bind="description" disabled="@(busy || Disabled)"></textarea>
                 </label>
                 <p class="field-hint">فقط مدرک لازم برای ارزیابی مالی را توضیح دهید. اطلاعات هویتی یا پزشکی وارد نکنید.</p>
                 <button class="button" disabled="@(busy || Disabled)">ثبت درخواست مدرک</button>
             </form>
         }
-        @foreach (var request in data.Requests)
+        @if (data.Requests.Any())
         {
-            <article class="assessment-card">
-                <h3>@PersianDate.Of(request.CreatedAt, Zone.Offset)، @(request.State == "Open" ? "باز" : "پایان‌یافته")</h3>
-                @foreach (var item in request.Items)
+            <ul class="records">
+                @foreach (var request in data.Requests)
                 {
-                    <p>@item.Description، @(item.Responded ? "پاسخ ثبت شده" : "بدون پاسخ")</p>
+                    <li class="record">
+                        <div class="record-main">
+                            @foreach (var item in request.Items)
+                            {
+                                <span>@item.Description، @(item.Responded ? "پاسخ ثبت شده" : "بدون پاسخ")</span>
+                            }
+                            <span class="field-hint">@PersianDate.Of(request.CreatedAt, Zone.Offset)</span>
+                        </div>
+                        <StatusBadge Look="@StatusCatalog.Look(request.State == "Open" ? "باز" : "پایان‌یافته", request.State)" />
+                    </li>
                 }
-            </article>
+            </ul>
         }
     }
 </section>

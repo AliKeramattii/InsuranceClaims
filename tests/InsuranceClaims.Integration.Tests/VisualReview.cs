@@ -275,7 +275,7 @@ internal static class VisualReview
             }, document, new DocumentVersion
             {
                 OwnerTenantId = tenant, CaseId = record.CaseId, DocumentId = document.DocumentId, VersionId = version, FileId = fileId,
-                VersionDisposition = "Current", DisplayName = display, CreatedByAccountId = owner.AccountId, CreatedAt = document.CreatedAt,
+                VersionDisposition = "Current", DisplayName = display, CreatedByAccountId = (assignment is null ? owner : assessor).AccountId, CreatedAt = document.CreatedAt,
             });
             pending.Add((document, version));
             return (document.DocumentId, version);
@@ -563,6 +563,41 @@ internal static class VisualReview
         File(full, "damage-rear.jpg", "image/jpeg", "عقب-خودروی-دوم.jpg");
         await SaveAsync();
 
+        // S17: a saved draft with its estimate, one damage item and its photo: the report is ready to be sent.
+        var drafted = Add(17, "Open", "Financial", "پیش‌نویس گزارش ذخیره‌شده، آمادهٔ ارسال", "assessor", 7, "SingleVehicle", "شاهین");
+        Confirm(drafted);
+        await SaveAsync();
+        var draftedOffer = Guid.NewGuid();
+        var draftedAssignment = ReviewDataset.ScenarioAssignment(17);
+        asm.Add(new AssessmentOffer
+        {
+            OwnerTenantId = tenant, CaseId = drafted.CaseId, OfferId = draftedOffer, State = "Accepted", CreatedAt = now.AddDays(-3),
+            CreatedByAccountId = owner.AccountId, ExpiresAt = now.AddDays(-2),
+        });
+        asm.Add(new Assignment
+        {
+            OwnerTenantId = tenant, CaseId = drafted.CaseId, OfferId = draftedOffer, AssignmentId = draftedAssignment, State = "Active",
+            ProgressState = "InProgress", AcceptedByAccountId = assessor.AccountId, AcceptedAt = now.AddDays(-3), UpdatedAt = now.AddHours(-2),
+        });
+        await asm.SaveChangesAsync();
+        var draftedPhoto = File(drafted, "damage-rear.jpg", "image/jpeg", "سپر-عقب.jpg", draftedAssignment);
+        await SaveAsync();
+        asm.Add(new ReportVersion
+        {
+            OwnerTenantId = tenant, CaseId = drafted.CaseId, AssignmentId = draftedAssignment, VersionNumber = 1, State = "Draft",
+            EstimatedFinancialAmountRials = 94_200_000, Notes = "تعویض سپر عقب و رنگ درِ صندوق؛ برآورد ساختگی.",
+            DamageItemsJson = System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new { VehiclePosition = 1, Description = "سپر عقب شکسته و درِ صندوق خط‌افتاده", AttachmentIds = new[] { draftedPhoto.Document } },
+            }),
+            CreatedAt = now.AddHours(-2),
+        });
+        asm.Add(new ReportAttachment
+        {
+            OwnerTenantId = tenant, CaseId = drafted.CaseId, AssignmentId = draftedAssignment, VersionNumber = 1, DocumentId = draftedPhoto.Document,
+        });
+        await asm.SaveChangesAsync();
+
         // Personal notices for the Owner of S06.
         await using (var personal = NtfDbContext.Create(db))
         await using (var inbox = NtfDbContext.ForDelivery(personal.Database.GetDbConnection(), tenant))
@@ -595,7 +630,7 @@ internal static class VisualReview
             $"{organizations} extra organizations, generated in {summary.Elapsed.TotalSeconds:F1} s");
         foreach (var (number, role, label) in index)
             Console.WriteLine($"SCENARIO S{number:D2} {role,-16} /cases/{ReviewDataset.Scenario(number)}");
-        foreach (var number in new[] { 6, 9 })
+        foreach (var number in new[] { 6, 9, 17 })
             Console.WriteLine($"SCENARIO S{number:D2} assessor         /assessments/{ReviewDataset.ScenarioAssignment(number)}");
     }
 }

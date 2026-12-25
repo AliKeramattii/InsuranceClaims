@@ -1,6 +1,5 @@
-<section class="damage-guide" aria-labelledby="damage-guide-title">
-    <h3 id="damage-guide-title">ناحیه‌های خودرو</h3>
-    <div class="toolbar">
+<section class="group damage-guide" aria-labelledby="damage-guide-title">
+    <SectionHead Id="damage-guide-title" Level="3" Text="ناحیه‌های خودرو" Lead="ناحیه‌های آسیب‌دیده را روی تصویر یا در فهرست انتخاب کنید.">
         <label for="damage-view">نمای خودرو</label>
         <select id="damage-view" class="input assessment-select" @bind="view">
             <option value="top">از بالا</option>
@@ -9,7 +8,7 @@
             <option value="left">از چپ</option>
             <option value="right">از راست</option>
         </select>
-    </div>
+    </SectionHead>
     <div class="damage-layout">
         <div class="damage-diagram @(view == "top" ? null : "damage-detail-view")" role="group" aria-label="شماتیک خودرو">
             <svg viewBox="0 0 220 304" width="220" height="304" aria-hidden="true" focusable="false">
@@ -45,14 +44,14 @@
                         aria-pressed="@Pressed(zone.Key)" @onclick="() => Toggle(zone.Key)">@zone.Label</button>
             }
         </div>
-        <fieldset>
+        <fieldset class="group-plain damage-zones">
             <legend>چک‌لیست ناحیه‌ها</legend>
             @foreach (var zone in Zones)
             {
-                <label class="damage-option">
+                <label class="check">
                     <input type="checkbox" data-check-zone="@zone.Key" checked="@selected.Contains(zone.Key)"
                            @onchange="() => Toggle(zone.Key)" />
-                    @zone.Label
+                    <span>@zone.Label</span>
                 </label>
             }
         </fieldset>

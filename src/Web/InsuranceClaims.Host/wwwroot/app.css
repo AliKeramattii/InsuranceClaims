@@ -1541,10 +1541,30 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     box-shadow: var(--elevation-2);
 }
 
-.ui-dialog header {
+.ui-dialog[open] {
+    display: grid;
+    gap: var(--space-4);
+    inline-size: min(var(--size-prose), calc(100% - var(--space-6)));
+}
+
+.ui-dialog-head {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-block-start: 0;
+    gap: var(--space-3);
+    padding-block-end: var(--space-3);
+    border-block-end: var(--border-width) solid var(--color-divider);
+}
+
+.ui-dialog-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    justify-items: stretch;
+}
+
+.ui-dialog-body > .button {
+    justify-self: start;
 }
 
 .ui-dialog::backdrop {
@@ -2719,23 +2739,81 @@ input[type="color"].input {
     align-items: start;
 }
 
-.assessment-aside > .assessment-facts {
+.assessment-aside .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.assessment-aside .section-heading {
+    flex-basis: 0;
+}
+
+.assessment-progress {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-2) var(--space-4);
-    margin: 0;
+    gap: var(--space-3);
+    justify-items: start;
+    padding-block-start: var(--space-4);
+    border-block-start: var(--border-width) solid var(--color-divider);
 }
 
-.assessment-aside dt {
+.assessment-progress > .field {
+    inline-size: 100%;
+}
+
+/* An amount in words of money, as it will be read. */
+.amount-preview {
+    color: var(--color-link);
+    font-size: var(--font-heading);
+    font-weight: var(--weight-bold);
+}
+
+.amount-field {
+    max-inline-size: var(--size-aside);
+}
+
+/* The end of a long form: keep it, then send it. */
+.form-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block-start: var(--space-4);
+    border-block-start: var(--border-width) solid var(--color-divider);
+}
+
+.versions {
+    display: grid;
+    gap: var(--space-3);
+}
+
+/* Whole identifiers that support needs and nobody reads. */
+.reference {
     color: var(--color-text-muted);
+    font-size: var(--font-caption);
+    overflow-wrap: anywhere;
 }
 
-.assessment-aside dd {
-    margin: 0;
+.disclosure-card {
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--elevation-1);
 }
 
-.assessment-aside > .toolbar {
-    margin: 0;
+.offer-deadline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+.alert-warning {
+    border-color: currentColor;
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+}
+
+.damage-zones {
+    flex: 1 1 var(--size-fact);
 }
 
 /* The accident and the progress stay beside the long report while it is written. */

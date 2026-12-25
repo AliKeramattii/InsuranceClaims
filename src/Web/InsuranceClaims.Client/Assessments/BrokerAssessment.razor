@@ -6,14 +6,13 @@
 @inject TimeZoneService Zone
 
 <section class="documents" aria-labelledby="case-assessment-title" aria-busy="@(busy ? "true" : "false")">
-    <h2 id="case-assessment-title">مدیریت ارزیابی پرونده</h2>
-    <div class="toolbar">
+    <SectionHead Id="case-assessment-title" Icon="IconName.Clipboard" Text="مدیریت ارزیابی پرونده">
         @if (currentCase is { } readiness)
         {
             <StatusBadge Look="@StatusCatalog.Look(readiness.ReviewReadiness == "Ready" ? "آمادگی تأییدشده" : "در انتظار تأیید آمادگی", readiness.ReviewReadiness)" />
         }
         <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی وضعیت</button>
-    </div>
+    </SectionHead>
     <ProblemAlert Error="error" Message="@(inputError ?? AssessmentText.Error(error?.Code))" />
     @if (notice is not null)
     {
@@ -42,7 +41,7 @@
         }
         @if (command is { } pending)
         {
-            <form class="assessment-card assessment-editor" id="assessment-command" @onsubmit="ExecuteAsync" @onsubmit:preventDefault>
+            <form class="command-panel form form-wide" id="assessment-command" @onsubmit="ExecuteAsync" @onsubmit:preventDefault>
                 <h3 @ref="commandHeading" tabindex="-1">@pending.Label</h3>
                 @if (pending.Kind == "approve")
                 {
@@ -50,22 +49,28 @@
                 }
                 else if (pending.Kind != "offer")
                 {
+                    <div class="field">
                     <label for="assessment-command-reason">دلیل</label>
-                    <textarea id="assessment-command-reason" class="input" required maxlength="500" rows="3"
+                    <textarea id="assessment-command-reason" class="input input-area" required maxlength="500" rows="3"
                               @bind="reason" @bind:event="oninput" disabled="@busy"></textarea>
+                    </div>
                 }
                 @if (pending.Kind == "assign")
                 {
+                    <div class="field">
                     <label for="reassessment-account">شناسه حساب ارزیاب دیگر</label>
                     <input id="reassessment-account" class="input" required dir="ltr" maxlength="36" @bind="account" @bind:event="oninput" disabled="@busy" />
+                    </div>
                 }
                 @if (pending.Kind == "resolve")
                 {
+                    <div class="field">
                     <label for="assessment-round-outcome">نتیجه نوبت</label>
                     <select id="assessment-round-outcome" class="input" @bind="outcome" disabled="@busy">
                         <option value="Cancelled">لغو</option>
                         <option value="Terminated">خاتمه</option>
                     </select>
+                    </div>
                 }
                 <div class="toolbar">
                     <button class="button" disabled="@busy" type="submit">ثبت اقدام</button>
@@ -74,54 +79,63 @@
             </form>
         }
         <h3>عرضه‌ها و نوبت‌ها</h3>
-        @if (assessment.Offers.Count == 0) { <p>عرضه‌ای ثبت نشده است.</p> }
-        <div class="assessment-grid">
-            @foreach (AssessmentOffer offer in assessment.Offers)
-            {
-                AssessmentAssignment? assigned = assessment.Assignments.Select(x => x.Assignment).FirstOrDefault(x => x.OfferId == offer.OfferId);
-                <article class="assessment-card" @key="offer.OfferId">
-                    <h4>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه")، @PersianDate.Of(offer.CreatedAt, Zone.Offset)</h4>
-                    <StatusBadge Look="@StatusCatalog.Assessment(offer.Resolution?.Outcome ?? offer.State)" />
-                    @if (offer.State == "Open")
-                    {
-                        <p>مهلت @PersianDate.Of(offer.ExpiresAt, Zone.Offset)</p>
-                    }
-                    @if (offer.Resolution is { } resolution)
-                    {
-                        <p class="assessment-notes">@resolution.Reason</p>
-                        <p>@PersianDate.Of(resolution.ResolvedAt, Zone.Offset)</p>
-                    }
-                    @if (offer.PreviousReport is { } previous)
-                    {
-                        <p>ارزیابی مجدد مالی از نسخه @PersianDigits.Of(previous.VersionNumber)</p>
-                        <p class="assessment-notes">@previous.Reason</p>
-                    }
-                    <div class="toolbar">
-                        @if (open && grants?.ManageOffers == true && offer.State == "Open")
-                        {
-                            <button class="button button-secondary" disabled="@busy"
-                                    @onclick='() => Select(new("revoke-offer", "پس‌گیری عرضه", offer.OfferId, offer.Version))'>پس‌گیری عرضه</button>
-                        }
-                        @if (open && grants?.ResolveRounds == true && offer.Resolution is null && assigned?.State != "Completed")
-                        {
-                            <button class="button button-secondary" disabled="@busy"
-                                    @onclick='() => Select(new("resolve", "تعیین تکلیف نوبت", offer.OfferId, assigned?.Version ?? offer.Version))'>تعیین تکلیف نوبت</button>
-                        }
-                    </div>
-                </article>
-            }
-        </div>
+        @if (assessment.Offers.Count == 0) { <EmptyNote Icon="IconName.Send" Text="عرضه‌ای ثبت نشده است." /> }
+        else
+        {
+            <ul class="records">
+                @foreach (AssessmentOffer offer in assessment.Offers)
+                {
+                    AssessmentAssignment? assigned = assessment.Assignments.Select(x => x.Assignment).FirstOrDefault(x => x.OfferId == offer.OfferId);
+                    <li class="record" @key="offer.OfferId">
+                        <div class="record-main">
+                            <strong>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه")، @PersianDate.Of(offer.CreatedAt, Zone.Offset)</strong>
+                            @if (offer.State == "Open")
+                            {
+                                <span class="field-hint">مهلت @PersianDate.Of(offer.ExpiresAt, Zone.Offset)</span>
+                            }
+                            @if (offer.Resolution is { } resolution)
+                            {
+                                <span class="assessment-notes">@resolution.Reason</span>
+                                <span class="field-hint">@PersianDate.Of(resolution.ResolvedAt, Zone.Offset)</span>
+                            }
+                            @if (offer.PreviousReport is { } previous)
+                            {
+                                <span>ارزیابی مجدد مالی از نسخه @PersianDigits.Of(previous.VersionNumber)</span>
+                                <span class="assessment-notes">@previous.Reason</span>
+                            }
+                        </div>
+                        <StatusBadge Look="@StatusCatalog.Assessment(offer.Resolution?.Outcome ?? offer.State)" />
+                        <div class="section-actions">
+                            @if (open && grants?.ManageOffers == true && offer.State == "Open")
+                            {
+                                <button type="button" class="button button-secondary button-harsh" disabled="@busy"
+                                        @onclick='() => Select(new("revoke-offer", "پس‌گیری عرضه", offer.OfferId, offer.Version))'>پس‌گیری عرضه</button>
+                            }
+                            @if (open && grants?.ResolveRounds == true && offer.Resolution is null && assigned?.State != "Completed")
+                            {
+                                <button type="button" class="button button-secondary" disabled="@busy"
+                                        @onclick='() => Select(new("resolve", "تعیین تکلیف نوبت", offer.OfferId, assigned?.Version ?? offer.Version))'>تعیین تکلیف نوبت</button>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
 
         <h3>تخصیص‌ها و گزارش‌ها</h3>
-        @if (assessment.Assignments.Count == 0) { <p>تخصیصی ثبت نشده است.</p> }
+        @if (assessment.Assignments.Count == 0) { <EmptyNote Icon="IconName.Clipboard" Text="تخصیصی ثبت نشده است." /> }
         @foreach (AssessmentReport report in assessment.Assignments)
         {
             AssessmentAssignment assigned = report.Assignment;
             AssessmentVersion? latest = report.Versions.MaxBy(x => x.VersionNumber);
-            <article class="assessment-card" @key="assigned.AssignmentId">
-                <h4>تخصیص @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
-                <StatusBadge Look="@StatusCatalog.Assessment(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
-                <p>شناسه حساب ارزیاب <RecordId Value="assigned.AcceptedByAccountId" /></p>
+            <article class="group" @key="assigned.AssignmentId">
+                <div class="section-head">
+                    <div class="section-heading">
+                        <h4>تخصیص @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
+                        <p class="field-hint">شناسه حساب ارزیاب <RecordId Value="assigned.AcceptedByAccountId" /></p>
+                    </div>
+                    <StatusBadge Look="@StatusCatalog.Assessment(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
+                </div>
                 @if (assigned.RevocationReason is { } revoked)
                 {
                     <p class="assessment-notes">@revoked</p>
@@ -129,7 +143,7 @@
                 <div class="toolbar">
                     @if (open && grants?.RevokeAssignments == true && assigned.State == "Active")
                     {
-                        <button class="button button-secondary" disabled="@busy"
+                        <button class="button button-secondary button-harsh" disabled="@busy"
                                 @onclick='() => Select(new("revoke-assignment", "پس‌گیری تخصیص", assigned.AssignmentId, assigned.Version))'>پس‌گیری تخصیص</button>
                     }
                     @if (open && grants?.ReviewReports == true && assigned.State == "Submitted" && latest is { State: "Submitted" })

@@ -7,15 +7,16 @@
 <ProblemAlert Error="error" />
 @if (read && items.Count == 0)
 {
-    <p>تغییری در پیشرفت ثبت نشده است.</p>
+    <EmptyNote Icon="IconName.Clock" Text="تغییری در پیشرفت ثبت نشده است." />
 }
 @if (items.Count > 0)
 {
-    <ol>
+    <ol class="timeline">
         @foreach (AssessmentProgress change in items)
         {
             <li @key="change.ChangeId">
-                @PersianDate.Of(change.OccurredAt, Zone.Offset)، @AssessmentText.State(change.BeforeState) ← @AssessmentText.State(change.AfterState)
+                <strong>@AssessmentText.State(change.BeforeState) ← @AssessmentText.State(change.AfterState)</strong>
+                <span class="event-time">@PersianDate.Of(change.OccurredAt, Zone.Offset)</span>
                 @if (change.Reason is { } reason) { <p class="assessment-notes">@reason</p> }
             </li>
         }

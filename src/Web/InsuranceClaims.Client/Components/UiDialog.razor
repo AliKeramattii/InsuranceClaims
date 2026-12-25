@@ -1,17 +1,23 @@
-<button type="button" class="button button-secondary" data-open-dialog="@Id">@Trigger</button>
+<button type="button" class="@(Primary ? "button" : Harsh ? "button button-secondary button-harsh" : "button button-secondary")" data-open-dialog="@Id">@Trigger</button>
 <dialog id="@Id" class="ui-dialog" aria-labelledby="@(Id + "-title")">
-    <header class="toolbar">
+    <header class="ui-dialog-head">
         <h2 id="@(Id + "-title")">@Title</h2>
         <button type="button" class="icon-button" aria-label="بستن پنجره" data-close-dialog>
             <Icon Name="IconName.Close" />
         </button>
     </header>
-    @ChildContent
+    <div class="ui-dialog-body">
+        @ChildContent
+    </div>
 </dialog>
 
 @code {
     [Parameter, EditorRequired] public string Id { get; set; } = "";
     [Parameter, EditorRequired] public string Trigger { get; set; } = "";
     [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>The next step of the page, not one of several.</summary>
+    [Parameter] public bool Primary { get; set; }
+    /// <summary>It takes something away or ends it.</summary>
+    [Parameter] public bool Harsh { get; set; }
     [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
 }

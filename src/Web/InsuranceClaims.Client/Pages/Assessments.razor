@@ -7,12 +7,10 @@
 @inject TimeZoneService Zone
 @inject NavigationManager Navigation
 
-<Title Text="داشبورد ارزیاب" />
-<BodilyAssessment />
-<div class="toolbar">
-    <button class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">به‌روزرسانی</button>
-    <a href="assessments#assigned-assessments">رفتن به ارزیابی‌های من</a>
-</div>
+<PageHeader Text="داشبورد ارزیاب" Lead="عرضه‌های تازه را پاسخ دهید و ارزیابی‌های پذیرفته‌شده را ادامه دهید.">
+    <a class="button button-quiet" href="assessments#assigned-assessments">رفتن به ارزیابی‌های من</a>
+    <button type="button" class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">به‌روزرسانی</button>
+</PageHeader>
 <ProblemAlert Error="error" Message="@AssessmentText.Error(error?.Code)" />
 
 @if (offers is null || assignments is null)
@@ -22,14 +20,14 @@
 else
 {
     <section class="documents" aria-labelledby="available-offers">
-        <h2 id="available-offers">عرضه‌های قابل پذیرش</h2>
+        <SectionHead Id="available-offers" Icon="IconName.Send" Text="عرضه‌های قابل پذیرش" Lead="هر عرضه تا پایان مهلت آن قابل پاسخ است." />
         @if (offers.Error is { } problem)
         {
             <ProblemAlert Error="problem" />
         }
         else if (offers.Value is { Items.Count: 0 })
         {
-            <p>عرضه فعالی در دسترس نیست.</p>
+            <EmptyNote Icon="IconName.Check" Text="عرضه فعالی در دسترس نیست." />
         }
         else
         {
@@ -38,9 +36,11 @@ else
                 {
                     if (offer.Case is { } facts)
                     {
-                        <article class="assessment-card offer-card" @key="offer.OfferId" data-offer="@offer.OfferId">
-                            <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
-                            <StatusBadge Text="@CaseLabels.Loss(facts.LossKind)" />
+                        <article class="group offer-card" @key="offer.OfferId" data-offer="@offer.OfferId">
+                            <div class="section-head">
+                                <div class="section-heading"><h3>@CaseLabels.Accident(facts.AccidentKind)</h3></div>
+                                <StatusBadge Text="@CaseLabels.Loss(facts.LossKind)" />
+                            </div>
                             @if (offer.ReassessmentScope == "Financial")
                             {
                                 <p>ارزیابی مجدد مالی</p>
@@ -48,18 +48,18 @@ else
                             @* The bar can stick to the edge of the screen, so it carries what is being answered. *@
                             <div class="offer-actions">
                             <p>@string.Join("، ", facts.VehicleModels)</p>
-                            <p>مهلت پذیرش <time datetime="@offer.ExpiresAt.ToString("O")">@PersianDate.Of(offer.ExpiresAt, Zone.Offset)</time></p>
-                            <button class="button" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
+                            <p class="offer-deadline"><Icon Name="IconName.Clock" /><span>مهلت پذیرش <time datetime="@offer.ExpiresAt.ToString("O")">@PersianDate.Of(offer.ExpiresAt, Zone.Offset)</time></span></p>
+                            <button type="button" class="button" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
                                     @onclick="() => AcceptAsync(offer.OfferId)">پذیرش عرضه</button>
                             @if (confirmDecline == offer.OfferId)
                             {
                                 <p>پس از رد، دیگر نمی‌توانید این عرضه را بپذیرید.</p>
-                                <button class="button button-danger" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد عرضه</button>
-                                <button class="button button-secondary" disabled="@busy" @onclick="() => confirmDecline = null">انصراف</button>
+                                <button type="button" class="button button-danger" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد عرضه</button>
+                                <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmDecline = null">انصراف</button>
                             }
                             else
                             {
-                                <button class="button button-secondary" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
+                                <button type="button" class="button button-secondary" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
                                         @onclick="() => confirmDecline = offer.OfferId">رد عرضه</button>
                             }
                             </div>
@@ -70,8 +70,7 @@ else
         }
     </section>
     <section class="documents" aria-labelledby="assigned-assessments">
-        <h2 id="assigned-assessments">ارزیابی‌های من</h2>
-        <div class="toolbar">
+        <SectionHead Id="assigned-assessments" Icon="IconName.Clipboard" Text="ارزیابی‌های من">
             <label for="assessment-filter">وضعیت تخصیص</label>
             <select id="assessment-filter" class="input assessment-select" disabled="@busy" value="@filter" @onchange="FilterAsync">
                 <option value="">همه</option>
@@ -80,37 +79,43 @@ else
                     <option value="@state">@AssessmentText.State(state)</option>
                 }
             </select>
-        </div>
+        </SectionHead>
         @if (assignments.Error is { } assignmentProblem)
         {
             <ProblemAlert Error="assignmentProblem" />
         }
         else
         {
-            <div class="assessment-grid" aria-busy="@(busy ? "true" : "false")">
+            <ul class="records" aria-busy="@(busy ? "true" : "false")">
                 @foreach (AssessmentAssignment assignment in assignments.Value!.Items)
                 {
-                    <article class="assessment-card" @key="assignment.AssignmentId">
+                    <li class="record" @key="assignment.AssignmentId">
+                        <div class="record-main">
+                            @if (assignment.Case is { } facts && assignment.State == "Active")
+                            {
+                                <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
+                                <span>@string.Join("، ", facts.VehicleModels)</span>
+                            }
+                            <span class="field-hint">تخصیص @PersianDate.Of(assignment.AcceptedAt, Zone.Offset)</span>
+                        </div>
                         <StatusBadge Look="@StatusCatalog.Assessment(assignment.State == "Active" ? assignment.ProgressState : assignment.State)" />
-                        <p>تخصیص @PersianDate.Of(assignment.AcceptedAt, Zone.Offset)</p>
-                        @if (assignment.Case is { } facts && assignment.State == "Active")
+                        @if (assignment is { Case: not null, State: "Active" })
                         {
-                            <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
-                            <p>@string.Join("، ", facts.VehicleModels)</p>
                             <a class="button button-secondary" href="assessments/@assignment.AssignmentId">باز کردن ارزیابی</a>
                         }
-                    </article>
+                    </li>
                 }
-            </div>
+            </ul>
             @if (assignments.Value.Items.Count == 0)
             {
-                <p>تخصیصی با این وضعیت پیدا نشد.</p>
+                <EmptyNote Icon="IconName.Search" Text="تخصیصی با این وضعیت پیدا نشد." />
             }
             <Pagination Page="page" HasNext="@(assignments.Value.NextOffset is not null)" Busy="busy"
                         Label="صفحه‌های تخصیص" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadPageAsync" />
         }
     </section>
 }
+<BodilyAssessment />
 
 @code {
     private const int PageSize = 12;

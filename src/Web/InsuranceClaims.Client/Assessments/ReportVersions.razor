@@ -1,70 +1,77 @@
 @inject TimeZoneService Zone
 
-<section aria-label="نسخه‌های گزارش">
-    <h3>نسخه‌های گزارش</h3>
+<section class="@(Card ? "documents" : "versions")" aria-label="نسخه‌های گزارش">
+    <SectionHead Icon="@(Card ? IconName.Copy : null)" Level="@(Card ? 2 : 3)" Text="نسخه‌های گزارش" />
     @if (Versions.Count == 0)
     {
-        <p>گزارشی ثبت نشده است.</p>
+        <EmptyNote Icon="IconName.Document" Text="گزارشی ثبت نشده است." />
     }
     @foreach (AssessmentVersion version in Versions.OrderByDescending(x => x.VersionNumber))
     {
-        <details @key="version.VersionNumber" open="@(version.VersionNumber == Versions.Max(x => x.VersionNumber))">
+        <details class="disclosure" @key="version.VersionNumber" open="@(version.VersionNumber == Versions.Max(x => x.VersionNumber))">
             <summary>نسخه @PersianDigits.Of(version.VersionNumber)، @AssessmentText.State(version.State)</summary>
-            <dl class="assessment-facts">
-                <dt>ثبت نسخه</dt><dd>@PersianDate.Of(version.CreatedAt, Zone.Offset)</dd>
+            <dl class="facts">
+                @if (version.EstimatedFinancialAmountRials is { } rials)
+                {
+                    <Fact Label="برآورد ارزیاب"><span class="amount-preview">@AssessmentText.Amount(rials)</span></Fact>
+                }
+                <Fact Label="ثبت نسخه">@PersianDate.Of(version.CreatedAt, Zone.Offset)</Fact>
                 @if (version.SubmittedAt is { } submitted)
                 {
-                    <dt>زمان ارسال</dt><dd>@PersianDate.Of(submitted, Zone.Offset)</dd>
+                    <Fact Label="زمان ارسال">@PersianDate.Of(submitted, Zone.Offset)</Fact>
                 }
                 @if (version.ReviewedAt is { } reviewed)
                 {
-                    <dt>زمان بررسی</dt><dd>@PersianDate.Of(reviewed, Zone.Offset)</dd>
-                }
-                @if (version.EstimatedFinancialAmountRials is { } rials)
-                {
-                    <dt>برآورد ارزیاب</dt><dd>@AssessmentText.Amount(rials)</dd>
+                    <Fact Label="زمان بررسی">@PersianDate.Of(reviewed, Zone.Offset)</Fact>
                 }
                 @if (version.CorrectionReason is { } reason)
                 {
-                    <dt>دلیل اصلاح</dt><dd class="assessment-notes">@reason</dd>
+                    <Fact Label="دلیل اصلاح" Wide="true"><span class="assessment-notes">@reason</span></Fact>
                 }
                 @if (version.Notes is { } notes)
                 {
-                    <dt>شرح گزارش</dt><dd class="assessment-notes">@notes</dd>
+                    <Fact Label="شرح گزارش" Wide="true"><span class="assessment-notes">@notes</span></Fact>
                 }
             </dl>
-            @foreach (var item in version.DamageItems ?? [])
+            @if (version.DamageItems is { Count: > 0 } damage)
             {
-                <article class="assessment-card">
-                    <strong>آسیب خودروی @PersianDigits.Of(item.VehiclePosition)</strong>
-                    <p class="assessment-notes">@item.Description</p>
-                    @foreach (var id in item.AttachmentIds)
+                <ul class="records">
+                    @foreach (var item in damage)
                     {
-                        var pinned = version.AttachmentVersions.FirstOrDefault(x => x.DocumentId == id);
-                        <p>پیوست قلم <bdi>@id</bdi>
-                            @if (pinned is not null) { <span>نسخه <bdi>@pinned.DocumentVersionId</bdi></span> }
-                        </p>
+                        <li class="record">
+                            <div class="record-main">
+                                <strong>آسیب خودروی @PersianDigits.Of(item.VehiclePosition)</strong>
+                                <span class="assessment-notes">@item.Description</span>
+                                @foreach (var id in item.AttachmentIds)
+                                {
+                                    <span class="reference">پیوست قلم <bdi>@id</bdi>@if (version.AttachmentVersions.FirstOrDefault(x => x.DocumentId == id) is { } pinned) { <span>، نسخه <bdi>@pinned.DocumentVersionId</bdi></span> }
+                                    </span>
+                                }
+                            </div>
+                        </li>
                     }
-                </article>
+                </ul>
             }
             @if (version.AttachmentVersions.Count > 0)
             {
                 <h4>مراجع ثابت پیوست</h4>
-                <ul>
+                <ul class="records references">
                     @foreach (EvidenceVersion evidence in version.AttachmentVersions)
                     {
-                        <li>مدرک <bdi>@evidence.DocumentId</bdi><br />نسخه <bdi>@evidence.DocumentVersionId</bdi></li>
+                        <li class="record"><span class="reference">مدرک <bdi>@evidence.DocumentId</bdi></span><span class="reference">نسخه <bdi>@evidence.DocumentVersionId</bdi></span></li>
                     }
                 </ul>
             }
             else if (version.AttachmentIds.Count > 0)
             {
-                <p>پیوست‌های پیش‌نویس @PersianDigits.Of(version.AttachmentIds.Count)</p>
+                <p class="field-hint">پیوست‌های پیش‌نویس @PersianDigits.Of(version.AttachmentIds.Count)</p>
             }
         </details>
     }
 </section>
 
 @code {
+    /// <summary>A section of the page, not a part inside another card.</summary>
+    [Parameter] public bool Card { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<AssessmentVersion> Versions { get; set; } = [];
 }

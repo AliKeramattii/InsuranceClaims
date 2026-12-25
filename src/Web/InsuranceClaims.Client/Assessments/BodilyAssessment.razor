@@ -2,11 +2,12 @@
 @inject AssessmentApi Api
 @inject TimeZoneService Zone
 
-<details class="assessment-card">
+<details class="disclosure disclosure-card">
     <summary>ارزیابی جانی</summary>
     <p class="field-hint">هر اقدام به احراز صلاحیت تخصصی و نسخهٔ دقیق سند خصوصی نیاز دارد. اطلاعات پزشکی را در فرم مالی وارد نکنید.</p>
     @if (!BrokerCase.HasValue)
     {
+        <div class="field-grid">
         <label class="field">شناسهٔ پروندهٔ ارجاع‌شده
             <input class="input" dir="ltr" @bind="caseText" @bind:after="Reset" disabled="@busy" />
         </label>
@@ -16,11 +17,12 @@
                 <option value="Assignment">تخصیص جانی من</option>
             </select>
         </label>
+        </div>
     }
     <button class="button button-secondary" type="button" disabled="@busy" @onclick="ReadAsync">بررسی وضعیت جانی</button>
     @if (error?.Code == "bodily_assessment_unavailable")
     {
-        <p role="status">تا تأیید صلاحیت تخصصی، الگوی گزارش و مدارک جانی این اقدام در دسترس نیست.</p>
+        <EmptyNote Role="status" Icon="IconName.Lock" Text="تا تأیید صلاحیت تخصصی، الگوی گزارش و مدارک جانی این اقدام در دسترس نیست." />
     }
     else { <ProblemAlert Error="error" /> }
     @if (busy) { <p role="status">@UiText.Loading</p> }
@@ -30,7 +32,7 @@
         @if (stage.ExpiresAt is { } end) { <p>پایان عرضه @PersianDate.Of(end, Zone.Offset)</p> }
         @if (tag != null && Actions.Length > 0)
         {
-            <form class="assessment-editor" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+            <form class="form form-wide confirm-panel" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
                 <label class="field">اقدام
                     <select class="input" @bind="action" required disabled="@busy">
                         <option value="">انتخاب کنید</option>

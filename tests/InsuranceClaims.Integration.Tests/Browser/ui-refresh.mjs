@@ -130,8 +130,8 @@ export const pages = {
         ['documents', 'case-S02-documents', c(2), tab('documents')],
     ],
     assessor: [
-        ['home', 'home', '/'], ['assessments', 'assessments', '/assessments'], ['assessments', 'assessment-S06', a(6)], ['assessments', 'assessment-S09', a(9)],
-        ['assessments', 'dialog-submit-assessment', a(6), dialog('submit-assessment')],
+        ['home', 'home', '/'], ['assessments', 'assessments', '/assessments'], ['assessments', 'assessment-S06', a(6)], ['assessments', 'assessment-S09', a(9)], ['assessments', 'assessment-S17-draft', a(17)],
+        ['assessments', 'dialog-submit-assessment', a(17), dialog('submit-assessment')],
     ],
     claims: [
         ['home', 'home', '/'], ['claims', 'insurer-referrals', '/insurer/claim-referrals'],

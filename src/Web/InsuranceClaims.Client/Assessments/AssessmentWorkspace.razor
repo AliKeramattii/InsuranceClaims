@@ -5,11 +5,9 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<Title Text="ارزیابی خسارت مالی" />
-<div class="toolbar">
-    <a class="button button-secondary" href="assessments">داشبورد ارزیاب</a>
-    <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی ارزیابی</button>
-</div>
+<PageHeader Text="ارزیابی خسارت مالی" BackHref="assessments" BackText="داشبورد ارزیاب">
+    <button type="button" class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی ارزیابی</button>
+</PageHeader>
 <ProblemAlert Error="error" Message="@(validation ?? AssessmentText.Error(error?.Code))" />
 @if (notice is not null)
 {
@@ -23,48 +21,50 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
 {
     <div class="assessment-layout">
     <section class="documents assessment-aside" aria-labelledby="assignment-facts">
-        <h2 id="assignment-facts">حادثه و پیشرفت</h2>
+        <SectionHead Id="assignment-facts" Icon="IconName.Clipboard" Text="حادثه و پیشرفت" />
         <StatusBadge Look="@StatusCatalog.Assessment(assignment.ProgressState)" />
-        <dl class="assessment-facts">
-            <dt>نوع حادثه</dt><dd>@CaseLabels.Accident(facts.AccidentKind)</dd>
-            <dt>نوع خسارت</dt><dd>@CaseLabels.Loss(facts.LossKind)</dd>
+        @if (assignment.ReassessmentScope == "Financial")
+        {
+            <EmptyNote Text="این تخصیص برای ارزیابی مجدد مالی است." />
+        }
+        <dl class="facts">
+            <Fact Label="نوع حادثه">@CaseLabels.Accident(facts.AccidentKind)</Fact>
+            <Fact Label="نوع خسارت">@CaseLabels.Loss(facts.LossKind)</Fact>
             @if (facts.AccidentOccurredAt is { } when)
             {
-                <dt>زمان حادثه</dt><dd>@PersianDate.Of(when, Zone.Offset)</dd>
-            }
-            @if (!string.IsNullOrEmpty(facts.Address))
-            {
-                <dt>نشانی</dt><dd>@facts.Address</dd>
+                <Fact Label="زمان حادثه">@PersianDate.Of(when, Zone.Offset)</Fact>
             }
             @if (facts.VehicleModels.Count > 0)
             {
-                <dt>خودروها</dt><dd>@string.Join("، ", facts.VehicleModels)</dd>
+                <Fact Label="خودروها">@string.Join("، ", facts.VehicleModels)</Fact>
+            }
+            @if (!string.IsNullOrEmpty(facts.Address))
+            {
+                <Fact Label="نشانی" Wide="true">@facts.Address</Fact>
             }
         </dl>
-        @if (assignment.ReassessmentScope == "Financial")
-        {
-            <p>این تخصیص برای ارزیابی مجدد مالی است.</p>
-        }
         @if (tag is not null)
         {
-            <div class="toolbar">
+            <div class="assessment-progress">
                 @if (assignment.ProgressState == "Assigned")
                 {
-                    <button class="button button-secondary" disabled="@busy"
+                    <button type="button" class="button button-block" disabled="@busy"
                             @onclick='() => ChangeProgressAsync("InProgress", null)'>آغاز ارزیابی</button>
                 }
                 else
                 {
-                    <label for="assessment-progress-reason">دلیل تغییر پیشرفت</label>
-                    <input id="assessment-progress-reason" class="input" @bind="progressReason" @bind:event="oninput" maxlength="500" disabled="@busy" />
+                    <div class="field">
+                        <label for="assessment-progress-reason">دلیل تغییر پیشرفت</label>
+                        <input id="assessment-progress-reason" class="input" @bind="progressReason" @bind:event="oninput" maxlength="500" disabled="@busy" />
+                    </div>
                     @if (assignment.ProgressState == "AwaitingDocuments")
                     {
-                        <button class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
+                        <button type="button" class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
                                 @onclick='() => ChangeProgressAsync("InProgress", progressReason.Trim())'>ادامه ارزیابی</button>
                     }
                     else if (assignment.ProgressState == "InProgress")
                     {
-                        <button class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
+                        <button type="button" class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
                                 @onclick='() => ChangeProgressAsync("AwaitingDocuments", progressReason.Trim())'>ثبت انتظار مدارک</button>
                     }
                 }
@@ -72,71 +72,44 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
         }
     </section>
     <div class="assessment-main">
-    <AssignmentRequests @key="(AssignmentId, true)" AssignmentId="AssignmentId" Disabled="busy" />
     <CaseDocuments @key="AssignmentId" CaseId="assignment.CaseId" AssignmentId="AssignmentId" CanUpload="@(tag is not null)"
                    FilesChanged="OnFilesChanged" SessionExpired="Session.RefreshAsync" />
     <section class="documents" aria-labelledby="assessment-editor">
-        <h2 id="assessment-editor">پیش‌نویس برآورد</h2>
+        <SectionHead Id="assessment-editor" Icon="IconName.Document" Text="پیش‌نویس برآورد" Lead="@DraftLead" />
         @if (Latest?.State == "CorrectionRequested")
         {
-            <p class="assessment-notes">دلیل درخواست اصلاح: @Latest.CorrectionReason</p>
+            <div class="alert alert-warning"><Icon Name="IconName.Alert" /><p class="assessment-notes">دلیل درخواست اصلاح: @Latest.CorrectionReason</p></div>
         }
         @if (facts.VehicleModels.Count > 0)
         {
             @if (facts.VehicleModels.Count > 1)
             {
-                <label for="assessment-vehicle">خودرو برای ثبت شرح آسیب</label>
-                <select id="assessment-vehicle" class="input" @bind="vehicleIndex">
-                    @for (int index = 0; index < facts.VehicleModels.Count; index++)
-                    {
-                        <option value="@index">@VehicleLabel(facts, index)</option>
-                    }
-                </select>
+                <div class="field field-short">
+                    <label for="assessment-vehicle">خودرو برای ثبت شرح آسیب</label>
+                    <select id="assessment-vehicle" class="input" @bind="vehicleIndex">
+                        @for (int index = 0; index < facts.VehicleModels.Count; index++)
+                        {
+                            <option value="@index">@VehicleLabel(facts, index)</option>
+                        }
+                    </select>
+                </div>
             }
             <VehicleDamageGuide @key="vehicleIndex" VehicleLabel="@VehicleLabel(facts, vehicleIndex)"
                                 AddToNotes="AddZones" AddToItems="AddDamage" Disabled="@(busy || tag is null)" />
-            <span role="status">تعداد اقلام آسیب در پیش‌نویس: @PersianDigits.Of(damage.Count)</span>
         }
-        <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <fieldset class="assessment-editor" disabled="@(busy || tag is null)">
-                <label for="report-amount">برآورد ارزیاب (ریال)</label>
-                <input id="report-amount" class="input" dir="ltr" type="text" inputmode="numeric" maxlength="16"
-                       @bind="amount" @bind:event="oninput" aria-describedby="estimate-preview" />
-                <p id="estimate-preview" class="field-hint">
-                    @(AssessmentText.TryAmount(amount, out long value) ? AssessmentText.Amount(value) : "مبلغ را به ریال و با رقم کامل وارد کنید.")
-                </p>
-                <label for="report-notes">شرح خسارت، تعمیر یا تعویض و هزینه‌های پیشنهادی</label>
-                <textarea id="report-notes" class="input" maxlength="4000" rows="6" @bind="notes" @bind:event="oninput"></textarea>
-                <fieldset>
-                    <legend>پیوست‌های پیش‌نویس (حداکثر ۲۰)</legend>
-                    @foreach (AttachmentItem item in files)
-                    {
-                        <label class="damage-option" @key="item.AttachmentId">
-                            <input type="checkbox" checked="@selected.Contains(item.AttachmentId)"
-                                   disabled="@(item.State != "Available" && !selected.Contains(item.AttachmentId))"
-                                   @onchange="() => ToggleAttachment(item.AttachmentId)" />
-                            <bdi>@(item.FileName ?? item.AttachmentId.ToString())</bdi>
-                            @if (item.State != "Available") { <span>در انتظار تأیید فایل</span> }
-                        </label>
-                    }
-                    @foreach (Guid unavailable in selected.Except(files.Select(x => x.AttachmentId)).ToArray())
-                    {
-                        <label class="damage-option" @key="unavailable">
-                            <input type="checkbox" checked @onchange="() => ToggleAttachment(unavailable)" />
-                            <span>پیوست ذخیره‌شده در فهرست فعلی در دسترس نیست</span>
-                        </label>
-                    }
-                    @if (files.Count == 0 && selected.Count == 0) { <p>ابتدا مدرک یا عکس را بارگذاری کنید.</p> }
-                </fieldset>
+        <form id="assessment-form" class="form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <fieldset class="group-list" disabled="@(busy || tag is null)">
+                <legend class="visually-hidden">برآورد و شرح خسارت</legend>
                 @if (facts.VehicleModels.Count > 0)
                 {
-                    <fieldset>
+                    <fieldset class="group">
                         <legend>اقلام آسیب خودرو</legend>
                         <p class="field-hint">برای هر آسیب، عکس‌های مجاز را از پیوست‌های انتخابی گزارش مشخص کنید. مجموع شرح اقلام تا ۴۰۰۰ نویسه است.</p>
+                        <span class="field-hint" role="status">تعداد اقلام آسیب در پیش‌نویس: @PersianDigits.Of(damage.Count)</span>
                         @foreach (var row in damage)
                         {
-                            <article class="assessment-card" @key="row">
-                                <label class="field">خودروی آسیب‌دیده
+                            <article class="group damage-item" @key="row">
+                                <label class="field field-short">خودروی آسیب‌دیده
                                     <select class="input" @bind="row.Position">
                                         @for (int index = 0; index < facts.VehicleModels.Count; index++)
                                         {
@@ -145,44 +118,93 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                                     </select>
                                 </label>
                                 <label class="field">شرح قلم آسیب
-                                    <textarea class="input damage-description" @bind="row.Text" @bind:event="oninput" maxlength="4000"></textarea>
+                                    <textarea class="input input-area damage-description" rows="2" @bind="row.Text" @bind:event="oninput" maxlength="4000"></textarea>
                                 </label>
-                                @foreach (var photo in files.Where(x => selected.Contains(x.AttachmentId) && x.State == "Available"
-                                    && x.MediaType is "image/jpeg" or "image/png"))
-                                {
-                                    <label class="damage-option">
-                                        <input type="checkbox" class="damage-photo" checked="@row.Links.Contains(photo.AttachmentId)"
-                                               @onchange="() => row.Toggle(photo.AttachmentId)" />
-                                        عکس این قلم: <bdi>@photo.FileName</bdi>
-                                    </label>
-                                }
+                                <div class="check-grid">
+                                    @foreach (var photo in files.Where(x => selected.Contains(x.AttachmentId) && x.State == "Available"
+                                        && x.MediaType is "image/jpeg" or "image/png"))
+                                    {
+                                        <label class="check">
+                                            <input type="checkbox" class="damage-photo" checked="@row.Links.Contains(photo.AttachmentId)"
+                                                   @onchange="() => row.Toggle(photo.AttachmentId)" />
+                                            <span>عکس این قلم: <bdi>@photo.FileName</bdi></span>
+                                        </label>
+                                    }
+                                </div>
                                 @foreach (var id in row.Links.Where(id => !selected.Contains(id) ||
                                     !files.Any(x => x.AttachmentId == id && x.State == "Available" && x.MediaType is "image/jpeg" or "image/png")).ToArray())
                                 {
                                     <button type="button" class="button button-secondary" @onclick="() => row.Toggle(id)">حذف پیوند پیوست ناموجود <RecordId Value="id" /></button>
                                 }
-                                <button type="button" class="button button-secondary" @onclick="() => damage.Remove(row)">حذف قلم</button>
+                                <button type="button" class="button button-secondary button-harsh" @onclick="() => damage.Remove(row)">حذف قلم</button>
                             </article>
                         }
-                        <button id="add-damage" type="button" class="button button-secondary" @onclick="() => AddDamage(string.Empty)">افزودن قلم آسیب</button>
+                        <button id="add-damage" type="button" class="button button-secondary" @onclick="() => AddDamage(string.Empty)"><Icon Name="IconName.Plus" />افزودن قلم آسیب</button>
                     </fieldset>
                 }
-                <div class="toolbar">
-                    <button id="save-assessment" class="button" type="submit">ذخیره پیش‌نویس</button>
+                <div class="field">
+                    <label for="report-notes">شرح خسارت، تعمیر یا تعویض و هزینه‌های پیشنهادی</label>
+                    <textarea id="report-notes" class="input input-area" maxlength="4000" rows="6" @bind="notes" @bind:event="oninput"></textarea>
+                </div>
+                <fieldset class="group">
+                    <legend>پیوست‌های پیش‌نویس (حداکثر ۲۰)</legend>
+                    <div class="check-grid">
+                        @foreach (AttachmentItem item in files)
+                        {
+                            <label class="check" @key="item.AttachmentId">
+                                <input type="checkbox" checked="@selected.Contains(item.AttachmentId)"
+                                       disabled="@(item.State != "Available" && !selected.Contains(item.AttachmentId))"
+                                       @onchange="() => ToggleAttachment(item.AttachmentId)" />
+                                <bdi>@(item.FileName ?? item.AttachmentId.ToString())</bdi>
+                                @if (item.State != "Available") { <span class="field-hint">در انتظار تأیید فایل</span> }
+                            </label>
+                        }
+                        @foreach (Guid unavailable in selected.Except(files.Select(x => x.AttachmentId)).ToArray())
+                        {
+                            <label class="check" @key="unavailable">
+                                <input type="checkbox" checked @onchange="() => ToggleAttachment(unavailable)" />
+                                <span>پیوست ذخیره‌شده در فهرست فعلی در دسترس نیست</span>
+                            </label>
+                        }
+                    </div>
+                    @if (files.Count == 0 && selected.Count == 0) { <EmptyNote Icon="IconName.Upload" Text="ابتدا مدرک یا عکس را بارگذاری کنید." /> }
+                </fieldset>
+                <div class="field amount-field">
+                    <label for="report-amount">برآورد ارزیاب (ریال)</label>
+                    <input id="report-amount" class="input" dir="ltr" type="text" inputmode="numeric" maxlength="16"
+                           @bind="amount" @bind:event="oninput" aria-describedby="estimate-preview" />
+                    <p id="estimate-preview" class="@(AssessmentText.TryAmount(amount, out long value) ? "amount-preview" : "field-hint")">@(AssessmentText.TryAmount(amount, out value) ? AssessmentText.Amount(value) : "مبلغ را به ریال و با رقم کامل وارد کنید.")</p>
                 </div>
             </fieldset>
         </form>
-        @if (!Dirty && tag is not null && assignment.ProgressState == "InProgress"
-            && Latest is { State: "Draft", EstimatedFinancialAmountRials: not null })
-        {
-            <UiDialog Id="submit-assessment" Trigger="ارسال گزارش برای بررسی" Title="ارسال نسخه پیش‌نویس">
-                <p>نسخه @PersianDigits.Of(Latest.VersionNumber) با برآورد @AssessmentText.Amount(Latest.EstimatedFinancialAmountRials.Value) ارسال می‌شود.</p>
-                <p>ارسال گزارش، تخصیص فعال را پایان می‌دهد.</p>
-                <button class="button" disabled="@busy" @onclick="SubmitAsync">تأیید ارسال</button>
-            </UiDialog>
-        }
-        <ReportVersions Versions="report.Versions" />
+        <div class="form-end">
+            @{ bool ready = !Dirty && tag is not null && assignment.ProgressState == "InProgress"
+                && Latest is { State: "Draft", EstimatedFinancialAmountRials: not null }; }
+            <button id="save-assessment" class="@(ready ? "button button-secondary" : "button")" type="submit" form="assessment-form" disabled="@(busy || tag is null)">ذخیره پیش‌نویس</button>
+            @if (ready && Latest is { EstimatedFinancialAmountRials: { } estimate } draft)
+            {
+                <UiDialog Id="submit-assessment" Primary="true" Trigger="ارسال گزارش برای بررسی" Title="ارسال نسخه پیش‌نویس">
+                    <dl class="facts">
+                        <Fact Label="برآورد ارزیاب" Wide="true"><span class="amount-preview">@AssessmentText.Amount(estimate)</span></Fact>
+                        <Fact Label="نسخه">@PersianDigits.Of(draft.VersionNumber)</Fact>
+                        <Fact Label="اقلام آسیب">@PersianDigits.Of(savedDamage.Count)</Fact>
+                        <Fact Label="پیوست‌ها">@PersianDigits.Of(savedAttachments.Length)</Fact>
+                    </dl>
+                    <div class="confirm-panel"><p><Icon Name="IconName.Alert" />ارسال گزارش، تخصیص فعال را پایان می‌دهد. پس از آن فقط با درخواست اصلاح کارگزاری می‌توانید گزارش را تغییر دهید.</p></div>
+                    <div class="actions">
+                        <button type="button" class="button" disabled="@busy" @onclick="SubmitAsync"><Icon Name="IconName.Send" />تأیید ارسال</button>
+                        <button type="button" class="button button-secondary" data-close-dialog>بازگشت به گزارش</button>
+                    </div>
+                </UiDialog>
+            }
+            else if (tag is not null)
+            {
+                <p class="field-hint">@NextStep(assignment.ProgressState)</p>
+            }
+        </div>
     </section>
+    <AssignmentRequests @key="(AssignmentId, true)" AssignmentId="AssignmentId" Disabled="busy" />
+    <ReportVersions Versions="report.Versions" Card="true" />
     </div>
     </div>
 }
@@ -220,6 +242,18 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private ApiError? error;
     private string? validation;
     private string? notice;
+
+    private string DraftLead => Latest is { State: "Draft" } draft
+        ? $"نسخهٔ {PersianDigits.Of(draft.VersionNumber)}، {(Dirty ? "تغییرات ذخیره نشده‌اند." : "همهٔ تغییرات ذخیره شده‌اند.")}"
+        : "هنوز پیش‌نویسی ذخیره نشده است.";
+
+    /// <summary>What still stands between this draft and sending it.</summary>
+    private string NextStep(string progress) => progress switch
+    {
+        "Assigned" => "برای ارسال، ابتدا «آغاز ارزیابی» را ثبت کنید.",
+        "AwaitingDocuments" => "برای ارسال، ابتدا «ادامه ارزیابی» را ثبت کنید.",
+        _ => Dirty ? "برای ارسال، ابتدا پیش‌نویس را ذخیره کنید." : "برای ارسال، برآورد ریالی را وارد و ذخیره کنید.",
+    };
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
