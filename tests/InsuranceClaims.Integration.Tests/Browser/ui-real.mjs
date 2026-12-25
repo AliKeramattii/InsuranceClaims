@@ -146,7 +146,7 @@ async function signIn(page, target, entry) {
     await journey.waitForURL(app + '/');
     journey.at(membership + ': render authenticated Home', app + '/');
     await visible(page, '#sign-out');
-    await visible(page, '.home-results dl');
+    await visible(page, '.home-results :is(.state-chart a, .first-case)');
     await brand(page, target, '.shell[data-brand]');
     await withinViewport(page);
 }

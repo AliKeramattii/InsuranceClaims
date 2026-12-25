@@ -42,12 +42,6 @@ public sealed record ReportDefinition(string Scope, string Kind)
         "cases" => IconName.Folder, "assessments" => IconName.Clipboard, "referrals" => IconName.Send, _ => IconName.Card
     };
 
-    /// <summary>Tells the kinds apart on the dashboard; it says nothing about urgency.</summary>
-    internal string Tone => Kind switch
-    {
-        "cases" => "neutral", "assessments" => "info", "referrals" => "review", _ => "success"
-    };
-
     internal string[] States => Kind switch
     {
         "cases" => ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"],

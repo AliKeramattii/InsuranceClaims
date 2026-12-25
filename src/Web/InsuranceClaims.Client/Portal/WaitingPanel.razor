@@ -1,0 +1,96 @@
+@* The first thing on the dashboard: what stands still until this person acts. The most pressing work is the end of
+   the road; the rest follows in the same order. *@
+<section class="waiting" aria-labelledby="waiting-title">
+    <div class="waiting-head">
+        <h2 id="waiting-title">منتظر شما</h2>
+        @if (Work is { Count: > 1 })
+        {
+            <p>مهم‌ترین کار اول آمده است.</p>
+        }
+    </div>
+    @if (Work is null)
+    {
+        <div class="waiting-body skeleton-late" role="status">
+            <span class="visually-hidden">@UiText.Loading</span>
+            <div class="skeleton waiting-lead-skeleton" aria-hidden="true"></div>
+            <ul class="waiting-list" aria-hidden="true">
+                @for (int index = 0; index < 4; index++)
+                {
+                    <li class="waiting-item"><span class="skeleton tile-icon"></span><span class="skeleton skeleton-line"></span></li>
+                }
+            </ul>
+        </div>
+    }
+    else if (Work.Count > 0)
+    {
+        WaitingWork first = Work[0];
+        <div class="waiting-body" data-alone="@(Work.Count == 1 ? "true" : null)">
+            <a class="waiting-lead" href="@first.Address">
+                <span class="waiting-lead-text">
+                    <strong class="waiting-count">@PersianDigits.Count(first.Count)</strong>
+                    <span class="waiting-name">@first.Text</span>
+                    <span class="waiting-hint">@first.Hint</span>
+                </span>
+                <span class="waiting-road" aria-hidden="true">
+                    <svg viewBox="0 0 160 240" fill="none" focusable="false">
+                        <path class="case-route-edge" d="@Road" />
+                        <path class="case-route-surface" d="@Road" />
+                        <path class="case-route-line" d="@Road" />
+                    </svg>
+                    <span class="case-route-mark"><Icon Name="first.Icon" /></span>
+                </span>
+            </a>
+            @if (Work.Count > 1)
+            {
+                <ul class="waiting-list">
+                    @foreach (WaitingWork item in Work.Skip(1))
+                    {
+                        <li @key="item.Address">
+                            <a class="waiting-item" href="@item.Address">
+                                <span class="tile-icon"><Icon Name="item.Icon" /></span>
+                                <span class="waiting-item-text">
+                                    <span class="waiting-name">@item.Text</span>
+                                    <span class="waiting-hint">@item.Hint</span>
+                                </span>
+                                <strong class="waiting-count">@PersianDigits.Count(item.Count)</strong>
+                                <Icon Name="IconName.Next" />
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+    else if (!Incomplete)
+    {
+        <div class="waiting-clear" role="status">
+            <span class="case-route-mark" aria-hidden="true"><Icon Name="IconName.Check" /></span>
+            <div>
+                <p class="waiting-name">@(Uncounted ? "در پرونده‌ها کاری منتظر شما نیست" : "کاری منتظر شما نیست")</p>
+                <p class="waiting-hint">@(Uncounted ? "هر پرونده‌ای" : "هر چیزی") که به اقدام شما نیاز پیدا کند، همین‌جا دیده می‌شود.</p>
+            </div>
+        </div>
+    }
+    @if (Work is not null && Uncounted)
+    {
+        <p class="waiting-hint">تحویل‌های رسیده از بیمه‌گر در این شمار نیست: <a href="intakes">بررسی تحویل حادثه</a></p>
+    }
+    @ChildContent
+</section>
+
+@code {
+    /// <summary>From below the card, however tall it is, up to the mark where the work is.</summary>
+    private const string Road = "M80 920C124 884 124 848 80 812S36 740 80 704S124 632 80 596S36 524 80 488S124 416 80 380S36 308 80 272S124 200 80 164S36 92 80 56";
+
+    /// <summary>Null until every answer has arrived, so the order never changes under the pointer.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<WaitingWork>? Work { get; set; }
+
+    /// <summary>Whether a part could not be read. Then an empty list does not prove that nothing waits.</summary>
+    [Parameter] public bool Incomplete { get; set; }
+
+    /// <summary>Whether handed-over accidents are open to this session. The server has no count of them, and reading
+    /// the queue is recorded as a disclosure, so the panel says that they are left out.</summary>
+    [Parameter] public bool Uncounted { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

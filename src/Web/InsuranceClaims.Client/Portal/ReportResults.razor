@@ -104,6 +104,7 @@
 
 @code {
     [Parameter, EditorRequired] public ReportDefinition Definition { get; set; } = default!;
+    [Parameter] public string? InitialState { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private const int Limit = 20;
     private string from = "", before = "", state = "", id = "", brokerage = "", insurer = "", applied = "";
@@ -112,7 +113,12 @@
     private ApiError? error;
     private bool busy, invalid;
 
-    protected override Task OnInitializedAsync() => ApplyAsync();
+    protected override Task OnInitializedAsync()
+    {
+        // A link can only name a state this report has.
+        state = Definition.States.Contains(InitialState) ? InitialState! : "";
+        return ApplyAsync();
+    }
 
     private Task ClearAsync()
     {

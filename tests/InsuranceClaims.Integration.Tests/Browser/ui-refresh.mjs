@@ -43,6 +43,14 @@ const answer = (pattern, status, body) => async page => {
 };
 const problem = (status, code) => ({ type: 'about:blank', status, code, traceId: 'synthetic-trace-0001' });
 
+/** A brokerage where nothing asks for anyone: the given cases, empty reports and a read inbox. */
+const quiet = summary => async page => {
+    await answer('**/api/reports/*', 200, { generatedAt: '2026-12-25T00:00:00Z', counts: [], validAmountRials: null, items: [], nextOffset: null })(page);
+    await answer('**/api/cases/summary*', 200, summary)(page);
+    await answer('**/api/cases/summary?*', 200, { total: 0, byState: [] })(page);
+    await answer('**/api/notifications/unread-count', 200, { unreadCount: 0 })(page);
+};
+
 const staffSignIn = '**/api/auth/staff/sign-in';
 /** Sends made-up credentials; the answer is always one of the scripted ones below, so no account is touched. */
 const credentials = async page => {
@@ -95,8 +103,15 @@ export const pages = {
         ['states', 'cases-denied', '/cases', null, answer('**/api/cases?*', 403, problem(403, 'access_denied'))],
         ['states', 'cases-loading', '/cases', null, page => page.route('**/api/cases?*', () => {}), { hold: 'main .skeleton' }],
         ['states', 'home-error', '/', null, answer('**/api/cases/summary*', 500, problem(500, 'unexpected'))],
+        ['home', 'home-first-day', '/', null, quiet({ total: 0, byState: [] })],
+        ['home', 'home-nothing-waits', '/', null, quiet({ total: 12, byState: [{ state: 'Open', count: 9 }, { state: 'Closed', count: 3 }] })],
+        ['home', 'home-loading', '/', null, async page => { for (const x of ['reports/*', 'cases/summary*']) await page.route(`**/api/${x}`, () => {}); }, { hold: 'main .waiting .skeleton' }],
+        ['home', 'home-partly-read', '/', null, answer('**/api/reports/payments*', 503, problem(503, 'dependency_unavailable'))],
+        ['home', 'cases-from-chart', '/', page => page.locator('.state-chart a[data-state=Open]').click()],
+        ['home', 'report-from-waiting', '/', page => page.locator('.waiting-lead').click()],
     ],
     operator: [
+        ['home', 'home', '/'],
         ['cases', 'case-S02-draft', c(2)], ['review', 'review-S16', `/cases/review${c(16).slice(6)}`], ['review', 'review-S04', `/cases/review${c(4).slice(6)}`],
         ['cases', 'case-S16-parties', c(16), tab('parties')], ['cases', 'case-S16-policies', c(16), tab('policies')],
         ['documents', 'case-S02-documents', c(2), tab('documents')],
@@ -273,12 +288,24 @@ function audit() {
         const ratio = (hi + .05) / (lo + .05), large = parseFloat(s.fontSize) >= 24 || parseFloat(s.fontSize) >= 18.66 && +s.fontWeight >= 700;
         if (ratio < (large ? 3 : 4.5)) poor.set(`${e.tagName.toLowerCase()}.${e.className} ${ratio.toFixed(2)}`, n.textContent.trim().slice(0, 24));
     }
+    // A road is drawn beside words, never through them.
+    const crossed = new Set();
+    for (const [road, words] of [['.signin-brand .case-route-edge', '.signin-brand > .brand, .signin-headline'], ['.waiting-road .case-route-edge', '.waiting-lead-text > *']]) {
+        const path = document.querySelector(road);
+        if (!path || !shown(path)) continue;
+        const place = path.getScreenCTM(), length = path.getTotalLength(), half = parseFloat(getComputedStyle(path).strokeWidth) / 2 * Math.max(place.a, place.d);
+        const boxes = [...document.querySelectorAll(words)].filter(shown).flatMap(e => { const range = document.createRange(); range.selectNodeContents(e); return [...range.getClientRects()].map(box => [e.className, box]); });
+        for (let at = 0; at <= length; at += 4) {
+            const p = path.getPointAtLength(at).matrixTransform(place);
+            for (const [name, box] of boxes) if (Math.hypot(Math.max(box.left - p.x, 0, p.x - box.right), Math.max(box.top - p.y, 0, p.y - box.bottom)) < half) crossed.add(name);
+        }
+    }
     const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
     return {
         h1: [...document.querySelectorAll('h1')].filter(shown).map(x => x.textContent.trim()), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         unnamed: controls.filter(e => !name(e)).map(e => e.outerHTML.slice(0, 80)),
         small: controls.filter(e => { const r = (e.closest('label') ?? e).getBoundingClientRect(); return (r.height < 24 || r.width < 24) && !e.closest('p, li, td, dd'); }).map(e => e.outerHTML.slice(0, 80)),
-        contrast: [...poor].slice(0, 12), duplicates: [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))],
+        crossed: [...crossed], contrast: [...poor].slice(0, 12), duplicates: [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))],
     };
 }
 
@@ -334,6 +361,7 @@ async function capture() {
     let bad = 0;
     for (const r of results) {
         const notes = [r.failed && `FAILED ${r.failed}`, r.overflow > 0 && `overflow ${r.overflow}`, r.h1?.length !== 1 && !r.failed && `h1 ${r.h1?.length}`,
+            r.crossed?.length && `road over ${r.crossed}`,
             r.unnamed?.length && `unnamed ${r.unnamed[0]}`, r.small?.length && `small ${r.small.length} ${r.small[0]}`, r.contrast?.length && `contrast ${JSON.stringify(r.contrast.slice(0, 3))}`,
             r.duplicates?.length && `duplicate ${r.duplicates}`, r.errors.length && `errors ${r.errors[0]}`].filter(Boolean);
         if (notes.length) { bad++; console.log(`${r.role}/${r.slug} ${r.width} ${r.theme}: ${notes.join(' | ')}`); }

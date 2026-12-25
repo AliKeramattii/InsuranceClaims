@@ -1,8 +1,8 @@
 @page "/"
 @implements IDisposable
 
-<PageHeader Text="@UiText.NavHome" Lead="صف‌های کاری و گزارش‌های در دسترس شما">
-    @if (summary is not null)
+<PageHeader Text="@UiText.NavHome">
+    @if (summary is { Total: > 0 })
     {
         <a class="button" href="cases/new"><Icon Name="IconName.Plus" />@UiText.CaseNew</a>
     }
@@ -16,34 +16,45 @@
             <div class="panel skeleton-late" role="status">
                 <span class="visually-hidden">@UiText.Loading</span>
                 <div class="skeleton skeleton-title" aria-hidden="true"></div>
-                <div class="skeleton skeleton-block" aria-hidden="true"></div>
+                <ul class="state-chart" aria-hidden="true">
+                    @foreach (string value in CaseLabels.States)
+                    {
+                        <li class="state-row" data-state="@value"><span class="skeleton skeleton-line"></span><span class="skeleton skeleton-line"></span></li>
+                    }
+                </ul>
             </div>
         }
         else if (summary is { Total: 0 })
         {
-            <StatePanel Icon="IconName.Folder" Heading="@UiText.SummaryEmpty" Text="@UiText.SummaryEmptyHelp" />
+            <div class="panel first-case">
+                <h2 class="panel-title"><Icon Name="IconName.Folder" />@UiText.SummaryEmpty</h2>
+                <p class="lead">با ثبت نخستین پرونده، این مسیر آغاز می‌شود و شمار پرونده‌های هر وضعیت همین‌جا دیده می‌شود.</p>
+                <ol class="steps" aria-label="@UiText.RouteLabel">
+                    @for (int index = 0; index < Stages.Length; index++)
+                    {
+                        <li class="step"><span class="step-number" aria-hidden="true">@PersianDigits.Of(index + 1)</span>@Stages[index]</li>
+                    }
+                </ol>
+                <a class="button" href="cases/new"><Icon Name="IconName.Plus" />ثبت نخستین پرونده</a>
+            </div>
         }
         else if (summary is { } data)
         {
             <div class="panel">
-                <h2 class="panel-title"><Icon Name="IconName.Folder" />@UiText.SummaryByState</h2>
-                <dl class="figures status-tiles">
-                    <div class="figure"><dt><Icon Name="IconName.Folder" />@UiText.SummaryTotal</dt><dd>@PersianDigits.Count(data.Total)</dd></div>
-                    @foreach (string code in CaseLabels.States)
-                    {
-                        @if (data.Of(code) is > 0 and int count)
-                        {
-                            StatusLook look = StatusCatalog.Case(code);
-                            <div class="figure" data-tone="@look.Tone"><dt><Icon Name="look.Icon" />@look.Label</dt><dd>@PersianDigits.Count(count)</dd></div>
-                        }
-                    }
-                </dl>
+                <div class="chart-head">
+                    <h2 class="panel-title"><Icon Name="IconName.Chart" />@UiText.SummaryByState</h2>
+                    <a href="cases">همهٔ @PersianDigits.Count(data.Total) پرونده</a>
+                </div>
+                <CaseStateChart Summary="data" />
             </div>
         }
         else if (state is LoadState.Failed)
         {
-            <ProblemAlert Error="error" Message="@ErrorMessage" />
-            <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
+            <div class="panel">
+                <h2 class="panel-title"><Icon Name="IconName.Chart" />@UiText.SummaryByState</h2>
+                <ProblemAlert Error="error" Message="@ErrorMessage" />
+                <button type="button" id="retry" class="button button-secondary" @onclick="RetryAsync">@UiText.Retry</button>
+            </div>
         }
     </section>
 </Operations>

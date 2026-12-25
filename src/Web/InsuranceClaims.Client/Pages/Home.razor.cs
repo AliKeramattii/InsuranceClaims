@@ -30,6 +30,10 @@ public partial class Home
         RespectNullableAnnotations = true,
     };
 
+    /// <summary>The road of a case, as the sign-in page draws it.</summary>
+    private static readonly string[] Stages =
+        [UiText.RouteRegister, UiText.RouteReview, UiText.RouteAssess, UiText.RouteClaim, UiText.RouteClose];
+
     private readonly CancellationTokenSource lifetime = new();
     private LoadState state;
     private CaseSummary? summary;

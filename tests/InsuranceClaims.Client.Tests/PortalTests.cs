@@ -164,6 +164,7 @@ public sealed class PortalTests : ClientTestContext
         page.WaitForElement(".metric");
         Assert.Equal("reports?view=insurer/referrals", Assert.Single(page.FindAll(".metric")).GetAttribute("href"));
         Assert.NotNull(page.Find(".portal a[href='insurer/claim-referrals']"));
+        Assert.Equal("insurer/claim-referrals?state=Submitted", Assert.Single(page.FindAll(".waiting a")).GetAttribute("href"));
         Assert.Empty(page.FindAll("a[href=notifications], a[href=cases], a[href=members]"));
     }
 

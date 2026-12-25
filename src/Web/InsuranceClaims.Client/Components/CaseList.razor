@@ -4,6 +4,7 @@
 @inject CaseApi Api
 @inject TimeZoneService Zone
 @inject SessionAuthenticationStateProvider Session
+@inject NavigationManager Navigation
 
 <PageHeader Text="@Heading" Lead="@(IsReview ? null : UiText.CasesLead)">
     @if (IsReview)
@@ -71,6 +72,23 @@
         <p id="case-filter-error" class="field-error" role="alert"><Icon Name="IconName.Alert" />@validation</p>
     }
 </form>
+
+@* The filters fold away on a phone, and a link can bring one along: what the list is narrowed to is always said. *@
+@if (Narrowed)
+{
+    <div class="filter-summary">
+        <span>فقط پرونده‌های</span>
+        @if (!IsReview && applied.State is { Length: > 0 } shownState)
+        {
+            <StatusBadge Look="@StatusCatalog.Case(shownState)" />
+        }
+        @if (applied.Readiness is { Length: > 0 } shownReadiness)
+        {
+            <StatusBadge Text="@ReviewText.Readiness(shownReadiness)" />
+        }
+        <button type="button" class="button button-text" disabled="@loading" @onclick="ClearAsync">نمایش همه</button>
+    </div>
+}
 
 @if (loading)
 {
@@ -142,6 +160,7 @@ else if (result?.Value is { } page)
     private CaseResult<CasePage<CaseItem>>? result;
     private CaseFilters applied = new();
     private int requestedOffset;
+    private int request;
     private bool loading;
     private bool loaded;
     private bool filtersOpen;
@@ -157,14 +176,39 @@ else if (result?.Value is { } page)
     [Parameter] public bool IsReview { get; set; }
     private string Heading => IsReview ? ReviewText.Queue : UiText.NavCases;
 
-    protected override Task OnInitializedAsync()
+    private bool Narrowed => (!IsReview && !string.IsNullOrEmpty(applied.State)) || !string.IsNullOrEmpty(applied.Readiness);
+
+    /// <summary>What a link asks the list to be narrowed to. The review queue has one state of its own.</summary>
+    [SupplyParameterFromQuery(Name = "state")] public string? LinkedState { get; set; }
+    [SupplyParameterFromQuery(Name = "readiness")] public string? LinkedReadiness { get; set; }
+
+    private (string?, string?, bool)? followed;
+
+    protected override Task OnParametersSetAsync()
     {
-        state = IsReview ? ReviewText.Open : "";
+        // The same page stays when only the address changes, such as from a filtered link to the menu.
+        if (followed == (LinkedState, LinkedReadiness, IsReview))
+        {
+            return Task.CompletedTask;
+        }
+
+        followed = (LinkedState, LinkedReadiness, IsReview);
+        state = IsReview ? ReviewText.Open : CaseLabels.States.Contains(LinkedState) ? LinkedState! : "";
+        readiness = LinkedReadiness is ReviewText.NotConfirmed or ReviewText.Ready ? LinkedReadiness : "";
+        reference = from = before = "";
+        loading = false; // An answer still on its way was asked for another address.
         return ApplyAsync();
     }
 
     private Task ClearAsync()
     {
+        if (LinkedState is not null || LinkedReadiness is not null)
+        {
+            // Without the filter in the address, a reload does not bring it back.
+            Navigation.NavigateTo(IsReview ? "cases/review" : "cases", replace: true);
+            return Task.CompletedTask;
+        }
+
         state = IsReview ? ReviewText.Open : "";
         readiness = reference = from = before = "";
         return ApplyAsync();
@@ -219,11 +263,18 @@ else if (result?.Value is { } page)
 
     private async Task LoadAsync(int offset)
     {
+        int asked = ++request;
         loading = true;
         requestedOffset = offset;
         try
         {
-            result = await Api.ListAsync(applied, offset, PageSize, lifetime.Token);
+            var answer = await Api.ListAsync(applied, offset, PageSize, lifetime.Token);
+            if (asked != request)
+            {
+                return;
+            }
+
+            result = answer;
             loaded = result.Succeeded;
             if (result.Status == HttpStatusCode.Unauthorized)
             {
@@ -235,7 +286,10 @@ else if (result?.Value is { } page)
         }
         finally
         {
-            loading = false;
+            if (asked == request)
+            {
+                loading = false;
+            }
         }
     }
 

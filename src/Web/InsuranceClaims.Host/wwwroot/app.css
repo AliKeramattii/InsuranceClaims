@@ -472,16 +472,19 @@ select.input {
     color: var(--color-on-dark);
 }
 
+/* The road has a strip of its own at the far edge, and the words never enter it, however long a name is. */
 .signin-brand > .brand {
     position: relative;
     z-index: var(--layer-sticky);
+    align-self: flex-start;
+    max-inline-size: calc(100% + var(--space-5) - var(--size-route-shown));
     font-size: var(--font-heading);
 }
 
 .signin-headline {
     position: relative;
     z-index: var(--layer-sticky);
-    max-inline-size: 65%;
+    max-inline-size: calc(100% + var(--space-5) - var(--size-route-shown));
     font-size: var(--font-small);
     line-height: var(--leading-tight);
     text-wrap: balance;
@@ -523,7 +526,7 @@ select.input {
 .case-route {
     position: absolute;
     inset-block-start: 0;
-    inset-inline-end: calc(-2 * var(--space-7));
+    inset-inline-end: calc(var(--size-route-shown) - var(--size-route-mobile));
     inline-size: var(--size-route-mobile);
 }
 
@@ -604,6 +607,10 @@ select.input {
         gap: var(--space-5);
         block-size: 100dvh;
         padding: var(--space-7);
+    }
+
+    .signin-brand > .brand {
+        max-inline-size: 100%;
     }
 
     .signin-headline {
@@ -1509,28 +1516,28 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     block-size: var(--space-4);
 }
 
-/* The colours of a status, wherever it is drawn: a badge, a tile or the icon of a card. */
-:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="success"] {
+/* The colours of a status. */
+.status-badge[data-tone="success"] {
     background: var(--color-success-bg);
     color: var(--color-success);
 }
 
-:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="warning"] {
+.status-badge[data-tone="warning"] {
     background: var(--color-warning-bg);
     color: var(--color-warning);
 }
 
-:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="info"] {
+.status-badge[data-tone="info"] {
     background: var(--color-info-bg);
     color: var(--color-info);
 }
 
-:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="review"] {
+.status-badge[data-tone="review"] {
     background: var(--color-review-bg);
     color: var(--color-review);
 }
 
-:is(.status-badge, .status-tiles .figure, .tile-icon)[data-tone="danger"] {
+.status-badge[data-tone="danger"] {
     background: var(--color-danger-bg);
     color: var(--color-danger);
 }
@@ -1788,6 +1795,13 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 
 .filters-toggle {
     display: none;
+}
+
+.filter-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 @media (max-width: 47.99rem) {

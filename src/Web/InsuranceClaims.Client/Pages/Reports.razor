@@ -1,8 +1,9 @@
 @page "/reports"
 
 <Title Text="@UiText.NavReports" />
-<Operations @key="View" View="@View" />
+<Operations @key="(View, State)" View="@View" State="@State" />
 
 @code {
     [SupplyParameterFromQuery] public string? View { get; set; }
+    [SupplyParameterFromQuery] public string? State { get; set; }
 }

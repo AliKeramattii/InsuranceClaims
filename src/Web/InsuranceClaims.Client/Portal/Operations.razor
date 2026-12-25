@@ -1,73 +1,48 @@
 @implements IDisposable
+@using InsuranceClaims.Client.Assessments
 @using InsuranceClaims.Client.Claims
+@using InsuranceClaims.Client.Review
 @inject PortalApi Api
 @inject SessionAccess Access
+@inject AssessmentApi Assessments
+@inject TimeZoneService Zone
 
 <HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
 @if (Dashboard)
 {
     <section class="portal dashboard" aria-label="عملیات مجاز">
-        @if (loading)
+        @if (loading || work.AnyQueue || failed)
         {
-            <div class="metrics skeleton-late" role="status">
-                <span class="visually-hidden">@UiText.Loading</span>
-                @for (int index = 0; index < 4; index++)
+            <WaitingPanel Work="@(loading ? null : work.Waiting())" Incomplete="failed" Uncounted="@links.Any(x => x.Address == "intakes")">
+                @if (failed && !loading)
                 {
-                    <div class="panel" aria-hidden="true">
-                        <div class="skeleton skeleton-line"></div>
-                        <div class="skeleton skeleton-title"></div>
-                    </div>
+                    @PartialFailure
                 }
-            </div>
-        }
-        else if (allowed.Length > 0)
-        {
-            <div class="metrics">
-                @foreach (var (definition, data) in allowed)
-                {
-                    <a class="panel metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">
-                        <span class="tile-icon" data-tone="@definition.Tone"><Icon Name="definition.Icon" /></span>
-                        <span class="metric-label">@(oneScope ? definition.KindLabel : definition.Label)</span>
-                        <strong>@PersianDigits.Count(data.Total)</strong>
-                        @if (data.ValidAmountRials is string amount) { <span class="metric-note">پرداخت معتبر @FinancialText.Money(amount)</span> }
-                        @* The status panel already breaks the brokerage's own cases down. *@
-                        @if (definition is not { Scope: "", Kind: "cases" })
-                        {
-                            <span class="metric-states">
-                                @foreach (var group in data.Counts)
-                                {
-                                    <small>@definition.State(group.State): @PersianDigits.Count(group.Count)</small>
-                                }
-                            </span>
-                        }
-                        <span class="metric-more">مشاهدهٔ گزارش<Icon Name="IconName.Next" /></span>
-                    </a>
-                }
-            </div>
+            </WaitingPanel>
         }
         <div class="dashboard-columns">
             <div class="dashboard-main">@ChildContent</div>
-            @if (!loading)
+            @if (loading)
+            {
+                <div class="panel skeleton-late" aria-hidden="true">
+                    <div class="skeleton skeleton-title"></div>
+                    @for (int index = 0; index < 3; index++)
+                    {
+                        <div class="skeleton skeleton-control"></div>
+                    }
+                </div>
+            }
+            else
             {
                 <section class="panel" aria-labelledby="dashboard-actions">
-                    <h2 id="dashboard-actions" class="panel-title"><Icon Name="IconName.Clipboard" />صف‌ها و کارهای شما</h2>
-                    @if (links.Length == 0 && unread is null)
+                    <h2 id="dashboard-actions" class="panel-title"><Icon Name="IconName.Clipboard" />بخش‌های در دسترس شما</h2>
+                    @if (links.Length == 0)
                     {
                         <p class="lead" role="status">@(allowed.Length == 0 ? "صف یا گزارشی برای این نشست در دسترس نیست." : "صفی برای این نشست در دسترس نیست.")</p>
                     }
                     else
                     {
                         <ul class="action-list">
-                            @if (unread is int count)
-                            {
-                                <li>
-                                    <a href="notifications">
-                                        <Icon Name="IconName.Bell" /><span>اعلان‌ها</span>
-                                        <span class="status-badge" data-tone="@(count > 0 ? "warning" : "neutral")">@PersianDigits.Of(count) خوانده‌نشده</span>
-                                        <Icon Name="IconName.Next" />
-                                    </a>
-                                </li>
-                            }
                             @foreach (var link in links)
                             {
                                 <li><a href="@link.Address"><Icon Name="link.Icon" /><span>@link.Text</span><Icon Name="IconName.Next" /></a></li>
@@ -81,9 +56,34 @@
                 </section>
             }
         </div>
-        @if (failed && !loading)
+        @* Before there is anything to report, a row of zeros says nothing; the menu still leads to the reports. *@
+        @if (!loading && allowed.Any(r => r.Data.Total > 0))
         {
-            @PartialFailure
+            <section class="dashboard-reports" aria-labelledby="dashboard-reports">
+                <h2 id="dashboard-reports">گزارش‌ها</h2>
+                <div class="metrics">
+                    @foreach (var (definition, data) in allowed)
+                    {
+                        <a class="panel metric" href="@($"reports?view={definition.Scope}{definition.Kind}")">
+                            <span class="tile-icon"><Icon Name="definition.Icon" /></span>
+                            <span class="metric-label">@(oneScope ? definition.KindLabel : definition.Label)</span>
+                            <strong>@PersianDigits.Count(data.Total)</strong>
+                            @if (data.ValidAmountRials is string amount) { <span class="metric-note">پرداخت معتبر @FinancialText.Money(amount)</span> }
+                            @* The chart above already breaks the brokerage's own cases down. *@
+                            @if (definition is not { Scope: "", Kind: "cases" })
+                            {
+                                <span class="metric-states">
+                                    @foreach (var group in data.Counts)
+                                    {
+                                        <small>@definition.State(group.State): @PersianDigits.Count(group.Count)</small>
+                                    }
+                                </span>
+                            }
+                            <span class="metric-more">مشاهدهٔ گزارش<Icon Name="IconName.Next" /></span>
+                        </a>
+                    }
+                </div>
+            </section>
         }
     </section>
 }
@@ -105,7 +105,7 @@ else
             </div>
             @if (selected is not null)
             {
-                <ReportResults @key="selected" Definition="selected" />
+                <ReportResults @key="selected" Definition="selected" InitialState="@State" />
             }
             else
             {
@@ -128,11 +128,13 @@ else
 @code {
     [Parameter] public bool Dashboard { get; set; }
     [Parameter] public string? View { get; set; }
+    /// <summary>The state the report opens with, when a link names one.</summary>
+    [Parameter] public string? State { get; set; }
     /// <summary>What the dashboard shows beside the queues.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private bool loading, failed, legacyCases, oneScope;
-    private int? unread;
+    private WorkCounts work = new(new Dictionary<ReportDefinition, OperationalReport>());
     private ReportDefinition? selected;
     private (ReportDefinition Definition, OperationalReport Data)[] allowed = [];
     private (string Address, string Text, IconName Icon)[] links = [];
@@ -162,6 +164,11 @@ else
     {
         loading = true;
         var token = lifetime.Token;
+        // The dashboard's own questions go out with the reports, so the work that waits is not kept waiting.
+        var unreviewed = Dashboard ? UnreviewedAsync(token) : Unasked;
+        var offers = Dashboard ? OffersAsync(token) : Task.FromResult<(int?, string?, bool)>(default);
+        var visible = Dashboard ? Task.WhenAll(Queues.Select(async q => (q, open: await Access.CanReadAsync(q.Check))))
+            : Task.FromResult(Array.Empty<((string Check, string Address, string Text, IconName Icon) q, bool open)>());
         // Session has no role list. Each report has its own server-side policy, so what is not known to be closed is asked.
         var asked = (await Task.WhenAll(ReportDefinition.All.Select(async definition =>
             (definition, closed: await IsClosedAsync(definition))))).Where(r => !r.closed).Select(r => r.definition);
@@ -173,9 +180,11 @@ else
         oneScope = allowed.Select(r => r.Definition.Scope).Distinct().Count() == 1;
         if (Dashboard)
         {
-            var checks = await Task.WhenAll(Queues.Select(async q => (q, visible: await Access.CanReadAsync(q.Check))));
-            links = checks.Where(x => x.visible).Select(x => (x.q.Address, x.q.Text, x.q.Icon)).ToArray();
-            unread = (await Access.InboxAsync()).Unread;
+            links = (await visible).Where(x => x.open).Select(x => (x.q.Address, x.q.Text, x.q.Icon)).ToArray();
+            var (uncheckedCases, casesFailed) = await unreviewed;
+            var (offered, deadline, offersFailed) = await offers;
+            failed |= casesFailed || offersFailed;
+            work = new(allowed.ToDictionary(r => r.Definition, r => r.Data), uncheckedCases, offered, deadline, (await Access.InboxAsync()).Unread);
         }
         else
         {
@@ -184,6 +193,27 @@ else
             legacyCases = View is null && selected is null && await Access.CanReadAsync(SessionAccess.Cases);
         }
         loading = false;
+    }
+
+    private static Task<(int?, bool)> Unasked => Task.FromResult<(int?, bool)>(default);
+
+    /// <summary>Registered cases whose first review nobody has confirmed yet; the same filter as the review queue.</summary>
+    private async Task<(int? Count, bool Failed)> UnreviewedAsync(CancellationToken token)
+    {
+        if (!await Access.CanReadAsync(SessionAccess.Cases)) return default;
+        var result = await Api.ReadAsync<CaseSummary>(
+            $"api/cases/summary?state={ReviewText.Open}&reviewReadiness={ReviewText.NotConfirmed}", token);
+        return (result.Value?.Total, (int)result.Status >= 500);
+    }
+
+    /// <summary>Open offers this assessor has not answered, the one that ends first at the top.</summary>
+    private async Task<(int? Count, string? Deadline, bool Failed)> OffersAsync(CancellationToken token)
+    {
+        if (!await Access.CanReadAsync(SessionAccess.Assignments)) return default;
+        var result = await Assessments.OffersAsync(token);
+        var items = result.Value?.Items;
+        return (items?.Count, items is { Count: > 0 } ? PersianDate.Of(items.Min(x => x.ExpiresAt), Zone.Offset) : null,
+            (int)result.Status >= 500);
     }
 
     // These three share their server-side permission with a list the menu asks about anyway.

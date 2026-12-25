@@ -59,6 +59,9 @@ internal sealed class ScriptedServer : HttpMessageHandler
     internal bool CanReadReferralNav { get; set; }
     internal bool CanReadInboxNav { get; set; } = true;
 
+    /// <summary>Registered cases whose first review is open: the dashboard's own question, beside the summary.</summary>
+    internal int Unreviewed { get; set; }
+
     internal Task? WaitForPostResponse { get; set; }
     internal Task? WaitForCaseListResponse { get; set; }
 
@@ -108,6 +111,11 @@ internal sealed class ScriptedServer : HttpMessageHandler
                 ("/api/notifications/unread-count", "") when !answers.ContainsKey(path) => CanReadInboxNav,
                 _ => null,
             };
+            if (path == "/api/cases/summary" && request.RequestUri.Query == "?state=Open&reviewReadiness=NotConfirmed" && SignedIn)
+            {
+                return Response(HttpStatusCode.OK, $$"""{"total":{{Unreviewed}},"byState":[{"state":"Open","count":{{Unreviewed}}}]}""");
+            }
+
             if (allowed is bool capability)
             {
                 return Response(!SignedIn ? HttpStatusCode.Unauthorized

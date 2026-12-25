@@ -1,0 +1,41 @@
+@* How many cases stand in each state, in the order a case passes through them. Every bar starts on one line and is
+   as long as its count beside the largest. The numbers are written out, and a row opens the list it counts. *@
+<ul class="state-chart">
+    @foreach (string value in CaseLabels.States)
+    {
+        int count = Summary.Of(value);
+        string label = CaseLabels.State(value);
+        <li @key="value">
+            @if (count > 0)
+            {
+                <a class="state-row" href="@($"cases?state={value}")" data-state="@value"
+                   aria-label="@($"{label}: {PersianDigits.Count(count)} پرونده، {Share(count)} از همه. دیدن فهرست")">
+                    @Row(value, label, count)
+                    <Icon Name="IconName.Next" />
+                </a>
+            }
+            else
+            {
+                <div class="state-row" data-state="@value">@Row(value, label, count)</div>
+            }
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public CaseSummary Summary { get; set; } = default!;
+
+    private int Largest => Math.Max(1, CaseLabels.States.Max(Summary.Of));
+
+    private RenderFragment Row(string value, string label, int count) => @<text>
+        <span class="state-name"><Icon Name="StatusCatalog.Case(value).Icon" />@label</span>
+        <span class="state-track" aria-hidden="true"><span class="state-bar" style="@Length(count)"></span></span>
+        <span class="state-count">@PersianDigits.Count(count)</span>
+        <span class="state-share">@(count > 0 ? Share(count) : null)</span>
+    </text>;
+
+    private string Length(int count) => FormattableString.Invariant($"--part:{(double)count / Largest:0.####}");
+
+    private string Share(int count) => Math.Round(100d * count / Summary.Total) is >= 1 and double part
+        ? PersianDigits.Count((long)part) + "٪" : "کمتر از ۱٪";
+}

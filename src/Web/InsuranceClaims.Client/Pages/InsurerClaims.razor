@@ -80,6 +80,7 @@ else
     private string search = "";
     private string filter = "";
     private int page = 1;
+    private int request;
     private bool busy, invalidId;
     private Guid? appliedId;
     private string appliedState = "";
@@ -94,20 +95,40 @@ else
         return LoadAsync(1);
     }
 
-    protected override Task OnInitializedAsync() => LoadAsync(1);
+    /// <summary>The state a link from the dashboard asks for; any other value is ignored.</summary>
+    [SupplyParameterFromQuery(Name = "state")] public string? LinkedState { get; set; }
+
+    private bool opened;
+    private string? followed;
+
+    protected override Task OnParametersSetAsync()
+    {
+        // The same page stays when only the address changes, such as from a filtered link to the menu.
+        if (opened && followed == LinkedState) return Task.CompletedTask;
+        opened = true;
+        followed = LinkedState;
+        filter = appliedState = ReviewStates.Contains(LinkedState) ? LinkedState! : "";
+        search = "";
+        appliedId = null;
+        busy = false; // An answer still on its way was asked for another address.
+        return LoadAsync(1);
+    }
 
     private async Task LoadAsync(int next)
     {
         if (busy) return;
+        int asked = ++request;
         busy = true;
         try
         {
-            result = await Api.QueueAsync((next - 1) * PageSize, PageSize, lifetime.Token, appliedState, appliedId);
+            var answer = await Api.QueueAsync((next - 1) * PageSize, PageSize, lifetime.Token, appliedState, appliedId);
+            if (asked != request) return;
+            result = answer;
             if (result.Value is not null) page = next;
             if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-        finally { busy = false; }
+        finally { if (asked == request) busy = false; }
     }
 
     public void Dispose()
