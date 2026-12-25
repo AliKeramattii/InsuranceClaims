@@ -3,12 +3,11 @@
 @inject PortalApi Api
 @inject SessionAuthenticationStateProvider Session
 
-<section class="portal-card">
-    <h2>@Definition.Label</h2>
-    <p>بازهٔ روزهای شمسی بر اساس زمان ثبت در UTC است. روز پایان در نتیجه نمی‌آید.</p>
-    <form class="portal-grid" id="report-filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+<section class="documents" aria-labelledby="report-heading">
+    <SectionHead Id="report-heading" Icon="Definition.Icon" Text="@Definition.Label" Lead="بازهٔ روزهای شمسی بر اساس زمان ثبت در UTC است. روز پایان در نتیجه نمی‌آید." />
+    <form class="report-filters" id="report-filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
         <label class="field">از تاریخ<input id="report-from" class="input" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" @bind="from" /></label>
-        <label class="field">قبل از تاریخ<input id="report-before" class="input" dir="ltr" @bind="before" /></label>
+        <label class="field">قبل از تاریخ<input id="report-before" class="input" dir="ltr" placeholder="۱۴۰۵/۰۲/۰۱" @bind="before" /></label>
         <label class="field">وضعیت
             <select id="report-state" class="input" @bind="state">
                 <option value="">همه</option>
@@ -24,64 +23,74 @@
         {
             <label class="field">شناسهٔ سازمان بیمه‌گر<input class="input" dir="ltr" @bind="insurer" /></label>
         }
-        <button class="button" disabled="@busy" type="submit">اعمال فیلتر</button>
-        <button class="button button-secondary" disabled="@busy" type="button" @onclick="ClearAsync">پاک کردن</button>
+        <div class="actions">
+            <button class="button" disabled="@busy" type="submit">اعمال فیلتر</button>
+            <button class="button button-secondary" disabled="@busy" type="button" @onclick="ClearAsync">پاک کردن</button>
+        </div>
     </form>
-    @if (invalid) { <p role="alert">بازهٔ تاریخ شمسی و شناسه‌ها را بررسی کنید.</p> }
-    <ProblemAlert Error="error" />
-    @if (busy) { <p role="status">@UiText.Loading</p> }
-    else if (report is { } data)
-    {
-        <h3>کل نتایج فیلتر اعمال‌شده: @PersianDigits.Count(data.Total)</h3>
-        <small>زمان گزارش @PersianDate.Of(data.GeneratedAt, TimeSpan.Zero) UTC</small>
-        @if (data.WithinExportLimits == false)
-        {
-            <p>برای قرار گرفتن در محدودهٔ خروجی رسمی، هر دو تاریخ را انتخاب کنید و نتیجه را به حداکثر ۳۱ روز و ۱٬۰۰۰ ردیف محدود کنید. نمایش گزارش ادامه دارد.</p>
-        }
-        @if (data.WithinExportLimits == true && (data.Excel || data.Pdf))
-        {
-            <div class="toolbar">
-                @if (data.Excel) { <a class="button" download href="@($"{Definition.Path}?format=xlsx{applied}")">دریافت Excel</a> }
-                @if (data.Pdf) { <a class="button" download href="@($"{Definition.Path}?format=pdf{applied}")">دریافت PDF</a> }
-            </div>
-        }
-        @if (data.Advanced && data.Total > 0)
-        {
-            <h4>توزیع وضعیت در کل نتیجه</h4>
-            <div class="portal-stats">
-                @foreach (var item in data.Counts.OrderByDescending(x => x.Count))
-                {
-                    <article>@Definition.State(item.State): @PersianDigits.Count(item.Count) از @PersianDigits.Count(data.Total)</article>
-                }
-            </div>
-        }
+    @if (invalid) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />بازهٔ تاریخ شمسی و شناسه‌ها را بررسی کنید.</p> }
+</section>
+<ProblemAlert Error="error" />
+@if (busy) { <LoadingSkeleton InApplication="true" /> }
+else if (report is { } data)
+{
+    <section class="documents" aria-labelledby="report-summary">
+        <SectionHead Id="report-summary" Icon="IconName.Chart" Text="@($"کل نتایج فیلتر اعمال‌شده: {PersianDigits.Count(data.Total)}")" Lead="@($"زمان گزارش {PersianDate.Of(data.GeneratedAt, TimeSpan.Zero)} UTC")">
+            @if (data.WithinExportLimits == true)
+            {
+                @if (data.Excel) { <a class="button button-secondary" download href="@($"{Definition.Path}?format=xlsx{applied}")">دریافت Excel</a> }
+                @if (data.Pdf) { <a class="button button-secondary" download href="@($"{Definition.Path}?format=pdf{applied}")">دریافت PDF</a> }
+            }
+        </SectionHead>
         @if (data.ValidAmountRials is string amount)
         {
-            <strong>جمع پرداخت‌های معتبر @FinancialText.Money(amount)</strong>
+            <dl class="facts"><Fact Label="جمع پرداخت‌های معتبر"><span class="amount-preview">@FinancialText.Money(amount)</span></Fact></dl>
         }
-        @foreach (var group in data.Counts)
+        @if (data.Total > 0)
         {
-            <label class="portal-bar">
-                <span>@Definition.State(group.State): @PersianDigits.Count(group.Count)</span>
-                <meter min="0" max="@Math.Max(1, data.Total)" value="@group.Count"></meter>
-            </label>
+            <ul class="state-chart" aria-label="توزیع وضعیت در کل نتیجه">
+                @foreach (var group in data.Counts.OrderByDescending(x => x.Count))
+                {
+                    <li>
+                        <button type="button" class="state-row" disabled="@(state == group.State && data.Counts.Length == 1)" @onclick="() => NarrowAsync(group.State)"
+                                aria-label="@($"{Definition.State(group.State)}: {PersianDigits.Count(group.Count)} از {PersianDigits.Count(data.Total)}. فقط این وضعیت")">
+                            <span class="state-name"><Icon Name="StatusCatalog.Look(string.Empty, group.State).Icon" />@Definition.State(group.State)</span>
+                            <span class="state-track" aria-hidden="true"><span class="state-bar" style="@FormattableString.Invariant($"--part:{(double)group.Count / data.Counts.Max(x => x.Count):0.####}")"></span></span>
+                            <span class="state-count">@PersianDigits.Count(group.Count)</span>
+                            <span class="state-share">@Share(group.Count, data.Total)</span>
+                            <Icon Name="IconName.Filter" />
+                        </button>
+                    </li>
+                }
+            </ul>
         }
-        @if (data.Items.Length == 0) { <p role="status">ردیفی در این صفحه وجود ندارد.</p> }
+        @if (data.WithinExportLimits == false)
+        {
+            <EmptyNote Text="برای قرار گرفتن در محدودهٔ خروجی رسمی، هر دو تاریخ را انتخاب کنید و نتیجه را به حداکثر ۳۱ روز و ۱٬۰۰۰ ردیف محدود کنید. نمایش گزارش ادامه دارد." />
+        }
+        @if (!data.Excel && !data.Pdf)
+        {
+            <p class="field-hint">خروجی Excel و PDF هنوز برای این گزارش فعال نیست.</p>
+        }
+    </section>
+    <section class="documents" aria-labelledby="report-rows">
+        <SectionHead Id="report-rows" Icon="IconName.Clipboard" Text="ردیف‌ها" />
+        @if (data.Items.Length == 0) { <EmptyNote Role="status" Icon="IconName.Search" Text="ردیفی در این صفحه وجود ندارد." /> }
         else
         {
-            <div class="portal-table" tabindex="0" role="region" aria-label="@Definition.Label">
+            <div class="table-wrap portal-table" tabindex="0" role="region" aria-label="@Definition.Label">
                 <table class="table">
                     <caption class="visually-hidden">@Definition.Label</caption>
-                    <thead><tr><th>شناسه</th><th>وضعیت</th><th>ثبت (UTC)</th>
-                        @if (Definition.Platform) { <th>شناسهٔ مستأجر مالک</th> }
-                        @if (Definition.Kind == "payments") { <th>تاریخ پرداخت</th><th>مبلغ معتبر</th> }
+                    <thead><tr><th scope="col">شناسه</th><th scope="col">وضعیت</th><th scope="col">ثبت (UTC)</th>
+                        @if (Definition.Platform) { <th scope="col">شناسهٔ مستأجر مالک</th> }
+                        @if (Definition.Kind == "payments") { <th scope="col">تاریخ پرداخت</th><th scope="col">مبلغ معتبر</th> }
                     </tr></thead>
                     <tbody>
                         @foreach (var row in data.Items)
                         {
                             <tr data-record="@row.Id">
                                 <td><RecordId Value="row.Id" /></td>
-                                <td>@Definition.State(row.State)</td>
+                                <td><StatusBadge Look="@StatusCatalog.Look(Definition.State(row.State), row.State)" /></td>
                                 <td>@PersianDate.Of(row.RecordedAt, TimeSpan.Zero)</td>
                                 @if (Definition.Platform) { <td>@RecordId.Short(row.OwnerTenantId)</td> }
                                 @if (Definition.Kind == "payments")
@@ -98,11 +107,20 @@
         <Pagination Label="نتایج گزارش" Page="@(offset / Limit + 1)" HasNext="@(data.NextOffset is not null)"
                     NextId="report-next" Position="@PersianDigits.Of(offset / Limit + 1)"
                     PageChanged="p => LoadAsync((p-1)*Limit)" />
-    }
-    <p class="field-hint">خروجی Excel و PDF هنوز برای این گزارش فعال نیست.</p>
-</section>
+    </section>
+}
 
 @code {
+    /// <summary>A bar of the summary narrows the report to the state it counts, as the list of states above does.</summary>
+    private Task NarrowAsync(string code)
+    {
+        state = code;
+        return ApplyAsync();
+    }
+
+    private static string Share(long count, long total) => Math.Round(100d * count / total) is >= 1 and double part
+        ? PersianDigits.Count((long)part) + "٪" : "کمتر از ۱٪";
+
     [Parameter, EditorRequired] public ReportDefinition Definition { get; set; } = default!;
     [Parameter] public string? InitialState { get; set; }
     private readonly CancellationTokenSource lifetime = new();

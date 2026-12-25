@@ -3,13 +3,13 @@
 
 <HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
 <section class="portal personal" aria-label="خدمات شخصی">
-    <nav class="toolbar" aria-label="پنل شخصی">
-        <button class="button" aria-pressed="@(view == 0 ? "true" : "false")" disabled="@busy" @onclick="() => CasesAsync(0)"><Icon Name="IconName.Folder" />پرونده‌های من</button>
-        <button class="button" aria-pressed="@(view == 1 ? "true" : "false")" disabled="@busy" @onclick="OpenInbox">
-            <Icon Name="IconName.Bell" />اعلان‌ها @if (unread is int n) { <span>@PersianDigits.Of(n) خوانده‌نشده</span> }
+    <nav class="personal-nav" aria-label="پنل شخصی">
+        <button type="button" class="personal-tab" aria-pressed="@(view == 0 ? "true" : "false")" disabled="@busy" @onclick="() => CasesAsync(0)"><Icon Name="IconName.Folder" />پرونده‌های من</button>
+        <button type="button" class="personal-tab" aria-pressed="@(view == 1 ? "true" : "false")" disabled="@busy" @onclick="OpenInbox">
+            <Icon Name="IconName.Bell" />اعلان‌ها @if (unread is int n and > 0) { <span class="count" aria-label="@($"{PersianDigits.Of(n)} خوانده‌نشده")">@PersianDigits.Of(n)</span> }
         </button>
-        <button class="button" aria-pressed="@(view == 2 ? "true" : "false")" disabled="@busy" @onclick="() => Select(2)">ثبت حادثه</button>
-        <button class="button" aria-pressed="@(view == 3 ? "true" : "false")" disabled="@busy" @onclick="() => Select(3)">نمایندگی قانونی</button>
+        <button type="button" class="personal-tab" aria-pressed="@(view == 2 ? "true" : "false")" disabled="@busy" @onclick="() => Select(2)"><Icon Name="IconName.Plus" />ثبت حادثه</button>
+        <button type="button" class="personal-tab" aria-pressed="@(view == 3 ? "true" : "false")" disabled="@busy" @onclick="() => Select(3)"><Icon Name="IconName.Users" />نمایندگی قانونی</button>
     </nav>
     @if (view == 3)
     {
@@ -26,45 +26,49 @@
     else
     {
         <ProblemAlert Error="error" />
-        @if (busy) { <p role="status">@UiText.Loading</p> }
+        @if (busy) { <LoadingSkeleton InApplication="true" /> }
         else if (detail is { } current)
         {
-            <button class="button button-secondary" @onclick="() => CasesAsync(offset)">بازگشت به فهرست</button>
-            <h2>پیگیری پرونده</h2>
-            @Card(current)
+            <button type="button" class="button button-quiet personal-back" @onclick="() => CasesAsync(offset)"><Icon Name="IconName.Previous" />بازگشت به فهرست</button>
+            <section class="documents" aria-labelledby="tracking-heading">
+                <SectionHead Id="tracking-heading" Icon="IconName.Folder" Text="پیگیری پرونده" />
+                @Card(current)
+            </section>
             <PersonalDocuments @key="current.CaseId" CasePath="@($"{Prefix}/cases/{current.CaseId}")"
                                Active="@(current.Status == "InProgress")" Expired="Expired" Unavailable="ClearAccess" />
         }
         else if (cases is { } page)
         {
-            <h2>پرونده‌های من</h2>
-            @if (page.Items.Length > 0)
-            {
-                <div class="portal-stats" aria-label="وضعیت پرونده‌های همین صفحه">
-                    <div>در این صفحه <strong>@PersianDigits.Of(page.Items.Length)</strong></div>
-                    @foreach (var group in page.Items.GroupBy(row => row.Status))
-                    {
-                        <div>@Status(group.Key) <strong>@PersianDigits.Of(group.Count())</strong></div>
-                    }
-                </div>
-            }
-            <p class="field-hint">فقط پرونده‌هایی نمایش داده می‌شوند که ارتباط شما با آن‌ها تأیید شده و هنوز معتبر است.</p>
-            @if (page.Items.Length == 0) { <p role="status">پرونده‌ای برای نمایش وجود ندارد.</p> }
-            <div class="portal-grid">
-                @foreach (var row in page.Items)
+            <section class="documents" aria-labelledby="my-cases-heading">
+                <SectionHead Id="my-cases-heading" Icon="IconName.Folder" Text="پرونده‌های من"
+                             Lead="فقط پرونده‌هایی نمایش داده می‌شوند که ارتباط شما با آن‌ها تأیید شده و هنوز معتبر است." />
+                @if (page.Items.Length == 0) { <EmptyNote Role="status" Icon="IconName.Folder" Text="پرونده‌ای برای نمایش وجود ندارد." /> }
+                else
                 {
-                    <article class="portal-card" @key="row.CaseId">
-                        @Card(row)
-                        <button class="button" data-tracking="@row.CaseId" @onclick="() => OpenAsync(row.CaseId)">پیگیری و مدارک</button>
-                    </article>
+                    <ul class="chips" aria-label="وضعیت پرونده‌های همین صفحه">
+                        <li>در این صفحه <strong>@PersianDigits.Of(page.Items.Length)</strong></li>
+                        @foreach (var group in page.Items.GroupBy(row => row.Status))
+                        {
+                            <li>@Status(group.Key) <strong>@PersianDigits.Of(group.Count())</strong></li>
+                        }
+                    </ul>
+                    <div class="records">
+                        @foreach (var row in page.Items)
+                        {
+                            <article class="record" @key="row.CaseId">
+                                <div class="record-main">@Card(row)</div>
+                                <button type="button" class="button" data-tracking="@row.CaseId" @onclick="() => OpenAsync(row.CaseId)">پیگیری و مدارک</button>
+                            </article>
+                        }
+                    </div>
                 }
-            </div>
-            <Pagination Label="پرونده‌ها" Page="@(1 + offset / 50)" HasNext="@(page.NextOffset is not null)"
-                        Position="@PersianDigits.Of(1 + offset / 50)" PageChanged="p => CasesAsync((p-1)*50)" />
+                <Pagination Label="پرونده‌ها" Page="@(1 + offset / 50)" HasNext="@(page.NextOffset is not null)"
+                            Position="@PersianDigits.Of(1 + offset / 50)" PageChanged="p => CasesAsync((p-1)*50)" />
+            </section>
         }
         else
         {
-            <button class="button" @onclick="() => CasesAsync(0)">بازخوانی فهرست</button>
+            <button type="button" class="button" @onclick="() => CasesAsync(0)">بازخوانی فهرست</button>
         }
         <p class="field-hint">برای دسترسی به‌عنوان نماینده، اعتبار و حدود نمایندگی باید جداگانه احراز شود. خدمات نمایندگی در این پنل فعال نیست.</p>
     }
@@ -129,14 +133,16 @@
         busy = false;
     }
 
-    private static RenderFragment Card(Tracking row) => @<div class="tracking">
-        <StatusBadge Look="@StatusCatalog.Look(Status(row.Status), row.Status)" />
-        <p>شناسهٔ پرونده <RecordId Value="row.CaseId" /></p>
-        @foreach (var party in row.Parties)
-        {
-            <p>@Label(party.Side)، @string.Join("، ", party.Roles.Select(Label))</p>
-        }
-    </div>;
+    private static RenderFragment Card(Tracking row) => @<dl class="facts tracking">
+        <Fact Label="شناسهٔ پرونده"><RecordId Value="row.CaseId" /></Fact>
+        <Fact Label="وضعیت"><StatusBadge Look="@StatusCatalog.Look(Status(row.Status), row.Status)" /></Fact>
+        <Fact Label="نقش شما">
+            @foreach (var party in row.Parties)
+            {
+                <span class="tracking-role">@Label(party.Side)، @string.Join("، ", party.Roles.Select(Label))</span>
+            }
+        </Fact>
+    </dl>;
 
     private static string Status(string code) => code switch
     {

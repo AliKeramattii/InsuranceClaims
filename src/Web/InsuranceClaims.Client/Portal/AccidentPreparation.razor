@@ -9,13 +9,11 @@
 
 <NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 <section class="portal-card">
-    <h2>آماده‌سازی اطلاعات حادثه</h2>
+    <SectionHead Icon="IconName.Document" Text="آماده‌سازی اطلاعات حادثه" Lead="@(Destination is null ? $"کارگزاری این سایت: {Brand.ProductName}" : $"کارگزاری مقصد: {Destination.BrokerageName}")" />
     @if (Destination is null)
     {
-        <p>کارگزاری این سایت: @Brand.ProductName</p>
         <p class="portal-note">ثبت به تأیید هویت و سمت شما نیاز دارد. پیگیری و ارسال مدارک پس از تأیید دسترسی پرونده ممکن است.</p>
     }
-    else { <p>کارگزاری مقصد: @Destination.BrokerageName</p> }
     <ol class="steps" aria-label="@UiText.CaseStepsLabel">
         @foreach (var (label, index) in Stages.Select((x, i) => (x, i)))
         {
@@ -26,7 +24,7 @@
     </ol>
     @if (receipt != null)
     {
-        <p role="status">@(receipt.State == "Registered" ? "حادثه ثبت شد" : "رسید ارسال دریافت شد. نتیجه را در سوابق تحویل بررسی کنید.")</p>
+        <p class="receipt" role="status"><Icon Name="IconName.Check" />@(receipt.State == "Registered" ? "حادثه ثبت شد" : "رسید ارسال دریافت شد. نتیجه را در سوابق تحویل بررسی کنید.")</p>
         <p>شناسهٔ رسید <RecordId Value="receipt.IntakeId" Full="true" Copy="true" /></p>
         @if (receipt.RegisteredCaseId is Guid id) { <p>شناسهٔ پرونده <RecordId Value="id" Full="true" Copy="true" /></p> }
     }
@@ -119,27 +117,33 @@
     else
     {
         <h3>مرور پیش از ثبت</h3>
+        <dl class="facts">
+            @if (Destination is null)
+            {
+                <Fact Label="نقش شما">@side@(string.IsNullOrWhiteSpace(participant) ? null : $"، {participant}")</Fact>
+            }
+            else { <Fact Label="موبایل"><bdi>@PersianDigits.Of(mobile)</bdi></Fact> }
+            <Fact Label="حادثه">@CaseLabels.Accident(kind)، @CaseLabels.Loss(loss)</Fact>
+            <Fact Label="زمان حادثه"><bdi>@PersianDigits.Of(when)</bdi></Fact>
+            <Fact Label="خودرو">@vehicle @(kind == "TwoVehicle" ? "و " + second : "")</Fact>
+            @if (policy.Length > 0) { <Fact Label="بیمه‌نامه">@policy</Fact> }
+            <Fact Label="نشانی" Wide="true">@address</Fact>
+        </dl>
         @if (Destination is null)
         {
-            <p>@side، @participant</p>
-            <label class="field">سمت مستقیم شما در حادثه
+            <label class="field field-short">سمت مستقیم شما در حادثه
                 <select class="input" @bind="role" disabled="@busy">
                     <option value="">انتخاب کنید</option><option value="Driver">راننده</option><option value="Owner">مالک</option>
                     <option value="Pedestrian">عابر</option><option value="Injured">مصدوم</option><option value="PropertyOwner">مالک مال</option>
                 </select>
             </label>
         }
-        else { <p>موبایل <bdi>@PersianDigits.Of(mobile)</bdi></p> }
-        <p>@CaseLabels.Accident(kind)، @CaseLabels.Loss(loss)، <bdi>@PersianDigits.Of(when)</bdi></p>
-        <p>@address</p>
-        <p>خودرو @vehicle @(kind == "TwoVehicle" ? "و " + second : "")</p>
-        @if (policy.Length > 0) { <p>بیمه‌نامه @policy</p> }
         <div class="toolbar">
             <button class="button button-secondary" disabled="@busy" @onclick="Edit">ویرایش</button>
             <button class="button" disabled="@(busy || (Destination == null && role.Length == 0))" @onclick="SubmitAsync">ثبت نهایی</button>
         </div>
-        @if (error != null) { <p role="alert">@error</p> }
-        <p>تا دریافت رسید، کد پیگیری صادر نشده است.</p>
+        @if (error != null) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />@error</p> }
+        <p class="field-hint">تا دریافت رسید، کد پیگیری صادر نشده است.</p>
     }
 </section>
 

@@ -2,5 +2,5 @@
 @inject SessionAuthenticationStateProvider Session
 
 <HeadContent><link rel="stylesheet" href="portal.css" /></HeadContent>
-<Title Text="مرکز اعلان‌ها" />
+<PageHeader Text="مرکز اعلان‌ها" Lead="خبر کارهایی که به شما یا سازمان شما مربوط است. متن اعلان جزئیات پرونده را نشان نمی‌دهد." />
 <Inbox Path="api/notifications" Expired="Session.RefreshAsync" />

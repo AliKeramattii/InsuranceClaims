@@ -4,60 +4,72 @@
 @inject PortalApi Api
 @inject TimeZoneService Zone
 
-<h2>درخواست‌های مدرک</h2>
-<ProblemAlert Error="error" />
-@if (message is not null) { <p role="status">@message</p> }
-@if (busy) { <p role="status">@UiText.Loading</p> }
-@if (request is { } selected)
-{
-    <button class="button button-secondary" disabled="@busy" @onclick="() => ListAsync(offset)">همهٔ درخواست‌ها</button>
-    <ol class="portal-history">
-        <li>درخواست مدرک: @PersianDate.Of(selected.CreatedAt, Zone.Offset)</li>
-        @foreach (var response in selected.Items.Where(x => x.SubmittedAt.HasValue).OrderBy(x => x.SubmittedAt))
+<section class="documents" aria-labelledby="personal-requests">
+    <SectionHead Id="personal-requests" Icon="IconName.Document" Text="درخواست‌های مدرک" Lead="فایل PDF، JPEG یا PNG تا ۱۰ مگابایت. هر فایل پیش از بررسی در قرنطینه قرار می‌گیرد.">
+        @if (request is not null)
         {
-            <li>ارسال @response.Description، @PersianDate.Of(response.SubmittedAt!.Value, Zone.Offset)</li>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => ListAsync(offset)">همهٔ درخواست‌ها</button>
         }
-        <li>@(selected.State == "Open" ? "درخواست باز است" : "درخواست لغو شده است")</li>
-    </ol>
-    <p>فایل PDF، JPEG یا PNG تا ۱۰ مگابایت. هر فایل پیش از بررسی در قرنطینه قرار می‌گیرد.</p>
-    @foreach (var item in selected.Items)
+    </SectionHead>
+    <ProblemAlert Error="error" />
+    @if (message is not null) { <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@message</p></div> }
+    @if (busy) { <p class="field-hint" role="status">@UiText.Loading</p> }
+    @if (request is { } selected)
     {
-        <article @key="item.ItemId" class="portal-card" data-item="@item.ItemId">
-            <h3>@item.Description</h3>
-            <p>@item.Category @(item.IsRequired switch { true => "ضروری", false => "اختیاری", _ => "" })</p>
-            <StatusBadge Look="@StatusCatalog.Look(ResponseLabel(item.ResponseState), item.ResponseState)" />
-            @if (item.SubmittedAt is { } time) { <p>زمان ارسال @PersianDate.Of(time, Zone.Offset)</p> }
-            @if (Active && version is not null && selected.State == "Open" &&
-                item.ResponseState is "AwaitingResponse" or "CorrectionRequired" or "Rejected")
-            {
-                <FileUploadField Id="@($"upload-{item.ItemId}")" Accept="application/pdf,image/jpeg,image/png"
-                    Label="انتخاب مدرک" Disabled="@busy" Changed="e => Pick(item.ItemId, e.File)" FileName="@(fileItem == item.ItemId ? file?.Name : null)" />
-                @if (fileItem == item.ItemId && file is not null)
-                {
-                    <button class="button" disabled="@busy" @onclick="() => SendAsync(selected.RequestId, item.ItemId)">ارسال مدرک</button>
-                }
-            }
-        </article>
-    }
-}
-else if (requests is { } page)
-{
-    @if (page.Items.Length == 0) { <p>درخواستی برای شما وجود ندارد.</p> }
-    <ol class="portal-history">
-        @foreach (var entry in page.Items)
+        @foreach (var item in selected.Items)
         {
-            <li>
-                <span>@PersianDate.Of(entry.CreatedAt, Zone.Offset)، @(entry.State == "Open" ? "باز" : "لغوشده")</span>
-                <button class="button button-secondary" data-request="@entry.RequestId" @onclick="() => OpenAsync(entry.RequestId)">مشاهدهٔ اقلام و پاسخ</button>
-            </li>
+            <article @key="item.ItemId" class="group" data-item="@item.ItemId">
+                <SectionHead Level="3" Text="@item.Description" Lead="@Kind(item.Category, item.IsRequired)">
+                    <StatusBadge Look="@StatusCatalog.Look(ResponseLabel(item.ResponseState), item.ResponseState)" />
+                </SectionHead>
+                @if (item.SubmittedAt is { } time) { <p class="field-hint">زمان ارسال @PersianDate.Of(time, Zone.Offset)</p> }
+                @if (Active && version is not null && selected.State == "Open" &&
+                    item.ResponseState is "AwaitingResponse" or "CorrectionRequired" or "Rejected")
+                {
+                    <div class="upload-row">
+                        <FileUploadField Id="@($"upload-{item.ItemId}")" Accept="application/pdf,image/jpeg,image/png"
+                            Label="انتخاب مدرک" Disabled="@busy" Changed="e => Pick(item.ItemId, e.File)" FileName="@(fileItem == item.ItemId ? file?.Name : null)" />
+                        @if (fileItem == item.ItemId && file is not null)
+                        {
+                            <button type="button" class="button" disabled="@busy" @onclick="() => SendAsync(selected.RequestId, item.ItemId)">ارسال مدرک</button>
+                        }
+                    </div>
+                }
+            </article>
         }
-    </ol>
-    <Pagination Label="درخواست‌ها" Page="@(1 + offset / 100)" HasNext="@(page.NextOffset is not null)"
-                Position="@PersianDigits.Of(1 + offset / 100)" PageChanged="p => ListAsync((p-1)*100)" />
-}
-else if (!busy) { <button class="button" @onclick="() => ListAsync(offset)">بازخوانی درخواست‌ها</button> }
+        <h3>مسیر این درخواست</h3>
+        <ol class="timeline">
+            <li><strong>درخواست مدرک</strong><span class="event-time">@PersianDate.Of(selected.CreatedAt, Zone.Offset)</span></li>
+            @foreach (var response in selected.Items.Where(x => x.SubmittedAt.HasValue).OrderBy(x => x.SubmittedAt))
+            {
+                <li><strong>ارسال @response.Description</strong><span class="event-time">@PersianDate.Of(response.SubmittedAt!.Value, Zone.Offset)</span></li>
+            }
+            <li>@(selected.State == "Open" ? "درخواست باز است" : "درخواست لغو شده است")</li>
+        </ol>
+    }
+    else if (requests is { } page)
+    {
+        @if (page.Items.Length == 0) { <EmptyNote Icon="IconName.Check" Text="درخواستی برای شما وجود ندارد." /> }
+        <ul class="records">
+            @foreach (var entry in page.Items)
+            {
+                <li class="record">
+                    <div class="record-main"><strong>درخواست مدرک</strong><span class="field-hint">@PersianDate.Of(entry.CreatedAt, Zone.Offset)</span></div>
+                    <StatusBadge Look="@StatusCatalog.Look(entry.State == "Open" ? "باز" : "لغوشده", entry.State == "Open" ? "Open" : "Cancelled")" />
+                    <button type="button" class="button button-secondary" data-request="@entry.RequestId" @onclick="() => OpenAsync(entry.RequestId)">مشاهدهٔ اقلام و پاسخ</button>
+                </li>
+            }
+        </ul>
+        <Pagination Label="درخواست‌ها" Page="@(1 + offset / 100)" HasNext="@(page.NextOffset is not null)"
+                    Position="@PersianDigits.Of(1 + offset / 100)" PageChanged="p => ListAsync((p-1)*100)" />
+    }
+    else if (!busy) { <button type="button" class="button" @onclick="() => ListAsync(offset)">بازخوانی درخواست‌ها</button> }
+</section>
 
 @code {
+    private static string? Kind(string? category, bool? required) =>
+        string.Join("، ", new[] { category, required switch { true => "ضروری", false => "اختیاری", _ => null } }.Where(x => !string.IsNullOrEmpty(x))) is { Length: > 0 } text ? text : null;
+
     [Parameter, EditorRequired] public string CasePath { get; set; } = "";
     [Parameter] public bool Active { get; set; }
     [Parameter] public EventCallback Expired { get; set; }

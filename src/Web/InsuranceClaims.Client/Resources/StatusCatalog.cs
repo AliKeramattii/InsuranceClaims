@@ -34,10 +34,11 @@ public static class StatusCatalog
                 or "Quarantined" or "NotConfirmed" => ("warning", IconName.Clock),
             "AwaitingDocuments" => ("warning", IconName.Document),
             "RequiresCorrection" or "CorrectionRequested" or "CorrectionRequired" or "CorrectableRejection"
+                or "Discrepancy" or "SuspectedDuplicate"
                 => ("warning", IconName.Alert),
             "DestinationReview" or "Submitted" => ("review", IconName.Send),
-            "Accepted" or "Approved" or "Completed" or "Closed" or "Available" or "Ready" => ("success", IconName.Check),
-            "Cancelled" or "Rejected" or "FinalRejection" => ("danger", IconName.Close),
+            "Accepted" or "Approved" or "Valid" or "Completed" or "Closed" or "Available" or "Ready" => ("success", IconName.Check),
+            "Cancelled" or "Rejected" or "FinalRejection" or "Voided" => ("danger", IconName.Close),
             "Duplicate" => ("neutral", IconName.Copy),
             _ => ("neutral", IconName.Info),
         };

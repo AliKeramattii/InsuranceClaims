@@ -90,33 +90,33 @@
 else
 {
 <section class="portal" aria-label="عملیات مجاز">
-    @if (loading) { <p role="status">@UiText.Loading</p> }
+    @if (loading) { <LoadingSkeleton InApplication="true" /> }
     else
     {
         @if (allowed.Length > 0)
         {
-            <div class="toolbar">
+            <RouteTabs Label="گزارش‌های مجاز">
                 @foreach (var pair in allowed)
                 {
                     var definition = pair.Definition;
-                    <button class="button" aria-pressed="@(selected == definition ? "true" : "false")" data-report="@definition.Path"
-                            @onclick="() => selected = definition">@definition.Label</button>
+                    <button type="button" class="button button-secondary" aria-pressed="@(selected == definition ? "true" : "false")" data-report="@definition.Path"
+                            @onclick="() => selected = definition">@(oneScope ? definition.KindLabel : definition.Label)</button>
                 }
-            </div>
+            </RouteTabs>
             @if (selected is not null)
             {
                 <ReportResults @key="selected" Definition="selected" InitialState="@State" />
             }
             else
             {
-                <p role="alert">گزارش درخواستی در دسترس نیست. از گزارش‌های مجاز انتخاب کنید.</p>
+                <EmptyNote Role="alert" Icon="IconName.Chart" Text="گزارش درخواستی در دسترس نیست. از گزارش‌های مجاز انتخاب کنید." />
             }
         }
         else if (legacyCases)
         {
             <CaseCounts WithTable="true" />
         }
-        else { <p role="status">گزارشی در دسترس این نشست نیست.</p> }
+        else { <EmptyNote Role="status" Icon="IconName.Chart" Text="گزارشی در دسترس این نشست نیست." /> }
         @if (failed)
         {
             @PartialFailure

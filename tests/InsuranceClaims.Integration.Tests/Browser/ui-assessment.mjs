@@ -169,6 +169,11 @@ try {
         fixture.role = 'assessor';
         await page.goto(root + '/assessments/' + assignmentId);
         await page.getByText('دلیل درخواست اصلاح: شرح مالی را تکمیل کنید.', { exact: true }).waitFor();
+        // The list of files arrives after the draft: the row of the stored file stays a choice that works.
+        const stored = page.locator('#assessment-form label.check').filter({ hasText: evidence.fileName }).first();
+        await stored.locator('input').uncheck();
+        await page.getByText(/تغییرات ذخیره نشده‌اند/).waitFor();
+        await stored.locator('input').check();
         await page.locator('#report-notes').fill('شرح تکمیل شده');
         await page.locator('#save-assessment').click();
         await page.getByText('پیش‌نویس ذخیره شد.', { exact: true }).waitFor();

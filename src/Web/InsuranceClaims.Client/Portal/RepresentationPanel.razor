@@ -2,30 +2,34 @@
 @inject PortalApi Api
 @inject TimeZoneService Zone
 
-<section class="portal-card">
-    <h2>درخواست نمایندگی قانونی</h2>
-    <p>فقط شناسه و نسخهٔ مدرک خصوصی ثبت‌شده نزد مرجع رسیدگی را وارد کنید. ثبت درخواست یا تأیید تلفن همراه اجازهٔ مشاهدهٔ پرونده نمی‌دهد.</p>
-    <form class="form" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+<section class="documents" aria-labelledby="representation-request">
+    <SectionHead Id="representation-request" Icon="IconName.Users" Text="درخواست نمایندگی قانونی"
+                 Lead="فقط شناسه و نسخهٔ مدرک خصوصی ثبت‌شده نزد مرجع رسیدگی را وارد کنید. ثبت درخواست یا تأیید تلفن همراه اجازهٔ مشاهدهٔ پرونده نمی‌دهد." />
+    <form class="form form-wide" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
         <label class="field">شناسهٔ مدرک<input required class="input" dir="ltr" @bind="evidence" disabled="@busy" /></label>
         <label class="field">شناسهٔ نسخهٔ مدرک<input required class="input" dir="ltr" @bind="version" disabled="@busy" /></label>
         <button class="button" disabled="@busy">ثبت درخواست پیگیری</button>
     </form>
-    @if (receipt.HasValue) { <p role="status">رسید درخواست را نگه دارید: <bdi>@receipt</bdi></p> }
-    <h2>پیگیری درخواست نمایندگی</h2>
-    <form class="form" @onsubmit="TrackAsync" @onsubmit:preventDefault>
+    @if (receipt.HasValue) { <p class="receipt" role="status"><Icon Name="IconName.Check" /><span>رسید درخواست را نگه دارید: <bdi>@receipt</bdi></span></p> }
+</section>
+<section class="documents" aria-labelledby="representation-tracking">
+    <SectionHead Id="representation-tracking" Icon="IconName.Search" Text="پیگیری درخواست نمایندگی" />
+    <form class="form form-wide" @onsubmit="TrackAsync" @onsubmit:preventDefault>
         <label class="field">شناسهٔ درخواست<input required class="input" dir="ltr" @bind="tracking" @bind:after="Clear" disabled="@busy" /></label>
         <button class="button button-secondary" disabled="@busy">بررسی وضعیت نمایندگی</button>
     </form>
     <ProblemAlert Error="error" />
-    @if (busy) { <p role="status">@UiText.Loading</p> }
+    @if (busy) { <p class="field-hint" role="status">@UiText.Loading</p> }
     @if (state != null)
     {
-        <p role="status">@Label(state.State)</p>
-        @if (state.State == "Active" && state.Status != null) { <p>وضعیت پرونده: @Label(state.Status)</p> }
-        @if (state.EffectiveFrom is { } from && state.ExpiresAt is { } until)
-        {
-            <p>بازهٔ اختیار پیگیری از @PersianDate.Of(from, Zone.Offset) تا @PersianDate.Of(until, Zone.Offset)</p>
-        }
+        <div class="confirm-panel">
+            <strong role="status">@Label(state.State)</strong>
+            @if (state.State == "Active" && state.Status != null) { <p>وضعیت پرونده: @Label(state.Status)</p> }
+            @if (state.EffectiveFrom is { } from && state.ExpiresAt is { } until)
+            {
+                <p>بازهٔ اختیار پیگیری از @PersianDate.Of(from, Zone.Offset) تا @PersianDate.Of(until, Zone.Offset)</p>
+            }
+        </div>
     }
 </section>
 

@@ -2,33 +2,40 @@
 @inject PortalApi Api
 @inject TimeZoneService Zone
 
-<section class="portal" aria-label="صندوق اعلان‌ها">
-    <div class="toolbar">
-        <h2>صندوق اعلان‌ها @if (count is int n) { <span>(@PersianDigits.Of(n) خوانده‌نشده)</span> }</h2>
-        <label><input type="checkbox" disabled="@busy" @bind="unreadOnly" @bind:after="FirstAsync" /> فقط خوانده‌نشده‌ها</label>
-        <button class="button button-secondary" disabled="@busy" @onclick="FirstAsync">بازخوانی</button>
-    </div>
+<section class="documents" aria-label="صندوق اعلان‌ها">
+    <SectionHead Icon="IconName.Bell" Text="@(count is int n && n > 0 ? $"صندوق اعلان‌ها ({PersianDigits.Of(n)} خوانده‌نشده)" : "صندوق اعلان‌ها")"
+                 Lead="@(page is { } known ? $"تعداد نتایج {PersianDigits.Count(known.Total)}" : null)">
+        <label class="check"><input type="checkbox" disabled="@busy" @bind="unreadOnly" @bind:after="FirstAsync" /><span>فقط خوانده‌نشده‌ها</span></label>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="FirstAsync">بازخوانی</button>
+    </SectionHead>
     <ProblemAlert Error="error" />
-    @if (busy) { <p role="status">@UiText.Loading</p> }
+    @if (busy && page is null) { <LoadingSkeleton InApplication="true" /> }
     @if (page is { } data)
     {
-        <p>تعداد نتایج @PersianDigits.Count(data.Total)</p>
-        @if (data.Items.Length == 0) { <p role="status">اعلانی برای نمایش وجود ندارد.</p> }
-        @foreach (var row in data.Items)
+        @if (data.Items.Length == 0) { <EmptyNote Role="status" Icon="IconName.Check" Text="اعلانی برای نمایش وجود ندارد." /> }
+        else
         {
-            <article class="portal-card" data-notice="@row.NotificationId" data-unread="@(row.ReadAt is null ? "yes" : "no")">
-                <strong>@(row.ReadAt is null ? "خوانده‌نشده" : "خوانده‌شده")</strong>
-                <span>@PersianDate.Of(row.CreatedAt, Zone.Offset)</span>
-                <p>یک اعلان جدید در حساب کاربری شما ثبت شده است.</p>
-                @if (row.ReadAt is { } read)
+            <div class="records">
+                @foreach (var row in data.Items)
                 {
-                    <small>زمان مشاهده @PersianDate.Of(read, Zone.Offset)</small>
+                    <article class="record notice-row" data-notice="@row.NotificationId" data-unread="@(row.ReadAt is null ? "yes" : "no")">
+                        <span class="notice-mark" aria-hidden="true"></span>
+                        <div class="record-main">
+                            <span class="notice-text">یک اعلان جدید در حساب کاربری شما ثبت شده است.</span>
+                            <span class="field-hint">@PersianDate.Of(row.CreatedAt, Zone.Offset)@(row.ReadAt is { } read ? $"، زمان مشاهده {PersianDate.Of(read, Zone.Offset)}" : null)</span>
+                        </div>
+                        @if (row.ReadAt is null)
+                        {
+                            <StatusBadge Tone="info" Text="خوانده‌نشده" />
+                            <button type="button" class="button button-quiet" disabled="@busy" @onclick="() => MarkAsync(row.NotificationId)"><Icon Name="IconName.Check" />علامت‌گذاری به‌عنوان خوانده‌شده</button>
+                        }
+                        else
+                        {
+                            <StatusBadge Text="خوانده‌شده" />
+                        }
+                    </article>
                 }
-                else
-                {
-                    <button class="button" disabled="@busy" @onclick="() => MarkAsync(row.NotificationId)">علامت‌گذاری به‌عنوان خوانده‌شده</button>
-                }
-            </article>
+            </div>
         }
         <Pagination Label="اعلان‌ها" Page="@number" HasNext="@(number * Limit < data.Total)" Busy="@busy"
                     Position="@PersianDigits.Of(number)" PageChanged="LoadAsync" />
