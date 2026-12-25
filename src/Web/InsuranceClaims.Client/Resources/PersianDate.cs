@@ -43,6 +43,21 @@ public static class PersianDate
             CultureInfo.InvariantCulture, $"{Calendar.GetYear(day):0000}/{Calendar.GetMonth(day):00}/{Calendar.GetDayOfMonth(day):00}"));
     }
 
+    private static readonly string[] Months =
+        ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"];
+
+    /// <summary>In the order of <see cref="DayOfWeek"/>.</summary>
+    private static readonly string[] Weekdays = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"];
+
+    /// <summary>A date as it is said, with its weekday: what a person checks a typed date against.</summary>
+    public static string InWords(DateOnly date)
+    {
+        DateTime day = date.ToDateTime(TimeOnly.MinValue);
+        return day < Calendar.MinSupportedDateTime
+            ? Of(date)
+            : $"{Weekdays[(int)day.DayOfWeek]} {PersianDigits.Of(Calendar.GetDayOfMonth(day))} {Months[Calendar.GetMonth(day) - 1]} {PersianDigits.Of(Calendar.GetYear(day))}";
+    }
+
     public static string Of(DateTimeOffset moment, TimeSpan offset)
     {
         DateTime local = moment.ToOffset(offset).DateTime;

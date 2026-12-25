@@ -28,6 +28,17 @@ public static class CaseLabels
         _ => UiText.LossUnset,
     };
 
+    /// <summary>A vehicle by its place in the case, counted from zero.</summary>
+    public static string Vehicle(int index) => index switch
+    {
+        0 => "خودروی اول",
+        1 => "خودروی دوم",
+        _ => $"خودروی {PersianDigits.Of(index + 1)}",
+    };
+
+    /// <summary>Coordinates as every map writes them, whatever the culture of the page.</summary>
+    public static string Point(AccidentPoint point) => FormattableString.Invariant($"{point.Latitude:0.######}, {point.Longitude:0.######}");
+
     public static string State(string code) => code switch
     {
         DraftState => UiText.StateDraft,

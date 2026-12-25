@@ -1,0 +1,42 @@
+@* The registered facts of the accident, to be read. What the head of the case already says is not repeated. *@
+<section id="case-facts" class="documents" aria-labelledby="case-facts-heading">
+    <SectionHead Id="case-facts-heading" Icon="IconName.Document" Text="اطلاعات ثبت حادثه"
+                 Lead="@(CanCorrect ? "تا پیش از تأیید بررسی اولیه می‌توانید این اطلاعات را اصلاح کنید." : "اطلاعات ثبت‌شده در این وضعیت فقط خواندنی است.")"
+                 ChildContent="@(CanCorrect ? correct : null)" />
+    <div class="case-facts">
+        <div class="scene-board">
+            <AccidentScene Kind="@Item.AccidentKind" />
+            <span>@CaseLabels.Accident(Item.AccidentKind)</span>
+        </div>
+        <dl class="facts">
+            @if (Item.Vehicles is { Count: > 0 } vehicles)
+            {
+                @for (int index = 0; index < vehicles.Count; index++)
+                {
+                    string model = vehicles[index].VehicleModel;
+                    <Fact Label="@CaseLabels.Vehicle(index)"><bdi>@model</bdi></Fact>
+                }
+            }
+            else
+            {
+                <Fact Label="@UiText.FieldVehicles">@UiText.ValueUnset</Fact>
+            }
+            <Fact Label="@UiText.FieldRegistrantMobile"><bdi dir="ltr">@(Item.RegistrantMobile is { Length: > 0 } mobile ? PersianDigits.Of(mobile) : UiText.ValueUnset)</bdi></Fact>
+            <Fact Label="@UiText.FieldManualAddress" Wide="true">@(string.IsNullOrWhiteSpace(Item.ManualAddress) ? UiText.ValueUnset : Item.ManualAddress)</Fact>
+            @if (Item.Point is { } point)
+            {
+                <Fact Label="مختصات محل"><bdi dir="ltr">@CaseLabels.Point(point)</bdi></Fact>
+            }
+        </dl>
+    </div>
+</section>
+
+@code {
+    private readonly RenderFragment correct;
+
+    public RegisteredFacts() => correct = @<button id="case-correct-facts" type="button" class="button button-secondary" @onclick="Correct">اصلاح اطلاعات ثبت حادثه</button>;
+
+    [Parameter, EditorRequired] public CaseItem Item { get; set; } = default!;
+    [Parameter] public bool CanCorrect { get; set; }
+    [Parameter] public EventCallback Correct { get; set; }
+}

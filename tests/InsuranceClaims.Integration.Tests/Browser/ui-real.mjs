@@ -156,12 +156,13 @@ async function makeCase(page) {
     await page.goto(app + '/cases/new');
     await visible(page, '#case-form');
     await page.fill('#registrant-mobile', '۰۹۱۲۳۴۵۶۷۸۹');
-    await page.selectOption('#accident-kind', 'SingleVehicle');
-    await page.selectOption('#loss-kind', 'Financial');
+    await page.check('#accident-kind input[value=SingleVehicle]');
+    await page.check('#loss-kind input[value=Financial]');
     await page.fill('#occurred-at', '۱۴۰۴/۱۰/۱۱ ۱۰:۰۰');
+    assert.equal(await page.inputValue('#occurred-time'), '۱۰:۰۰', 'A pasted moment must fill both fields');
     await page.fill('#manual-address', 'نشانی ساختگی مرورگر');
-    await page.click('#add-vehicle');
     await page.fill('#vehicle-0', 'خودروی نمونه');
+    assert.equal(await page.locator('.ready-item[data-done=false]').count(), 0, 'Everything registration needs is there');
 
     journey.at('membership A: submit new case draft');
     const [draft] = await Promise.all([
@@ -188,7 +189,9 @@ async function makeCase(page) {
         page.locator('#register').click(),
     ]);
     assert.equal((await registered.json()).state, 'Open');
-    await page.waitForFunction(() => document.querySelector('#manual-address')?.disabled);
+    await visible(page, '#case-facts');
+    assert.equal(await page.locator('#case-form').count(), 0, 'A registered case is read, not edited');
+    assert.ok(await page.evaluate(() => document.activeElement?.matches('.saved-notice')), 'The keyboard goes to what happened');
     console.log('PASS create, edit, register');
 
     journey.at('membership A: upload attachment');
@@ -231,7 +234,7 @@ async function makeCase(page) {
     console.log('PASS upload, input reset, matching HTTPS download');
     journey.at('membership A: refresh registered case', app + uiPath);
     await page.reload();
-    await visible(page, '#case-form');
+    await visible(page, '#case-facts');
     await page.click('#case-tab-documents');
     await visible(page, '.documents a[download]');
     journey.at('membership A: read registration history and find this case by reference');

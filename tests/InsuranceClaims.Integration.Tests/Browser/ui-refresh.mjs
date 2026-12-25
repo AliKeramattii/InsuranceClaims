@@ -63,6 +63,24 @@ function nameless() {
     };
 }
 
+/** A draft whose save and registration are answered here, so that no picture changes the synthetic case. */
+const draft = (saved, registered) => async page => {
+    const kept = (suffix, change) => page.route(`**/api/cases/*/${suffix}`, async route => {
+        // Read by the page, which trusts the host's certificate; Node does not.
+        const now = await page.evaluate(async url => { const got = await fetch(url); return { etag: got.headers.get('etag'), item: await got.json() }; },
+            route.request().url().replace(`/${suffix}`, ''));
+        await route.fulfill({ headers: { etag: now.etag }, json: { ...now.item, ...change } });
+    });
+    if (saved) await answer('**/api/cases/*/accident-facts', saved.status, saved)(page); else await kept('accident-facts', {});
+    if (registered) await answer('**/api/cases/*/register', registered.status, registered)(page); else await kept('register', { state: 'Open', reviewReadiness: 'NotConfirmed' });
+};
+/** Presses the button and waits for what the page says back. */
+const said = button => async page => {
+    await page.locator(button).click();
+    await page.locator('.saved-notice, #reload-latest, #case-form-errors').first().waitFor();
+};
+const register = said('#register'), save = said('#case-form button[type=submit]');
+
 const staffSignIn = '**/api/auth/staff/sign-in';
 /** Sends made-up credentials; the answer is always one of the scripted ones below, so no account is touched. */
 const credentials = async page => {
@@ -96,8 +114,13 @@ export const pages = {
         ['shell', 'fatal-error', '/', page => page.evaluate(() => { document.getElementById('blazor-error-ui').style.display = 'block'; })],
         ['cases', 'cases', '/cases'], ['cases', 'review-queue', '/cases/review'],
         ['caseform', 'case-new', '/cases/new'], ['caseform', 'case-new-errors', '/cases/new', async page => {
-            await page.fill('#registrant-mobile', '12'); await page.locator('#case-form button[type=submit]').click(); }],
-        ['cases', 'case-S01-accident', c(1)], ['cases', 'case-S01-parties', c(1), tab('parties')], ['cases', 'case-S01-policies', c(1), tab('policies')],
+            await page.fill('#registrant-mobile', '12'); await save(page); }],
+        ['caseform', 'case-new-filled', '/cases/new', async page => {
+            await page.check('#accident-kind input[value=TwoVehicle]'); await page.check('#loss-kind input[value=Both]');
+            await page.fill('#occurred-at', '۱۴۰۵/۰۹/۲۸ ۱۷:۴۰'); await page.fill('#manual-address', 'تهران، خیابان آزمایشی، تقاطع نمونه');
+            await page.fill('#vehicle-0', 'تارا'); }],
+        ['caseform', 'case-new-without-options', '/cases/new', null, answer('**/api/cases/registration-options', 503, problem(503, 'dependency_unavailable'))],
+        ['caseform', 'case-S01-accident', c(1)], ['cases', 'case-S01-parties', c(1), tab('parties')], ['cases', 'case-S01-policies', c(1), tab('policies')],
         ['documents', 'case-S08-documents', c(8), tab('documents')], ['review', 'case-S01-review', c(1), tab('review')],
         ['assessments', 'case-S09-assessment', c(9), tab('assessment')], ['assessments', 'case-S05-assessment', c(5), tab('assessment')],
         ['claims', 'case-S01-claims', c(1), tab('claims')], ['claims', 'case-S01-claim-detail', c(1), async page => {
@@ -133,11 +156,19 @@ export const pages = {
     ],
     operator: [
         ['home', 'home', '/'],
-        ['cases', 'case-S02-draft', c(2)], ['review', 'review-S16', `/cases/review${c(16).slice(6)}`], ['review', 'review-S04', `/cases/review${c(4).slice(6)}`],
+        ['caseform', 'case-S02-draft', c(2)], ['review', 'review-S16', `/cases/review${c(16).slice(6)}`], ['review', 'review-S04', `/cases/review${c(4).slice(6)}`],
         ['cases', 'case-S16-parties', c(16), tab('parties')], ['cases', 'case-S16-policies', c(16), tab('policies')],
         ['cases', 'case-S16-parties-edit', c(16), async page => { await tab('parties')(page); await settled(page); await press('ویرایش طرفین')(page); }],
         ['cases', 'case-S16-policies-edit', c(16), async page => { await tab('policies')(page); await settled(page); await press('ویرایش بیمه‌نامه‌ها')(page); }],
         ['documents', 'case-S02-documents', c(2), tab('documents')],
+        ['caseform', 'case-S16-accident', c(16)], ['caseform', 'case-S16-correction', c(16), page => page.locator('#case-correct-facts').click()],
+        ['caseform', 'case-S02-saved', c(2), async page => { await page.fill('#manual-address', 'نشانی آزمایشی'); await save(page); }, draft()],
+        ['caseform', 'case-S02-unsaved', c(2), page => page.fill('#registrant-mobile', '09000000000')],
+        ['caseform', 'case-S02-refused', c(2), register, draft(null, { ...problem(400, 'invalid_request'), errors: { registrantMobile: ['x'] } })],
+        ['caseform', 'case-S02-stale', c(2), save, draft(problem(412, 'stale_version'))],
+        ['caseform', 'case-S02-stale-reloaded', c(2), async page => {
+            await page.fill('#manual-address', 'نشانی نوشته‌شده'); await save(page); await page.locator('#reload-latest').click(); }, draft(problem(412, 'stale_version'))],
+        ['caseform', 'case-S02-registered', c(2), register, draft()],
     ],
     assessor: [
         ['home', 'home', '/'], ['assessments', 'assessments', '/assessments'], ['assessments', 'assessment-S06', a(6)], ['assessments', 'assessment-S09', a(9)], ['assessments', 'assessment-S17-draft', a(17)],
@@ -335,6 +366,7 @@ function audit() {
         h1: [...document.querySelectorAll('h1')].filter(shown).map(x => x.textContent.trim()), overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         unnamed: controls.filter(e => !name(e)).map(e => e.outerHTML.slice(0, 80)),
         small: controls.filter(e => { const r = (e.closest('label') ?? e).getBoundingClientRect(); return (r.height < 24 || r.width < 24) && !e.closest('p, li, td, dd'); }).map(e => e.outerHTML.slice(0, 80)),
+        crashed: shown(document.getElementById('blazor-error-ui') ?? document.head),
         crossed: [...crossed], contrast: [...poor].slice(0, 12), duplicates: [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))],
     };
 }
@@ -377,6 +409,7 @@ async function capture() {
                 Object.assign(result, await page.evaluate(audit), { path: new URL(page.url()).pathname });
                 const target = path.join(out, role, `${slug}-${width}${theme === 'dark' ? '-dark' : ''}.png`);
                 mkdirSync(path.dirname(target), { recursive: true });
+                if (!slug.startsWith('dialog-')) await page.evaluate(() => scrollTo(0, 0)); // A step may have scrolled; the bars that stick belong at the top.
                 await page.screenshot({ path: target, fullPage: !slug.startsWith('dialog-') });
             } catch (error) { result.failed = error.message.split('\n')[0].slice(0, 200); }
             result.errors = errors;
@@ -392,6 +425,7 @@ async function capture() {
     let bad = 0;
     for (const r of results) {
         const notes = [r.failed && `FAILED ${r.failed}`, r.overflow > 0 && `overflow ${r.overflow}`, r.h1?.length !== 1 && !r.failed && `h1 ${r.h1?.length}`,
+            r.crashed && r.slug !== 'fatal-error' && 'the application stopped',
             r.crossed?.length && `road over ${r.crossed}`,
             r.unnamed?.length && `unnamed ${r.unnamed[0]}`, r.small?.length && `small ${r.small.length} ${r.small[0]}`, r.contrast?.length && `contrast ${JSON.stringify(r.contrast.slice(0, 3))}`,
             r.duplicates?.length && `duplicate ${r.duplicates}`, r.errors.length && `errors ${r.errors[0]}`].filter(Boolean);

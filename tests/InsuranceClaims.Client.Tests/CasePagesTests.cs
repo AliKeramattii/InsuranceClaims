@@ -16,6 +16,12 @@ public sealed class CasePagesTests : ClientTestContext
     private static string Case(string state = "Draft", string kind = "collision") =>
         $$"""{"caseId":"{{CaseId}}","state":"{{state}}","createdAt":"2026-12-01T08:00:00+00:00","accidentKind":"{{kind}}","lossKind":"Financial","accidentOccurredAt":"2026-11-30T09:30:00+00:00","manualAddress":"Synthetic street 1"}""";
 
+    private static void Choose(IRenderedComponent<Routes> page, string question, string answer) =>
+        page.WaitForElement($"#{question} input[value='{answer}']").Change(answer);
+
+    private static string? ReadyState(IRenderedComponent<Routes> page, string field) =>
+        page.Find($".ready-item[data-field='{field}']").GetAttribute("data-done");
+
     private IRenderedComponent<Routes> Open(string address)
     {
         Server.SignedIn = true;
@@ -146,14 +152,15 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open("/cases/new");
         page.WaitForElement("#case-form");
 
-        page.Find("#accident-kind").Change("collision");
+        Choose(page, "accident-kind", "SingleVehicle");
         page.Find("#case-form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal($"/cases/{CaseId}", Path));
+        page.WaitForAssertion(() => Assert.Equal(UiText.CaseCreated, page.Find("[role=status] p").TextContent));
         Sent post = Assert.Single(Server.Posts);
         Assert.Equal("synthetic-csrf", post.CsrfToken);
         Assert.Matches("^[A-Za-z0-9_-]{8,128}$", post.IdempotencyKey);
-        Assert.Contains("\"accidentKind\":\"collision\"", post.Body);
+        Assert.Contains("\"accidentKind\":\"SingleVehicle\"", post.Body);
     }
 
     [Fact]
@@ -169,12 +176,12 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer($"/api/cases/{secondId}/attachments", HttpStatusCode.OK, """{"items":[]}""");
         IRenderedComponent<Routes> page = Open("/cases/new");
 
-        page.WaitForElement("#accident-kind").Change("collision");
+        Choose(page, "accident-kind", "SingleVehicle");
         page.Find("#case-form").Submit();
         page.WaitForAssertion(() => Assert.Equal($"/cases/{CaseId}", Path));
 
         await page.InvokeAsync(() => Navigation.NavigateTo("/cases/new"));
-        page.WaitForElement("#accident-kind").Change("collision");
+        Choose(page, "accident-kind", "SingleVehicle");
         page.Find("#case-form").Submit();
         page.WaitForAssertion(() => Assert.Equal($"/cases/{secondId}", Path));
 
@@ -194,7 +201,7 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open("/cases/new");
         page.WaitForElement("#case-form");
 
-        page.Find("#accident-kind").Change("bad value");
+        Choose(page, "accident-kind", "SingleVehicle");
         page.Find("#case-form").Submit();
 
         page.WaitForElement("#accident-kind-error");
@@ -220,7 +227,7 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.Equal("\"v1\"", put.IfMatch);
         Assert.Equal("synthetic-csrf", put.CsrfToken);
         page.Find("#reload-latest").Click();
-        page.WaitForAssertion(() => Assert.Equal("fire", page.Find("#accident-kind option[value='fire']").GetAttribute("value")));
+        page.WaitForAssertion(() => Assert.True(page.Find("#accident-kind input[value='fire']").HasAttribute("checked")));
     }
 
     [Fact]
@@ -263,11 +270,9 @@ public sealed class CasePagesTests : ClientTestContext
 
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
 
-        page.WaitForElement("#case-form");
-        Assert.All(page.FindAll("#case-form input, #case-form select, #case-form textarea"),
-            x => Assert.True(x.HasAttribute("disabled")));
+        Assert.Contains("Synthetic street 1", page.WaitForElement("#case-facts").TextContent);
+        Assert.Empty(page.FindAll("#case-form, #case-facts :is(input, select, textarea, button)"));
         Assert.Contains("اطلاعات ثبت‌شده در این وضعیت فقط خواندنی است", page.Markup);
-        Assert.Empty(page.FindAll("#case-form button[type=submit]"));
     }
 
     private static readonly string RegisterPath = $"{CasePath}/register";
@@ -278,6 +283,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
         Server.Answer(FactsPath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
         Server.Answer(RegisterPath, HttpStatusCode.OK, Case(state: "Open"), eTag: "\"v3\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
         page.WaitForElement("#register");
 
@@ -289,8 +295,13 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.Equal("\"v1\"", put.IfMatch);
         Assert.Equal("\"v2\"", post.IfMatch);
         Assert.Equal("synthetic-csrf", post.CsrfToken);
-        Assert.Empty(page.FindAll("#register"));
-        Assert.True(page.Find("#accident-kind").HasAttribute("disabled"));
+        Assert.Empty(page.FindAll("#register, #case-form"));
+        Assert.NotNull(page.Find("#case-facts"));
+        // The next steps are one press away, and the message stays behind with the section it was about.
+        page.Find("#next-documents").Click();
+        page.WaitForElement("#upload-form");
+        Assert.Equal("true", page.Find("#case-tab-documents").GetAttribute("aria-pressed"));
+        Assert.DoesNotContain(UiText.CaseRegistered, page.Markup);
     }
 
     [Fact]
@@ -312,6 +323,8 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.Equal("true", page.Find("#manual-address").GetAttribute("aria-invalid"));
         Assert.NotEmpty(page.FindAll("#register"));
         Assert.DoesNotContain("Required to register", page.Markup);
+        // One message about the fields, and no second one that would take the keyboard from the first of them.
+        Assert.Single(page.FindAll("[role=alert]"));
     }
     [Fact]
     public void TheMobileAndTheVehicles_AreSentAsAsciiDigitsAndModels_AndCanBeAddedAndRemoved()
@@ -321,7 +334,6 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
         page.WaitForElement("#add-vehicle");
 
-        page.Find("#add-vehicle").Click();
         page.Find("#add-vehicle").Click();
         page.Find("#vehicle-0").Input("Model A");
         page.Find("#vehicle-1").Input("Model B");
@@ -359,11 +371,10 @@ public sealed class CasePagesTests : ClientTestContext
     {
         IRenderedComponent<Routes> page = Open("/cases/new");
         page.WaitForElement("#add-vehicle").Click();
-        page.Find("#add-vehicle").Click();
 
         Assert.Equal(2, page.FindAll(".vehicle-row").Count);
         Assert.Contains("۲ خودرو", page.Find("#vehicles-hint").TextContent);
-        Assert.EndsWith("۲", page.Find("label[for=vehicle-1]").TextContent);
+        Assert.EndsWith("خودروی دوم", page.Find("label[for=vehicle-1]").TextContent);
         Assert.Empty(page.FindAll("#add-vehicle"));
         page.Find(".vehicle-row button").Click();
 
@@ -474,7 +485,7 @@ public sealed class CasePagesTests : ClientTestContext
         open.WaitForElement("#case-tab-documents").Click();
         open.WaitForElement("#upload-form");
     }
-    // Blazor reports a datetime-local value with seconds ("...T07:05:00"); without them must work too.
+    // A moment copied from another program, with or without seconds, is taken apart into its two fields.
     [Theory]
     [InlineData("2026-12-10T07:05:00")]
     [InlineData("2026-12-10T07:05")]
@@ -485,7 +496,7 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
         page.WaitForElement("#occurred-at");
 
-        page.Find("#occurred-at").Change(reported);
+        page.Find("#occurred-at").Input(reported);
         page.Find("#case-form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal(UiText.CaseSaved, page.Find("[role=status] p").TextContent));
@@ -505,7 +516,7 @@ public sealed class CasePagesTests : ClientTestContext
         Assert.Equal("step", page.Find(".case-steps li").GetAttribute("aria-current"));
         Assert.Equal("tel", page.Find("#registrant-mobile").GetAttribute("type"));
 
-        page.Find("#occurred-at").Change("۱۴۰۵/۱۳/۴۵ ۱۰:۰۰");
+        page.Find("#occurred-at").Input("۱۴۰۵/۱۳/۴۵ ۱۰:۰۰");
         page.Find("#registrant-mobile").Input("۰۹۱۲");
         page.Find("#manual-address").Input("نشانی ساختگی");
         page.Find("#case-form").Submit();
@@ -554,12 +565,157 @@ public sealed class CasePagesTests : ClientTestContext
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
         page.WaitForElement("#register");
 
-        page.Find("#occurred-at").Change("2999-01-01T07:05:00");
+        page.Find("#occurred-at").Input("2999-01-01T07:05:00");
         page.Find("#register").Click();
 
         page.WaitForElement("#occurred-at-error");
         Assert.Equal(UiText.FieldOccurredAtFuture, page.Find("#occurred-at-error").TextContent);
         Assert.Equal("true", page.Find("#occurred-at").GetAttribute("aria-invalid"));
         Assert.Single(Server.Requests, x => x.Method == HttpMethod.Put);
+    }
+
+    [Fact]
+    public void TheListOfWhatIsNeeded_FollowsTheForm_AndTheMainButtonFollowsTheList()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(kind: "SingleVehicle"), eTag: "\"v1\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#register");
+
+        Assert.Equal("true", ReadyState(page, "accidentKind"));
+        Assert.Equal("true", ReadyState(page, "accidentOccurredAt"));
+        Assert.Equal("false", ReadyState(page, "vehicles"));
+        Assert.Equal("false", ReadyState(page, "registrantMobile"));
+        Assert.Contains("button-secondary", page.Find("#register").ClassName);
+
+        page.Find("#vehicle-0").Input("Model A");
+        page.Find("#registrant-mobile").Input("۰۹۱۲۰۰۰۰۰۰۰");
+
+        Assert.All(page.FindAll(".ready-item"), x => Assert.Equal("true", x.GetAttribute("data-done")));
+        Assert.DoesNotContain("button-secondary", page.Find("#register").ClassName);
+        Assert.NotNull(page.Find("#unsaved-state"));
+
+        page.Find("#occurred-at").Input("۱۴۹۹/۰۱/۰۱");
+        Assert.Equal("false", ReadyState(page, "accidentOccurredAt"));
+        Assert.Contains("هنوز نرسیده است", page.Find("#occurred-at-hint").TextContent);
+        Assert.False(page.Find("#register").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void ATwoVehicleAccident_AsksForBothModels_AndAnotherKindTakesTheEmptyPlaceAway()
+    {
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        Choose(page, "accident-kind", "TwoVehicle");
+
+        Assert.Equal(2, page.FindAll(".vehicle-row").Count);
+        Assert.Empty(page.FindAll(".vehicle-row button, #add-vehicle"));
+        page.Find("#vehicle-0").Input("Model A");
+        Assert.Equal("false", ReadyState(page, "vehicles"));
+
+        Choose(page, "accident-kind", "Pedestrian");
+        Assert.Single(page.FindAll(".vehicle-row"));
+        Assert.Equal("Model A", page.Find("#vehicle-0").GetAttribute("value"));
+        Assert.Equal("true", ReadyState(page, "vehicles"));
+
+        Choose(page, "accident-kind", "TwoVehicle");
+        page.Find("#vehicle-1").Input("Model B");
+        Choose(page, "accident-kind", "Pedestrian");
+        Assert.Equal("Model B", page.Find("#vehicle-1").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AnEmptyFirstVehicleBeforeAWrittenSecond_IsNamed_AndNothingMovesOrIsSent()
+    {
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        Choose(page, "accident-kind", "TwoVehicle");
+        page.Find("#vehicle-1").Input("Model B");
+        page.Find("#case-form").Submit();
+
+        Assert.Equal(UiText.InvalidVehicles, page.Find("#vehicles-error").TextContent);
+        Assert.Equal("Model B", page.Find("#vehicle-1").GetAttribute("value"));
+        Assert.Empty(Server.Posts);
+    }
+
+    [Fact]
+    public void AnEmptyVehiclePlace_IsNotSent_AndIsNotAChange()
+    {
+        Server.Answer("/api/cases", HttpStatusCode.Created, Case(), eTag: "\"v1\"");
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        page.WaitForElement("#vehicle-0");
+        Assert.Empty(page.FindAll("#unsaved-state"));
+
+        page.Find("#case-form").Submit();
+
+        page.WaitForAssertion(() => Assert.Contains("\"vehicles\":[]", Assert.Single(Server.Posts).Body));
+    }
+
+    [Fact]
+    public void ADateWithoutItsTime_AsksForTheTime_AndADayButtonFillsTheDate()
+    {
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        page.WaitForElement("#occurred-yesterday").Click();
+        Assert.Contains("(دیروز)", page.Find("#occurred-at-hint").TextContent);
+
+        page.Find("#case-form").Submit();
+
+        Assert.Contains("ساعت", page.Find("#occurred-at-error").TextContent);
+        Assert.Equal("true", page.Find("#occurred-time").GetAttribute("aria-invalid"));
+        Assert.False(page.Find("#occurred-at").HasAttribute("aria-invalid"));
+        Assert.Empty(Server.Posts);
+    }
+
+    [Fact]
+    public void AMomentPastedIntoTheDate_FillsBothFields_AndIsSaidBackInWords()
+    {
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        page.WaitForElement("#occurred-at").Input("۱۴۰۵/۰۱/۲۱ ۱۴:۳۰");
+
+        Assert.Equal("۱۴۰۵/۰۱/۲۱", page.Find("#occurred-at").GetAttribute("value"));
+        Assert.Equal("۱۴:۳۰", page.Find("#occurred-time").GetAttribute("value"));
+        Assert.Contains("جمعه ۲۱ فروردین ۱۴۰۵، ساعت ۱۴:۳۰", page.Find("#occurred-at-hint").TextContent);
+    }
+
+    [Fact]
+    public void AnAnswerCanBeTakenBack_AndTheDraftIsSentWithoutIt()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(FactsPath, HttpStatusCode.OK, Case(), eTag: "\"v2\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+
+        page.WaitForElement("#loss-kind .choice-clear").Click();
+        Assert.Empty(page.FindAll("#loss-kind input[checked]"));
+        page.Find("#case-form").Submit();
+
+        page.WaitForAssertion(() => Assert.Contains(
+            "\"lossKind\":null", Assert.Single(Server.Requests, x => x.Method == HttpMethod.Put).Body));
+    }
+
+    [Fact]
+    public void WhenTheChoicesCannotBeRead_TheyAreAskedForAgain_AndWhatWasTypedStays()
+    {
+        const string options = "/api/cases/registration-options";
+        Server.Answer(options, HttpStatusCode.ServiceUnavailable, ScriptedServer.Problem(503, "dependency_unavailable"));
+        Server.Answer(options, HttpStatusCode.OK, """{"accidentKinds":["Pedestrian"],"lossKinds":["Bodily"]}""");
+        IRenderedComponent<Routes> page = Open("/cases/new");
+        page.WaitForElement("#manual-address").Input("نشانی ساختگی");
+
+        page.Find("#retry-options").Click();
+
+        page.WaitForElement("#accident-kind input[value='Pedestrian']");
+        Assert.Equal("نشانی ساختگی", page.Find("#manual-address").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void ARegisteredCase_ShowsEachVehicle_TheMobileAndThePoint_ToBeRead()
+    {
+        string open = Case("Closed").Replace("\"manualAddress\"", "\"vehicles\":[{\"vehicleModel\":\"Model A\"},{\"vehicleModel\":\"Model B\"}],\"registrantMobile\":\"09120000000\",\"point\":{\"latitude\":35.702000,\"longitude\":51.402},\"manualAddress\"");
+        Server.Answer(CasePath, HttpStatusCode.OK, open, eTag: "\"v1\"");
+
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+
+        page.WaitForElement("#case-facts");
+        Assert.Equal(["خودروی اول", "خودروی دوم"], page.FindAll("#case-facts dt").Take(2).Select(x => x.TextContent));
+        Assert.Equal(["Model A", "Model B", "۰۹۱۲۰۰۰۰۰۰۰", "Synthetic street 1", "35.702, 51.402"],
+            page.FindAll("#case-facts dd").Select(x => x.TextContent.Trim()));
     }
 }

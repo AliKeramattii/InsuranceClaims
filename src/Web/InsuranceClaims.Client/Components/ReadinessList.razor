@@ -1,0 +1,18 @@
+@* What a record still needs before its next step. Each line leads to its own field. *@
+<ul class="ready-list">
+    @foreach (ReadinessItem item in Items)
+    {
+        <li @key="item.Field">
+            <button type="button" class="ready-item" data-field="@item.Field" data-done="@(item.Done ? "true" : "false")" @onclick="() => Chosen.InvokeAsync(item.Field)">
+                <span class="ready-sign" aria-hidden="true">@if (item.Done) { <Icon Name="IconName.Check" /> }</span>
+                <span>@item.Label</span>
+                <span class="@(item.Done ? "visually-hidden" : "ready-state")">@(item.Done ? "کامل" : "مانده")</span>
+            </button>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ReadinessItem> Items { get; set; } = [];
+    [Parameter] public EventCallback<string> Chosen { get; set; }
+}

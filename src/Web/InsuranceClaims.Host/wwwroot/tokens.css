@@ -130,6 +130,9 @@
     --size-road-end: 22rem;
     --size-check: 1.25rem;
     --size-portal-card: 18rem;
+    --size-map: 20rem;
+    --size-scene: 7rem;
+    --size-date: 10rem;
     --size-portal-table: 38rem;
 
     /* Stacking order: what sticks to the page, what floats over it, and the fatal error over all */

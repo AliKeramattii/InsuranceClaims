@@ -1,0 +1,54 @@
+@* One question answered by choosing a card. Underneath are radio buttons, so arrow keys and screen readers work as usual. *@
+<fieldset id="@Id" class="choice-cards" role="radiogroup" aria-labelledby="@(Id)-label" aria-invalid="@(Error is null ? null : "true")"
+          aria-describedby="@(Error is null ? null : $"{Id}-error")">
+    <legend id="@(Id)-label">@Label</legend>
+    @if (Value.Length > 0 && !Disabled)
+    {
+        <button type="button" class="button button-quiet choice-clear" @onclick="ClearAsync">پاک کردن انتخاب <span class="visually-hidden">@Label</span></button>
+    }
+    <div class="choice-grid">
+        @foreach (string answer in Codes)
+        {
+            <label @key="answer" class="choice-card">
+                <input type="radio" name="@Id" value="@answer" checked="@(answer == Value)" disabled="@Disabled"
+                       @onchange="() => ValueChanged.InvokeAsync(answer)" @ref="inputs[answer]" />
+                @Picture(answer)
+                <span>@Name(answer)</span>
+            </label>
+        }
+    </div>
+    @if (Error is not null)
+    {
+        <p id="@(Id)-error" class="field-error">@Error</p>
+    }
+</fieldset>
+
+@code {
+    private readonly Dictionary<string, ElementReference> inputs = [];
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<string> Codes { get; set; } = [];
+    [Parameter, EditorRequired] public Func<string, string> Name { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<string> Picture { get; set; } = default!;
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Error { get; set; }
+
+    /// <summary>To the chosen card, or to the first one: where the Tab key would arrive.</summary>
+    public async Task FocusAsync()
+    {
+        if ((Codes.Contains(Value) ? Value : Codes.FirstOrDefault()) is { } code && inputs.TryGetValue(code, out ElementReference input))
+        {
+            await input.FocusAsync();
+        }
+    }
+
+    // The button goes away with the choice it clears, so the keyboard returns to the cards.
+    private async Task ClearAsync()
+    {
+        await ValueChanged.InvokeAsync(string.Empty);
+        await FocusAsync();
+    }
+}

@@ -170,7 +170,7 @@
   <data name="CaseSaved" xml:space="preserve"><value>پیش‌نویس ذخیره شد.</value></data>
   <data name="StateOpen" xml:space="preserve"><value>ثبت‌شده</value></data>
   <data name="CaseRegister" xml:space="preserve"><value>ثبت نهایی پرونده</value></data>
-  <data name="CaseRegisterHelp" xml:space="preserve"><value>با ثبت نهایی، مقدارهای فعلی فرم ذخیره می‌شود و پرونده دیگر پیش‌نویس نیست و ویرایش نمی‌شود.</value></data>
+  <data name="CaseRegisterHelp" xml:space="preserve"><value>با ثبت نهایی، مقدارهای فعلی فرم هم ذخیره می‌شود و پرونده از پیش‌نویس خارج می‌شود.</value></data>
   <data name="CaseRegistered" xml:space="preserve"><value>پرونده ثبت شد.</value></data>
   <data name="FieldRequiredToRegister" xml:space="preserve"><value>برای ثبت نهایی این فیلد باید پر باشد.</value></data>
   <data name="FieldOccurredAtFuture" xml:space="preserve"><value>زمان حادثه نمی‌تواند در آینده باشد.</value></data>

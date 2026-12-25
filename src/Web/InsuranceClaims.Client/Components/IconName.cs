@@ -36,4 +36,6 @@ public enum IconName
     Sun,
     Moon,
     Device,
+    Car,
+    Pin,
 }

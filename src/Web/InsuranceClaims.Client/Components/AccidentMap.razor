@@ -3,12 +3,12 @@
 @inject IJSRuntime JS
 @inject CaseApi Api
 <button type="button" class="button button-secondary" disabled="@(busy || Disabled)" @onclick="Toggle">
-    @(frame == null ? "انتخاب محل روی نقشهٔ نشان" : "بستن نقشه")
+    <Icon Name="IconName.Pin" />@(frame == null ? "انتخاب محل روی نقشهٔ نشان" : "بستن نقشه")
 </button>
 @if (frame != null)
 {
     <iframe title="نقشهٔ محل حادثه" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"
-            style="width:100%;height:20rem;border:0" @ref="element"></iframe>
+            class="map-frame" @ref="element"></iframe>
     <label class="field">جست‌وجوی نشانی نزدیک نقطه
         <input class="input" maxlength="200" @bind="term" disabled="@busy" />
     </label>
@@ -16,7 +16,7 @@
     @if (picked != null)
     {
         <button type="button" class="button button-secondary" disabled="@(busy || Disabled)" @onclick="UsePoint">
-            ثبت فقط نقطه و پاک کردن نشانی قبلی <bdi dir="ltr">@picked.Latitude, @picked.Longitude</bdi>
+            ثبت فقط نقطه و پاک کردن نشانی قبلی <bdi dir="ltr">@CaseLabels.Point(picked)</bdi>
         </button>
     }
     @foreach (var suggestion in suggestions)
@@ -26,7 +26,7 @@
         </button>
     }
 }
-<div role="status" class="field-hint">@(busy ? "در حال دریافت اطلاعات نشان…" : message)</div>
+<div role="status" class="field-hint map-status">@(busy ? "در حال دریافت اطلاعات نشان…" : message)</div>
 @code {
     [Parameter] public Guid Id { get; set; }
     [Parameter] public bool Disabled { get; set; }
