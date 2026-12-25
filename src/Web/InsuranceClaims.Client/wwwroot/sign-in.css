@@ -54,34 +54,6 @@
     padding: var(--space-5);
 }
 
-.signin .steps {
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    padding: 0;
-    border: none;
-}
-
-/* The line that joins the two steps. */
-.signin .step + .step::before {
-    inline-size: var(--space-7);
-    block-size: var(--border-width);
-    margin-inline-end: var(--space-1);
-    background: var(--color-control-border);
-    content: "";
-}
-
-.signin .step-number {
-    font-weight: var(--weight-bold);
-}
-
-.signin .step-done .step-number {
-    border-color: var(--color-success);
-    background: var(--color-success-bg);
-    color: var(--color-success);
-}
-
 .signin-intro {
     display: grid;
     gap: var(--space-1);
@@ -159,7 +131,7 @@
     place-items: center;
     border: var(--border-width) solid var(--color-control-border);
     border-radius: var(--radius-control);
-    background: var(--color-surface);
+    background: var(--color-field);
 }
 
 .signin .signin-code-input {

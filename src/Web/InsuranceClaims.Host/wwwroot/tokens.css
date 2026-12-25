@@ -11,40 +11,55 @@
 }
 
 :root {
+    /* The browser's own controls follow the same choice. theme.js sets data-theme; without it the
+       device decides. Every light-dark() below is "light, dark". */
+    color-scheme: light dark;
+
     /* Brand: the only two values a brokerage replaces. White text is always readable on the
        primary (4.5:1), and the accent is used only on it (3:1). */
-    --brand-primary: #222831;
-    --brand-accent: #F97316;
+    --brand-primary: #16325C;
+    --brand-accent: #14B8A6;
 
     /* Neutral surfaces and text */
-    --color-page: #F4F4F5;
-    --color-surface: #FFFFFF;
-    --color-text: #222831;
-    --color-text-muted: #52525B;
+    --color-page: light-dark(#F3F6FA, #0D1625);
+    --color-surface: light-dark(#FFFFFF, #152238);
+    --color-surface-raised: light-dark(#FFFFFF, #1C2C47);
+    --color-surface-sunken: light-dark(#F3F6FA, #101B2E);
+    --color-text: light-dark(#14233B, #E7EDF6);
+    --color-text-muted: light-dark(#4A5B73, #A8B6CA);
     --color-on-dark: #FFFFFF;
-    --color-divider: #E4E4E7;
-    --color-control-border: #71717A;
-    --color-control-hover: #F4F4F5;
-    --color-skeleton: #E4E4E7;
-    --color-backdrop: rgb(24 24 27 / .55);
+    --color-divider: light-dark(#DCE3EC, #2B3D5A);
+    --color-control-border: light-dark(#6B7A90, #7F92AF);
+    --color-field: light-dark(#FFFFFF, #101B2E);
+    --color-control-hover: light-dark(#EAF0F7, #22344F);
+    --color-skeleton: light-dark(#DFE6EF, #263852);
+    --color-backdrop: light-dark(rgb(13 22 37 / .55), rgb(3 7 14 / .72));
+    --color-shadow: light-dark(rgb(20 35 59 / .1), rgb(0 0 0 / .4));
 
-    /* Interaction on light surfaces */
-    --color-focus: #C2410C;
-    --color-link: #9A3412;
-    --color-selection: #FDBA74;
+    /* Interaction on the surfaces above */
+    --color-focus: light-dark(#0F766E, #5EEAD4);
+    --color-link: light-dark(#0F6B64, #5EEAD4);
+    --color-selection: light-dark(#99F6E4, #115E59);
 
-    /* Status */
-    --color-danger: #9F1239;
-    --color-danger-bg: #FFF1F2;
-    --color-danger-border: #FDA4AF;
-    --color-success: #166534;
-    --color-success-bg: #F0FDF4;
-    --color-warning: #854D0E;
-    --color-warning-bg: #FEFCE8;
-    --color-info: #1E40AF;
-    --color-info-bg: #EFF6FF;
-    --color-review: #5B21B6;
-    --color-review-bg: #F5F3FF;
+    /* The path a case follows: the line that joins steps, events and stages */
+    --color-path: light-dark(#0D9488, #2DD4BF);
+    --color-path-rest: light-dark(#C3CEDC, #3A4E6E);
+
+    /* Status: text, the surface behind it, and a solid fill that carries white text in both modes */
+    --color-danger: light-dark(#9F1239, #FDA4AF);
+    --color-danger-bg: light-dark(#FFF1F2, #3B1722);
+    --color-danger-border: light-dark(#FDA4AF, #9F3650);
+    --color-danger-solid: #9F1239;
+    --color-danger-solid-hover: #7D0E2D;
+    --color-success: light-dark(#166534, #86EFAC);
+    --color-success-bg: light-dark(#EDFBF2, #12301F);
+    --color-warning: light-dark(#854D0E, #FDE68A);
+    --color-warning-bg: light-dark(#FEF9E3, #36290D);
+    --color-info: light-dark(#1E40AF, #A5C8FF);
+    --color-info-bg: light-dark(#EDF4FF, #172E57);
+    --color-info-solid: #1E40AF;
+    --color-review: light-dark(#5B21B6, #CFC2FF);
+    --color-review-bg: light-dark(#F4F1FF, #2C2255);
 
     /* Space, base 4 */
     --space-1: .25rem;
@@ -62,21 +77,24 @@
     --space-payment-compact: .12rem;
 
     /* Shape */
-    --radius-control: .375rem;
-    --radius-card: .625rem;
+    --radius-control: .5rem;
+    --radius-card: .875rem;
     --radius-pill: 999px;
     --border-width: 1px;
     --focus-width: 3px;
     --focus-offset: 2px;
-    --elevation-1: 0 1px 2px rgb(34 40 49 / .08), 0 1px 3px rgb(34 40 49 / .06);
-    --elevation-2: 0 8px 24px rgb(34 40 49 / .14);
+    --elevation-1: 0 1px 2px var(--color-shadow);
+    --elevation-2: 0 12px 32px var(--color-shadow), 0 2px 6px var(--color-shadow);
+    --path-width: 2px;
+    --path-node: .75rem;
 
     /* Sizes */
     --size-control: 2.75rem;
     --size-icon: 1.25rem;
     --size-icon-large: 2.5rem;
     --size-logo: 2.25rem;
-    --size-step: 1.75rem;
+    --size-step: 2rem;
+    --size-state-icon: 4rem;
     --size-sidebar: 16rem;
     --size-drawer: 18rem;
     --size-topbar: 3.75rem;
@@ -108,7 +126,7 @@
     --font-small: .875rem;
     --font-body: 1rem;
     --font-heading: 1.125rem;
-    --font-title: 1.5rem;
+    --font-title: 1.625rem;
     --font-code: 1.5rem;
     --weight-regular: 400;
     --weight-medium: 500;
@@ -131,11 +149,27 @@
     --press-scale: .97;
 }
 
-/* Derived from the brand, so they are worked out again wherever a brand is applied. Darkening only:
-   white text never loses contrast. */
+/* A choice made here outranks the device's. */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* Derived from the brand, so they are worked out again wherever a brand is applied.
+   On the brand's own colour, darkening only: white text never loses contrast.
+   On a surface (--brand-fill), the brand itself in light mode. A dark brand would disappear into a dark
+   surface, so there it is the same hue at one fixed lightness, which carries dark text whatever the brand. */
 :root,
 body,
 [data-brand] {
-    --brand-hover: color-mix(in srgb, var(--brand-primary), #000000 30%);
-    --brand-selected: color-mix(in srgb, var(--brand-primary), #000000 42%);
+    --brand-hover: color-mix(in srgb, var(--brand-primary), #000000 22%);
+    --brand-selected: color-mix(in srgb, var(--brand-primary), #000000 38%);
+    --brand-line: color-mix(in srgb, var(--brand-primary), #FFFFFF 22%);
+    --brand-fill: light-dark(var(--brand-primary), oklch(from var(--brand-primary) .8 calc(c * 1.1) h));
+    --brand-fill-hover: light-dark(var(--brand-hover), oklch(from var(--brand-primary) .87 c h));
+    --brand-on-fill: light-dark(#FFFFFF, #0B1424);
+    --brand-tint: light-dark(color-mix(in srgb, var(--brand-primary), #FFFFFF 92%), color-mix(in srgb, var(--brand-fill), var(--color-surface) 86%));
 }

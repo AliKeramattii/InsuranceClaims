@@ -33,4 +33,7 @@ public enum IconName
     Copy,
     Info,
     SignOut,
+    Sun,
+    Moon,
+    Device,
 }

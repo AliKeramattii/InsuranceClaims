@@ -41,9 +41,9 @@
 }
 
 .damage-zone[aria-pressed=true] {
-    background: var(--color-info);
+    background: var(--color-info-solid);
     color: var(--color-on-dark);
-    border-color: var(--color-info);
+    border-color: var(--color-info-solid);
 }
 
 .damage-zone:focus-visible {

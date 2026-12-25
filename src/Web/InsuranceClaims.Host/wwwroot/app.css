@@ -16,6 +16,10 @@ html {
     -webkit-text-size-adjust: 100%;
 }
 
+input:is([type="checkbox"], [type="radio"]) {
+    accent-color: var(--brand-fill);
+}
+
 body {
     margin: 0;
     font-family: var(--font-family);
@@ -163,10 +167,10 @@ button {
     gap: var(--space-2);
     min-block-size: var(--size-control);
     padding-inline: var(--space-5);
-    border: var(--border-width) solid var(--brand-primary);
+    border: var(--border-width) solid var(--brand-fill);
     border-radius: var(--radius-control);
-    background: var(--brand-primary);
-    color: var(--color-on-dark);
+    background: var(--brand-fill);
+    color: var(--brand-on-fill);
     font-weight: var(--weight-medium);
     text-decoration: none;
     transition:
@@ -181,8 +185,9 @@ button {
 }
 
 .button-danger {
-    border-color: var(--color-danger);
-    background: var(--color-danger);
+    border-color: var(--color-danger-solid);
+    background: var(--color-danger-solid);
+    color: var(--color-on-dark);
 }
 
 .button-text {
@@ -231,7 +236,7 @@ button {
 
 @media (hover: hover) and (pointer: fine) {
     .button:hover:not(:disabled) {
-        background: var(--brand-hover);
+        background: var(--brand-fill-hover);
     }
 
     .button-secondary:hover:not(:disabled),
@@ -240,7 +245,7 @@ button {
     }
 
     .button-danger:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--color-danger), var(--color-text) 30%);
+        background: var(--color-danger-solid-hover);
     }
 
     .topbar-account:hover,
@@ -303,7 +308,7 @@ button {
     padding-inline: var(--space-3);
     border: var(--border-width) solid var(--color-control-border);
     border-radius: var(--radius-control);
-    background: var(--color-surface);
+    background: var(--color-field);
     color: inherit;
     font: inherit;
     caret-color: var(--color-focus);
@@ -408,12 +413,9 @@ select.input {
 }
 
 .choice:has(input:checked) {
-    border-color: var(--brand-primary);
-    box-shadow: 0 0 0 var(--border-width) var(--brand-primary);
-}
-
-.choice input {
-    accent-color: var(--brand-primary);
+    border-color: var(--brand-fill);
+    background: var(--brand-tint);
+    box-shadow: 0 0 0 var(--border-width) var(--brand-fill);
 }
 
 /* ---------- Alerts ---------- */
@@ -490,22 +492,42 @@ select.input {
     padding: var(--space-5);
 }
 
+/* The path of a piece of work: a line, and a node for each step. What is behind is drawn in the path's
+   colour; what is ahead is not. */
 .steps {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-4);
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     margin: 0;
-    padding: 0 0 var(--space-4);
-    border-block-end: var(--border-width) solid var(--color-divider);
+    padding: 0;
     list-style: none;
     color: var(--color-text-muted);
     font-size: var(--font-small);
 }
 
 .step {
-    display: flex;
-    align-items: center;
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: center;
     gap: var(--space-2);
+    padding-inline: var(--space-1);
+    line-height: var(--leading-tight);
+    text-align: center;
+}
+
+.step + .step::before {
+    position: absolute;
+    inset-block-start: calc((var(--size-step) - var(--path-width)) / 2);
+    inset-inline: calc(-50% + var(--size-step) / 2 + var(--space-2)) calc(50% + var(--size-step) / 2 + var(--space-2));
+    block-size: var(--path-width);
+    border-radius: var(--radius-pill);
+    background: var(--color-path-rest);
+    content: "";
+}
+
+.step-done + .step::before {
+    background: var(--color-path);
 }
 
 .step-number {
@@ -513,13 +535,14 @@ select.input {
     place-items: center;
     inline-size: var(--size-step);
     block-size: var(--size-step);
-    border: var(--border-width) solid var(--color-control-border);
+    border: var(--path-width) solid var(--color-path-rest);
     border-radius: var(--radius-pill);
+    font-weight: var(--weight-bold);
 }
 
 .step-done .step-number {
-    border-color: var(--brand-primary);
-    color: var(--brand-primary);
+    border-color: var(--color-path);
+    color: var(--color-link);
 }
 
 /* The numbered heading of one part of a long form. */
@@ -532,8 +555,8 @@ select.input {
 
 .form-step .step-number {
     flex: none;
-    border-color: var(--brand-primary);
-    color: var(--brand-primary);
+    border-color: var(--color-path);
+    color: var(--color-link);
     font-size: var(--font-small);
 }
 
@@ -553,9 +576,9 @@ select.input {
 }
 
 .step[aria-current="step"] .step-number {
-    border-color: var(--brand-primary);
-    background: var(--brand-primary);
-    color: var(--color-on-dark);
+    border-color: var(--brand-fill);
+    background: var(--brand-fill);
+    color: var(--brand-on-fill);
 }
 
 /* ---------- Shell ---------- */
@@ -616,7 +639,7 @@ select.input {
     min-inline-size: var(--size-icon);
     padding-inline: var(--space-1);
     border-radius: var(--radius-pill);
-    background: var(--color-danger);
+    background: var(--color-danger-solid);
     color: var(--color-on-dark);
     font-size: var(--font-caption);
     font-variant-numeric: tabular-nums;
@@ -704,7 +727,7 @@ select.input {
     background: var(--color-backdrop);
 }
 
-.sidebar :focus-visible {
+:is(.sidebar, .plain-header, .signin-brand) :focus-visible {
     outline-color: var(--color-on-dark);
 }
 
@@ -715,7 +738,7 @@ select.input {
     gap: var(--space-2);
     min-block-size: var(--size-topbar);
     padding-inline-start: var(--space-2);
-    border-block-end: var(--border-width) solid var(--brand-selected);
+    border-block-end: var(--border-width) solid var(--brand-line);
 }
 
 .nav {
@@ -726,7 +749,7 @@ select.input {
 
 .nav-secondary {
     padding-block-start: var(--space-4);
-    border-block-start: var(--border-width) solid var(--brand-selected);
+    border-block-start: var(--border-width) solid var(--brand-line);
 }
 
 .nav-link {
@@ -750,11 +773,75 @@ select.input {
     color: var(--brand-accent);
 }
 
-.sidebar-organization {
+.sidebar-foot {
+    display: grid;
+    gap: var(--space-3);
     margin-block-start: auto;
-    padding: var(--space-3) var(--space-2) 0;
-    border-block-start: var(--border-width) solid var(--brand-selected);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--border-width) solid var(--brand-line);
+}
+
+.sidebar-organization {
+    padding-inline: var(--space-2);
     font-size: var(--font-small);
+}
+
+/* ---------- Appearance: the device's own, light or dark ---------- */
+
+.theme-switch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--space-1);
+    border: var(--border-width) solid var(--color-control-border);
+    border-radius: var(--radius-control);
+    font-size: var(--font-caption);
+}
+
+/* Taller for a finger; on the brand's colour it uses that colour's own line. */
+.theme-switch label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-block-size: var(--size-control);
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+}
+
+.theme-switch input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.theme-switch label:has(input:checked) {
+    background: var(--brand-tint);
+    font-weight: var(--weight-bold);
+}
+
+.theme-switch label:has(input:focus-visible) {
+    outline: var(--focus-width) solid var(--color-focus);
+    outline-offset: calc(-1 * var(--focus-offset));
+}
+
+:is(.sidebar, .plain-header) .theme-switch {
+    border-color: var(--brand-line);
+}
+
+:is(.sidebar, .plain-header) .theme-switch label:has(input:checked) {
+    background: var(--brand-selected);
+}
+
+:is(.sidebar, .plain-header) .theme-switch label:has(input:focus-visible) {
+    outline-color: var(--color-on-dark);
 }
 
 .page {
@@ -765,6 +852,11 @@ select.input {
     max-inline-size: var(--size-content);
     margin-inline: auto;
     padding: var(--space-5) var(--space-4);
+}
+
+/* A lone action is as wide as its words, not as the page. */
+.page > .button {
+    align-self: flex-start;
 }
 
 /* Tables and dashboards use the width the approved references give them; text and forms do not. */
@@ -804,7 +896,10 @@ select.input {
 /* Pages outside a session: no menu to show. */
 .plain-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
     min-block-size: var(--size-topbar);
     padding-inline: var(--space-4);
     background: var(--brand-primary);
@@ -836,6 +931,8 @@ select.input {
     .shell {
         display: grid;
         grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
+        /* The menu's column is its colour to the end of a long page. */
+        background: linear-gradient(to left, var(--brand-primary) var(--size-sidebar), transparent 0);
     }
 
     .sidebar {
@@ -879,9 +976,12 @@ select.input {
 }
 
 .state > .icon {
-    inline-size: var(--size-icon-large);
-    block-size: var(--size-icon-large);
-    color: var(--color-text-muted);
+    inline-size: var(--size-state-icon);
+    block-size: var(--size-state-icon);
+    padding: var(--space-4);
+    border-radius: var(--radius-pill);
+    background: var(--brand-tint);
+    color: var(--brand-fill);
 }
 
 .state p {
@@ -1063,9 +1163,15 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 }
 
 .table th {
-    background: var(--color-page);
+    background: var(--color-surface-sunken);
     color: var(--color-text-muted);
     font-weight: var(--weight-medium);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .table tbody tr:hover {
+        background: var(--color-surface-sunken);
+    }
 }
 
 .table .row-actions .button {
@@ -1172,6 +1278,8 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     inset-inline-end: var(--space-4);
     z-index: var(--layer-overlay);
     max-inline-size: min(var(--size-prose), calc(100% - var(--space-6)));
+    margin: 0;
+    background: var(--color-surface-raised);
     color: var(--color-success);
     box-shadow: var(--elevation-2);
 }
@@ -1183,7 +1291,7 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     gap: var(--space-1);
     border-radius: var(--radius-pill);
     padding: var(--space-1) var(--space-3);
-    background: var(--color-page);
+    background: var(--color-control-hover);
     color: var(--color-text);
     font-size: var(--font-caption);
     font-weight: var(--weight-medium);
@@ -1244,6 +1352,8 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 .ui-dialog {
     max-inline-size: min(var(--size-prose), calc(100% - var(--space-6)));
     max-block-size: calc(100dvh - var(--space-6));
+    padding: var(--space-5);
+    background: var(--color-surface-raised);
     box-shadow: var(--elevation-2);
 }
 
@@ -1260,15 +1370,23 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
 .route-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--space-1);
     border-block-end: var(--border-width) solid var(--color-divider);
 }
 
-.route-tabs a {
+.route-tabs :is(a, .button) {
     display: inline-flex;
     align-items: center;
     min-block-size: var(--size-control);
     padding-inline: var(--space-3);
+    border-color: transparent;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    /* Opaque and changed at once: the label never stands on a half-drawn colour. */
+    background: var(--color-page);
+    color: var(--color-text-muted);
+    text-decoration: none;
+    transition: transform var(--duration-press) var(--ease-out);
 }
 
 /* On a phone the sections are one strip that scrolls sideways, so the content starts on the first screen.
@@ -1279,7 +1397,7 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
         overflow-x: auto;
         overscroll-behavior-inline: contain;
         scrollbar-width: none;
-        padding-block: var(--space-1);
+        padding-block-start: var(--space-1);
         scroll-padding-inline: var(--space-6);
     }
 
@@ -1302,20 +1420,39 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     }
 }
 
-.route-tabs a.active {
-    background: var(--color-page);
-    font-weight: var(--weight-bold);
+/* The same path as the steps, drawn downwards: one node for each event, joined to the next. */
+:is(.timeline, .case-history) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.timeline {
+:is(.timeline, .case-history) > li {
+    position: relative;
+    padding-block-end: var(--space-4);
     padding-inline-start: var(--space-5);
+    overflow-wrap: anywhere;
 }
 
-.timeline li {
-    padding-block: var(--space-2);
-    padding-inline-start: var(--space-2);
-    border-inline-start: var(--border-width) solid var(--color-divider);
-    overflow-wrap: anywhere;
+:is(.timeline, .case-history) > li::before {
+    position: absolute;
+    inset-block-start: calc((1lh - var(--path-node)) / 2);
+    inset-inline-start: 0;
+    inline-size: var(--path-node);
+    block-size: var(--path-node);
+    border: var(--path-width) solid var(--color-path);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    content: "";
+}
+
+:is(.timeline, .case-history) > li:not(:last-child)::after {
+    position: absolute;
+    inset-block: calc((1lh + var(--path-node)) / 2) calc((var(--path-node) - 1lh) / 2);
+    inset-inline-start: calc((var(--path-node) - var(--path-width)) / 2);
+    inline-size: var(--path-width);
+    background: var(--color-path-rest);
+    content: "";
 }
 
 .vehicles {
@@ -1414,16 +1551,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     box-shadow: var(--elevation-1);
 }
 
-.case-entry button[type="submit"]:enabled {
-    background: var(--color-selection);
-    border-color: var(--color-selection);
-    color: var(--color-text);
-}
-
-.case-entry button[type="submit"]:enabled:hover {
-    border-color: var(--color-focus);
-}
-
 .case-entry.form-wide {
     max-inline-size: none;
 }
@@ -1493,28 +1620,16 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     font-weight: var(--weight-bold);
 }
 
-.case-banner + .route-tabs {
-    border-block-end: none;
-}
-
 .case-banner + .route-tabs ~ .documents {
     margin-block-start: 0;
     padding-block-start: var(--space-4);
 }
 
-/* Outranks .button-secondary:hover:not(:disabled), which would put white text on the light hover
-   surface while the pointer still rests on the tab just chosen. Hover darkens instead. */
-.route-tabs .button[aria-pressed="true"] {
-    border-color: var(--brand-primary);
-    box-shadow: inset 0 calc(-1 * var(--space-1)) var(--brand-accent);
-    background: var(--brand-primary);
-    color: var(--color-on-dark);
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .route-tabs .button[aria-pressed="true"]:hover:not(:disabled) {
-        background: var(--brand-hover);
-    }
+/* The chosen section: weight, colour and a line, so it is not told by colour alone. */
+.route-tabs :is(a.active, .button[aria-pressed="true"]) {
+    box-shadow: inset 0 calc(-1 * var(--focus-width)) var(--brand-fill);
+    color: var(--brand-fill);
+    font-weight: var(--weight-bold);
 }
 
 .case-list-table {
@@ -1563,15 +1678,6 @@ body:has(.shell, .signin, .plain, [data-app-loading]) .boot {
     max-block-size: var(--size-case-preview);
     margin-inline: auto;
     object-fit: contain;
-}
-
-.case-history {
-    padding-inline-start: var(--space-5);
-}
-
-.case-history li {
-    padding-block: var(--space-3);
-    border-block-end: var(--border-width) solid var(--color-divider);
 }
 
 .case-history li > span {

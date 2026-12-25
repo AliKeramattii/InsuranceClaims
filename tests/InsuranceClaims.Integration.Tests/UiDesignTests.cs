@@ -107,6 +107,7 @@ public async Task TheOrganization_ChoosesTheBrand_AndAnUnconfiguredOneGetsThePla
     [InlineData("/tokens.css", "text/css")]
     [InlineData("/sign-in.css", "text/css")]
     [InlineData("/shell.js", "text/javascript")]
+    [InlineData("/theme.js", "text/javascript")]
     public async Task TheFilesOfTheDesign_AreServedByThisHost(string path, string type)
     {
         await using ApiTestHost host = await HostAsync();
@@ -149,8 +150,49 @@ public async Task TheOrganization_ChoosesTheBrand_AndAnUnconfiguredOneGetsThePla
     [InlineData("tokens.css")]
     [InlineData("sign-in.css")]
     [InlineData("shell.js")]
+    [InlineData("theme.js")]
     public void TheDesignFiles_NameNoOtherSite(string file) =>
         Assert.DoesNotMatch(@"(?i)(?:https?:)?//[a-z0-9]", Comment().Replace(Asset(file), string.Empty));
+
+    /// <summary>The kept appearance is applied before the styles are read, so a dark page never flashes white.</summary>
+    [Fact]
+    public async Task TheAppearance_IsSetInTheHead_BeforeTheStyles()
+    {
+        await using ApiTestHost host = await HostAsync();
+        using HttpClient browser = host.Anonymous();
+
+        string html = await browser.GetStringAsync("/sign-in", Cancel);
+
+        Match script = Regex.Match(html, "<script src=\"theme[^\"]*\\.js\"></script>");
+        Assert.True(script.Success);
+        Assert.InRange(script.Index, 0, html.IndexOf("rel=\"stylesheet\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>Text on what it is drawn on, in the light and in the dark appearance (NFR-020).</summary>
+    [Theory]
+    [InlineData("--color-text", 4.5, "--color-page", "--color-surface", "--color-surface-raised", "--color-surface-sunken", "--color-control-hover", "--color-field")]
+    [InlineData("--color-text-muted", 4.5, "--color-page", "--color-surface", "--color-surface-raised", "--color-surface-sunken", "--color-control-hover", "--color-field")]
+    [InlineData("--color-link", 4.5, "--color-page", "--color-surface", "--color-surface-raised", "--color-surface-sunken")]
+    [InlineData("--color-danger", 4.5, "--color-danger-bg", "--color-surface", "--color-page")]
+    [InlineData("--color-success", 4.5, "--color-success-bg", "--color-surface-raised")]
+    [InlineData("--color-warning", 4.5, "--color-warning-bg")]
+    [InlineData("--color-info", 4.5, "--color-info-bg")]
+    [InlineData("--color-review", 4.5, "--color-review-bg")]
+    [InlineData("--color-on-dark", 4.5, "--brand-primary", "--color-danger-solid", "--color-danger-solid-hover", "--color-info-solid")]
+    [InlineData("--color-focus", 3, "--color-page", "--color-surface", "--color-surface-raised")]
+    [InlineData("--color-control-border", 3, "--color-page", "--color-surface", "--color-field")]
+    [InlineData("--color-path", 3, "--color-page", "--color-surface")]
+    [InlineData("--brand-accent", 3, "--brand-primary")]
+    public void EveryPairOfColours_IsReadable_InBothAppearances(string front, double least, params string[] backs)
+    {
+        string tokens = Asset("tokens.css");
+        for (int mode = 0; mode < 2; mode++)
+        {
+            Assert.All(backs, back => Assert.True(
+                Contrast(Colour(tokens, front, mode), Colour(tokens, back, mode)) >= least,
+                $"{front} on {back}, {(mode == 0 ? "light" : "dark")}"));
+        }
+    }
 
     [Fact]
     public void SignIn_InheritsTheBundledFont_AndDeclaresNoSeparateAssets()
@@ -178,6 +220,26 @@ public async Task TheOrganization_ChoosesTheBrand_AndAnUnconfiguredOneGetsThePla
 
         Assert.NotEmpty(Directory.EnumerateFiles(client, "*.razor", SearchOption.AllDirectories));
         Assert.Empty(offenders);
+    }
+
+    private static string Colour(string tokens, string name, int mode)
+    {
+        Match value = Regex.Match(tokens, Regex.Escape(name) + @":\s*(?:light-dark\((#[0-9A-Fa-f]{6}), (#[0-9A-Fa-f]{6})\)|(#[0-9A-Fa-f]{6}));");
+        Assert.True(value.Success, name);
+        return value.Groups[3].Success ? value.Groups[3].Value : value.Groups[mode + 1].Value;
+    }
+
+    private static double Contrast(string first, string second)
+    {
+        double[] light = [.. new[] { first, second }.Select(Luminance).Order()];
+        return (light[1] + .05) / (light[0] + .05);
+    }
+
+    private static double Luminance(string colour)
+    {
+        double[] parts = [.. new[] { 1, 3, 5 }.Select(x => Convert.ToInt32(colour.Substring(x, 2), 16) / 255d)
+            .Select(x => x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4))];
+        return (.2126 * parts[0]) + (.7152 * parts[1]) + (.0722 * parts[2]);
     }
 
     private static string Asset(string name) => File.ReadAllText(Path.Combine(

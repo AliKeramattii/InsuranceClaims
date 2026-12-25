@@ -122,8 +122,8 @@ else
     private bool Locked => saving || pending is not null || reloadRequired;
     private BrandState? settings;
     private string? version;
-    private string primary = "#222831";
-    private string accent = "#f97316";
+    private string primary = "#16325c";
+    private string accent = "#14b8a6";
     private List<Published> history = [];
     private int? next;
     private BrandCommand? pending;
@@ -156,8 +156,8 @@ else
         version = result.Version;
         error = result.Error;
         var colors = settings?.Draft ?? settings?.Published?.Colors;
-        primary = colors?.PrimaryColor.ToLowerInvariant() ?? "#222831";
-        accent = colors?.AccentColor.ToLowerInvariant() ?? "#f97316";
+        primary = colors?.PrimaryColor.ToLowerInvariant() ?? "#16325c";
+        accent = colors?.AccentColor.ToLowerInvariant() ?? "#14b8a6";
     }
 
     private Task SelectAsync(string route, string label)

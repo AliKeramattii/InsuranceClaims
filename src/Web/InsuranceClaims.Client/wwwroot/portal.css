@@ -23,7 +23,7 @@
     inset-block-start: var(--space-2);
     inline-size: var(--space-3);
     block-size: var(--space-3);
-    background: var(--brand-primary);
+    background: var(--color-path);
     border-radius: var(--radius-pill);
 }
 .portal, .portal-card, .portal-grid, .portal-history, .portal-history li, .portal-profile[open] {
@@ -43,7 +43,6 @@
 }
 .portal .field, .portal input, .portal select, .portal button { min-inline-size: 0; max-inline-size: 100%; white-space: normal; }
 .portal .button[aria-pressed=false] { background: var(--color-surface); color: var(--color-text); border-color: var(--color-control-border); }
-.portal .button[aria-pressed=true] { box-shadow: inset 0 calc(-1 * var(--space-1)) var(--brand-accent); }
 .metrics {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-metric)), 1fr));
@@ -106,7 +105,7 @@
 @media (min-width: 64rem) {
     .dashboard-columns:not(:has(> .dashboard-main > [hidden])) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
-.portal-card[data-unread=yes], .portal-note, .portal-history { border-inline-start: var(--space-1) solid var(--brand-accent); }
+.portal-card[data-unread=yes], .portal-note, .portal-history { border-inline-start: var(--space-1) solid var(--color-path); }
 .portal-history, .portal-note { padding-inline-start: var(--space-4); }
 .portal-history li { justify-items: start; }
 .portal-profile summary { cursor: pointer; font-weight: var(--weight-bold); }

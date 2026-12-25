@@ -11,6 +11,7 @@
     <base href="@(Http.Request.PathBase.ToUriComponent() + "/")" />
     <ResourcePreloader />
     <link rel="icon" href="@(settings.LogoPath is { } logo ? Http.Request.PathBase.ToUriComponent() + logo : Assets["favicon.svg"])" />
+    <script src="@Assets["theme.js"]"></script>
     <link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="@Assets["tokens.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />

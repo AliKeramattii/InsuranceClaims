@@ -1,0 +1,37 @@
+@* How this browser shows the application. theme.js keeps the choice and applies it before the first
+   drawing; nothing is sent to the server. *@
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
+
+<fieldset class="theme-switch">
+    <legend class="visually-hidden">حالت نمایش</legend>
+    @foreach ((string value, string label, IconName icon) in Choices)
+    {
+        <label>
+            <input type="radio" name="theme" value="@value" checked="@(chosen == value)" @onchange="() => ChooseAsync(value)" />
+            <Icon Name="icon" />@label
+        </label>
+    }
+</fieldset>
+
+@code {
+    private static readonly (string Value, string Label, IconName Icon)[] Choices =
+        [("system", "دستگاه", IconName.Device), ("light", "روشن", IconName.Sun), ("dark", "تاریک", IconName.Moon)];
+
+    private string chosen = "system";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && await Js.InvokeAsync<string?>("icTheme.get") is { } kept && kept != chosen)
+        {
+            chosen = kept;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ChooseAsync(string value)
+    {
+        chosen = value;
+        await Js.InvokeVoidAsync("icTheme.set", value);
+    }
+}

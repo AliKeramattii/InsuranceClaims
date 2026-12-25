@@ -30,10 +30,13 @@
                         </button>
                     </div>
                     <WorkspaceNavigation User="context.User" InboxChanged="ShowInbox" />
-                    @if (organization is not null)
-                    {
-                        <p class="sidebar-organization">@UiText.Organization: <bdi>@organization</bdi></p>
-                    }
+                    <div class="sidebar-foot">
+                        @if (organization is not null)
+                        {
+                            <p class="sidebar-organization">@UiText.Organization: <bdi>@organization</bdi></p>
+                        }
+                        <ThemeSwitch />
+                    </div>
                 </div>
 
                 <div class="shell-main" data-behind-drawer>
@@ -78,7 +81,7 @@
     </Authorized>
     <NotAuthorized>
         <div class="plain">
-            <header class="plain-header"><BrandMark /></header>
+            <header class="plain-header"><BrandMark /><ThemeSwitch /></header>
             <main id="content" class="page">
                 @Body
             </main>

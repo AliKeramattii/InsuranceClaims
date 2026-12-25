@@ -432,3 +432,10 @@ Locked Restore و Release Build موفق شدند. Client برابر ۱۴۹ PASS
 
 - `Members.razor` فرم «ساخت حساب تازه»، `MemberDetails.razor` بازنشانی با `FreshMfaForm` و `SignIn.razor` مرحلهٔ رمز تازه را دارد. اجزای تازه: `NewAccountForm` و `TemporaryPasswordPanel`. طراحی تغییر نکرده است.
 - Client ‏۱۹۲ PASS. مسیر کامل ساخت، ورود اول، بازنشانی و بسته‌شدن نشست در Chrome با عرض ۱۲۸۰ و ۳۶۰ روی میزبان بازبینی اجرا شد، بدون سرریز افقی.
+
+## بازطراحی رابط، شاخهٔ `ui/refresh` — ۲۰۲۶-۱۲-۲۵
+
+وضعیت هر صفحه در [چک‌لیست](../UI_REFRESH_CHECKLIST.md). ترتیب: ۱، ۲، ۳، ۶، ۵، ۴.
+
+- **فاز ۱، پوسته و حالت تاریک.** [ADR-259](../adr/ADR-259-navy-theme-dark-mode.md). تازه: `theme.js`، `ThemeSwitch`، توکن‌های `light-dark()`، `--brand-fill` و `--color-path`. قرارداد API تغییر نکرد. رنگ پیش‌فرض در `BrandColorRules` هم عوض شد، پس «بازنشانی برند» رنگ تازه می‌دهد.
+- تست فاز ۱: Client ‏۱۹۴، غیر SQL ‏۷۳۲ موفق و ۱۳ رد‌شده (اختیاری)، ده آزمون مرورگر با پاسخ شبیه‌سازی‌شده و هر دو سفر مرورگر با SQL موفق. SQL روی LocalDB ‏۴۰۸ موفق و ۵ شکست محیطی `SqlEnvironmentTests` (نام حساب `IC_Developer`). اجرای رسمی روی SQL Server 2019 انجام نشده است.

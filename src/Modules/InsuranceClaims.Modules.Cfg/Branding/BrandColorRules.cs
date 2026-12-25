@@ -5,7 +5,7 @@ namespace InsuranceClaims.Modules.Cfg.Branding;
 
 internal static class BrandColorRules
 {
-    internal static BrandColors Defaults { get; } = new("#222831", "#F97316");
+    internal static BrandColors Defaults { get; } = new("#16325C", "#14B8A6");
 
     internal static bool IsHexColor(string? color) =>
         color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit);

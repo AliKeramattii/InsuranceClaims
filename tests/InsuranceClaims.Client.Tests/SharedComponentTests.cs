@@ -33,6 +33,31 @@ public sealed class SharedComponentTests : ClientTestContext
     }
 
     [Fact]
+    public void TheAppearance_IsThatOfTheDevice_UntilTheBrowserKeepsAChoice()
+    {
+        IRenderedComponent<ThemeSwitch> untouched = Render<ThemeSwitch>();
+        Assert.Equal(["دستگاه", "روشن", "تاریک"], untouched.FindAll("label").Select(x => x.TextContent.Trim()));
+        Assert.Equal("system", untouched.Find("input[checked]").GetAttribute("value"));
+        Assert.NotEmpty(untouched.Find("legend").TextContent.Trim());
+
+        JSInterop.Setup<string?>("icTheme.get").SetResult("dark");
+        IRenderedComponent<ThemeSwitch> kept = Render<ThemeSwitch>();
+        kept.WaitForAssertion(() => Assert.Equal("dark", kept.Find("input[checked]").GetAttribute("value")));
+    }
+
+    [Fact]
+    public void ChoosingAnAppearance_IsKeptByTheBrowser_AndSendsNothing()
+    {
+        IRenderedComponent<ThemeSwitch> choice = Render<ThemeSwitch>();
+
+        choice.Find("input[value=dark]").Change("dark");
+
+        Assert.Equal("dark", Assert.Single(JSInterop.Invocations["icTheme.set"]).Arguments[0]);
+        Assert.Equal("dark", choice.Find("input[checked]").GetAttribute("value"));
+        Assert.Empty(Server.Requests);
+    }
+
+    [Fact]
     public void ABusyButton_IsDisabled_AndSaysItIsWorking()
     {
         IRenderedComponent<BusyButton> button = Render<BusyButton>(x => x.Add(p => p.Busy, true).AddChildContent("ارسال"));

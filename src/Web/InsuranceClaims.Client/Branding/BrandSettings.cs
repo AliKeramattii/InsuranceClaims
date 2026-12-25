@@ -19,9 +19,9 @@ public sealed partial record BrandSettings(
 
     private const double MinimumMarkContrast = 3.0;
 
-    private const string DefaultPrimary = "#222831";
+    private const string DefaultPrimary = "#16325C";
 
-    private const string DefaultAccent = "#F97316";
+    private const string DefaultAccent = "#14B8A6";
 
     public static BrandSettings From(
         string? productName,
