@@ -6,7 +6,7 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<Title Text="داشبورد خسارت بیمه‌گر" />
+<PageHeader Text="داشبورد خسارت بیمه‌گر" Lead="ارجاع‌هایی که کارگزاری‌ها فرستاده‌اند و پاسخ هر نسخه." />
 <ProblemAlert Error="result?.Error" />
 @if (busy && result is null)
 {
@@ -15,38 +15,39 @@
 else if (result?.Value is { } queue)
 {
     <section class="documents" aria-labelledby="insurer-queue">
-        <h2 id="insurer-queue">صف ارجاع‌های ورودی</h2>
-        @if (queue.Items.Count > 0)
-        {
-            <dl class="assessment-grid" aria-label="خلاصهٔ ارجاع‌های این صفحه">
-                <div class="assessment-card"><dt>در این صفحه</dt><dd>@PersianDigits.Of(queue.Items.Count)</dd></div>
-                <div class="assessment-card"><dt>ارجاع‌شده</dt><dd>@PersianDigits.Of(queue.Items.Count(x => x.State == "Submitted"))</dd></div>
-                <div class="assessment-card"><dt>در حال بررسی</dt><dd>@PersianDigits.Of(queue.Items.Count(x => x.State == "UnderReview"))</dd></div>
-            </dl>
-        }
-        <div class="toolbar">
-            <label for="referral-search">شناسهٔ کامل ارجاع</label>
-            <input id="referral-search" class="input claim-search" type="search" dir="ltr" maxlength="36" @bind="search" @bind:event="oninput" />
-            <label for="referral-state">وضعیت ارجاع</label>
-            <select id="referral-state" class="input assessment-select" @bind="filter">
-                <option value="">همه</option>
-                @foreach (string state in ReviewStates) { <option value="@state">@ClaimText.State(state)</option> }
-            </select>
-            <button type="button" class="button button-secondary" disabled="@busy" @onclick="ApplyAsync">جست‌وجو در صف</button>
+        <SectionHead Id="insurer-queue" Icon="IconName.Building" Text="صف ارجاع‌های ورودی" />
+        <div class="filter-bar">
+            <div class="field">
+                <label for="referral-search">شناسهٔ کامل ارجاع</label>
+                <input id="referral-search" class="input" type="search" dir="ltr" maxlength="36" @bind="search" @bind:event="oninput" />
+            </div>
+            <div class="field">
+                <label for="referral-state">وضعیت ارجاع</label>
+                <select id="referral-state" class="input" @bind="filter">
+                    <option value="">همه</option>
+                    @foreach (string state in ReviewStates) { <option value="@state">@ClaimText.State(state)</option> }
+                </select>
+            </div>
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="ApplyAsync"><Icon Name="IconName.Search" />جست‌وجو در صف</button>
         </div>
-        @if (invalidId) { <p role="alert">شناسهٔ کامل و معتبر وارد کنید.</p> }
+        @if (invalidId) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />شناسهٔ کامل و معتبر وارد کنید.</p> }
         @if (queue.Items.Count == 0)
         {
-            <p>ارجاعی با انتخاب فعلی پیدا نشد.</p>
+            <EmptyNote Icon="IconName.Search" Text="ارجاعی با انتخاب فعلی پیدا نشد." />
         }
         else
         {
+            <ul class="chips" aria-label="خلاصهٔ ارجاع‌های این صفحه">
+                <li>در این صفحه <strong>@PersianDigits.Of(queue.Items.Count)</strong></li>
+                <li>ارجاع‌شده <strong>@PersianDigits.Of(queue.Items.Count(x => x.State == "Submitted"))</strong></li>
+                <li>در حال بررسی <strong>@PersianDigits.Of(queue.Items.Count(x => x.State == "UnderReview"))</strong></li>
+            </ul>
             <div class="table-wrap case-list-table" role="region" aria-label="ارجاع‌های بیمه‌گر" tabindex="0">
                 <table class="table" role="table">
                     <caption class="visually-hidden">صف ارجاع‌های بیمه‌گر</caption>
                     <thead role="rowgroup">
                         <tr role="row">
-                            <th scope="col">شناسه ارجاع</th><th scope="col">نسخه درخواست</th><th scope="col">زمان ارجاع</th><th scope="col">وضعیت</th>
+                            <th role="columnheader" scope="col">شناسه ارجاع</th><th role="columnheader" scope="col">نسخه درخواست</th><th role="columnheader" scope="col">زمان ارجاع</th><th role="columnheader" scope="col">وضعیت</th>
                         </tr>
                     </thead>
                     <tbody role="rowgroup">

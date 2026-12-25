@@ -2173,6 +2173,50 @@ input[type="color"].input {
     max-inline-size: var(--size-aside);
 }
 
+/* What still stands in the way of a decision, one sign to a line. */
+.blockers {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.blockers > li {
+    position: relative;
+    padding-inline-start: var(--space-5);
+    overflow-wrap: anywhere;
+}
+
+.blockers > li::before {
+    position: absolute;
+    inset-block-start: calc((1lh - var(--path-node)) / 2);
+    inset-inline-start: 0;
+    inline-size: var(--path-node);
+    block-size: var(--path-node);
+    border: var(--path-width) solid var(--color-warning);
+    border-radius: var(--radius-pill);
+    content: "";
+}
+
+/* The record whose detail is open below. */
+.record-chosen {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--brand-tint);
+}
+
+.finance-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+}
+
+.finance-list:has(> .record) {
+    gap: 0;
+}
+
 /* Several groups of one form under a single name. */
 .group-list,
 .group-plain {
@@ -2842,30 +2886,14 @@ input[type="color"].input {
     inline-size: auto;
 }
 
-.claim-list {
-    display: grid;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
-}
-
-.claim-list > li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: center;
-}
-
 .claim-list button,
 .claim-workspace {
     min-inline-size: 0;
     overflow-wrap: anywhere;
 }
 
-.claim-search,
-.claim-version-field {
-    inline-size: auto;
-    max-inline-size: 100%;
+.filter-bar > .claim-version {
+    flex-basis: var(--size-tile);
 }
 
 .damage-layout fieldset,
@@ -2896,40 +2924,26 @@ fieldset.assessment-editor {
     gap: var(--space-4);
 }
 
-/* One area to a line, so no box can be read as belonging to the area beside it. */
-.damage-layout .damage-option:has(> input) {
-    display: flex;
-}
-
-.damage-option {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-block-size: var(--size-control);
-    overflow-wrap: anywhere;
-}
-
 .case-finance, .case-finance article, .claim-workspace, .financial-evidence { min-width: 0; overflow-wrap: anywhere; }
-.financial-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-financial-card)), 1fr)); gap: var(--space-3); }
-.financial-amounts > div { padding: var(--space-4); border: var(--border-width) solid var(--color-divider); border-radius: var(--radius-card); }
-.financial-amounts dd { margin: var(--space-2) 0 0; font-weight: var(--weight-bold); }
-.case-finance > h3, .case-finance .financial-amounts { margin-block: var(--space-2) 0; }
-.case-finance > .button { justify-self: start; }
-.financial-unknown { margin-block: var(--space-2); color: var(--color-text-muted); }
+.financial-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--size-fact)), 1fr)); gap: var(--space-3); }
+.financial-amounts { margin: 0; }
+.financial-amounts > div { padding: var(--space-4); border: var(--border-width) solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-sunken); }
+.financial-amounts dt { color: var(--color-text-muted); font-size: var(--font-small); }
+.financial-amounts dd { margin: var(--space-1) 0 0; font-size: var(--font-heading); font-weight: var(--weight-bold); }
+.financial-unknown { font-size: var(--font-small); color: var(--color-text-muted); }
 .money > span { display: inline-block; max-inline-size: 100%; }
 .financial-amounts .money-rials { color: var(--color-text-muted); font-size: var(--font-small); font-weight: var(--weight-regular); }
 /* Two amounts to a row keep the whole summary on one phone screen. */
 @media (max-width: 47.99rem) {
-    .financial-amounts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-block: var(--space-2); }
+    .financial-amounts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
     .financial-amounts > div { padding: var(--space-3); }
     .financial-amounts > div:nth-child(odd):last-child { grid-column: 1 / -1; }
-    .financial-amounts dt { color: var(--color-text-muted); font-size: var(--font-small); }
-    .financial-amounts dd { margin-block-start: var(--space-1); }
+    .financial-amounts dd { font-size: var(--font-body); }
 }
-.financial-blockers { border-inline-start: var(--space-1) solid var(--color-link); padding-inline-start: var(--space-5); line-height: 2; }
 .payment-table { width: 100%; table-layout: fixed; font-size: var(--font-payment); text-align: start; }
 .payment-table th, .payment-table td { padding: var(--space-payment); text-align: start; overflow-wrap: anywhere; }
-.claim-workspace summary, .case-finance summary { cursor: pointer; padding-block: var(--space-3); }
+.payment-table th { color: var(--color-text-muted); font-size: var(--font-caption); font-weight: var(--weight-medium); }
+.payment-table td { font-weight: var(--weight-medium); }
 @media (max-width: 600px) {
     .payment-table { font-size: var(--font-payment-compact); }
     .payment-table th, .payment-table td { padding: var(--space-payment-compact); }

@@ -6,40 +6,48 @@
 @inject TimeZoneService Zone
 @inject SessionAuthenticationStateProvider Session
 
-<section class="documents case-finance">
-    <h2>مالی و خاتمهٔ پرونده</h2>
-    <button type="button" class="button button-secondary" @onclick="Changed">بازخوانی پرونده</button>
+<section class="documents case-finance" aria-labelledby="case-finance-heading">
+    <SectionHead Id="case-finance-heading" Icon="IconName.Card" Text="مالی و خاتمهٔ پرونده">
+        <button type="button" class="button button-secondary" @onclick="Changed">بازخوانی پرونده</button>
+    </SectionHead>
     <ProblemAlert Error="error" />
     @if (loading) { <LoadingSkeleton InApplication="true" /> }
-    @if (ready is { } check)
+    @if (ready is not null && totals is not null)
     {
-        <section class="assessment-card">
-            <h3>چک‌لیست خاتمه</h3>
-            <FinancialBlockers Blockers="check.Blockers" />
-            @if (Version is not null && Case.State == "Open" && check.CanClose && check.Blockers.Count == 0)
-            {
-                <FinancialCommandForm CaseId="Case.CaseId" Command="Close" Completed="Changed" />
-            }
-            @if (Version is not null && Case.State == "Closed" && check.CanReopen)
-            {
-                <p>تصمیم‌های بیمه‌گر، گزارش‌ها و سوابق پرداخت پس از بازگشایی حفظ می‌شوند.</p>
-                <FinancialCommandForm CaseId="Case.CaseId" Command="Reopen" Completed="Changed" />
-            }
-        </section>
-        @if (totals is not null)
+        <h3>جمع کل درخواست‌های پرونده</h3>
+        <div id="case-total"><FinancialAmounts Summary="totals" /></div>
+        <p class="field-hint">کسری و مازاد هر درخواست مستقل است. معیار خاتمه، موانع اعلام‌شدهٔ سرور است.</p>
+    }
+</section>
+@if (ready is { } check)
+{
+    <section class="documents case-finance" aria-labelledby="closing-heading">
+        <SectionHead Id="closing-heading" Icon="IconName.Check" Text="چک‌لیست خاتمه"
+                     Lead="@(check.Blockers.Count == 0 ? null : $"{PersianDigits.Of(check.Blockers.Count)} مورد پیش از این تصمیم باقی مانده است.")" />
+        <FinancialBlockers Blockers="check.Blockers" />
+        @if (Version is not null && Case.State == "Open" && check.CanClose && check.Blockers.Count == 0)
         {
-            <h3>جمع کل درخواست‌های پرونده</h3>
-            <div id="case-total"><FinancialAmounts Summary="totals" /></div>
-            <p class="field-hint">کسری و مازاد هر درخواست مستقل است. معیار خاتمه، موانع اعلام‌شدهٔ سرور است.</p>
+            <FinancialCommandForm CaseId="Case.CaseId" Command="Close" Primary="true" Completed="Changed" />
         }
-        <h3>تعهدات به تفکیک درخواست</h3>
-        @if (claims is { Items.Count: 0 }) { <p>درخواستی ثبت نشده است.</p> }
+        @if (Version is not null && Case.State == "Closed" && check.CanReopen)
+        {
+            <p>تصمیم‌های بیمه‌گر، گزارش‌ها و سوابق پرداخت پس از بازگشایی حفظ می‌شوند.</p>
+            <FinancialCommandForm CaseId="Case.CaseId" Command="Reopen" Completed="Changed" />
+        }
+    </section>
+    <section class="documents case-finance" aria-labelledby="obligations-heading">
+        <SectionHead Id="obligations-heading" Icon="IconName.Send" Text="تعهدات به تفکیک درخواست" Lead="مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود." />
+        @if (claims is { Items.Count: 0 }) { <EmptyNote Icon="IconName.Send" Text="درخواستی ثبت نشده است." /> }
         @foreach (var row in positions)
         {
-            <article class="assessment-card">
-                <h4>@ClaimText.State(row.Claim.State)، <RecordId Value="row.Claim.RequestId" /></h4>
-                <p>برآورد ارزیاب در گزارش مبنا: @FinancialText.Money(row.Estimate)</p>
-                <p class="field-hint">مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود.</p>
+            <article class="group">
+                <div class="section-head">
+                    <div class="section-heading">
+                        <h4>درخواست <RecordId Value="row.Claim.RequestId" /></h4>
+                        <p class="field-hint">برآورد ارزیاب در گزارش مبنا: @FinancialText.Money(row.Estimate)</p>
+                    </div>
+                    <StatusBadge Look="@StatusCatalog.Claim(row.Claim.State)" />
+                </div>
                 <ProblemAlert Error="row.Result.Error" />
                 @if (row.Result.Value is { } summary)
                 {
@@ -50,36 +58,45 @@
         }
         <Pagination Label="تعهدات" Page="@(offset / 100 + 1)" Position="@PersianDigits.Of(offset / 100 + 1)"
                     HasNext="@(claims?.NextOffset is not null)" Busy="loading" PageChanged="LoadPageAsync" />
-        <h3>تاریخچهٔ خاتمه و بازگشایی</h3>
+    </section>
+    <section class="documents case-finance" aria-labelledby="closure-history-heading">
+        <SectionHead Id="closure-history-heading" Icon="IconName.Clock" Text="تاریخچهٔ خاتمه و بازگشایی" />
         <FinanceList T="ClosureEvent" Path="@(Path + "/closure-history")" Context="change">
-            <article class="assessment-card">
-                <p>@(change.ChangeKind == "CaseClosed" ? "خاتمه" : "بازگشایی")، @PersianDate.Of(change.OccurredAt, Zone.Offset)، @change.DecisionReason</p>
-                @if (change.Snapshot is { } snapshot)
-                {
-                    <details><summary>نسخه‌های ثبت‌شده هنگام خاتمه</summary>
-                        <EvidenceReference DocumentId="snapshot.EvidenceDocumentId" VersionId="snapshot.EvidenceVersionId" />
-                        @foreach (var claim in snapshot.Claims)
-                        {
-                            <p>درخواست <RecordId Value="claim.RequestId" />، نسخه @claim.ClaimVersionNumber، @ClaimText.State(claim.State)،
-                                @FinancialText.State(claim.Disposition)، نسخه مبلغ @claim.ApprovedAmountVersion</p>
-                        }
-                        @foreach (var payment in snapshot.Payments)
-                        {
-                            <p>پرداخت <RecordId Value="payment.PaymentId" />، نسخه @payment.PaymentVersionNumber، @FinancialText.State(payment.State)</p>
-                        }
-                    </details>
-                }
+            <article class="record">
+                <div class="record-main">
+                    <strong>@(change.ChangeKind == "CaseClosed" ? "خاتمه" : "بازگشایی")</strong>
+                    <span>@change.DecisionReason</span>
+                    <span class="field-hint">@PersianDate.Of(change.OccurredAt, Zone.Offset)</span>
+                    @if (change.Snapshot is { } snapshot)
+                    {
+                        <details class="disclosure"><summary>نسخه‌های ثبت‌شده هنگام خاتمه</summary>
+                            <EvidenceReference DocumentId="snapshot.EvidenceDocumentId" VersionId="snapshot.EvidenceVersionId" />
+                            @foreach (var claim in snapshot.Claims)
+                            {
+                                <p>درخواست <RecordId Value="claim.RequestId" />، نسخه @PersianDigits.Of(claim.ClaimVersionNumber)، @ClaimText.State(claim.State)،
+                                    @FinancialText.State(claim.Disposition)، نسخه مبلغ @claim.ApprovedAmountVersion</p>
+                            }
+                            @foreach (var payment in snapshot.Payments)
+                            {
+                                <p>پرداخت <RecordId Value="payment.PaymentId" />، نسخه @PersianDigits.Of(payment.PaymentVersionNumber)، @FinancialText.State(payment.State)</p>
+                            }
+                        </details>
+                    }
+                </div>
             </article>
         </FinanceList>
-        <details><summary>صف مغایرت‌های باز کارگزاری</summary>
+        <details class="disclosure"><summary>صف مغایرت‌های باز کارگزاری</summary>
             <FinanceList T="DiscrepancyQueueRow" Path="api/claims/payment-discrepancies" Context="issue">
-                <p><a href="@($"cases/{issue.CaseId}")">پرونده <RecordId Value="issue.CaseId" /></a>،
-                    درخواست <RecordId Value="issue.RequestId" />، پرداخت @RecordId.Short(issue.PaymentId)،
-                    @PersianDate.Of(issue.ReportedAt, Zone.Offset)</p>
+                <div class="record">
+                    <div class="record-main">
+                        <a href="@($"cases/{issue.CaseId}")">پرونده <RecordId Value="issue.CaseId" /></a>
+                        <span class="field-hint">درخواست <RecordId Value="issue.RequestId" />، پرداخت @RecordId.Short(issue.PaymentId)، @PersianDate.Of(issue.ReportedAt, Zone.Offset)</span>
+                    </div>
+                </div>
             </FinanceList>
         </details>
-    }
-</section>
+    </section>
+}
 
 @code {
     [Parameter] public CaseItem Case { get; set; } = default!;

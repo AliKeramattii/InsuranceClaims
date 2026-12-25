@@ -4,9 +4,8 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<section class="assessment-card" aria-labelledby="claim-finance-heading">
-    <h4 id="claim-finance-heading">وضعیت مالی درخواست</h4>
-    <p class="field-hint">مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود.</p>
+<section class="group" aria-labelledby="claim-finance-heading">
+    <SectionHead Id="claim-finance-heading" Level="3" Text="وضعیت مالی درخواست" Lead="مبلغ مطالبه‌شده در قرارداد جاری ارائه نمی‌شود." />
     <ProblemAlert Error="error" Message="@FinancialText.Explain(error?.Code)" />
     @if (loading) { <LoadingSkeleton InApplication="true" /> }
     @if (summary?.Value is { } finance)
@@ -14,19 +13,21 @@
         <FinancialAmounts Summary="finance" />
         @if (Version is not null && summary.ETag != Version)
         {
-            <p role="alert">نسخهٔ مالی با درخواست هم‌خوان نیست. درخواست را بازخوانی کنید.</p>
+            <p class="field-error" role="alert"><Icon Name="IconName.Alert" />نسخهٔ مالی با درخواست هم‌خوان نیست. درخواست را بازخوانی کنید.</p>
         }
         <h5>موانع تعیین تکلیف مالی و حقوقی</h5>
         <FinancialBlockers Blockers="@finance.Settlement?.Blockers" />
         @if (finance.Settlement?.ApprovedAmountVersion is { } decision)
         {
-            <p>نسخهٔ مبلغ مصوب @PersianDigits.Of(decision)</p>
+            <p class="field-hint">نسخهٔ مبلغ مصوب @PersianDigits.Of(decision)</p>
         }
         @if (disposition is { } result)
         {
-            <p>تعیین تکلیف نسخه @PersianDigits.Of(result.ClaimVersionNumber)، @FinancialText.State(result.Outcome)،
-                @PersianDate.Of(result.RecordedAt, Zone.Offset)</p>
-            <p class="assessment-notes">@result.Reason</p>
+            <dl class="facts">
+                <Fact Label="@($"تعیین تکلیف نسخه {PersianDigits.Of(result.ClaimVersionNumber)}")">@FinancialText.State(result.Outcome)</Fact>
+                <Fact Label="زمان ثبت">@PersianDate.Of(result.RecordedAt, Zone.Offset)</Fact>
+                <Fact Label="دلیل" Wide="true"><span class="assessment-notes">@result.Reason</span></Fact>
+            </dl>
             <EvidenceReference DocumentId="result.EvidenceDocumentId" VersionId="result.EvidenceVersionId" />
         }
         @if (Claim.State is not ("Draft" or "Cancelled") && CaseOpen)
@@ -38,14 +39,14 @@
                 <p class="field-hint">تعیین تکلیف و لغو ارجاع به دلیل، مدرک دقیق و احراز تازه نیاز دارند.</p>
                 @if (CanChange && Permissions.DispositionEvidenceConfigured)
                 {
-                    <div class="toolbar">
+                    <div class="actions">
                         @if (finance.Settlement is { Blockers.Count: 0, ProposedOutcome: not null })
                         {
                             <FinancialCommandForm CaseId="Claim.CaseId" Command="@DispositionCommand(false)" Completed="Changed" />
                         }
                         @if (finance.CancellationBlockers is { Count: 0 })
                         {
-                            <FinancialCommandForm CaseId="Claim.CaseId" Command="@DispositionCommand(true)" Completed="Changed" />
+                            <FinancialCommandForm CaseId="Claim.CaseId" Command="@DispositionCommand(true)" Harsh="true" Completed="Changed" />
                         }
                     </div>
                 }
@@ -54,19 +55,18 @@
         <h5>سابقهٔ مبلغ مصوب</h5>
         @if (amountVersions.Count > 0)
         {
-            <ol class="financial-history">
+            <ol class="timeline financial-history">
                 @foreach (AmountVersion item in amountVersions)
                 {
                     <li>
-                        نسخه @PersianDigits.Of(item.VersionNumber)، @FinancialText.Money(item.AmountRials)،
-                        درخواست نسخه @PersianDigits.Of(item.ClaimVersionNumber)،
-                        @PersianDate.Of(item.RecordedAt, Zone.Offset)
+                        <strong>@FinancialText.Money(item.AmountRials)</strong>
+                        <span class="event-time">نسخه @PersianDigits.Of(item.VersionNumber)، درخواست نسخه @PersianDigits.Of(item.ClaimVersionNumber)، @PersianDate.Of(item.RecordedAt, Zone.Offset)</span>
                         <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
                     </li>
                 }
             </ol>
         }
-        else if (readAmounts) { <p>مبلغ مصوبی در سابقه وجود ندارد.</p> }
+        else if (readAmounts) { <EmptyNote Icon="IconName.Card" Text="مبلغ مصوبی در سابقه وجود ندارد." /> }
         @if (!readAmounts || beforeVersion is not null)
         {
             <button class="button button-secondary" type="button" disabled="@loading" @onclick="ReadAmountsAsync">

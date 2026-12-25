@@ -4,13 +4,11 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<Title Text="رسیدگی به ارجاع خسارت" />
-<div class="toolbar">
-    <a class="button button-secondary" href="insurer/claim-referrals">بازگشت به صف ارجاع</a>
+<PageHeader Text="رسیدگی به ارجاع خسارت" BackHref="insurer/claim-referrals" BackText="صف ارجاع">
     <button type="button" class="button button-secondary" id="reload-referral" disabled="@busy" @onclick="ReloadAsync">بازخوانی ارجاع</button>
-</div>
+</PageHeader>
 <ProblemAlert Error="error" Message="@(message ?? ClaimText.Explain(error?.Code))" />
-@if (notice is not null) { <p role="status">@notice</p> }
+@if (notice is not null) { <StatusNotice Text="@notice" Dismiss="() => notice = null" /> }
 @if (detail is not { } referral)
 {
     @if (busy) { <LoadingSkeleton InApplication="true" /> }
@@ -18,93 +16,109 @@
 else
 {
     <section class="documents" aria-labelledby="insurer-referral-heading">
-        <h2 id="insurer-referral-heading">نسخهٔ ارجاع‌شده</h2>
-        <dl class="assessment-facts">
-            <dt>شناسه ارجاع</dt><dd><RecordId Value="referral.ReferralId" Full="true" Copy="true" /></dd>
-            <dt>نسخه درخواست</dt><dd>@PersianDigits.Of(referral.ClaimVersionNumber)</dd>
-            <dt>زمان ارجاع</dt><dd>@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</dd>
-            <dt>وضعیت</dt><dd><StatusBadge Look="@StatusCatalog.Claim(referral.State)" /></dd>
+        <SectionHead Id="insurer-referral-heading" Icon="IconName.Document" Text="نسخهٔ ارجاع‌شده" Lead="@($"ارجاع در {PersianDate.Of(referral.SubmittedAt, Zone.Offset)}")">
+            <StatusBadge Look="@StatusCatalog.Claim(referral.State)" />
+        </SectionHead>
+        <dl class="facts">
+            <Fact Label="شناسه ارجاع" Wide="true"><RecordId Value="referral.ReferralId" Full="true" Copy="true" /></Fact>
+            <Fact Label="نسخه درخواست">@PersianDigits.Of(referral.ClaimVersionNumber)</Fact>
             @if (referral.Basis is { } basis)
             {
                 @if (basis.ClaimKind is "Financial" or "Bodily")
                 {
-                    <dt>نوع درخواست</dt><dd>@CaseLabels.Loss(basis.ClaimKind)</dd>
+                    <Fact Label="نوع درخواست">@CaseLabels.Loss(basis.ClaimKind)</Fact>
                 }
                 @if (basis.PolicySlot is { } slot)
                 {
-                    <dt>جایگاه پوشش در نسخهٔ ارسالی</dt><dd>@ClaimText.Slot(slot)</dd>
+                    <Fact Label="جایگاه پوشش در نسخهٔ ارسالی">@ClaimText.Slot(slot)</Fact>
                 }
                 @if (basis.AssessmentAssignmentId is { } assignmentId && basis.AssessmentReportVersion is { } reportVersion)
                 {
-                    <dt>مرجع گزارش تأییدشده</dt><dd>نسخه @PersianDigits.Of(reportVersion)، <RecordId Value="assignmentId" /></dd>
+                    <Fact Label="مرجع گزارش تأییدشده">نسخه @PersianDigits.Of(reportVersion)، <RecordId Value="assignmentId" /></Fact>
                 }
             }
             @if (referral.ApprovedAmountRials is { } amount)
             {
-                <dt>مبلغ مصوب بیمه‌گر</dt><dd>@ClaimText.Money(amount)</dd>
+                <Fact Label="مبلغ مصوب بیمه‌گر"><span class="amount-preview">@ClaimText.Money(amount)</span></Fact>
             }
         </dl>
         @if (referral.Permissions?.StartReview == true && tag is not null)
         {
             <button class="button" id="start-referral-review" type="button" disabled="@busy" @onclick="StartAsync">آغاز رسیدگی</button>
         }
-        @if (referral.Permissions?.Respond == true && tag is not null)
-        {
-            <form id="referral-response" class="assessment-editor" @onsubmit="RespondAsync" @onsubmit:preventDefault>
-                <fieldset class="assessment-editor" disabled="@busy">
-                    <legend>پاسخ به نسخه @PersianDigits.Of(referral.ClaimVersionNumber)</legend>
-                    <label for="referral-outcome">نتیجه رسیدگی</label>
-                    <select class="input" id="referral-outcome" required @bind="outcome">
-                        <option value="">انتخاب نتیجه</option>
-                        @foreach (string choice in ClaimText.Outcomes) { <option value="@choice">@ClaimText.State(choice)</option> }
-                    </select>
-                    <label for="referral-reason">دلیل @(outcome == "Accepted" ? "اختیاری" : "الزامی")</label>
-                    <textarea class="input" id="referral-reason" required="@(outcome.Length > 0 && outcome != "Accepted")"
-                              rows="3" maxlength="500" @bind="reason" @bind:event="oninput"></textarea>
+    </section>
+    @if (referral.Permissions?.Respond == true && tag is not null)
+    {
+        <section class="documents" aria-labelledby="referral-response-heading">
+            <SectionHead Id="referral-response-heading" Icon="IconName.Check" Text="@($"پاسخ به نسخه {PersianDigits.Of(referral.ClaimVersionNumber)}")" Lead="پاسخ برای همین نسخه ثبت می‌شود و در تاریخچه می‌ماند." />
+            <form id="referral-response" class="form form-wide" @onsubmit="RespondAsync" @onsubmit:preventDefault>
+                <fieldset class="group-list" disabled="@busy">
+                    <legend class="visually-hidden">پاسخ بیمه‌گر</legend>
+                    <div class="field">
+                        <label for="referral-outcome">نتیجه رسیدگی</label>
+                        <select class="input" id="referral-outcome" required @bind="outcome">
+                            <option value="">انتخاب نتیجه</option>
+                            @foreach (string choice in ClaimText.Outcomes) { <option value="@choice">@ClaimText.State(choice)</option> }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="referral-reason">دلیل @(outcome == "Accepted" ? "اختیاری" : "الزامی")</label>
+                        <textarea class="input input-area" id="referral-reason" required="@(outcome.Length > 0 && outcome != "Accepted")"
+                                  rows="3" maxlength="500" @bind="reason" @bind:event="oninput"></textarea>
+                    </div>
                     <button class="button" type="submit" disabled="@(outcome.Length == 0)">ثبت پاسخ بیمه‌گر</button>
                 </fieldset>
             </form>
-        }
-        @if (referral.Permissions?.ApproveInitialAmount == true && tag is not null)
-        {
-            <section aria-labelledby="referral-amount-heading">
-                <h3 id="referral-amount-heading">مبلغ مصوب اولیه</h3>
-                @if (referral.Permissions.AmountEvidenceConfigured)
+        </section>
+    }
+    @if (referral.Permissions?.ApproveInitialAmount == true && tag is not null)
+    {
+        <section class="documents" aria-labelledby="referral-amount-heading">
+            <SectionHead Id="referral-amount-heading" Icon="IconName.Card" Text="مبلغ مصوب اولیه" />
+            @if (referral.Permissions.AmountEvidenceConfigured)
+            {
+                @if (amountInput is null)
                 {
-                    @if (amountInput is null)
-                    {
-                        <form class="assessment-editor" @onsubmit="PrepareAmount" @onsubmit:preventDefault>
-                            <fieldset class="assessment-editor" disabled="@busy">
+                    <form class="form form-wide" @onsubmit="PrepareAmount" @onsubmit:preventDefault>
+                        <fieldset class="group-list" disabled="@busy">
+                            <legend class="visually-hidden">مبلغ و شاهد آن</legend>
+                            <div class="field">
                                 <label for="referral-amount">مبلغ مصوب به ریال</label>
                                 <input id="referral-amount" class="input" dir="ltr" inputmode="numeric" maxlength="19" required @bind="amountRials" />
+                            </div>
+                            <div class="field">
                                 <label for="referral-evidence">شناسهٔ مدرک شاهد مصوب</label>
                                 <input id="referral-evidence" class="input" dir="ltr" maxlength="36" required @bind="evidenceId" />
+                            </div>
+                            <div class="field">
                                 <label for="referral-evidence-version">شناسهٔ نسخهٔ دقیق شاهد</label>
                                 <input id="referral-evidence-version" class="input" dir="ltr" maxlength="36" required @bind="evidenceVersionId" />
-                                <button class="button button-secondary" type="submit">آماده‌سازی احراز دوباره</button>
-                            </fieldset>
-                        </form>
-                    }
-                    else
-                    {
-                        <p>مبلغ پیشنهادی برای ثبت مصوبه @ClaimText.Money(amountInput.AmountRials)</p>
-                        <FreshMfaForm @key="amountInput" Action="@(new FreshAction("ClaimFinance.ApproveInitialAmount", tag, "") { ReferralId = ReferralId })"
-                                      Confirmed="ApproveAsync" Disabled="busy" SubmitLabel="تأیید مبلغ مصوب" />
-                        <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => amountInput = null">ویرایش مبلغ و شاهد</button>
-                    }
+                            </div>
+                            <button class="button button-secondary" type="submit">آماده‌سازی احراز دوباره</button>
+                        </fieldset>
+                    </form>
                 }
                 else
                 {
-                    <p class="field-hint">ثبت مبلغ به ارائه‌دهندهٔ شاهد مصوب نیاز دارد.</p>
+                    <p>مبلغ پیشنهادی برای ثبت مصوبه <span class="amount-preview">@ClaimText.Money(amountInput.AmountRials)</span></p>
+                    <FreshMfaForm @key="amountInput" Action="@(new FreshAction("ClaimFinance.ApproveInitialAmount", tag, "") { ReferralId = ReferralId })"
+                                  Confirmed="ApproveAsync" Disabled="busy" SubmitLabel="تأیید مبلغ مصوب" />
+                    <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => amountInput = null">ویرایش مبلغ و شاهد</button>
                 }
-            </section>
-        }
-        <h3>تاریخچهٔ همین نسخه</h3>
-        <ol>
-            <li>ارجاع به بیمه‌گر: @PersianDate.Of(referral.SubmittedAt, Zone.Offset)</li>
+            }
+            else
+            {
+                <EmptyNote Icon="IconName.Lock" Text="ثبت مبلغ به ارائه‌دهندهٔ شاهد مصوب نیاز دارد." />
+            }
+        </section>
+    }
+    <section class="documents" aria-labelledby="referral-history-heading">
+        <SectionHead Id="referral-history-heading" Icon="IconName.Clock" Text="تاریخچهٔ همین نسخه" />
+        <ol class="timeline">
+            <li><strong>ارجاع به بیمه‌گر</strong><span class="event-time">@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</span></li>
             @foreach (ReferralEvent entry in referral.History ?? [])
             {
-                <li>@ClaimText.State(entry.Outcome)، @PersianDate.Of(entry.OccurredAt, Zone.Offset)
+                <li><strong>@ClaimText.State(entry.Outcome)</strong><span class="event-time">@PersianDate.Of(entry.OccurredAt, Zone.Offset)</span>
                     @if (entry.Reason is { } note) { <p class="assessment-notes">@note</p> }
                 </li>
             }

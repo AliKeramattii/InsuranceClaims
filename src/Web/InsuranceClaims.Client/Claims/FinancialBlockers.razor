@@ -1,6 +1,6 @@
 @if (Blockers is null)
 {
-    <p>وضعیت موانع در دسترس نیست.</p>
+    <EmptyNote Text="وضعیت موانع در دسترس نیست." />
 }
 else if (Blockers.Count == 0)
 {
@@ -8,7 +8,7 @@ else if (Blockers.Count == 0)
 }
 else
 {
-    <ul class="financial-blockers">
+    <ul class="blockers">
         @foreach (string blocker in Blockers)
         {
             <li>@FinancialText.Blocker(blocker)</li>

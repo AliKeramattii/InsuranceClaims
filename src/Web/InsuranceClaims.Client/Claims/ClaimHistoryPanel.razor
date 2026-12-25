@@ -2,39 +2,44 @@
 @inject ClaimApi Api
 @inject TimeZoneService Zone
 
-<section aria-labelledby="claim-history-heading">
-    <h4 id="claim-history-heading">تاریخچهٔ درخواست و پاسخ نسخه‌ها</h4>
+<section class="group" aria-labelledby="claim-history-heading">
+    <SectionHead Id="claim-history-heading" Level="3" Text="تاریخچهٔ درخواست و پاسخ نسخه‌ها" />
     <ProblemAlert Error="error" Message="@message" />
-    <div class="toolbar">
-        <label for="claim-response-version">نسخهٔ پاسخ</label>
-        <input id="claim-response-version" type="number" class="input claim-version-field" dir="ltr"
-               min="1" max="@Version" @bind="selectedVersion" disabled="@busy" />
+    <div class="filter-bar">
+        <div class="field claim-version">
+            <label for="claim-response-version">نسخهٔ پاسخ</label>
+            <input id="claim-response-version" type="number" class="input" dir="ltr"
+                   min="1" max="@Version" @bind="selectedVersion" disabled="@busy" />
+        </div>
         <button type="button" class="button button-secondary" disabled="@(busy || selectedVersion < 1 || selectedVersion > Version)"
                 @onclick="ReadResponseAsync">خواندن پاسخ نسخه</button>
+        @if (nextOffset is not null)
+        {
+            <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReadHistoryAsync">
+                @(activity.Count == 0 ? "خواندن تاریخچهٔ اقدام‌ها" : "ادامهٔ تاریخچه")
+            </button>
+        }
     </div>
     @if (response is { } outcome)
     {
-        <p>نسخه @PersianDigits.Of(outcome.ClaimVersionNumber)، @ClaimText.State(outcome.Outcome)، @PersianDate.Of(outcome.OccurredAt, Zone.Offset)</p>
-        @if (outcome.Reason is { } reason) { <p class="assessment-notes">@reason</p> }
+        <dl class="facts">
+            <Fact Label="@($"پاسخ نسخه {PersianDigits.Of(outcome.ClaimVersionNumber)}")"><StatusBadge Look="@StatusCatalog.Claim(outcome.Outcome)" /></Fact>
+            <Fact Label="زمان پاسخ">@PersianDate.Of(outcome.OccurredAt, Zone.Offset)</Fact>
+            @if (outcome.Reason is { } reason) { <Fact Label="دلیل" Wide="true"><span class="assessment-notes">@reason</span></Fact> }
+        </dl>
     }
     @if (response is { } decision && Permissions is not null)
     {
         <Objections @key="decision.ClaimVersionNumber" CaseId="CaseId" RequestId="RequestId" Outcome="decision"
                     Permissions="Permissions" Tag="@(CaseOpen ? Tag : null)" Changed="Changed" />
     }
-    @if (nextOffset is not null)
-    {
-        <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReadHistoryAsync">
-            @(activity.Count == 0 ? "خواندن تاریخچهٔ اقدام‌ها" : "ادامهٔ تاریخچه")
-        </button>
-    }
-    @if (read && activity.Count == 0) { <p>اقدامی در تاریخچه ثبت نشده است.</p> }
+    @if (read && activity.Count == 0) { <EmptyNote Icon="IconName.Clock" Text="اقدامی در تاریخچه ثبت نشده است." /> }
     @if (activity.Count > 0)
     {
-        <ol>
+        <ol class="timeline">
             @foreach (ClaimActivity item in activity)
             {
-                <li><time datetime="@item.OccurredAt.ToString("O")">@PersianDate.Of(item.OccurredAt, Zone.Offset)</time>، @Action(item.ActionCode)</li>
+                <li><strong>@Action(item.ActionCode)</strong><time class="event-time" datetime="@item.OccurredAt.ToString("O")">@PersianDate.Of(item.OccurredAt, Zone.Offset)</time></li>
             }
         </ol>
     }

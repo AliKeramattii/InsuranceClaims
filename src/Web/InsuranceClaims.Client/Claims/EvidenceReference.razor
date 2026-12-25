@@ -1,10 +1,10 @@
 @if (DocumentId is { } document && VersionId is { } version)
 {
-    <details class="financial-evidence">
+    <details class="disclosure financial-evidence">
         <summary>مرجع نسخهٔ مدرک</summary>
-        <dl>
-            <dt>شناسهٔ مدرک</dt><dd><bdi>@document</bdi></dd>
-            <dt>شناسهٔ نسخه</dt><dd><bdi>@version</bdi></dd>
+        <dl class="facts">
+            <Fact Label="شناسهٔ مدرک"><bdi>@document</bdi></Fact>
+            <Fact Label="شناسهٔ نسخه"><bdi>@version</bdi></Fact>
         </dl>
     </details>
 }

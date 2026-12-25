@@ -5,22 +5,28 @@
     <FinancialCommandForm CaseId="CaseId" Command="Register" Completed="Changed" />
 }
 <FinanceList T="Objection" Path="@Path" Context="item" Empty="اعتراضی برای این پاسخ ثبت نشده است.">
-    <article class="assessment-card">
-        <p>@FinancialText.State(item.State)، @PersianDate.Of(item.RecordedAt, Zone.Offset)، @item.Reason</p>
-        <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
-        <FinanceList T="ObjectionReview" Path="@Reviews(item)" Context="review">
-            <p>@PersianDate.Of(review.RecordedAt, Zone.Offset)، @FinancialText.State(review.State)، @review.Reason</p>
-            <EvidenceReference DocumentId="review.EvidenceDocumentId" VersionId="review.EvidenceVersionId" />
-        </FinanceList>
+    <article class="record">
+        <div class="record-main">
+            <strong>@FinancialText.State(item.State)</strong>
+            <span>@item.Reason</span>
+            <span class="field-hint">@PersianDate.Of(item.RecordedAt, Zone.Offset)</span>
+            <EvidenceReference DocumentId="item.EvidenceDocumentId" VersionId="item.EvidenceVersionId" />
+            <FinanceList T="ObjectionReview" Path="@Reviews(item)" Context="review">
+                <p>@PersianDate.Of(review.RecordedAt, Zone.Offset)، @FinancialText.State(review.State)، @review.Reason</p>
+                <EvidenceReference DocumentId="review.EvidenceDocumentId" VersionId="review.EvidenceVersionId" />
+            </FinanceList>
+        </div>
         @if (Tag is not null && Permissions.ReviewObjection)
         {
-            @foreach (string state in Actions(item.State))
-            {
-                <FinancialCommandForm CaseId="CaseId" Command="@Review(item, state)" Completed="Changed" />
-            }
+            <div class="actions">
+                @foreach (string state in Actions(item.State))
+                {
+                    <FinancialCommandForm CaseId="CaseId" Command="@Review(item, state)" Completed="Changed" />
+                }
+            </div>
             @if (!Permissions.ObjectionEvidenceConfigured && item.State is "UnderReview" or "ValidOpen")
             {
-                <p>تصمیم نهایی به مرجع مجاز و شاهد حقوقی نیاز دارد.</p>
+                <p class="field-hint">تصمیم نهایی به مرجع مجاز و شاهد حقوقی نیاز دارد.</p>
             }
         }
     </article>

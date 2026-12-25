@@ -5,14 +5,13 @@
 @inject TimeZoneService Zone
 
 <section class="documents" aria-labelledby="case-claims-heading">
-    <h2 id="case-claims-heading">درخواست‌های خسارت پرونده</h2>
-    <div class="toolbar">
+    <SectionHead Id="case-claims-heading" Icon="IconName.Send" Text="درخواست‌های خسارت پرونده" Lead="هر درخواست مستقل به بیمه‌گر ارجاع می‌شود.">
         @if (list?.Permissions?.Manage == true && Case.State == "Open")
         {
-            <button type="button" class="button" id="create-claim" disabled="@busy" @onclick="CreateAsync">درخواست تازه</button>
+            <button type="button" class="button" id="create-claim" disabled="@busy" @onclick="CreateAsync"><Icon Name="IconName.Plus" />درخواست تازه</button>
         }
         <button type="button" class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">بازخوانی فهرست</button>
-    </div>
+    </SectionHead>
     <ProblemAlert Error="error" Message="@ClaimText.Explain(error?.Code)" />
     @if (busy && list is null)
     {
@@ -22,36 +21,36 @@
     {
         @if (data.Items.Count == 0)
         {
-            <p>درخواستی برای این پرونده ثبت نشده است.</p>
+            <EmptyNote Icon="IconName.Send" Text="درخواستی برای این پرونده ثبت نشده است." />
         }
         else
         {
-            <ul class="claim-list" aria-label="درخواست‌های مستقل">
+            <ul class="records claim-list" aria-label="درخواست‌های مستقل">
                 @foreach (ClaimSummary request in data.Items)
                 {
-                    <li @key="request.RequestId" class="assessment-card">
+                    <li @key="request.RequestId" class="@(selected == request.RequestId ? "record record-chosen" : "record")">
+                        <div class="record-main">
+                            <strong>درخواست <RecordId Value="request.RequestId" /></strong>
+                            <span class="field-hint">@(request.VersionNumber is { } version ? $"نسخه {PersianDigits.Of(version)}، " : null)<time datetime="@request.UpdatedAt.ToString("O")">@PersianDate.Of(request.UpdatedAt, Zone.Offset)</time></span>
+                        </div>
                         <StatusBadge Look="@StatusCatalog.Claim(request.State)" />
-                        @if (request.VersionNumber is { } version)
-                        {
-                            <span>نسخه @PersianDigits.Of(version)</span>
-                        }
-                        <time datetime="@request.UpdatedAt.ToString("O")">@PersianDate.Of(request.UpdatedAt, Zone.Offset)</time>
                         <button class="button button-secondary" type="button" data-claim="@request.RequestId"
+                                aria-label="@($"جزئیات درخواست {RecordId.Short(request.RequestId)}")"
                                 aria-pressed="@(selected == request.RequestId ? "true" : "false")" disabled="@busy"
-                                @onclick="() => selected = request.RequestId">جزئیات درخواست <RecordId Value="request.RequestId" /></button>
+                                @onclick="() => selected = request.RequestId">جزئیات درخواست</button>
                     </li>
                 }
             </ul>
         }
         <Pagination Label="درخواست‌های خسارت" Page="@(offset / 100 + 1)" Position="@PersianDigits.Of(offset / 100 + 1)"
                     HasNext="@(data.NextOffset is not null)" Busy="busy" PageChanged="ChangePageAsync" />
-        @if (selected is { } id)
-        {
-            <ClaimWorkspace @key="id" CaseId="Case.CaseId" RequestId="id" Permissions="data.Permissions"
-                            CaseOpen="@(Case.State == "Open")" Changed="ChangedAsync" />
-        }
     }
 </section>
+@if (list is { } shown && selected is { } id)
+{
+    <ClaimWorkspace @key="id" CaseId="Case.CaseId" RequestId="id" Permissions="shown.Permissions"
+                    CaseOpen="@(Case.State == "Open")" Changed="ChangedAsync" />
+}
 
 @code {
     [Parameter, EditorRequired] public CaseItem Case { get; set; } = default!;

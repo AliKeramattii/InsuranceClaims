@@ -7,97 +7,98 @@
 @inject CaseReviewApi Review
 @inject SessionAuthenticationStateProvider Session
 
-<section class="assessment-card claim-workspace" aria-labelledby="claim-detail-heading" aria-busy="@(busy ? "true" : "false")">
-    <h3 id="claim-detail-heading">جزئیات درخواست خسارت</h3>
-    <div class="toolbar">
+<section class="documents claim-workspace" aria-labelledby="claim-detail-heading" aria-busy="@(busy ? "true" : "false")">
+    <SectionHead Id="claim-detail-heading" Icon="IconName.Document" Text="جزئیات درخواست خسارت">
+        @if (detail is { } shown) { <StatusBadge Look="@StatusCatalog.Claim(shown.State)" /> }
         <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReloadAsync">بازخوانی درخواست</button>
-    </div>
+    </SectionHead>
     <ProblemAlert Error="error" Message="@(message ?? ClaimText.Explain(error?.Code))" />
-    @if (notice is not null) { <p role="status">@notice</p> }
+    @if (notice is not null) { <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@notice</p></div> }
     @if (detail is not { } claim)
     {
         @if (busy) { <LoadingSkeleton InApplication="true" /> }
     }
     else
     {
-        <dl class="assessment-facts">
-            <dt>شناسه درخواست</dt><dd><RecordId Value="claim.RequestId" Full="true" Copy="true" /></dd>
-            <dt>نسخه جاری</dt><dd>@PersianDigits.Of(claim.VersionNumber)</dd>
-            <dt>وضعیت</dt><dd><StatusBadge Look="@StatusCatalog.Claim(claim.State)" /></dd>
-            @if (claim.AssessmentAssignmentId is { } assignment && claim.AssessmentReportVersion is { } reportVersion)
+        <dl class="facts">
+            <Fact Label="شناسه درخواست" Wide="true"><RecordId Value="claim.RequestId" Full="true" Copy="true" /></Fact>
+            <Fact Label="نسخه جاری">@PersianDigits.Of(claim.VersionNumber)</Fact>
+            @if (claim.InsurerOrganizationId is { } insurer)
             {
-                <dt>گزارش مبنا</dt><dd>نسخه @PersianDigits.Of(reportVersion)، <bdi>@assignment</bdi></dd>
-                @if (approved.FirstOrDefault(x => x.AssignmentId == assignment && x.Version.VersionNumber == reportVersion) is { } report)
-                {
-                    @if (report.Version.EstimatedFinancialAmountRials is { } rials)
-                    {
-                        <dt>برآورد ارزیاب</dt><dd>@ClaimText.Money(rials.ToString(System.Globalization.CultureInfo.InvariantCulture))</dd>
-                    }
-                    <dd><ReportVersions Versions="@(new[] { report.Version })" /></dd>
-                }
-            }
-            @if (claim.PolicySlot is { } policy)
-            {
-                <dt>جایگاه ثبت‌شدهٔ بیمه‌نامه</dt><dd>@ClaimText.Slot(policy)</dd>
+                <Fact Label="@($"بیمه‌گر {(claim.State == "Draft" ? "پیشنهادی" : "مقصد")}")"><bdi>@InsurerName(insurer)</bdi></Fact>
             }
             @if (claim.RecipientPartyId is { } recipientId)
             {
-                <dt>گیرندهٔ پیشنهادی</dt><dd>@PartyName(recipientId)</dd>
+                <Fact Label="گیرندهٔ پیشنهادی">@PartyName(recipientId)</Fact>
             }
-            @if (claim.InsurerOrganizationId is { } insurer)
+            @if (claim.PolicySlot is { } policy)
             {
-                <dt>بیمه‌گر @(claim.State == "Draft" ? "پیشنهادی" : "مقصد")</dt><dd><bdi>@InsurerName(insurer)</bdi></dd>
+                <Fact Label="جایگاه ثبت‌شدهٔ بیمه‌نامه">@ClaimText.Slot(policy)</Fact>
+            }
+            @if (claim.AssessmentAssignmentId is { } assignment && claim.AssessmentReportVersion is { } reportVersion)
+            {
+                <Fact Label="گزارش مبنا">نسخه @PersianDigits.Of(reportVersion)، <RecordId Value="assignment" /></Fact>
+                @if (BasisReport(assignment, reportVersion)?.EstimatedFinancialAmountRials is { } rials)
+                {
+                    <Fact Label="برآورد ارزیاب"><span class="amount-preview">@ClaimText.Money(rials.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></Fact>
+                }
             }
             @if (claim.ReplacesRequestId is { } predecessor)
             {
-                <dt>جایگزین درخواست</dt><dd><bdi>@predecessor</bdi></dd>
-                <dt>دلیل جایگزینی</dt><dd class="assessment-notes">@claim.ReplacementReason</dd>
+                <Fact Label="جایگزین درخواست"><RecordId Value="predecessor" /></Fact>
+                <Fact Label="دلیل جایگزینی" Wide="true"><span class="assessment-notes">@claim.ReplacementReason</span></Fact>
             }
             @if (claim.RevisionReason is { } revision)
             {
-                <dt>دلیل اصلاح</dt><dd class="assessment-notes">@revision</dd>
+                <Fact Label="دلیل اصلاح" Wide="true"><span class="assessment-notes">@revision</span></Fact>
             }
-            @if (claim.CancellationReason is { } cancellation) { <dt>دلیل لغو</dt><dd>@cancellation</dd> }
+            @if (claim.CancellationReason is { } cancellation) { <Fact Label="دلیل لغو" Wide="true">@cancellation</Fact> }
         </dl>
+        @if (claim.AssessmentAssignmentId is { } basisId && claim.AssessmentReportVersion is { } basisVersion && BasisReport(basisId, basisVersion) is { } basisReport)
+        {
+            <ReportVersions Versions="@(new[] { basisReport })" />
+        }
 
         @if (savedItems is { Count: > 0 })
         {
             <h4>اقلام پیشنهادی نسخهٔ جاری</h4>
-            <ol>
+            <ol class="records">
                 @foreach (ClaimItem item in savedItems)
                 {
-                    <li>@(item.Description)@if (item.AffectedPartyId is { } party) { <span>، @PartyName(party)</span> }</li>
+                    <li class="record"><div class="record-main"><span>@item.Description</span>@if (item.AffectedPartyId is { } party) { <span class="field-hint">@PartyName(party)</span> }</div></li>
                 }
             </ol>
         }
         @if (Editable)
         {
-            <h4>آمادگی ارسال</h4>
-            @if (readiness?.Value is { } check)
-            {
-                @if (check.Blockers.Count == 0 && readiness.ETag == tag)
+            <section class="group" aria-labelledby="claim-readiness">
+                <h4 id="claim-readiness">آمادگی ارسال</h4>
+                @if (readiness?.Value is { } check)
                 {
-                    <StatusBadge Look="@StatusCatalog.Look("آمادهٔ ارسال", "Ready")" />
-                }
-                else if (readiness.ETag != tag)
-                {
-                    <p class="field-hint">آمادگی مربوط به نسخهٔ جاری نیست. درخواست را بازخوانی کنید.</p>
+                    @if (check.Blockers.Count == 0 && readiness.ETag == tag)
+                    {
+                        <StatusBadge Look="@StatusCatalog.Look("آمادهٔ ارسال", "Ready")" />
+                    }
+                    else if (readiness.ETag != tag)
+                    {
+                        <p class="field-hint">آمادگی مربوط به نسخهٔ جاری نیست. درخواست را بازخوانی کنید.</p>
+                    }
+                    else
+                    {
+                        <ul id="claim-blockers" class="blockers">
+                            @foreach (string blocker in check.Blockers)
+                            {
+                                <li>@(ClaimText.Explain(blocker) ?? "یکی از پیش‌نیازهای ارجاع هنوز تأیید نشده است.")</li>
+                            }
+                        </ul>
+                    }
                 }
                 else
                 {
-                    <ul id="claim-blockers">
-                        @foreach (string blocker in check.Blockers)
-                        {
-                            <li>@(ClaimText.Explain(blocker) ?? "یکی از پیش‌نیازهای ارجاع هنوز تأیید نشده است.")</li>
-                        }
-                    </ul>
+                    <p>وضعیت آمادگی ارسال در دسترس نیست.</p>
                 }
-            }
-            else
-            {
-                <p>وضعیت آمادگی ارسال در دسترس نیست.</p>
-            }
-            <p class="field-hint">آمادگی ارجاع به شاهد پوشش، اعتبار رابطه و نسخهٔ مجاز مدرک وابسته است.</p>
+                <p class="field-hint">آمادگی ارجاع به شاهد پوشش، اعتبار رابطه و نسخهٔ مجاز مدرک وابسته است.</p>
+            </section>
         }
         <div class="toolbar">
             @if (CanEdit && editor is null)
@@ -112,9 +113,17 @@
             }
             @if (CanSubmit && editor is null)
             {
-                <UiDialog Id="send-claim" Trigger="ارسال ارجاع" Title="ارسال نسخهٔ جاری به بیمه‌گر">
-                    <p>نسخه @PersianDigits.Of(claim.VersionNumber) برای <bdi>@InsurerName(claim.InsurerOrganizationId!.Value)</bdi> ارسال می‌شود.</p>
-                    <button class="button" type="button" disabled="@busy" @onclick="SubmitAsync">تأیید ارسال</button>
+                <UiDialog Id="send-claim" Primary="true" Trigger="ارسال ارجاع" Title="ارسال نسخهٔ جاری به بیمه‌گر">
+                    <dl class="facts">
+                        <Fact Label="بیمه‌گر مقصد"><bdi>@InsurerName(claim.InsurerOrganizationId!.Value)</bdi></Fact>
+                        <Fact Label="نسخه">@PersianDigits.Of(claim.VersionNumber)</Fact>
+                        <Fact Label="اقلام پیشنهادی">@PersianDigits.Of(savedItems?.Count ?? 0)</Fact>
+                    </dl>
+                    <div class="confirm-panel"><p><Icon Name="IconName.Alert" />پس از ارسال، همین نسخه نزد بیمه‌گر رسیدگی می‌شود و دیگر ویرایش نمی‌شود.</p></div>
+                    <div class="actions">
+                        <button class="button" type="button" disabled="@busy" @onclick="SubmitAsync"><Icon Name="IconName.Send" />تأیید ارسال</button>
+                        <button class="button button-secondary" type="button" data-close-dialog>انصراف</button>
+                    </div>
                 </UiDialog>
             }
             @if (CanChange && editor is null)
@@ -132,16 +141,19 @@
 
         @if (editor is { } section && CanChange)
         {
-            <form id="claim-editor" class="assessment-editor" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <fieldset class="assessment-editor" disabled="@busy">
+            <form id="claim-editor" class="command-panel" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <fieldset class="group-list" disabled="@busy">
                     @switch (section)
                     {
                         case "details":
                             <legend>گزارش مبنا و گیرنده</legend>
+                            <div class="field">
                             <label for="claim-kind">نوع خسارت</label>
                             <select class="input" id="claim-kind" @bind="kind" disabled="@(claim.State == "Revising")">
                                 <option value="">انتخاب نشده</option><option value="Financial">مالی</option><option value="Bodily">جانی</option>
                             </select>
+                            </div>
+                            <div class="field">
                             <label for="claim-approved-report">نسخهٔ تأییدشدهٔ گزارش</label>
                             <select class="input" id="claim-approved-report" @bind="reportKey" disabled="@(kind != "Financial")">
                                 <option value="">انتخاب نشده</option>
@@ -154,6 +166,8 @@
                                     <option value="@reference">مرجع ثبت‌شدهٔ نسخهٔ @claim.AssessmentReportVersion</option>
                                 }
                             </select>
+                            </div>
+                            <div class="field">
                             <label for="claim-recipient">گیرندهٔ پیشنهادی</label>
                             <select class="input" id="claim-recipient" @bind="partyId">
                                 <option value="">انتخاب نشده</option>
@@ -163,9 +177,11 @@
                                     <option value="@retained">گیرندهٔ ثبت‌شده</option>
                                 }
                             </select>
+                            </div>
                             break;
                         case "destination":
                             <legend>بیمه‌گر دارای رابطهٔ فعال</legend>
+                            <div class="field">
                             <label for="claim-insurer">مقصد پیشنهادی</label>
                             <select class="input" id="claim-insurer" @bind="insurerId">
                                 <option value="">انتخاب نشده</option>
@@ -175,9 +191,11 @@
                                     <option value="@prior" disabled>مقصد ثبت‌شده خارج از فهرست مجاز جاری</option>
                                 }
                             </select>
+                            </div>
                             break;
                         case "slot":
                             <legend>جایگاه بیمه‌نامه</legend>
+                            <div class="field">
                             <label for="claim-policy-slot">جایگاه ثبت‌شده در پرونده</label>
                             <select class="input" id="claim-policy-slot" @bind="slotKey">
                                 <option value="">انتخاب نشده</option>
@@ -190,17 +208,18 @@
                                     <option value="@SlotKey(currentSlot.Side, currentSlot.Coverage)" disabled>جایگاه ثبت‌شده در دسترس نیست</option>
                                 }
                             </select>
+                            </div>
                             <p class="field-hint">اعتبار پوشش مستقلاً در آمادگی ارسال بررسی می‌شود.</p>
                             break;
                         case "items":
                             <legend>اقلام پیشنهادی خسارت</legend>
                             @foreach (ItemEditor row in editedItems)
                             {
-                                <div class="assessment-card assessment-editor" @key="row">
-                                    <label>شرح قلم
+                                <div class="group" @key="row">
+                                    <label class="field">شرح قلم
                                         <input class="input" maxlength="500" required @bind="row.Description" />
                                     </label>
-                                    <label>طرف مرتبط
+                                    <label class="field">طرف مرتبط
                                         <select class="input" @bind="row.PartyId">
                                             <option value="">انتخاب نشده</option>
                                             @foreach (CaseParty person in parties) { <option value="@person.PartyId">@PartyName(person.PartyId!.Value)</option> }
@@ -210,15 +229,17 @@
                                             }
                                         </select>
                                     </label>
-                                    <button type="button" class="button button-secondary" @onclick="() => editedItems.Remove(row)">حذف قلم</button>
+                                    <button type="button" class="button button-secondary button-harsh" @onclick="() => editedItems.Remove(row)">حذف قلم</button>
                                 </div>
                             }
-                            <button type="button" class="button button-secondary" @onclick='() => editedItems.Add(new(null, "", null))'>افزودن قلم</button>
+                            <button type="button" class="button button-secondary" @onclick='() => editedItems.Add(new(null, "", null))'><Icon Name="IconName.Plus" />افزودن قلم</button>
                             break;
                         default:
                             <legend>@(section == "revise" ? "نسخهٔ اصلاحی برای همان بیمه‌گر" : "درخواست مستقل جایگزین")</legend>
+                            <div class="field">
                             <label for="claim-change-reason">دلیل</label>
                             <textarea class="input" id="claim-change-reason" required maxlength="500" rows="3" @bind="reason"></textarea>
+                            </div>
                             break;
                     }
                     <div class="toolbar">
@@ -238,13 +259,17 @@
             {
                 <FinancialCommandForm CaseId="CaseId" Command="DraftCancellation" Completed="RefreshFinancialAsync" />
             }
-            else { <p>لغو پیش‌نویس به تأیید مرجع مجاز نیاز دارد.</p> }
+            else { <p class="field-hint">لغو پیش‌نویس به تأیید مرجع مجاز نیاز دارد.</p> }
         }
         <ClaimHistoryPanel Permissions="Permissions" Tag="@tag" CaseOpen="CaseOpen" Changed="RefreshFinancialAsync" @key="historyRevision" CaseId="CaseId" RequestId="RequestId" Version="claim.VersionNumber" />
     }
 </section>
 
 @code {
+    /// <summary>The approved report this claim stands on, when it can be read.</summary>
+    private AssessmentVersion? BasisReport(Guid assignment, int version) =>
+        approved.FirstOrDefault(x => x.AssignmentId == assignment && x.Version.VersionNumber == version)?.Version;
+
     [Parameter, EditorRequired] public Guid CaseId { get; set; }
     [Parameter, EditorRequired] public Guid RequestId { get; set; }
     [Parameter] public ClaimPermissions? Permissions { get; set; }

@@ -5,18 +5,22 @@
 @if (Allocations is { Count: > 0 })
 {
     <h6>سهم مصوب گیرندگان</h6>
-    @foreach (var share in Allocations)
-    {
-        <article class="assessment-card">
-            <RecordId Value="share.PartyId" />
-            <p>سهم <MoneyAmount Rials="@share.AmountRials" />، پرداخت معتبر <MoneyAmount Rials="@share.PaidRials" />،
-                مانده <MoneyAmount Rials="@share.BalanceRials" /></p>
-        </article>
-    }
+    <div class="records">
+        @foreach (var share in Allocations)
+        {
+            <article class="record">
+                <div class="record-main">
+                    <RecordId Value="share.PartyId" />
+                    <span>سهم <MoneyAmount Rials="@share.AmountRials" />، پرداخت معتبر <MoneyAmount Rials="@share.PaidRials" />،
+                        مانده <MoneyAmount Rials="@share.BalanceRials" /></span>
+                </div>
+            </article>
+        }
+    </div>
 }
 @if (Version is not null && Claim.InsurerOrganizationId is not null && Claim.State != "Cancelled")
 {
-    <div class="toolbar">
+    <div class="filter-bar">
         @if (Permissions.RecordPayment && Claim.State == "Accepted")
         {
             @if (Permissions.PaymentEvidenceConfigured)
@@ -38,7 +42,7 @@
                     <FinancialCommandForm @key="(recipient, Version)" CaseId="Claim.CaseId" Command="Verified" Completed="Changed" />
                 }
             }
-            else { <p>ثبت معتبر به احراز یکتایی رسید و استحقاق گیرنده نیاز دارد.</p> }
+            else { <p class="field-hint">ثبت معتبر به احراز یکتایی رسید و استحقاق گیرنده نیاز دارد.</p> }
         }
         @if (Permissions.ReportExternalPayment)
         {
@@ -47,17 +51,19 @@
     </div>
 }
 <FinanceList T="PaymentRow" Path="@Path" Context="payment" Empty="پرداختی ثبت نشده است.">
-    <article class="assessment-card" @key="payment.PaymentId">
-        <table class="payment-table">
-            <caption class="visually-hidden">خلاصهٔ پرداخت</caption>
-            <thead><tr><th>تاریخ</th><th>مبلغ</th><th>نسخه</th><th>وضعیت</th></tr></thead>
-            <tbody><tr><td>@PersianDate.Of(payment.PaymentDate)</td><td><MoneyAmount Rials="@payment.AmountRials" /></td>
-                <td>@PersianDigits.Of(payment.VersionNumber)</td><td>@FinancialText.State(payment.State)</td></tr></tbody>
-        </table>
-        <RecordId Value="payment.PaymentId" Copy="true" />
+    <article class="group payment" @key="payment.PaymentId">
+        <div class="payment-scroll">
+            <table class="payment-table">
+                <caption class="visually-hidden">خلاصهٔ پرداخت</caption>
+                <thead><tr><th scope="col">تاریخ</th><th scope="col">مبلغ</th><th scope="col">نسخه</th><th scope="col">وضعیت</th></tr></thead>
+                <tbody><tr><td>@PersianDate.Of(payment.PaymentDate)</td><td><MoneyAmount Rials="@payment.AmountRials" /></td>
+                    <td>@PersianDigits.Of(payment.VersionNumber)</td><td>@FinancialText.State(payment.State)</td></tr></tbody>
+            </table>
+        </div>
+        <p class="field-hint">شناسهٔ پرداخت <RecordId Value="payment.PaymentId" Copy="true" /></p>
         @if (Version is not null)
         {
-            <div class="toolbar">
+            <div class="actions">
                 @if (Permissions.ReportDiscrepancy)
                 {
                     <FinancialCommandForm CaseId="Claim.CaseId" Command="@Dispute(payment)" Completed="Changed" />
@@ -70,49 +76,60 @@
                     }
                     @if (Permissions.VoidPayment)
                     {
-                        <FinancialCommandForm CaseId="Claim.CaseId" Command="@Change(payment, true)" Completed="Changed" />
+                        <FinancialCommandForm CaseId="Claim.CaseId" Command="@Change(payment, true)" Harsh="true" Completed="Changed" />
                     }
                 }
                 else if (Permissions.CorrectPayment || Permissions.VoidPayment)
                 {
-                    <p>تغییر پرداخت به نسخهٔ معتبر، اختیار سازمان ثبت‌کننده و شاهد مصوب نیاز دارد.</p>
+                    <p class="field-hint">تغییر پرداخت به نسخهٔ معتبر، اختیار سازمان ثبت‌کننده و شاهد مصوب نیاز دارد.</p>
                 }
             </div>
         }
-        <details><summary>نسخه‌های پرداخت و رسید</summary>
+        <details class="disclosure"><summary>نسخه‌های پرداخت و رسید</summary>
             <FinanceList T="PaymentVersion" Path="@($"{Path}/{payment.PaymentId}/history")" Versions="true" Context="row">
-                <p>نسخه @PersianDigits.Of(row.VersionNumber)، @FinancialText.State(row.State)، @PersianDate.Of(row.PaymentDate)،
-                    @FinancialText.Money(row.AmountRials)، ثبت @PersianDate.Of(row.RecordedAt, Zone.Offset)</p>
-                @if (row.RecipientPartyId is { } party) { <p>گیرنده <RecordId Value="party" /></p> }
-                <p>@row.Reason</p>
-                <EvidenceReference DocumentId="row.ReceiptDocumentId" VersionId="row.ReceiptVersionId" />
-                <EvidenceReference DocumentId="row.ChangeEvidenceDocumentId" VersionId="row.ChangeEvidenceVersionId" />
+                <div class="record">
+                    <div class="record-main">
+                        <span>نسخه @PersianDigits.Of(row.VersionNumber)، @FinancialText.State(row.State)، @PersianDate.Of(row.PaymentDate)،
+                            @FinancialText.Money(row.AmountRials)</span>
+                        <span class="field-hint">ثبت @PersianDate.Of(row.RecordedAt, Zone.Offset)</span>
+                        @if (row.RecipientPartyId is { } party) { <span>گیرنده <RecordId Value="party" /></span> }
+                        <span>@row.Reason</span>
+                        <EvidenceReference DocumentId="row.ReceiptDocumentId" VersionId="row.ReceiptVersionId" />
+                        <EvidenceReference DocumentId="row.ChangeEvidenceDocumentId" VersionId="row.ChangeEvidenceVersionId" />
+                    </div>
+                </div>
             </FinanceList>
         </details>
         <h6>رسیدگی به مغایرت‌ها</h6>
         <FinanceList T="Discrepancy" Path="@($"{Path}/{payment.PaymentId}/discrepancies")" Context="issue">
-            <p>@FinancialText.State(issue.State)، نسخه @PersianDigits.Of(issue.PaymentVersionNumber)،
-                @PersianDate.Of(issue.ReportedAt, Zone.Offset)، @issue.Reason</p>
-            @if (issue.InvestigationStartedAt is { } start)
-            {
-                <p>آغاز بررسی @PersianDate.Of(start, Zone.Offset)، @issue.InvestigationReason</p>
-            }
-            @if (issue.ResolvedAt is { } end)
-            {
-                <p>رفع مغایرت @PersianDate.Of(end, Zone.Offset)، @issue.ResolutionReason</p>
-                <EvidenceReference DocumentId="issue.ResolutionEvidenceDocumentId" VersionId="issue.ResolutionEvidenceVersionId" />
-            }
-            @if (issue.State == "Open" && Version is not null)
-            {
-                @if (issue.InvestigationStartedAt is null && Permissions.ReportDiscrepancy)
+            <div class="record">
+                <div class="record-main">
+                    <span>@FinancialText.State(issue.State)، نسخه @PersianDigits.Of(issue.PaymentVersionNumber)، @issue.Reason</span>
+                    <span class="field-hint">@PersianDate.Of(issue.ReportedAt, Zone.Offset)</span>
+                    @if (issue.InvestigationStartedAt is { } start)
+                    {
+                        <span>آغاز بررسی @PersianDate.Of(start, Zone.Offset)، @issue.InvestigationReason</span>
+                    }
+                    @if (issue.ResolvedAt is { } end)
+                    {
+                        <span>رفع مغایرت @PersianDate.Of(end, Zone.Offset)، @issue.ResolutionReason</span>
+                        <EvidenceReference DocumentId="issue.ResolutionEvidenceDocumentId" VersionId="issue.ResolutionEvidenceVersionId" />
+                    }
+                </div>
+                @if (issue.State == "Open" && Version is not null)
                 {
-                    <FinancialCommandForm CaseId="Claim.CaseId" Command="@Investigate(payment, issue)" Completed="Changed" />
+                    <div class="actions">
+                        @if (issue.InvestigationStartedAt is null && Permissions.ReportDiscrepancy)
+                        {
+                            <FinancialCommandForm CaseId="Claim.CaseId" Command="@Investigate(payment, issue)" Completed="Changed" />
+                        }
+                        @if (Permissions.ResolveDiscrepancy && Permissions.DiscrepancyEvidenceConfigured)
+                        {
+                            <FinancialCommandForm CaseId="Claim.CaseId" Command="@Resolve(payment, issue)" Completed="Changed" />
+                        }
+                    </div>
                 }
-                @if (Permissions.ResolveDiscrepancy && Permissions.DiscrepancyEvidenceConfigured)
-                {
-                    <FinancialCommandForm CaseId="Claim.CaseId" Command="@Resolve(payment, issue)" Completed="Changed" />
-                }
-            }
+            </div>
         </FinanceList>
     </article>
 </FinanceList>

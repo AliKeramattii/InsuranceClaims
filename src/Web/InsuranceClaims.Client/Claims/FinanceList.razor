@@ -4,12 +4,17 @@
 @inject SessionAuthenticationStateProvider Session
 
 <ProblemAlert Error="error" Message="@FinancialText.Explain(error?.Code)" />
-@foreach (T item in rows)
+@if (rows.Count > 0)
 {
-    @ChildContent(item)
+    <div class="finance-list">
+        @foreach (T item in rows)
+        {
+            @ChildContent(item)
+        }
+    </div>
 }
-@if (busy) { <p role="status">در حال دریافت…</p> }
-else if (error is null && rows.Count == 0) { <p>@Empty</p> }
+@if (busy) { <p class="field-hint" role="status">در حال دریافت…</p> }
+else if (error is null && rows.Count == 0) { <EmptyNote Text="@Empty" /> }
 @if (!busy && (next is not null || error is not null))
 {
     <button type="button" class="button button-secondary" @onclick="LoadAsync">@(error is null ? "ادامهٔ فهرست" : "تلاش دوباره")</button>

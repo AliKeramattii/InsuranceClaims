@@ -6,9 +6,9 @@
 @inject AttachmentApi Attachments
 @inject SessionAuthenticationStateProvider Session
 
-<UiDialog Id="@dialogId" Trigger="@Command.Title" Title="@Command.Title">
+<UiDialog Id="@dialogId" Trigger="@Command.Title" Title="@Command.Title" Primary="Primary" Harsh="Harsh">
     <ProblemAlert Error="error" Message="@FinancialText.Explain(error?.Code)" />
-    <fieldset class="form form-wide" disabled="@(busy || retryOnly || stale)">
+    <fieldset class="group-list" disabled="@(busy || retryOnly || stale)">
         @if (Command.Reason)
         {
             <label class="field"><span>دلیل اقدام</span>
@@ -20,7 +20,7 @@
             <label class="field"><span>مبلغ به ریال</span>
                 <input class="input" dir="ltr" inputmode="numeric" maxlength="19" @bind="amount" @bind:event="oninput" />
             </label>
-            @if (FinancialText.IsKnown(Rials)) { <p class="field-hint">@FinancialText.Money(Rials)</p> }
+            @if (FinancialText.IsKnown(Rials)) { <p class="amount-preview">@FinancialText.Money(Rials)</p> }
             <label class="field"><span>تاریخ پرداخت (جلالی، سال/ماه/روز)</span>
                 <input class="input" dir="ltr" maxlength="10" @bind="date" @bind:event="oninput" />
             </label>
@@ -43,7 +43,7 @@
             @if (uploadNotice is not null) { <p role="status">@uploadNotice</p> }
         }
     </fieldset>
-    @if (stale) { <p role="alert">نسخه تغییر کرد. پیش از تصمیم دوباره، اطلاعات را بازخوانی کنید.</p> }
+    @if (stale) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />نسخه تغییر کرد. پیش از تصمیم دوباره، اطلاعات را بازخوانی کنید.</p> }
     @if (retryOnly)
     {
         <p role="status">نتیجهٔ ارسال مشخص نیست. تکرار همین فرمان با همان شناسهٔ ثبت انجام می‌شود.</p>
@@ -54,13 +54,15 @@
     }
     else
     {
-        <button type="button" class="button" disabled="@(!Valid || busy || stale)" @onclick="() => SendAsync(null)">تأیید و ثبت</button>
+        <button type="button" class="@(Harsh ? "button button-danger" : "button")" disabled="@(!Valid || busy || stale)" @onclick="() => SendAsync(null)">تأیید و ثبت</button>
     }
 </UiDialog>
 
 @code {
     [Parameter, EditorRequired] public Guid CaseId { get; set; }
     [Parameter, EditorRequired] public FinancialCommand Command { get; set; } = default!;
+    [Parameter] public bool Primary { get; set; }
+    [Parameter] public bool Harsh { get; set; }
     [Parameter] public EventCallback Completed { get; set; }
 
     private readonly string dialogId = $"financial-action-{Guid.NewGuid():N}";

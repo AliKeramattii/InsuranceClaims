@@ -159,9 +159,10 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                                 @if (item.State != "Available") { <span class="field-hint">در انتظار تأیید فایل</span> }
                             </label>
                         }
+                        @* A key of its own: with the same one, this row would turn into the listed file's row and lose its handler. *@
                         @foreach (Guid unavailable in selected.Except(files.Select(x => x.AttachmentId)).ToArray())
                         {
-                            <label class="check" @key="unavailable">
+                            <label class="check" @key="(unavailable, false)">
                                 <input type="checkbox" checked @onchange="() => ToggleAttachment(unavailable)" />
                                 <span>پیوست ذخیره‌شده در فهرست فعلی در دسترس نیست</span>
                             </label>
