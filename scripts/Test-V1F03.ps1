@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    $branch = 'dev/atefeh-backend-continuation'
+    $branch = 'dev/backend-continuation'
     $head = git -c safe.directory=C:/Projects/InsuranceClaims rev-parse HEAD
     $actual = git -c safe.directory=C:/Projects/InsuranceClaims branch --show-current
     $remote = git -c safe.directory=C:/Projects/InsuranceClaims ls-remote origin "refs/heads/$branch"

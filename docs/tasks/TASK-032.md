@@ -87,7 +87,7 @@
 | --- | --- |
 | SDK ‏`10.0.403` | سالم در `E:\dotnet403`. نصب `C:\Program Files` ناقص است. |
 | Runtime ‏ASP.NET Core و .NET ‏`10.0.16` | بدون حق Admin در `E:\dotnet403` افزوده و SHA-512 آن تطبیق داده شد. Host روی همین نسخه اجرا و آزموده شد. Runtime نصب‌شده در `C:\Program Files` همچنان `10.0.15` است. |
-| Instance ‏`SQLSERVER2019` و حساب `IC_Developer` | روی رایانه توسعه فعلی (`ATEFE`) **وجود ندارند**. فقط SQL Server 2022 Express و PostgreSQL نصب‌اند و استفاده نشدند. |
+| Instance ‏`SQLSERVER2019` و حساب `IC_Developer` | روی رایانه توسعه فعلی **وجود ندارند**. فقط SQL Server 2022 Express و PostgreSQL نصب‌اند و استفاده نشدند. |
 | سطح وصله SQL Server 2019 | **NOT EVALUATED** روی این رایانه. آخرین شاهد ثبت‌شده RTM ‏`15.0.2000.5` است. |
 | گواهی توسعه HTTPS | موجود ولی Trust نشده است. |
 

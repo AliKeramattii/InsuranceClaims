@@ -9,6 +9,6 @@
 ## ساختار
 - `src/Modules/` ماژول‌های Backend؛ `src/Web/InsuranceClaims.Host/` میزبان API و انتشار مشترک؛ `src/Web/InsuranceClaims.Client/` Blazor و HTTP adapter؛ `tests/`؛ `scripts/`.
 - `src/Web/InsuranceClaims.Host/wwwroot/openapi/` قراردادهای JSON (auth/cases/members/setup و قابلیت‌های بعدی).
-- `develop` ادغام روزانه؛ `dev/backend` عاطفه؛ `dev/frontend` علی؛ `main` نسخه تحویل.
+- `develop` ادغام روزانه؛ `dev/backend` مسیر Backend؛ `dev/frontend` مسیر Frontend؛ `main` نسخه تحویل.
 
 `docs/14-REQUIREMENTS_BASELINE.md`، `docs/22-ARCHITECTURE_BASELINE_AMENDMENT_V1.1.md`، `docs/29-DATABASE_BASELINE.md` و `docs/30-TECHNOLOGY_BASELINE.md` منابع مصوب‌اند؛ این برنامه اجرایی سبک جایگزین تاریخچه محصول یا امنیت نیست. نسخه اولیه با providerهای Dev و داده ساختگی به معنای آمادگی Production نیست. وضعیت زنده از شاخه/شواهد جدید، نه ZIP یا اعداد قدیمی.

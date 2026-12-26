@@ -3,7 +3,7 @@
 
 محصول: سامانه چندمستاجری فارسی RTL خسارت بیمه؛ ثبت تا ارزیابی، ارجاع، پرداخت بیرونی و خاتمه. فناوری: ASP.NET Core/.NET 10، EF Core/SQL Server 150، Blazor WASM هم‌مبدأ، Modular Monolith، REST/OpenAPI. مرجع سریع `PRD.md`، برنامه `PLAN.md`، وضعیت `CHECKLIST.md`.
 
-عاطفه Backend، علی Frontend و Integrator. شاخه پیشنهادی `develop` از آخرین `phase-06-backend` پس از حفظ و بررسی تغییرات، سپس `dev/backend` و `dev/frontend`. `main` برای تحویل. نام‌ها پیشنهادی تا ایجاد واقعی؛ آخرین SHA را با fetch احراز کنید.
+نقش‌ها: Backend، Frontend و Integrator. شاخه پیشنهادی `develop` از آخرین `phase-06-backend` پس از حفظ و بررسی تغییرات، سپس `dev/backend` و `dev/frontend`. `main` برای تحویل. نام‌ها پیشنهادی تا ایجاد واقعی؛ آخرین SHA را با fetch احراز کنید.
 
 آخرین شواهد تاریخی: ZIP ترکیبی UI `ea4f6a3` و مستندات مقصد `b73cd91`؛ API اعضا و CSP در مقصد طبق START-HERE. کپی UI همراه اصلاح reset پیوست بدون تعارض آماده شد؛ 438 PASS، صفر FAIL، 240 SQL Skip. Chrome بخشی واقعی و بخشی mock. Track B در Worktree جدا طبق گزارش Codex در حال توسعه؛ نه Merge و نه تکمیل آن احراز نشده. اجرای مالک با SDK `C:\Program Files\dotnet` (10.0.403 نصب) در حساب IC_Developer سه log با exit=1 تولید کرد؛ علت هنوز معلوم نیست. گزارش بعد از آن در اختیار ChatGPT نیست. `docs/handoff/backend.md` و `frontend.md` نقطه شروع‌اند؛ آخرین GitHub و کد واقعی مقدم.
 

@@ -3,7 +3,7 @@
 # TASK-014 — گزارش بازبینی مستقل نیازمندی‌ها
 
 بازبینی کامل شد و هیچ فایلی در مخزن تغییر نکرد. نسخه کامل گزارش با هر ۱۵ فیلد هر یافته و جدول ۵۱ سؤال باقی‌مانده در این مسیر است:
-`C:\Users\Ali\.claude\plans\pasted-content-id-ae6b-insura-frolicking-mitten-of-52e575bb-bcc6-49dd-bbb5-b1b7f1739315.md`
+`%USERPROFILE%\.claude\plans\pasted-content-id-ae6b-insura-frolicking-mitten-of-52e575bb-bcc6-49dd-bbb5-b1b7f1739315.md`
 
 ## ۱. خلاصه مدیریتی
 

@@ -62,7 +62,7 @@ Set-Location -LiteralPath 'E:\InsuranceClaims\InsuranceClaims\InsuranceClaims'
 whoami
 ```
 
-خروجی مورد انتظار: `atefe\ic_developer`.
+خروجی مورد انتظار: `<نام رایانه>\ic_developer`.
 
 ## ۳. وارسی مجوزها (پنجره `IC_Developer`)
 

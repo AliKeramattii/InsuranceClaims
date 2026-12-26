@@ -1,14 +1,14 @@
-# Backend handoff — عاطفه
+# Backend handoff
 
 ## V1-F03 · ۲۰۲۶-۱۲-۲۱
 
-کد `8052bc470477f12bf07aab99b9be75f7f2f04f83` روی dev/atefeh-backend-continuation. دو Migration در Case و Ntf، قرارداد cases و feature-flags، درگاه‌های مستقل و رندرر محلی. Release و ۴۰۳ آزمون منتخب غیرمرورگری Integration موفق شدند. SQL و سرویس واقعی F03 و بازیابی NOT RUN هستند. [شواهد، پذیرش R01 و محدودیت‌ها](../V1_RELEASE_READINESS.md) و [اقدام مالک](../V1_F03_OWNER_CHECKLIST.md).
+کد `8052bc470477f12bf07aab99b9be75f7f2f04f83` روی dev/backend-continuation. دو Migration در Case و Ntf، قرارداد cases و feature-flags، درگاه‌های مستقل و رندرر محلی. Release و ۴۰۳ آزمون منتخب غیرمرورگری Integration موفق شدند. SQL و سرویس واقعی F03 و بازیابی NOT RUN هستند. [شواهد، پذیرش R01 و محدودیت‌ها](../V1_RELEASE_READINESS.md) و [اقدام مالک](../V1_F03_OWNER_CHECKLIST.md).
 
 ## V1-F02 · ۲۰۲۶-۱۲-۲۱
 
 مالک اصلاح‌های R01 بر مبنای `831e70744c639987fb4ee65c597297a1e471cc2d` را پذیرفت. در SQL Server 2019 با IC_Developer، Claims برابر ۱۶ و Assessments برابر ۱۷، مجموع ۳۳ PASS، صفر FAIL و صفر SKIP، شامل هر چهار رگرسیون قبلی بود. لاگ مالک SHA checkout را مستقلاً چاپ نکرد. این شاهد به F02 یا کل نامزد تعمیم نمی‌یابد.
 
-کد و آزمون `590dfedbe57c9d793401c3bb3791653cb8592263` روی `dev/atefeh-backend-continuation` است. سه Migration در Case، Clm و Asm و شش سند OpenAPI تغییر کردند. قفل رابطه و پرونده، کنترل سهم و نسخه و منع اثر بدون شاهد جاری برقرارند. Release Build و ۳۵۸ آزمون هدفمند Integration گذشت. SQL واقعی و مرورگر SQL در این حساب NOT RUN هستند. [دستورها و حدود شواهد](../V1_F02.md)
+کد و آزمون `590dfedbe57c9d793401c3bb3791653cb8592263` روی `dev/backend-continuation` است. سه Migration در Case، Clm و Asm و شش سند OpenAPI تغییر کردند. قفل رابطه و پرونده، کنترل سهم و نسخه و منع اثر بدون شاهد جاری برقرارند. Release Build و ۳۵۸ آزمون هدفمند Integration گذشت. SQL واقعی و مرورگر SQL در این حساب NOT RUN هستند. [دستورها و حدود شواهد](../V1_F02.md)
 
 [ورودی‌های تخصصی](../V1_OWNER_DECISIONS.md) بازند. کار مستقل F03 قابل شروع است. پذیرش F04 و انتشار V1 انجام نشده است.
 
@@ -22,7 +22,7 @@
 
 ## V1-F01 · ۲۰۲۶-۱۲-۲۱
 
-مبنای شاخهٔ `dev/atefeh-backend-continuation` برابر `e3a558865028f751b9f51510ad00e8b8706131c0` است. شناسهٔ تحویل را از commit همین بخش بخوانید. [ماتریس پذیرش](../V1_RELEASE_READINESS.md) و [اجرای آزمون](frontend.md) وضعیت جاری هستند.
+مبنای شاخهٔ `dev/backend-continuation` برابر `e3a558865028f751b9f51510ad00e8b8706131c0` است. شناسهٔ تحویل را از commit همین بخش بخوانید. [ماتریس پذیرش](../V1_RELEASE_READINESS.md) و [اجرای آزمون](frontend.md) وضعیت جاری هستند.
 
 - قراردادهای جدید `intakes.json` و `catalogs.json` در `src/Web/InsuranceClaims.Host/wwwroot/openapi` هستند. تغییرات همراه در assessments، cases، auth، delegations، notifications و reporting ثبت شد. تفویض مدت‌دار Intake.Submit برای InsuranceClaimsOperator، Intake.Decide برای Broker و Catalog.Select برای BrokerageAdmin مستقل است. انتشار مرکزی با MFA تازه مقید به عملیات و ETag روی دامنهٔ سراسری انجام می‌شود.
 - ثبت شخصی به IPersonalRegistrationEvidence مستقل نیاز دارد. پیاده‌سازی واقعی تأییدکننده در Host وجود ندارد. ارسال و ثبت با کلید تکرار، تصمیم تحویل با If-Match، تراکنش و ممیزی انجام می‌شوند. پذیرش در رابطهٔ فعلی نسخهٔ پیشنهاد را کنترل می‌کند. رسید دسترسی خودکار به پرونده نمی‌دهد.
@@ -30,16 +30,16 @@
 - مصرف اعلان در تراکنش Outbox با `Outbox:DispatchEnabled` و بررسی دوبارهٔ مجوز انجام می‌شود. هیچ ارائه‌دهندهٔ واقعی فعال نشد. `withinExportLimits` با تعداد همهٔ ردیف‌های مجاز و دو مرز تاریخ UTC سنجیده می‌شود. صدور فایل همچنان غیرفعال است.
 
 ## نقطه شروع (از گزارش‌های در دسترس)
-- زیرساخت IAM/ORG/CASE/DOC/AUD موجود است؛ Git واقعی مقدم بر ZIP. طبق START-HERE در ZIP، API اعضا و CSP به phase-06-backend رسیده‌اند (`b73cd91`)، در فایل HANDOFF قدیمی‌تر هنوز feat/backend-members بدون commit توصیف شده بود. عاطفه آخرین SHA و کار جدید خود را اعلام کند.
+- زیرساخت IAM/ORG/CASE/DOC/AUD موجود است؛ Git واقعی مقدم بر ZIP. طبق START-HERE در ZIP، API اعضا و CSP به phase-06-backend رسیده‌اند (`b73cd91`)، در فایل HANDOFF قدیمی‌تر هنوز feat/backend-members بدون commit توصیف شده بود. مسئول Backend آخرین SHA و کار جدید خود را اعلام کند.
 - قرارداد `src/Web/InsuranceClaims.Host/wwwroot/openapi/members.json`: GET list/detail، POST افزودن حساب موجود، PUT roles، POST deactivate. نقش Broker/Operator/Assessor؛ ادمین از این مسیر تغییر نمی‌کند. CSRF، Idempotency-Key، ETag/If-Match، 412. ساخت حساب واقعی/دعوت، reactivation و تفویض مدیر هنوز نیازمند احراز/تصمیم مرتبط. فرمان‌های Dev ایجاد حساب و Grant موجودند.
 - ZIP کد UI ea4f6a3 + اسناد مقصد است، نه Merge. 438 non-SQL PASS، 240 SQL Skip در اجرای بعدی Codex؛ اجرای تجمیعی مالک سه exit=1. علت دقیق معلوم نیست. تست SQL 516/516 مربوط به اجرای قبلی اعضاست، نه این نسخه.
 - سقف 10 خودرو در رابط/API/EF گزارش شده؛ سقف V1 دو خودرو و دو راننده. Backend و قرارداد و validation همه مسیرهای ثبت/ویرایش/submit و پیش‌نویس‌های قدیمی را اصلاح کند؛ مدل توسعه‌پذیر و عدم حذف داده حفظ شود.
 - ASM/CLM در ZIP اسکلت بودند؛ قبل از ساخت، GitHub تازه را بررسی کن. کار بعدی: P0-02/03/04/05/06 به ترتیب، API First؛ قرارداد هر قابلیت را از کد و قواعد PRD و state machines استخراج و Push کن. P1 نیز در صورت فرصت و ثبت ناتمام‌ها.
 
-## قراردادهای آماده (۲۰۲۶-۱۲-۱۲) — برای علی
+## قراردادهای آماده (۲۰۲۶-۱۲-۱۲) — برای مسیر Frontend
 موارد `API_READY` پیاده شده‌اند؛ بقیه هنوز پاسخ واقعی ندارند. نقش، DTO، کدهای خطا و مثال ساختگی هر مورد در `src/Web/InsuranceClaims.Host/wwwroot/openapi/cases.json` است (`x-status`, `x-roles`, `x-permission`).
 
-| ID | مسیر | OpenAPI | وضعیت | نکته برای علی |
+| ID | مسیر | OpenAPI | وضعیت | نکته برای Frontend |
 |---|---|---|---|---|
 | CR-01 | `GET /api/cases?state=&reviewReadiness=` | cases.json | API_READY | فیلتر state و reviewReadiness اعمال می‌شود؛ مقدار ناشناخته 400. سقف همان ۱۰۰. |
 | CR-02 | `GET /api/cases/{caseId}/parties` | cases.json | API_READY | ETag همان ETag پرونده است. Broker، Operator. |
@@ -64,7 +64,7 @@
 - Migration: `AddCasePartiesAndPolicies` (سه جدول تازه) و `GrantCaseUpdateDetails` (فقط داده: نقش‌هایی که `Case.UpdateDraft` دارند `Case.UpdateDetails` می‌گیرند). قبل از استفاده، `migrate-database` لازم است.
 - Migration داده‌ی `GrantCaseUpdateDetails` که `Case.UpdateDetails` را می‌دهد **هیچ رکورد ممیزی نمی‌نویسد**.
 - `Case.UpdateDetails` مثل `Case.UpdateDraft` ورود دوعاملی نمی‌خواهد.
-- برای علی: اگر بعداً تعداد خودروها کم شود، `vehiclePosition` ذخیره‌شده خودبه‌خود عوض نمی‌شود و ذخیره بعدی طرفین آن را نمی‌پذیرد.
+- برای Frontend: اگر بعداً تعداد خودروها کم شود، `vehiclePosition` ذخیره‌شده خودبه‌خود عوض نمی‌شود و ذخیره بعدی طرفین آن را نمی‌پذیرد.
 
 ### برش ۲، بخش اول: CR-01، CR-06، CR-08
 - تست غیر SQL: کل ۷۶۳، موفق ۴۹۷، ناموفق ۰، رد‌شده ۲۶۶. Build نسخه Release بدون هشدار.
@@ -80,7 +80,7 @@
 - تأیید آمادگی نقش Operator می‌خواهد؛ مدیر اول فقط نقش Broker دارد.
 - پنج کلید خارجی بین‌ماژولی تازه تأیید و در `ExpectedSchema` ثبت شد: `Case_CaseReview(ConfirmedByAccountId)`، `Case_CaseDuplicate(DecidedByAccountId)`، `Doc_DocumentRequest(CreatedByAccountId)` و `(CancelledByAccountId)` به `Iam_Account`، و `Doc_DocumentRequest(OwnerTenantId,CaseId)` به `Case_CaseRecord`.
 
-## برش ۳ و ۴: ارزیابی (API_READY) — برای علی
+## برش ۳ و ۴: ارزیابی (API_READY) — برای مسیر Frontend
 قرارداد و مثال‌های ساختگی: `src/Web/InsuranceClaims.Host/wwwroot/openapi/assessments.json`.
 
 | مسیر | چه کسی |
@@ -333,14 +333,14 @@
 ## تسک ۰۵ — نشست شخصی مقید به Tenant
 
 - مبنا `266a648`. قرارداد شخصی در `auth.json` نسخهٔ `0.5.0` ثبت شد. روی دامنهٔ اختصاصی `/api/auth` و روی دامنهٔ مشترک `/b/{key}/api/auth` استفاده می‌شود. درخواست OTP، تأیید کد، CSRF و نشست از همان مقصد استفاده می‌کنند. شمارهٔ مشترک می‌تواند همان حساب سراسری را با نشست‌های مستقل به کار گیرد و عضویت به نشست شخصی داده نمی‌شود.
-- Migration `20261214070734_BindPersonalSessionsToTenant` رکوردهای شخصی فعال و فاقد مقصد نسخهٔ قبل را لغو می‌کند. تولید SQL رفت‌وبرگشت موفق بود. اجرای SQL روی `InsuranceClaims_Test` با علی است.
+- Migration `20261214070734_BindPersonalSessionsToTenant` رکوردهای شخصی فعال و فاقد مقصد نسخهٔ قبل را لغو می‌کند. تولید SQL رفت‌وبرگشت موفق بود. اجرای SQL روی `InsuranceClaims_Test` با مالک است.
 - Release Build و تست معماری موفق‌اند. مجموعهٔ هدفمند HTTP و مدل ۱۲۵ موفق و ۴۸ Skip داشت. دو سناریوی SQL جداسازی، دامنهٔ اختصاصی و مسیر مشترک را پوشش می‌دهند.
 
 ## تسک ۰۶ — نشست کارکنان مقید به Tenant
 
-- شاخهٔ `dev/atefeh-backend-continuation`، مبنای تسک `b4d5661` و والد Commit تحویل `0c2a27c`. مقصد معتبر دامنه، عضویت‌های قابل انتخاب، چالش MFA، نشست، برند و خروج از همهٔ نشست‌های کارکنان را محدود می‌کند. مسیرهای کارکنان روی میزبان مشترک برقرارند. رفتار دامنه در `auth.json` نسخهٔ `0.6.0` ثبت شد.
+- شاخهٔ `dev/backend-continuation`، مبنای تسک `b4d5661` و والد Commit تحویل `0c2a27c`. مقصد معتبر دامنه، عضویت‌های قابل انتخاب، چالش MFA، نشست، برند و خروج از همهٔ نشست‌های کارکنان را محدود می‌کند. مسیرهای کارکنان روی میزبان مشترک برقرارند. رفتار دامنه در `auth.json` نسخهٔ `0.6.0` ثبت شد.
 - Migration `20261214081219_BindStaffSessionsToTenant` نشست‌ها و چالش‌های فعال قدیمی کارکنان را که مقصدشان ثبت نشده لغو می‌کند.
-- Locked Restore و Release Build موفق بودند. ۴۳ تست معماری و ۲۳۶ تست هدفمند موفق، صفر شکست و ۶۵ Skip. سناریوهای جدید دو کارگزاری روی SQL آزمایشی با علی اجرا می‌شوند. فرمان در ریشهٔ مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
+- Locked Restore و Release Build موفق بودند. ۴۳ تست معماری و ۲۳۶ تست هدفمند موفق، صفر شکست و ۶۵ Skip. سناریوهای جدید دو کارگزاری روی SQL آزمایشی با مالک اجرا می‌شوند. فرمان در ریشهٔ مخزن `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
 
 ## تسک ۰۵-R01 — آزمون خاتمه پرونده
 
@@ -349,67 +349,67 @@
 ## تسک ۰۶-R01 — اصلاح سه شکست آزمون SQL
 
 - مبنا `70b51cb`. مقدار `PersonalTenantId` در Fixture نشست شخصی تنظیم شد تا قید Tenant در دو آزمون `Context` و `Lifetime` برقرار باشد. `BindStaffSessionsToTenant` به فهرست مستقل Migrationهای IAM افزوده شد.
-- Release Build و ۲۸ آزمون مدل موفق بودند. فیلتر دقیق سه مورد تأیید شد و هر سه بدون اتصال SQL در وضعیت Skip ماندند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
+- Release Build و ۲۸ آزمون مدل موفق بودند. فیلتر دقیق سه مورد تأیید شد و هر سه بدون اتصال SQL در وضعیت Skip ماندند. اجرای واقعی با مالک در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
 
 ## تسک ۰۷ — مدیریت دامنهٔ کارگزاری
 
 - مبنا `70b51cb` و والد تحویل `d6922d0`. در `organizations.json` نسخهٔ `0.2.0`، ثبت غیرفعال با `POST /api/organization/domains` و بدنهٔ `{"hostname":"broker.example.test"}`، فهرست، جزئیات و غیرفعال‌سازی با `If-Match` برای مدیر دارای مجوز همان کارگزاری ثبت شده‌اند. غیرفعال‌سازی نام را برای همان کارگزاری نگه می‌دارد. مسیر فعال‌سازی تا تصویب روش احراز مالکیت پاسخ `domain_ownership_verification_unavailable` می‌دهد.
 - Migration `20261214084338_AddTenantDomainAdministration` شناسهٔ پایدار، نسخهٔ رکورد و مجوزهای مستقل مدیر کارگزاری را اضافه می‌کند. تولید SQL رفت‌وبرگشت، Locked Restore و Release Build موفق‌اند.
-- ۹۰ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۵ SQL Skip شامل سناریوهای جدید دو کارگزاری در انتظار اجرای علی‌اند. فرمان مالک در `IC_Developer` ‏`.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
+- ۹۰ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۵ SQL Skip شامل سناریوهای جدید دو کارگزاری در انتظار اجرای مالک‌اند. فرمان مالک در `IC_Developer` ‏`.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
 
 ## تسک ۰۷-A — استقرار کنترل‌شدهٔ White Label
 
 - مبنا `473e9d4`. ثبت و فعال‌سازی از HTTP کارگزاری به فرمان `manage-tenant-domain` برای مدیر مجاز استقرار منتقل شدند. رکورد تأیید محافظت‌شده به دامنه، Tenant، نسخه و مسیر نصب مقید است. قرارداد مشاهده و غیرفعال‌سازی در `organizations.json` نسخهٔ `0.3.0` است. Migration تازه لازم نیست.
 - `TenantRouting__PathBase` برای Backend پیش از مسیریابی و احراز اعمال می‌شود. وابستگی‌های مرحلهٔ Frontend و نمونهٔ تأیید استقرار در [ADR-257](../adr/ADR-257-tenant-domains.md) ثبت شده‌اند.
-- Release Build در خروجی جدا، ۱۷۷ تست هدفمند و ۴۳ تست معماری موفق بودند. ۵۵ مورد SQL Skip شدند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
+- Release Build در خروجی جدا، ۱۷۷ تست هدفمند و ۴۳ تست معماری موفق بودند. ۵۵ مورد SQL Skip شدند. اجرای واقعی با مالک در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
 
 ## تسک ۰۷-R01 — پاسخ رد ثبت و فعال‌سازی از HTTP
 
 - مبنا `6606ecf`. سیاست پیش‌فرض IAM هر دو POST بدون عملیات تعریف‌شده را برای کاربر واردشده با `403 access_denied` رد می‌کند. آزمون SQL همین پاسخ، نبود رکورد پس از ثبت ردشده و ثبات مالک، وضعیت و نسخه پس از فعال‌سازی ردشده را می‌سنجد. ثبت و فعال‌سازی در فرمان محلی `manage-tenant-domain` انجام می‌شوند.
-- Release Build و ۱۲ تست هدفمند موفق بودند. تست SQL هدفمند Skip شد و علی آن را در `IC_Developer` برای `InsuranceClaims_Test` روی `lpc:localhost\SQLSERVER2019` اجرا می‌کند.
+- Release Build و ۱۲ تست هدفمند موفق بودند. تست SQL هدفمند Skip شد و مالک آن را در `IC_Developer` برای `InsuranceClaims_Test` روی `lpc:localhost\SQLSERVER2019` اجرا می‌کند.
 
 ## تسک ۰۸ — ارتباط حساب شخصی با پرونده
 
-- شاخهٔ `dev/atefeh-backend-continuation`، Checkpoint `6606ecf` و والد تحویل `d02c630`. در `cases.json` نسخهٔ `0.5.0`، فهرست و جزئیات `/api/personal/cases` در مقصد نشست OTP فقط نمای کمینهٔ پروندهٔ ثبت‌شده و نقش مستقیم همان شخص را می‌دهند. روی میزبان مشترک پیشوند `/b/{key}` لازم است.
+- شاخهٔ `dev/backend-continuation`، Checkpoint `6606ecf` و والد تحویل `d02c630`. در `cases.json` نسخهٔ `0.5.0`، فهرست و جزئیات `/api/personal/cases` در مقصد نشست OTP فقط نمای کمینهٔ پروندهٔ ثبت‌شده و نقش مستقیم همان شخص را می‌دهند. روی میزبان مشترک پیشوند `/b/{key}` لازم است.
 - تأیید از `POST /api/cases/{caseId}/parties/{partyId}/personal-grants` با بدنهٔ نمونهٔ `{"evidenceId":"5c33215d-e3ce-40e5-be5c-9b954bc161a9"}` و لغو از زیرمسیر `/revoke` با `decisionReference` انجام می‌شود. هر دو مجوز مستقل، احراز تازهٔ تعریف‌شده در `auth.json` نسخهٔ `0.7.0`، CSRF و `If-Match` می‌خواهند. ثبت تکراری رد می‌شود و تغییر یا حذف طرف، رابطهٔ قبلی را با ممیزی لغو می‌کند.
 - فعال‌سازی در انتظار Q-055 است. نوع شاهد مستقل و مرجع مجاز احراز باید تصویب و راستی‌آزما متصل شود. بدون آن پاسخ `personal_case_evidence_unavailable` است. مجوز `Case.PersonalGrant.Manage` به نقش‌های موجود خودکار تخصیص داده نشده است. شروط بهره‌برداری حساس Q-057/Q-065 برقرارند.
-- Migration `20261214185358_AddPersonalCaseGrants` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۱۸۴ آزمون هدفمند و ۴۳ آزمون معماری موفق، صفر شکست و ۲۶ Skip SQL. دو سناریوی جدید روی `InsuranceClaims_Test` در `lpc:localhost\SQLSERVER2019` در انتظار اجرای علی هستند.
+- Migration `20261214185358_AddPersonalCaseGrants` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۱۸۴ آزمون هدفمند و ۴۳ آزمون معماری موفق، صفر شکست و ۲۶ Skip SQL. دو سناریوی جدید روی `InsuranceClaims_Test` در `lpc:localhost\SQLSERVER2019` در انتظار اجرای مالک هستند.
 
 ## تسک ۰۸-R01 — سیاست نشست شخصی و نسخهٔ شاهد
 
 - مبنا `9e5c1ac`. هر دو GET قرارداد موجود سیاست صریح `personal-session` دارند. فهرست مستقل علاوه بر دو GET، مجوز کارمندی `Case.PersonalGrant.Manage` را برای دو POST اعطا و لغو بررسی می‌کند.
 - تطبیق دقیق Verifier آزمایشی با ETag کوتیشن‌دار به‌جای نسخهٔ خام، مسیر هر دو `409 personal_case_evidence_unavailable` را مشخص کرد. آزمون کد Problem Details هر دو رد را می‌خواند و سپس با نسخهٔ خام انتظار `200` و `412 stale_version` دارد.
-- Release Build موفق بود. در اجرای دقیق سه تست، دو Policy پاس و سناریوی SQL به‌علت نبود نشست `IC_Developer` Skip شد. اجرای واقعی روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با علی است.
+- Release Build موفق بود. در اجرای دقیق سه تست، دو Policy پاس و سناریوی SQL به‌علت نبود نشست `IC_Developer` Skip شد. اجرای واقعی روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با مالک است.
 
 ## تسک ۰۹ — پاسخ مستقیم شخص به درخواست مدرک
 
 - Checkpoint `9e5c1ac` و والد تحویل `198e581`. در `cases.json` نسخهٔ `0.6.0`، مسیر شخصی `GET /api/personal/cases/{caseId}/document-requests` و جزئیات `/{requestId}` فقط اقلام خطاب‌شده به طرف دارای مجوز مستقیم جاری را می‌دهند. روی میزبان مشترک، پیشوند `/b/{key}` به همین مسیر افزوده می‌شود.
 - ارسال به `POST /api/personal/cases/{caseId}/document-requests/{requestId}/items/{itemId}/responses` با CSRF، نسخهٔ درخواست در `If-Match` و بدنهٔ خام PDF/JPEG/PNG تا ۱۰ MiB انجام می‌شود. شناسهٔ قلم، مجوز، نسخهٔ خصوصی و Audit در تراکنش ثبت می‌شوند. فایل پاک پس از اسکن در انتظار تصمیم بازبین می‌ماند و ارسال، درخواست را باز نگه می‌دارد.
 - مانع انتشار Q-055 همچنان «شاهد هویت و حقوق مکتوب لازم است» است. مالک باید با متخصص هویت و حقوق نوع شاهد و مدرک مستقل، مرجع مجاز احراز و اعتراض بیرونی، و شرایط فرد کم‌سن یا فاقد امکان پیگیری را تصویب کند و راستی‌آزما و اختیار صریح `Case.PersonalGrant.Manage` را برای بررسی‌کنندهٔ مجاز کارگزاری مالک فراهم کند. پاسخ شخصی به مجوز جاری وابسته است و بازبینی مدرک گیت شاهد مستقل خود را دارد.
-- Migration `20261214194024_AddDocumentRequestSubmissions` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۱۲۹ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۶ آزمون SQL از جمله سناریوی جدید `DirectDocumentResponse_IsBoundToTheAddressedPartyAndRequiresScanAndHumanReview` Skip شدند. اجرای واقعی با علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
+- Migration `20261214194024_AddDocumentRequestSubmissions` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۱۲۹ آزمون هدفمند و ۴۳ آزمون معماری موفق بودند. ۶۶ آزمون SQL از جمله سناریوی جدید `DirectDocumentResponse_IsBoundToTheAddressedPartyAndRequiresScanAndHumanReview` Skip شدند. اجرای واقعی با مالک در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` است.
 
 
 ## تسک ۱۰ — مدیریت مرکزی سازمان‌ها
 
-- Checkpoint `8faa7e3` و شاخه `dev/atefeh-backend-continuation`. قراردادها در `organizations.json` نسخهٔ `0.4.0`، `branding.json` نسخهٔ `0.2.0` و `auth.json` نسخهٔ `0.8.0` ثبت شدند. `/api/platform/organizations` فهرست و جزئیات هر دو نوع سازمان، ایجاد با شناسهٔ از پیش انتخاب‌شده، ویرایش نام و انتصاب اولیه را ارائه می‌کند. ثبت مجدد شناسه یا نام هم‌نوع پس از حذف فاصله‌های ابتدا و انتها و بدون تمایز بزرگی حروف با `409 organization_exists` رد می‌شود. مسیر `/{organizationId}/brand` همان گردش نسخه‌دار رنگ‌های کارگزاری را به کار می‌گیرد.
+- Checkpoint `8faa7e3` و شاخه `dev/backend-continuation`. قراردادها در `organizations.json` نسخهٔ `0.4.0`، `branding.json` نسخهٔ `0.2.0` و `auth.json` نسخهٔ `0.8.0` ثبت شدند. `/api/platform/organizations` فهرست و جزئیات هر دو نوع سازمان، ایجاد با شناسهٔ از پیش انتخاب‌شده، ویرایش نام و انتصاب اولیه را ارائه می‌کند. ثبت مجدد شناسه یا نام هم‌نوع پس از حذف فاصله‌های ابتدا و انتها و بدون تمایز بزرگی حروف با `409 organization_exists` رد می‌شود. مسیر `/{organizationId}/brand` همان گردش نسخه‌دار رنگ‌های کارگزاری را به کار می‌گیرد.
 - ورود روی میزبان مشترک با `platform: true` و اعطای جاری IAM، نشست سراسری مستقل و MFA می‌خواهد. عملیات تغییردهنده CSRF، `If-Match` و `X-Fresh-MFA-Code` می‌خواهند و اثر و ممیزی را در یک تراکنش ثبت می‌کنند. انتصاب فقط برای حساب کارمند فعال و با نقش ثابت متناسب با نوع سازمان انجام می‌شود. برای بیمه‌گر معرفی‌نامه و تأیید معتبرِ مقید به سازمان، نسخه و نامزد از `IInitialInsurerAdministratorEvidence` لازم است.
 - Migrationها `20261214201342_AddPlatformOrganizationSessions` و `20261214201343_AddPlatformOrganizationAdministration`. تولید SQL رفت‌وبرگشت و Release Build موفق بودند. ۵۷ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. دو سناریوی `SqlPlatformOrganizationTests` Skip شدند.
-- پیگیری علی شامل اجرای `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` در `IC_Developer` برای `InsuranceClaims_Test`، فراهم‌کردن اعطای سراسری تحت ADR-083 و اتصال راستی‌آزمای معرفی و تأیید بیمه‌گر است. مسیر انتصاب بیمه‌گر تا تأمین شاهد معتبر پاسخ `409 insurer_nomination_evidence_unavailable` دارد.
+- پیگیری مالک شامل اجرای `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` در `IC_Developer` برای `InsuranceClaims_Test`، فراهم‌کردن اعطای سراسری تحت ADR-083 و اتصال راستی‌آزمای معرفی و تأیید بیمه‌گر است. مسیر انتصاب بیمه‌گر تا تأمین شاهد معتبر پاسخ `409 insurer_nomination_evidence_unavailable` دارد.
 
 
 ## تسک ۱۱ — تفویض اختیارات سازمانی
 
-- Checkpoint `7aa7caa` و شاخهٔ `dev/atefeh-backend-continuation`. قرارداد `delegations.json` نسخهٔ `0.1.0` مسیرهای اعطا، فهرست و جزئیات، و لغو کارگزاری، بیمه‌گر و مدیریت سراسری را ثبت می‌کند. `auth.json` نسخهٔ `0.9.0` چالش Fresh MFA مقید به عمل و شناسهٔ اعطا و در مسیر سراسری به سازمان مقصد را ثبت می‌کند. ایجاد با شناسهٔ انتخاب‌شده و `If-Match: "0"` و لغو با ETag جاری انجام می‌شود.
+- Checkpoint `7aa7caa` و شاخهٔ `dev/backend-continuation`. قرارداد `delegations.json` نسخهٔ `0.1.0` مسیرهای اعطا، فهرست و جزئیات، و لغو کارگزاری، بیمه‌گر و مدیریت سراسری را ثبت می‌کند. `auth.json` نسخهٔ `0.9.0` چالش Fresh MFA مقید به عمل و شناسهٔ اعطا و در مسیر سراسری به سازمان مقصد را ثبت می‌کند. ایجاد با شناسهٔ انتخاب‌شده و `If-Match: "0"` و لغو با ETag جاری انجام می‌شود.
 - مدیر سراسری دارای اعطای جاری برای یک عمل، مجوز اجرا یا سقف تفویض صریح ایجاد می‌کند. مدیر سازمانی با سقف معتبر فقط مجوز اجرای همان عمل را برای عضویت و نقش موجود همان سازمان و تا پایان اعتبار مصدر و مقصد اعطا می‌کند. مجوزهای این برش `Brand.Read`، `Brand.Manage`، `Brand.Publish`، `ClaimReferral.Read`، `ClaimReferral.StartReview` و `ClaimReferral.Respond` هستند. اعطای به خود رد می‌شود. لغو یا انقضای سقف، نقش یا عضویت در درخواست بعدی اثر می‌کند. وضعیت نقش/عضویت از ORG دوباره خوانده می‌شود و اثر و Audit در یک تراکنش ثبت می‌شوند.
 - Migration `20261214205718_AddOrganizationAuthorityDelegations` و تولید SQL رفت‌وبرگشت موفق‌اند. Release Build، ۵۵ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. ۲۰ مورد SQL شامل سناریوی تازهٔ `SqlOrganizationDelegationTests` Skip شدند.
-- علی تست واقعی را با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` در `IC_Developer` برای `InsuranceClaims_Test` اجرا می‌کند. بهره‌برداری از مسیر سراسری به اعطای معتبر IAM طبق ADR-083 وابسته است. افزایش دامنهٔ عملیاتی، از جمله ریزتفویض مالی و دامنه‌های جزئی سازمانی، تابع تصمیم و شاهد Q-004 و Q-042 است.
+- مالک تست واقعی را با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` در `IC_Developer` برای `InsuranceClaims_Test` اجرا می‌کند. بهره‌برداری از مسیر سراسری به اعطای معتبر IAM طبق ADR-083 وابسته است. افزایش دامنهٔ عملیاتی، از جمله ریزتفویض مالی و دامنه‌های جزئی سازمانی، تابع تصمیم و شاهد Q-004 و Q-042 است.
 
 
 ## تسک ۱۰-R01 — رفع خطای خواندن سازمان سراسری
 
-- Checkpoint `1148aeb` روی `dev/atefeh-backend-continuation`. بازتولید HTTP با هویت ساختگی و اتصال SQL مسدود، برای هر دو GET جزئیات و فهرست پاسخ `500 application/problem+json` با کد `unexpected_failure` ثبت کرد. EF Core فیلتر و ترتیب روی DTO ساخته‌شده با سازندهٔ positional را به SQL ترجمه نمی‌کرد. تست در خط ۷۴، `displayName` را از بدنهٔ خطا می‌خواند.
+- Checkpoint `1148aeb` روی `dev/backend-continuation`. بازتولید HTTP با هویت ساختگی و اتصال SQL مسدود، برای هر دو GET جزئیات و فهرست پاسخ `500 application/problem+json` با کد `unexpected_failure` ثبت کرد. EF Core فیلتر و ترتیب روی DTO ساخته‌شده با سازندهٔ positional را به SQL ترجمه نمی‌کرد. تست در خط ۷۴، `displayName` را از بدنهٔ خطا می‌خواند.
 - مقداردهی پراپرتی‌ها در نگاشت DTO، ترجمهٔ هر دو کوئری SQL Server را اصلاح کرد. پاسخ موفق و OpenAPI همچنان همان فیلدها را دارند. Fixture هنگام شکست خواندن، StatusCode و بدنه را گزارش می‌کند. Release Build، ۲۶ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. دو سناریوی SQL Skip شدند.
-- برای اجرای فقط آزمون گزارش‌شده، علی این فرمان را از ریشهٔ مخزن در `IC_Developer` اجرا کند.
+- برای اجرای فقط آزمون گزارش‌شده، مالک این فرمان را از ریشهٔ مخزن در `IC_Developer` اجرا کند.
 
 ```powershell
 $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'; & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-method 'InsuranceClaims.Integration.Tests.SqlPlatformOrganizationTests.CreateRenameAndAppointRequireBoundFreshMfaAndAreAudited'
@@ -417,90 +417,90 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 
 ## تسک ۱۲ — تعلیق و بازیابی سازمان
 
-- Checkpoint `1148aeb` و والد تحویل `bbb74d9` روی `dev/atefeh-backend-continuation`. مسیرهای `POST /api/platform/organizations/{organizationId}/suspend` و `/reactivate` در `organizations.json` نسخهٔ `0.5.0` و چالش مقید به عملیات، سازمان و نسخه در `auth.json` نسخهٔ `0.10.0` ثبت شده‌اند. هر دو عملیات به مجوز سراسری، CSRF، Fresh MFA، `If-Match` و `decisionReference` نیاز دارند.
+- Checkpoint `1148aeb` و والد تحویل `bbb74d9` روی `dev/backend-continuation`. مسیرهای `POST /api/platform/organizations/{organizationId}/suspend` و `/reactivate` در `organizations.json` نسخهٔ `0.5.0` و چالش مقید به عملیات، سازمان و نسخه در `auth.json` نسخهٔ `0.10.0` ثبت شده‌اند. هر دو عملیات به مجوز سراسری، CSRF، Fresh MFA، `If-Match` و `decisionReference` نیاز دارند.
 - تعلیق تجاری و امنیتی هر دو نوع سازمان، وضعیت، سابقهٔ تصمیم، Audit و لغو نشست کارکنان همان سازمان را در یک تراکنش ثبت می‌کند. بررسی عضویت و وضعیت سازمان با صدور نشست و ثبت تازه هماهنگ است. خواندن شخصی با مجوز مستقل برقرار می‌ماند. ارسال مدرک شخصی تا تعیین تکلیف کار جاری متوقف است (`cases.json` نسخهٔ `0.7.0`). بازیابی به نشست یا اختیار لغوشده اثری نمی‌دهد.
 - Migrationهای `20261215200312_IndexOrganizationSessions` و `20261215200313_AddOrganizationAccessHistory` با مدل EF منطبق‌اند و تولید SQL رفت‌وبرگشت موفق بود. Release Build، ۱۲۹ تست هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ تست معماری موفق بودند. ۴۲ سناریوی SQL در اجرای هدفمند Skip شدند.
-- علی سناریوهای واقعی را با `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` اجرا می‌کند. تصمیم و شواهد Q-039/Q-052 برای ادامهٔ کار جاری و راستی‌آزمای `IOrganizationReactivationEvidence` لازم‌اند. بازیابی تا تأمین شاهد معتبر با `409 organization_reactivation_evidence_unavailable` بسته می‌ماند.
+- مالک سناریوهای واقعی را با `IC_Developer` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` اجرا می‌کند. تصمیم و شواهد Q-039/Q-052 برای ادامهٔ کار جاری و راستی‌آزمای `IOrganizationReactivationEvidence` لازم‌اند. بازیابی تا تأمین شاهد معتبر با `409 organization_reactivation_evidence_unavailable` بسته می‌ماند.
 
 ## رفع رگرسیون تسک‌های ۱۰ و ۱۲
 
 - Checkpoint `26457c2`. پیکربندی JSON برای `PlatformOrganizationDetail` با ترکیب `required` و `JsonIgnore` روی `rowVersion`، خطای `InvalidOperationException` را بازتولید کرد. پاسخ‌های ایجاد پس از ثبت تراکنش و Audit هنگام سریال‌سازی شکست می‌خوردند. در هر دو سناریوی تعلیق، Fixture پیش از کنترل وضعیت HTTP، `ETag` خالیِ پاسخ GET را می‌خواند.
 - نسخه برای کنترل هم‌زمانی داخل Backend و در هدر `ETag` باقی است. آزمون رگرسیون قرارداد JSON و پیام دقیق شکست HTTP اضافه شد. قرارداد، Migration و گیت‌های مجوز تغییری ندارند.
-- Locked Restore و Release Build موفق بودند. ۶۲ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. چهار مورد `SqlPlatformOrganizationTests` برای اجرای علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` باقی ماندند.
+- Locked Restore و Release Build موفق بودند. ۶۲ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. چهار مورد `SqlPlatformOrganizationTests` برای اجرای مالک در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` باقی ماندند.
 
 ## تسک ۱۳ — داشبورد و گزارش عملیاتی
 
 - Checkpoint `26457c2` و والد تحویل `a74dca5`. قرارداد `reporting.json` نسخهٔ `0.1.0` مسیرهای `/api/reports/{cases|assessments|referrals|payments}`، همتایان سراسری در `/api/platform/reports` و نماهای ارزیاب و بیمه‌گر را ثبت می‌کند. گزارش حالت جاری، شمارش، فیلتر تاریخ UTC، وضعیت و صفحه‌بندی دارد. پروندهٔ مختومه و تکراری حالت مستقل دارند. گزارش بیمه‌گر فقط آخرین نسخهٔ ارجاع مجاز هر درخواست را در رابطهٔ جاری می‌بیند.
 - شمارش پیش از صفحه‌بندی در SQL و در دامنهٔ مجاز انجام می‌شود. مبلغ فقط از آخرین نسخهٔ `Valid` هر پرداخت محاسبه و به‌صورت رشتهٔ دقیق ریال ارائه می‌شود. خواندن صفحه و جمع از دادهٔ جاری انجام می‌شود. Migration لازم نبود.
-- Release Build، ۲۳ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. ۲۵ سناریوی SQL Skip شدند. علی در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` گزارش پروندهٔ مختومه، پرداخت معتبر و ارجاع بیمه‌گر را بررسی می‌کند. شاخص‌های تکمیلی، مجوز مستقل گزارش مدیریتی سازمان و خروجی Excel/PDF در انتظار تصمیم Q-054 هستند.
+- Release Build، ۲۳ آزمون هدفمند، ۳۹ `AuthorizationPolicyTests` و ۴۳ آزمون معماری پاس شدند. ۲۵ سناریوی SQL Skip شدند. مالک در `IC_Developer` روی `lpc:localhost\SQLSERVER2019` گزارش پروندهٔ مختومه، پرداخت معتبر و ارجاع بیمه‌گر را بررسی می‌کند. شاخص‌های تکمیلی، مجوز مستقل گزارش مدیریتی سازمان و خروجی Excel/PDF در انتظار تصمیم Q-054 هستند.
 
 ## تسک ۱۴ — صندوق اعلان درون‌برنامه‌ای
 
-- Checkpoint `cd5a5f2` روی `dev/atefeh-backend-continuation`. قرارداد `notifications.json` نسخهٔ `0.1.0` در مسیرهای `/api/notifications` و `/api/personal/notifications` فهرست صفحه‌بندی‌شده، فیلتر `unreadOnly`، شمارش خوانده‌نشده و ثبت اولین زمان خواندن را تعریف می‌کند. پیش‌نمایش ثابت است و دسترسی به منبع در هر درخواست بازسنجی می‌شود.
+- Checkpoint `cd5a5f2` روی `dev/backend-continuation`. قرارداد `notifications.json` نسخهٔ `0.1.0` در مسیرهای `/api/notifications` و `/api/personal/notifications` فهرست صفحه‌بندی‌شده، فیلتر `unreadOnly`، شمارش خوانده‌نشده و ثبت اولین زمان خواندن را تعریف می‌کند. پیش‌نمایش ثابت است و دسترسی به منبع در هر درخواست بازسنجی می‌شود.
 - Migration `20261215213914_AddInAppNotifications` جدول `Ntf_InAppNotification` را می‌سازد. ثبت اعلان و تأیید مصرف رویداد Outbox در یک تراکنش‌اند. فعال‌شدن تولید اعلان به نگاشت مصوب گیرنده و کانال در Q-053 وابسته است. SMS همچنان پیکربندی نشده است.
 - Locked Restore و Release Build موفق بودند. ۶۳ آزمون هدفمند و مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۴ Skip وابسته به SQL ثبت شد. اسکریپت رفت‌وبرگشت Migration تولید شد.
-- علی در `IC_Developer` روی `InsuranceClaims_Test` با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` مجموعه را اجرا می‌کند. موارد مرتبط `SqlInAppNotificationTests`، `SqlOutboxTests` و `SqlSchemaTests` هستند.
+- مالک در `IC_Developer` روی `InsuranceClaims_Test` با `.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` مجموعه را اجرا می‌کند. موارد مرتبط `SqlInAppNotificationTests`، `SqlOutboxTests` و `SqlSchemaTests` هستند.
 
 ## تسک ۱۴-R01 — ثبت NTF در آزمون مدل
 
 - Checkpoint `3d2b1a6`. کارخانهٔ `SchemaModelTests` اکنون مدل واقعی `NtfDbContext` را برای `Ntf_` باز می‌کند. چهار شکست گزارش‌شده در بررسی Snapshot، نام و Schema جدول، انواع ستون و فهرست جدول‌ها رفع شدند. Migration موجود `20261215213914_AddInAppNotifications` با مدل منطبق است.
-- Locked Restore و Release Build موفق بودند. ۳۳ آزمون مدل Schema، ۸ آزمون هدفمند و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۱ Skip وابسته به SQL ثبت شد. بازاجرای مجموعه روی `InsuranceClaims_Test` با علی است.
+- Locked Restore و Release Build موفق بودند. ۳۳ آزمون مدل Schema، ۸ آزمون هدفمند و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۱ Skip وابسته به SQL ثبت شد. بازاجرای مجموعه روی `InsuranceClaims_Test` با مالک است.
 
 ## تسک ۱۵ — ثبت دستی اشتراک کارگزاری
 
-- Checkpoint `53c091f` با نتیجهٔ SQL تسک ۱۴ برابر ۸۹۸ پاس، صفر شکست و یک Skip مرورگر طبق گزارش علی. تسک ۱۵ بخش مستقل P1-01 را طبق ADR-028 و Q-041 پیاده می‌کند. `GET/POST /api/platform/organizations/{organizationId}/subscription` در `organizations.json` نسخهٔ `0.6.0` سابقهٔ صفحه‌بندی‌شده و ثبت نسخهٔ جدید را ارائه می‌کنند. ثبت به نشست سراسری معتبر، CSRF، `If-Match` و Fresh MFA مقید به کارگزاری و نسخه نیاز دارد (`auth.json` نسخهٔ `0.11.0`).
+- Checkpoint `53c091f` با نتیجهٔ SQL تسک ۱۴ برابر ۸۹۸ پاس، صفر شکست و یک Skip مرورگر طبق گزارش مالک. تسک ۱۵ بخش مستقل P1-01 را طبق ADR-028 و Q-041 پیاده می‌کند. `GET/POST /api/platform/organizations/{organizationId}/subscription` در `organizations.json` نسخهٔ `0.6.0` سابقهٔ صفحه‌بندی‌شده و ثبت نسخهٔ جدید را ارائه می‌کنند. ثبت به نشست سراسری معتبر، CSRF، `If-Match` و Fresh MFA مقید به کارگزاری و نسخه نیاز دارد (`auth.json` نسخهٔ `0.11.0`).
 - Migration `20261215225326_AddBrokerageSubscriptionRecords` فقط `dbo.Org_SubscriptionRecord` را اضافه می‌کند. دوره، کد وضعیت ثبت‌شده و مرجع تصمیم با نسخه و Audit اتمیک حفظ می‌شوند. کد ثبت‌شده و رسیدن به پایان دوره در تصمیم دسترسی سازمان دخالت ندارند.
-- Locked Restore، Release Build و تطابق Snapshot موفق بودند. SQL رفت‌وبرگشت تولید شد. ۹۹ آزمون هدفمند و مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۴ Skip وابسته به SQL ثبت شد. علی مجموعهٔ SQL را روی `InsuranceClaims_Test` اجرا می‌کند، به‌ویژه `SqlPlatformOrganizationTests.SubscriptionHistoryRequiresBoundMfaAndDoesNotChangeOrganizationAccess` و `SqlSchemaTests`.
+- Locked Restore، Release Build و تطابق Snapshot موفق بودند. SQL رفت‌وبرگشت تولید شد. ۹۹ آزمون هدفمند و مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۱۴ Skip وابسته به SQL ثبت شد. مالک مجموعهٔ SQL را روی `InsuranceClaims_Test` اجرا می‌کند، به‌ویژه `SqlPlatformOrganizationTests.SubscriptionHistoryRequiresBoundMfaAndDoesNotChangeOrganizationAccess` و `SqlSchemaTests`.
 
 ## تسک ۱۶ — تاریخچهٔ تعلیق و بازیابی سازمان
 
 - Checkpoint `d5d44edb63b859e58657584925efb324e1ff09ee`. ‏`GET /api/platform/organizations/{organizationId}/access-history?page=1` در `organizations.json` نسخهٔ `0.7.0` برای نشست سراسری معتبر با MFA، حداکثر ۵۰ تصمیم را به ترتیب نزولی زمان و شناسه برمی‌گرداند. منبع `Org_OrganizationAccessChange` است. مشاهده با `PlatformOrganization.ReadAccessHistory` و شاهد کلاس B پیش از ارسال پاسخ ثبت می‌شود.
-- Locked Restore و Release Build موفق بودند. ۲۳ آزمون هدفمند، ۳۹ آزمون مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۶ Skip وابسته به SQL ثبت شد. Migration نیاز نبود. اجرای `SqlPlatformOrganizationTests` روی `InsuranceClaims_Test` با حساب `IC_Developer` برای علی باقی است.
+- Locked Restore و Release Build موفق بودند. ۲۳ آزمون هدفمند، ۳۹ آزمون مجوز و ۴۳ آزمون معماری پاس شدند. صفر شکست و ۶ Skip وابسته به SQL ثبت شد. Migration نیاز نبود. اجرای `SqlPlatformOrganizationTests` روی `InsuranceClaims_Test` با حساب `IC_Developer` برای مالک باقی است.
 
 ## تسک ۱۷ — تاریخچهٔ رابطهٔ کارگزاری و بیمه‌گر
 
-- Checkpoint `be8425b9f59ef86c886b54432f49cb52d7c13fc8`. علی اجرای SQL تسک ۱۶ را با ۶ PASS، صفر FAIL و صفر SKIP تأیید کرد. ‏`GET /api/platform/organization-relationships/{relationshipId}/history` در `organizations.json` نسخهٔ `0.8.0` تصمیم‌های ثبت‌شدهٔ هر دو طرف را با `page`، `pageSize` و `nextPage` و ترتیب نزولی زمان و شناسه ارائه می‌کند. نشست سراسری معتبر با MFA لازم است و مشاهده با `PlatformRelationship.ReadHistory` در کلاس B ثبت می‌شود.
+- Checkpoint `be8425b9f59ef86c886b54432f49cb52d7c13fc8`. مالک اجرای SQL تسک ۱۶ را با ۶ PASS، صفر FAIL و صفر SKIP تأیید کرد. ‏`GET /api/platform/organization-relationships/{relationshipId}/history` در `organizations.json` نسخهٔ `0.8.0` تصمیم‌های ثبت‌شدهٔ هر دو طرف را با `page`، `pageSize` و `nextPage` و ترتیب نزولی زمان و شناسه ارائه می‌کند. نشست سراسری معتبر با MFA لازم است و مشاهده با `PlatformRelationship.ReadHistory` در کلاس B ثبت می‌شود.
 - منبع رویدادها `Org_RelationshipApproval` است. سطر رابطه فقط وضعیت فعلی، شناسهٔ پیشنهاد و بازهٔ اعتبار را دارد. Audit تأیید نیز فقط خود تأیید را ثبت می‌کند و شاهد مستقل برای ایجاد پیشنهاد، فعال‌سازی، تعلیق، پایان یا دیگر تغییرات وضعیت وجود ندارد. Migration لازم نبود.
-- Locked Restore و Release Build نهایی بدون خطا و هشدار بودند. آزمون‌های هدفمند، مجوز و قرارداد ۷۰ PASS و ۴ SQL SKIP داشتند و ۴۳ آزمون معماری پاس شدند. علی `SqlOrganizationRelationshipTests` را روی `InsuranceClaims_Test` با حساب `IC_Developer` اجرا می‌کند.
+- Locked Restore و Release Build نهایی بدون خطا و هشدار بودند. آزمون‌های هدفمند، مجوز و قرارداد ۷۰ PASS و ۴ SQL SKIP داشتند و ۴۳ آزمون معماری پاس شدند. مالک `SqlOrganizationRelationshipTests` را روی `InsuranceClaims_Test` با حساب `IC_Developer` اجرا می‌کند.
 
 ## تسک ۱۸ — فهرست سراسری روابط کارگزاری و بیمه‌گر
 
-- Checkpoint `6a7b6559cc962e9d936a46cd7ce69778433879d5` با تأیید علی برای SQL تسک ۱۷، برابر ۴ PASS و صفر FAIL. برش خواندنی P1-01 طبق ADR-027 و ADR-028، ‏`GET /api/platform/organization-relationships?page=1` را در `organizations.json` نسخهٔ `0.9.0` اضافه می‌کند. پاسخ حداکثر ۵۰ رکورد با نام و شناسهٔ طرفین، نسخهٔ پیشنهاد، وضعیت ثبت‌شده، بازهٔ اعتبار و `nextPage` دارد. نشست سراسری با MFA لازم است و `PlatformRelationship.List` با شاهد کلاس B ثبت می‌شود.
+- Checkpoint `6a7b6559cc962e9d936a46cd7ce69778433879d5` با تأیید مالک برای SQL تسک ۱۷، برابر ۴ PASS و صفر FAIL. برش خواندنی P1-01 طبق ADR-027 و ADR-028، ‏`GET /api/platform/organization-relationships?page=1` را در `organizations.json` نسخهٔ `0.9.0` اضافه می‌کند. پاسخ حداکثر ۵۰ رکورد با نام و شناسهٔ طرفین، نسخهٔ پیشنهاد، وضعیت ثبت‌شده، بازهٔ اعتبار و `nextPage` دارد. نشست سراسری با MFA لازم است و `PlatformRelationship.List` با شاهد کلاس B ثبت می‌شود.
 - ایجاد و پایان رابطه، شواهد نمایندگی برای تأیید و تعیین تکلیف کار جاری به Q-045 وابسته‌اند. تکمیل ثبت چرخهٔ رابطه به همین گردش مصوب وابسته است. Migration لازم نبود.
-- Locked Restore و Release Build بدون خطا و هشدار بودند. ۷۲ آزمون هدفمند، مجوز و قرارداد و ۴۳ آزمون معماری پاس شدند. صفر FAIL و ۵ SQL SKIP در اجرای توسعه ثبت شد. علی سپس اجرای `SqlOrganizationRelationshipTests.PlatformDirectoryPagesStoredRelationshipsAcrossBrokeragesAndAuditsReads` را روی SQL Server برای SHA ‏`ed5d18519c82fa67f576b51b2c2414b0d389089c` با ۱ PASS از ۱ آزمون تأیید کرد.
+- Locked Restore و Release Build بدون خطا و هشدار بودند. ۷۲ آزمون هدفمند، مجوز و قرارداد و ۴۳ آزمون معماری پاس شدند. صفر FAIL و ۵ SQL SKIP در اجرای توسعه ثبت شد. مالک سپس اجرای `SqlOrganizationRelationshipTests.PlatformDirectoryPagesStoredRelationshipsAcrossBrokeragesAndAuditsReads` را روی SQL Server برای SHA ‏`ed5d18519c82fa67f576b51b2c2414b0d389089c` با ۱ PASS از ۱ آزمون تأیید کرد.
 
 ## تسک ۱۹ — فهرست سراسری عضویت‌های یک سازمان
 
 - Checkpoint `ed5d18519c82fa67f576b51b2c2414b0d389089c`. برش خواندنی P1-01 طبق FR-027 و ADR-027/028 در `organizations.json` نسخهٔ `0.10.0` مسیر `GET /api/platform/organizations/{organizationId}/memberships?page=1` را اضافه می‌کند. حداکثر ۵۰ عضویت همان کارگزاری یا بیمه‌گر با شناسهٔ حساب و عضویت، شناسهٔ ورود IAM، وضعیت، تاریخ‌های مؤثر و نقش‌های سازمانی دارای اعطای معتبر برمی‌گردد. ترتیب بر اساس شروع عضویت و سپس شناسه است. مشاهده با نشست سراسری MFA و شاهد کلاس B ‏`PlatformOrganization.ListMemberships` ثبت می‌شود.
-- Locked Restore و Release Build بدون خطا و هشدار بودند. ۱۲۱ آزمون هدفمند، قرارداد، مجوز و مدل و ۴۳ آزمون معماری پاس شدند. صفر FAIL و ۷ SQL SKIP در اجرای توسعه ثبت شد. Migration نیاز نبود. علی سپس اجرای دو سناریوی Task 19 روی SQL Server را برای SHA ‏`81da2d7387791fcc855665534a86ae85f9829b2e` با ۲ PASS، صفر FAIL و صفر SKIP تأیید کرد. تسک ۱۹ بسته شد.
+- Locked Restore و Release Build بدون خطا و هشدار بودند. ۱۲۱ آزمون هدفمند، قرارداد، مجوز و مدل و ۴۳ آزمون معماری پاس شدند. صفر FAIL و ۷ SQL SKIP در اجرای توسعه ثبت شد. Migration نیاز نبود. مالک سپس اجرای دو سناریوی Task 19 روی SQL Server را برای SHA ‏`81da2d7387791fcc855665534a86ae85f9829b2e` با ۲ PASS، صفر FAIL و صفر SKIP تأیید کرد. تسک ۱۹ بسته شد.
 
 ## تسک ۲۰ — تاریخچهٔ اعطای نقش عضویت
 
 - Checkpoint `81da2d7387791fcc855665534a86ae85f9829b2e`. برش خواندنی P1-01 طبق FR-027 و ADR-027/060 در `organizations.json` نسخهٔ `0.11.0` مسیر `GET /api/platform/organizations/{organizationId}/memberships/{membershipId}/role-grants?page=1` را اضافه می‌کند. پاسخ حداکثر ۵۰ اعطای ثبت‌شدهٔ همان عضویت را به ترتیب نزولی آغاز اعتبار و شناسه ارائه می‌کند. سیاست سراسری MFA و شاهد کلاس B ‏`PlatformOrganization.ListMembershipRoleGrants` برقرارند.
 - وضعیت و تاریخ‌های اثر از `Org_MembershipRoleGrant` و کد نقش از تعریف ORG می‌آیند. زمان و عامل اعطا یا لغو فقط از شاهد کلاس A مرتبط با همان اعطا خوانده می‌شوند. افزوده‌شدن مجوز به نقش موجود شاهد ایجاد اعطا نیست. نبود شاهد به مقدار تهی می‌انجامد. Migration لازم نبود.
-- Locked Restore و Release Build بدون خطا و هشدار بودند. ۸۹ آزمون هدفمند، مجوز و قرارداد و ۴۳ آزمون معماری پاس شدند. صفر FAIL و ۲۷ SQL SKIP در اجرای توسعه ثبت شد. علی سپس اجرای دو سناریوی Task 20 روی SQL Server را برای SHA ‏`be3950cf83e974415ca653b42768242c2d2b7bba` با ۲ PASS، صفر FAIL و صفر SKIP تأیید کرد. همان SHA روی شاخهٔ مقصد در `origin` بررسی شد و تسک ۲۰ بسته شد.
+- Locked Restore و Release Build بدون خطا و هشدار بودند. ۸۹ آزمون هدفمند، مجوز و قرارداد و ۴۳ آزمون معماری پاس شدند. صفر FAIL و ۲۷ SQL SKIP در اجرای توسعه ثبت شد. مالک سپس اجرای دو سناریوی Task 20 روی SQL Server را برای SHA ‏`be3950cf83e974415ca653b42768242c2d2b7bba` با ۲ PASS، صفر FAIL و صفر SKIP تأیید کرد. همان SHA روی شاخهٔ مقصد در `origin` بررسی شد و تسک ۲۰ بسته شد.
 
 ## تسک ۲۱ — کاتالوگ خواندنی مجوزهای نقش سازمانی
 
 - Checkpoint `be3950cf83e974415ca653b42768242c2d2b7bba`. بخش خواندنی نقش و مجوز P1-01 طبق FR-027، AC-025 و ADR-027 با مسیر `GET /api/platform/organizations/{organizationId}/roles/{roleId}/permissions?page=1` در `organizations.json` نسخهٔ `0.12.0` ارائه شد. مدل‌های موجود `OrganizationRole`، `RolePermission` و `Permission` منبع پاسخ‌اند. هر صفحه حداکثر ۵۰ پیوند ثبت‌شدهٔ نسخهٔ جاری نقش را همراه با نسخهٔ مستقل مجوز و تاریخ پایان پیوند می‌دهد. نشست سراسری با MFA لازم است و مشاهده با `PlatformOrganization.ReadRolePermissions` در کلاس B ثبت می‌شود.
-- Locked Restore و Release Build بدون خطا و هشدار بودند. ۲ آزمون هدفمند، ۴۵ آزمون مجوز و قرارداد، و ۴۳ آزمون معماری پاس شدند. صفر FAIL و یک SQL SKIP در اجرای توسعه ثبت شد. Migration لازم نبود. علی سپس اجرای سناریوی Task 21 روی SQL Server را برای SHA ‏`fbf70b36ed68edeede65f2df9dcce1e1bfe81816` با ۱ PASS، صفر FAIL و صفر SKIP تأیید کرد. همان SHA در `origin` بررسی شد و تسک ۲۱ بسته شد.
+- Locked Restore و Release Build بدون خطا و هشدار بودند. ۲ آزمون هدفمند، ۴۵ آزمون مجوز و قرارداد، و ۴۳ آزمون معماری پاس شدند. صفر FAIL و یک SQL SKIP در اجرای توسعه ثبت شد. Migration لازم نبود. مالک سپس اجرای سناریوی Task 21 روی SQL Server را برای SHA ‏`fbf70b36ed68edeede65f2df9dcce1e1bfe81816` با ۱ PASS، صفر FAIL و صفر SKIP تأیید کرد. همان SHA در `origin` بررسی شد و تسک ۲۱ بسته شد.
 
 ## تسک ۲۲ — فهرست سراسری حساب کارکنان و عضویت‌های حساب
 
 - Checkpoint `fbf70b36ed68edeede65f2df9dcce1e1bfe81816`. ‏FR-027 و AC-025 خواندن سراسری حساب و عضویت را در P1-01 پوشش می‌دهند و FR-030، AC-028 و ADR-012 استقلال عضویت‌های یک حساب در چند سازمان را مشخص می‌کنند. ‏`GET /api/platform/accounts?page=1` و ‏`GET /api/platform/accounts/{accountId}/memberships?page=1` در `organizations.json` نسخهٔ `0.13.0` با حداکثر ۵۰ رکورد و نشست سراسری MFA ارائه شدند. حساب کارکنان از سابقهٔ `StaffCredential` شناسایی می‌شود و شناسهٔ ورود فقط از اعتبارنامهٔ لغونشده می‌آید. عضویت‌ها با `AccountId` و نقش‌های دارای اعطای معتبر خوانده می‌شوند. مشاهده با `PlatformAccount.List` یا `PlatformAccount.ListMemberships` در کلاس B ثبت می‌شود.
-- Locked Restore و Release Build بدون خطا و هشدار بودند. ۹۴ آزمون غیر SQL و ۴۳ آزمون معماری، همه با صفر FAIL و صفر SKIP، پاس شدند. Migration لازم نبود. علی اجرای دو سناریوی `SqlPlatformAccountDirectoryTests` روی `InsuranceClaims_Test` را برای SHA ‏`a88ee965ff51d40e82b65ddb76d0b058f67ed2bc` با ۲ PASS، صفر FAIL و صفر SKIP تأیید کرد. تسک ۲۲ بسته شد.
+- Locked Restore و Release Build بدون خطا و هشدار بودند. ۹۴ آزمون غیر SQL و ۴۳ آزمون معماری، همه با صفر FAIL و صفر SKIP، پاس شدند. Migration لازم نبود. مالک اجرای دو سناریوی `SqlPlatformAccountDirectoryTests` روی `InsuranceClaims_Test` را برای SHA ‏`a88ee965ff51d40e82b65ddb76d0b058f67ed2bc` با ۲ PASS، صفر FAIL و صفر SKIP تأیید کرد. تسک ۲۲ بسته شد.
 
 ## تسک ۲۳ — فهرست و جزئیات اعطای نقش سراسری
 
 - Checkpoint `a88ee965ff51d40e82b65ddb76d0b058f67ed2bc`. برش خواندنی P1-01 طبق FR-026 تا FR-028، AC-025/040/082/083 و ADR-058/083 در `organizations.json` نسخهٔ `0.14.0` ارائه شد. مسیرهای `GET /api/platform/role-grants?page=1` و `GET /api/platform/role-grants/{grantId}` برای نشست معتبر Platform Super Admin با MFA روی میزبان مشترک‌اند. هر صفحه حداکثر ۵۰ رکورد به ترتیب نزولی شروع اعتبار و شناسه دارد. قبل از پاسخ موفق، `PlatformRoleGrant.List` یا `PlatformRoleGrant.Read` در کلاس B ثبت می‌شود.
 - وضعیت و بازه از `Iam_PlatformRoleGrant` خوانده می‌شوند. عامل و زمان تصمیم اعطا و لغو در دادهٔ فعلی شاهد قابل انتساب ندارند و `null` هستند. این برش Migration ندارد و گیت‌های عملیاتی ADR-083 برقرارند.
-- Locked Restore و Release Build موفق شدند. منبع ممیزی بسته‌های NuGet در دسترس نبود (`NU1900/NU1905`). نتیجهٔ نهایی ۱۰۴ PASS، صفر FAIL و ۸ SQL SKIP در مجموعهٔ هدفمند شامل آزمون‌های مجوز و OpenAPI، و ۴۳ PASS، صفر FAIL و صفر SKIP در معماری بود. سه سناریوی `SqlPlatformRoleGrantDirectoryTests` در انتظار اجرای علی‌اند.
+- Locked Restore و Release Build موفق شدند. منبع ممیزی بسته‌های NuGet در دسترس نبود (`NU1900/NU1905`). نتیجهٔ نهایی ۱۰۴ PASS، صفر FAIL و ۸ SQL SKIP در مجموعهٔ هدفمند شامل آزمون‌های مجوز و OpenAPI، و ۴۳ PASS، صفر FAIL و صفر SKIP در معماری بود. سه سناریوی `SqlPlatformRoleGrantDirectoryTests` در انتظار اجرای مالک‌اند.
 - فرمان مالک در ریشهٔ مخزن با حساب `IC_Developer` برای `InsuranceClaims_Test` ‏`.\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'` است.
 
 ## راستی‌آزمایی SQL پس از تسک ۲۳
 
 - SHA ‏`4f1218ff259ae031e182d539242cd07ee3643a2a` شامل دو GET خواندنی فهرست و جزئیات، فرافکنی وضعیت ذخیره‌شدهٔ IAM، فیلدهای تاریخی `null` و ممیزی کلاس B پیش از افشاست. قرارداد `organizations.json` نسخهٔ `0.14.0` است. سه سناریوی SQL تسک ۲۳ صفحه‌بندی و تاریخچه، دسترسی و ابطال، و شکست ممیزی را پوشش می‌دهند. گزارش مالک نتیجهٔ مجموعه را ارائه کرده و خروجی جداگانهٔ این سه آزمون در دسترس نیست.
-- اجرای کامل علی روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با `IC_Developer` در ۳۹ دقیقه و ۶ ثانیه، **۹۳۱ PASS، ۱ FAIL و ۱ Browser SKIP** از ۹۳۳ آزمون داشت. Restore و Build موفق بودند. تنها شکست گزارش‌شده `SqlAuthenticationTests.PasswordAndCode_StartASession_ThatReachesOnlyItsOwnTenant` با HTTP 500 در GET پروندهٔ خودی بود.
+- اجرای کامل مالک روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` با `IC_Developer` در ۳۹ دقیقه و ۶ ثانیه، **۹۳۱ PASS، ۱ FAIL و ۱ Browser SKIP** از ۹۳۳ آزمون داشت. Restore و Build موفق بودند. تنها شکست گزارش‌شده `SqlAuthenticationTests.PasswordAndCode_StartASession_ThatReachesOnlyItsOwnTenant` با HTTP 500 در GET پروندهٔ خودی بود.
 - اجرای ایزولهٔ همان آزمون **۱ PASS و ۰ FAIL** و اجرای دوبارهٔ کل `SqlAuthenticationTests` **۴۱ PASS، ۰ FAIL و ۱ Browser SKIP** داشتند. علت HTTP 500 متناوب و زمان طولانی اجرای اولیه همچنان تأیید نشده است.
 
 ## تسک ۲۴ — حفاظت از سابقه هنگام تشخیص تکراری
@@ -508,12 +508,12 @@ $env:IC_TEST_SQL='Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Te
 - Checkpoint `4f1218ff259ae031e182d539242cd07ee3643a2a`. گردش مستقل ثبت مستقیم و تحویل بیمه‌گر در CASE پیاده نشده است. فعال‌سازی یک گردش قابل استفاده به اختیار مسئول مقصد برای پذیرش و رد، شاهد تصمیم پس از قطع رابطه و دامنهٔ جانشینی و رسید پس از خروج ثبت‌کننده (`Q-045/046/047`) وابسته است. برش جایگزین اجرایی P0-03 طبق FR-009/010، AC-006/077 و ADR-033/052/062 انجام شد.
 - `POST /api/cases/{caseId}/duplicate` در `cases.json` نسخهٔ `0.8.0`، سابقهٔ نوبت ارزیابی یا درخواست خسارت را برای پرونده‌ای که قرار است از صف فعال خارج شود در همان تراکنش و زیر قفل پرونده می‌سنجد. در صورت وجود سابقه، `409 duplicate_history_requires_review` می‌دهد و گذار، پیوند، Audit موفق یا Outbox نمی‌نویسد. پروندهٔ اصلی می‌تواند سابقهٔ خودش را داشته باشد. تعیین تکلیف تعارض تحت Q-013 باقی است. Migration لازم نبود.
 - Locked Restore و Release Build موفق شدند و هشدار دسترسی به ممیزی NuGet (`NU1900/NU1905`) ثبت شد. مجموعهٔ هدفمند شامل آزمون‌های مجوز، OpenAPI و مدل **۹۱ PASS / ۰ FAIL / ۱۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. فیلتر مالک پنج سناریوی `SqlReviewCommandTests` برای گذار عادی، جداسازی Tenant، سابقهٔ ارزیابی و خسارت، و رقابت با ساخت پیش‌نویس خسارت را روی `InsuranceClaims_Test` انتخاب می‌کند.
-- علی اجرای هدفمند SQL همین تحویل روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` را با **۵ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. Locked Restore و Release Build مالک نیز PASS بودند. HEAD و شاخهٔ مقصد در GitHub هر دو `bb43147b9b64780a123fff9a01a57ed278aedebc` بودند.
+- مالک اجرای هدفمند SQL همین تحویل روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` را با **۵ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. Locked Restore و Release Build مالک نیز PASS بودند. HEAD و شاخهٔ مقصد در GitHub هر دو `bb43147b9b64780a123fff9a01a57ed278aedebc` بودند.
 
 ## تسک ۲۵ — مشاهدهٔ شخصی، ممیزی و ابطال دسترسی
 
 - مبنا `bb43147b9b64780a123fff9a01a57ed278aedebc`. فهرست غیرخالی و جزئیات پروندهٔ شخصی پیش از پاسخ شاهد کلاس B با هویت حساب، Tenant و شناسهٔ منبع ثبت می‌کنند. مشاهدهٔ درخواست‌های مدرک این شاهد را زیر قفل پرونده ثبت می‌کند. ویرایش طرفین پیش از خواندن و جایگزینی ردیف‌ها همان قفل را می‌گیرد تا جایگزینی، لغو دسترسی و Audit در یک تراکنش بمانند. `cases.json` نسخهٔ `0.9.0`، FR-004/005/007/026/037، AC-002/004/084 و ADR-036/060/067/133. Migration لازم نبود.
-- Q-055 و Q-050 برای فعال‌سازی پیوند واقعی و نمایندگی بازند. علی باید رویهٔ مکتوب متخصص هویت و حقوق را برای مدارک و شواهد مستقل قابل قبول، مرجع رسمی احراز و اعتراض، رضایت و شرایط فرد کم‌سن یا فاقد امکان پیگیری، و دامنهٔ شخص/عملیات، مدت، تأیید و لغو اختیار نماینده تحویل دهد. برای پیوند مستقیم، راستی‌آزمای `IPersonalCaseEvidence` و اختیار صریح `Case.PersonalGrant.Manage` برای اپراتور یا کارگزار مجاز لازم‌اند. بازبینی پاسخ مدرک به `IDocumentRequestReviewEvidence` و بهره‌برداری حساس به تأیید حقوق و حریم خصوصی و وارسی امنیتی Q-057/Q-065 وابسته است. تحویل مستقل بیمه‌گر تابع Q-045/046/047 است.
+- Q-055 و Q-050 برای فعال‌سازی پیوند واقعی و نمایندگی بازند. مالک باید رویهٔ مکتوب متخصص هویت و حقوق را برای مدارک و شواهد مستقل قابل قبول، مرجع رسمی احراز و اعتراض، رضایت و شرایط فرد کم‌سن یا فاقد امکان پیگیری، و دامنهٔ شخص/عملیات، مدت، تأیید و لغو اختیار نماینده تحویل دهد. برای پیوند مستقیم، راستی‌آزمای `IPersonalCaseEvidence` و اختیار صریح `Case.PersonalGrant.Manage` برای اپراتور یا کارگزار مجاز لازم‌اند. بازبینی پاسخ مدرک به `IDocumentRequestReviewEvidence` و بهره‌برداری حساس به تأیید حقوق و حریم خصوصی و وارسی امنیتی Q-057/Q-065 وابسته است. تحویل مستقل بیمه‌گر تابع Q-045/046/047 است.
 - Locked Restore و Release Build موفق بودند. منبع ممیزی NuGet هشدار `NU1900/NU1905` داد. اجرای هدفمند Integration شامل Authorization و OpenAPI با **۲۲۵ PASS / ۰ FAIL / ۲۷ SQL SKIP** و معماری با **۴۳ PASS / ۰ FAIL / ۰ SKIP** تمام شد. بازآزمایی متمرکز بعد از Build نهایی **۵۲ PASS / ۰ FAIL / ۲۷ SQL SKIP** داشت. سناریوهای SQL انقضا، تغییر طرف و قطع مشاهده/ارسال بعد از لغو، جداسازی Tenant و منع افشا هنگام شکست Audit را با حساب `IC_Developer` روی `InsuranceClaims_Test` اجرا کنید.
 
 ```powershell
@@ -521,28 +521,28 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlPersonalAuthenticationTests' --filter-class '*SqlCasePartiesTests'
 ```
 
-- روی SHA `4d05224f478b619964d9d6578797a6512a827c47`، علی اجرای `SqlPersonalAuthenticationTests` و `SqlCasePartiesTests` را با **۲۷ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. پیاده‌سازی ممیزی مشاهده و قفل مشترک ابطال در همین SHA بررسی شد و HEAD با شاخهٔ مقصد در GitHub یکسان بود.
+- روی SHA `4d05224f478b619964d9d6578797a6512a827c47`، مالک اجرای `SqlPersonalAuthenticationTests` و `SqlCasePartiesTests` را با **۲۷ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. پیاده‌سازی ممیزی مشاهده و قفل مشترک ابطال در همین SHA بررسی شد و HEAD با شاخهٔ مقصد در GitHub یکسان بود.
 
 ## تسک ۲۶ — شواهد ارزیابی و جایگاه بیمه‌نامهٔ درخواست خسارت
 
 - مبنا `4d05224f478b619964d9d6578797a6512a827c47`. `assessments.json` نسخهٔ `0.2.0` شناسهٔ نسخهٔ دقیق پیوست پاکِ همان ارزیاب و تخصیص را در زمان ارسال ثبت می‌کند. ذخیره و ارسال صلاحیت جاری را بازسنجی می‌کنند و تأیید با پیوست فاقد نسخهٔ معتبر رد می‌شود. سابقهٔ خواندنی کارگزاری منشأ ارسال و بررسی و شاهد کلاس B دارد. برای گزارش ارسالی قدیمی با پیوست بدون نسخهٔ قطعی، بازگشت برای اصلاح و ارسال تازه لازم است. FR-015/026/049/050، AC-051 تا AC-054 و ADR-036/038/039.
 - `claims.json` نسخهٔ `0.2.0` مسیر `PUT /api/cases/{caseId}/claims/{requestId}/policy-slot` را با `ClaimDraft.Manage`، CSRF و If-Match اضافه می‌کند. انتخاب به نسخهٔ پیش‌نویس یا اصلاح تعلق دارد و جایگاه حذف‌شده در آمادگی و ارسال رد می‌شود. تغییر بیمه‌نامه اعتبار پوشش ایجاد نمی‌کند. نسخهٔ قبل محفوظ است و جایگزین مستقل از انتخاب تازه شروع می‌کند. FR-011/017/051، AC-007/056/057 و ADR-018/041/042/063.
 - `PinReportAttachmentVersions` و `AddClaimPolicySlot` ستون‌های nullable و قید شکل انتخاب را اضافه می‌کنند. Locked Restore و Release Build با هشدار دسترسی NuGet (`NU1900/NU1905`) PASS بودند. آزمون‌های هدفمند شامل مجوز، OpenAPI، انطباق مدل و تولید SQL رفت‌وبرگشت **۱۱۷ PASS / ۰ FAIL / ۳۲ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند.
-- علی برای Q-028 مرجع تأیید پوشش و نمونهٔ معتبر انتخاب بیمه‌نامه، قلم و دریافت‌کننده، قواعد هم‌پوشانی و اثبات منع مطالبهٔ تکراری را از متخصص پوشش بگیرد تا `IClaimReferralEvidence` متصل شود. Q-037 رویه، مرجع و شاهد مصوب برای اصلاح مؤثر بر تصمیم مالی قبلی یا اصلِ دارای پرداخت می‌خواهد. Q-063 نمونهٔ گزارش مصوب مالی/جانی، فیلدهای لازم، قواعد پیوست و معیار و مرجع احراز صلاحیت جانی می‌خواهد. عملیات وابسته تا دریافت شواهد بسته‌اند.
+- مالک برای Q-028 مرجع تأیید پوشش و نمونهٔ معتبر انتخاب بیمه‌نامه، قلم و دریافت‌کننده، قواعد هم‌پوشانی و اثبات منع مطالبهٔ تکراری را از متخصص پوشش بگیرد تا `IClaimReferralEvidence` متصل شود. Q-037 رویه، مرجع و شاهد مصوب برای اصلاح مؤثر بر تصمیم مالی قبلی یا اصلِ دارای پرداخت می‌خواهد. Q-063 نمونهٔ گزارش مصوب مالی/جانی، فیلدهای لازم، قواعد پیوست و معیار و مرجع احراز صلاحیت جانی می‌خواهد. عملیات وابسته تا دریافت شواهد بسته‌اند.
 
 ```powershell
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlAssessmentTests' --filter-class '*SqlCasePartiesTests' --filter-class '*SqlClaimDraftTests'
 ```
 
-- علی اجرای سه مجموعهٔ SQL همین تحویل را روی `InsuranceClaims_Test` با **۳۲ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. SHA محلی و شاخهٔ مقصد GitHub هر دو `a51c972735f0891424a7aa90a7fd0239d34c60af` بودند.
+- مالک اجرای سه مجموعهٔ SQL همین تحویل را روی `InsuranceClaims_Test` با **۳۲ PASS / ۰ FAIL / ۰ SKIP** گزارش کرد. SHA محلی و شاخهٔ مقصد GitHub هر دو `a51c972735f0891424a7aa90a7fd0239d34c60af` بودند.
 
 ## تسک ۲۷ — سابقهٔ مالی، یکتایی رسید و آمادگی تسویه
 
 - مبنا `a51c972735f0891424a7aa90a7fd0239d34c60af`. `claims.json` نسخهٔ `0.3.0` مسیر خواندنی نسخه‌های مبلغ در `GET /api/cases/{caseId}/claims/{requestId}/approved-amount/history` را با مجوز مستقل مالی، نشست MFA، صفحه‌بندی نسخه‌ای و شاهد کلاس B ارائه می‌کند. سابقهٔ پرداخت نیز نسخهٔ مبنا، گیرنده، عامل و مراجع دقیق رسید و تغییر را برمی‌گرداند. FR-020/026/052/053، AC-058 تا AC-060 و ADR-043/063/067.
 - خلاصهٔ مالی نسخهٔ جاری و موانع تعیین تکلیف را از همان ارزیابی فرمان تعیین تکلیف می‌گیرد. مبنای مبلغ یا گیرندهٔ ناسازگار حتی با ماندهٔ کل صفر، مانع تسویه و خاتمه است (`cases.json` نسخهٔ `0.10.0`). شناسهٔ تجاری اولین رسیدِ راستی‌آزمایی‌شده حتی در انتظار بررسی رزرو می‌شود و پرداخت معوق وارد جمع معتبر نمی‌شود. FR-021/053/054، AC-059/061/066/088 و ADR-063/067/133. Migration لازم نبود.
 - Q-016/Q-051 به تصمیم مستقل بیمه‌گر دربارهٔ تخصیص قلم و سهم، شاهد اختیار تغییر پس از پرداخت، قواعد استمرار سهم، و رویهٔ هویت و استحقاق گیرنده و استثناها نیاز دارند. Q-017/Q-024 شواهد پاک‌سازی‌شدهٔ رفع کسری، مازاد و گیرندهٔ اشتباه، مرجع رسید و بدیل، دامنهٔ پرداخت‌کننده، برخورد شناسه، اختیار اصلاح/ابطال و تطبیق معوقه‌های قدیمی را می‌خواهند. Q-028 مرجع پوشش و قواعد هم‌پوشانی و Q-037 شاهد تصمیم دربارهٔ اصلاح مؤثر یا اصلِ دارای پرداخت را می‌خواهند. فعال‌سازی وابسته تا تأمین شاهد مصوب بسته است.
-- Locked Restore و Release Build با هشدار `NU1900/NU1905` PASS بودند. مجموعهٔ هدفمند شامل سازگاری مالی، مجوز، OpenAPI و مدل EF **۱۲۰ PASS / ۰ FAIL / ۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. اجرای واقعی هدفمند با علی در `IC_Developer` است.
+- Locked Restore و Release Build با هشدار `NU1900/NU1905` PASS بودند. مجموعهٔ هدفمند شامل سازگاری مالی، مجوز، OpenAPI و مدل EF **۱۲۰ PASS / ۰ FAIL / ۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. اجرای واقعی هدفمند با مالک در `IC_Developer` است.
 
 ```powershell
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
@@ -551,36 +551,36 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 
 ## تسک ۲۷‑R01 — اصلاح آزمون نسخهٔ پرداخت
 
-- علی روی `4dc338934ae8c026471317967468fe0d8da055af` نتیجهٔ **۸ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. در خط ۲۳۲ آزمون `ResponseObjectionAndRevisionStayBoundToTheOriginalInsurerAndVersion`، ETag گزارش پرداخت تأییدنشده در هدر پیش‌فرض مانده بود و ETag درخواست دیگر به آن اضافه می‌شد. بازتولید مستقل HttpClient ارسال دو مقدار را تأیید کرد. ثبت پرداخت طبق قرارداد فقط یک If-Match معتبر می‌پذیرد.
+- مالک روی `4dc338934ae8c026471317967468fe0d8da055af` نتیجهٔ **۸ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. در خط ۲۳۲ آزمون `ResponseObjectionAndRevisionStayBoundToTheOriginalInsurerAndVersion`، ETag گزارش پرداخت تأییدنشده در هدر پیش‌فرض مانده بود و ETag درخواست دیگر به آن اضافه می‌شد. بازتولید مستقل HttpClient ارسال دو مقدار را تأیید کرد. ثبت پرداخت طبق قرارداد فقط یک If-Match معتبر می‌پذیرد.
 - آزمون اکنون برای هر پرداخت If-Match و Idempotency-Key را روی خود درخواست می‌گذارد و رد ETag درخواست دیگر با `412 stale_version` را جداگانه می‌سنجد. انتظار `201` و بررسی بازپخش هم‌زمان حفظ شدند. کد اجرایی، OpenAPI و Migration تغییری ندارند.
-- Locked Restore و Release Build با هشدار `NU1900/NU1905` پاس شدند. آزمون‌های هدفمند شامل مالی، مجوز و OpenAPI **۷۶ PASS / ۰ FAIL / ۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. اجرای هدفمند SQL با همان فرمان بالا و حساب `IC_Developer` در انتظار علی است.
+- Locked Restore و Release Build با هشدار `NU1900/NU1905` پاس شدند. آزمون‌های هدفمند شامل مالی، مجوز و OpenAPI **۷۶ PASS / ۰ FAIL / ۹ SQL SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. اجرای هدفمند SQL با همان فرمان بالا و حساب `IC_Developer` در انتظار مالک است.
 
-- علی اجرای هدفمند SQL تسک ۲۷‑R01 را روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` برای SHA ‏`4bcc129f792dd6d3c30659f4b7d5df7ff2ec53b7` در شاخهٔ `dev/atefeh-backend-continuation` با **۹ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد.
+- مالک اجرای هدفمند SQL تسک ۲۷‑R01 را روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` برای SHA ‏`4bcc129f792dd6d3c30659f4b7d5df7ff2ec53b7` در شاخهٔ `dev/backend-continuation` با **۹ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد.
 
 ## تسک ۲۸ — بررسی مغایرت، لغو مستند و سابقهٔ خاتمه
 
 - مبنا `4bcc129f792dd6d3c30659f4b7d5df7ff2ec53b7`. در `claims.json` نسخهٔ `0.4.0`، مسیر `POST .../payments/{paymentId}/discrepancies/{discrepancyId}/investigation` شروع بررسی داخلی را یک‌بار با مجوز جاری گزارش مغایرت، ETag و ممیزی ثبت می‌کند. مغایرت تا رفع معتبر در صف و موانع باقی می‌ماند. تاریخچه مرجع دقیق سند و نسخهٔ رفع، عامل و زمان بررسی را نمایش می‌دهد. FR-026/053/065، AC-060/080، ADR-055/067.
 - `POST .../claims/{requestId}/disposition` با `outcome: "Cancelled"` لغوِ درخواست ارجاع‌شده را پس از احراز تازه و تأیید شاهد همان نسخه ثبت می‌کند. ماندهٔ مثبت، تاریخچهٔ پرداخت معتبر، اعتراض باز و مغایرت باز مانع لغو هستند. نسخه‌های اصل و پیوند جایگزین محفوظ‌اند. اصلاح و ارسال مجدد در صورت وجود تصمیم مالی یا سابقهٔ پرداخت معتبر به Q-037 ارجاع می‌شوند. FR-019/021/051/055، AC-013/057/063/067/088، ADR-042/055/063/067.
 - `cases.json` نسخهٔ `0.11.0` آمادگی را زیر قفل پرونده می‌سنجد. خاتمهٔ دستی در همان تراکنش شناسهٔ شاهد و نسخه، وضعیت درخواست و تعیین تکلیف، مرجع تصمیم مبلغ و نسخهٔ جاری پرداخت‌ها را در سابقه ثبت می‌کند. بازگشایی فقط وضعیت پرونده را عوض می‌کند. Migration ‏`20261217165330_AddClaimDiscrepancyInvestigationsAndCancellation` جدول بررسی و قید نتیجهٔ لغو را اضافه می‌کند و در حضور سابقهٔ تازه، بازگشت طرح را رد می‌کند. FR-021/026/055، AC-015/016/063/064/066، ADR-045/063/067.
-- برای Q-018 علی از متخصص حقوق و خسارت مرجع صلاحیت‌دار، رویه، نمونهٔ پاک‌سازی‌شده و اثر رأی اعتراض را بگیرد. برای Q-019 مرجع و نمونهٔ شاهد معتبر برای انصراف، نبود پوشش یا مطالبه، لغو پس از ارجاع، رد و خاتمه بدون پرداخت یا درخواست لازم است. برای Q-037 تصمیم مرجع خسارت و مالی دربارهٔ اثر اصلاح بر تصمیم پیشین یا اصل دارای پرداخت لازم است. شواهد Q-016/017/024/028/051 طبق تسک ۲۷ بازند. مسیرهای مستند فعلی در سطح کارگزاری‌اند و اقدام سراسری حساس طبق ADR-027/067 به جریان ثبت هدف و ممیزی سراسری و شاهد بهره‌برداری Q-057 نیاز دارد.
-- Locked Restore و Release Build با هشدار ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. Integration هدفمند شامل سازگاری مالی، مجوز، OpenAPI و تولید SQL رفت‌وبرگشت Migration برابر **۲۱۰ PASS / ۰ FAIL / ۹ SQL SKIP** بود. معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. اجرای واقعی همین ۹ سناریوی SQL با علی در حساب `IC_Developer` است.
+- برای Q-018 مالک از متخصص حقوق و خسارت مرجع صلاحیت‌دار، رویه، نمونهٔ پاک‌سازی‌شده و اثر رأی اعتراض را بگیرد. برای Q-019 مرجع و نمونهٔ شاهد معتبر برای انصراف، نبود پوشش یا مطالبه، لغو پس از ارجاع، رد و خاتمه بدون پرداخت یا درخواست لازم است. برای Q-037 تصمیم مرجع خسارت و مالی دربارهٔ اثر اصلاح بر تصمیم پیشین یا اصل دارای پرداخت لازم است. شواهد Q-016/017/024/028/051 طبق تسک ۲۷ بازند. مسیرهای مستند فعلی در سطح کارگزاری‌اند و اقدام سراسری حساس طبق ADR-027/067 به جریان ثبت هدف و ممیزی سراسری و شاهد بهره‌برداری Q-057 نیاز دارد.
+- Locked Restore و Release Build با هشدار ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. Integration هدفمند شامل سازگاری مالی، مجوز، OpenAPI و تولید SQL رفت‌وبرگشت Migration برابر **۲۱۰ PASS / ۰ FAIL / ۹ SQL SKIP** بود. معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشت. اجرای واقعی همین ۹ سناریوی SQL با مالک در حساب `IC_Developer` است.
 
 ```powershell
 $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_Test;Integrated Security=True;Encrypt=True;TrustServerCertificate=False;Connect Timeout=5'
 & 'C:\Program Files\dotnet\dotnet.exe' test --project tests/InsuranceClaims.Integration.Tests/InsuranceClaims.Integration.Tests.csproj -c Release --filter-class '*SqlClaimDraftTests' --filter-class '*SqlClaimReviewCycleTests' --filter-class '*SqlCaseReopenTests'
 ```
 
-- علی اجرای SQL تسک ۲۸ را روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` برای `223b2b1f2b341c10926d5e9241539d078cca61c2` با **۹ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد.
+- مالک اجرای SQL تسک ۲۸ را روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` برای `223b2b1f2b341c10926d5e9241539d078cca61c2` با **۹ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد.
 
 ## تسک ۲۹ — اعضای بیمه‌گر، جست‌وجوی گزارش و سابقهٔ برند
 
 - مبنا `223b2b1f2b341c10926d5e9241539d078cca61c2`. `members.json` نسخهٔ `0.2.0` پنج عمل زیر `/api/insurer/members` را ارائه می‌دهد. مجوزهای `Member.Read`، `Member.Manage` و `Role.Assign` برای `InsuranceCompanyAdmin` فقط با اعطای صریح و قابل‌لغو در گردش موجود `delegations.json` نسخهٔ `0.2.0` مؤثرند. افزودن حساب موجود فقط نقش پایهٔ `InsuranceClaimsOperator` می‌دهد. اختیار عملیات خسارت اعطای مستقل دارد. تغییر نقش و غیرفعال‌سازی به CSRF، ETag و احراز تازهٔ مقید به عمل و `membershipId` نیاز دارند (`auth.json` نسخهٔ `0.12.0`). مشاهدهٔ اعضای بیمه‌گر ممیزی می‌شود. FR-026/027/035، AC-025/033/082/083، ADR-020/025/029/059.
 - `reporting.json` نسخهٔ `0.2.0` فیلتر دقیق `id` را روی منابع مجاز گزارش‌های موجود اعمال می‌کند. شناسهٔ خارج از اختیار در سطر، شمارش و جمع همان نتیجهٔ جست‌وجوی بی‌نتیجه را دارد. نسخه‌های منتشرشدهٔ برند در لایهٔ ماندگاری فقط‌افزودنی‌اند. FR-056/060/061، AC-069/073/074، ADR-046/049/050/064. Migration ‏`20261217172027_ScopeInsurerMemberReceipts` رسید Idempotency سازمان بیمه‌گر را با دامنهٔ سازمان و عامل، بدون نسبت‌دادن Tenant کارگزاری، پشتیبانی می‌کند.
-- Locked Restore و Release Build موفق با هشدارهای ممیزی NuGet ‏`NU1900/NU1905` بودند. آزمون‌های غیر SQL شامل Integration، مجوز، گزارش، تنظیمات، OpenAPI و تولید SQL رفت‌وبرگشت **۱۷۱ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL هدفمند در محیط توسعه Skip شدند و اجرای واقعی با علی است.
+- Locked Restore و Release Build موفق با هشدارهای ممیزی NuGet ‏`NU1900/NU1905` بودند. آزمون‌های غیر SQL شامل Integration، مجوز، گزارش، تنظیمات، OpenAPI و تولید SQL رفت‌وبرگشت **۱۷۱ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL هدفمند در محیط توسعه Skip شدند و اجرای واقعی با مالک است.
 
 ### وضعیت Backend و ورودی‌های لازم برای تسک ۳۰
 
-| وضعیت | مورد و ورودی لازم از علی |
+| وضعیت | مورد و ورودی لازم از مالک |
 |---|---|
 | پیاده‌سازی و راستی‌آزمایی‌شده | سناریوهای ۹گانهٔ P0-06 در تسک ۲۸ و سناریوهای گزارش‌شدهٔ تسک‌های ۲۴ تا ۲۷. شواهد مالک و SHA در همین handoff ثبت‌اند. |
 | پیاده‌سازی‌شده، در انتظار SQL واقعی | ۴ سناریوی انتخابی اعضای بیمه‌گر، Idempotency اعضای کارگزاری، تفویض و جست‌وجوی مالی روی SHA تسک ۲۹. اجرا با `IC_Developer` و فرمان پایین. |
@@ -601,42 +601,42 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 
 ## تسک ۲۹‑R01 — ابطال نشست هنگام غیرفعال‌سازی عضو بیمه‌گر
 
-- علی روی SHA ‏`b88a52243fa5492cf0c0682a9eb43c4057d965d2` در چهار سناریوی هدفمند SQL نتیجهٔ **۳ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. در خط ۷۴۷ `SqlPlatformOrganizationTests`، درخواست `GET /api/auth/session` از نشست عضو غیرفعال‌شده به‌جای `401 authentication_required` پاسخ ۴۰۳ داد.
+- مالک روی SHA ‏`b88a52243fa5492cf0c0682a9eb43c4057d965d2` در چهار سناریوی هدفمند SQL نتیجهٔ **۳ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. در خط ۷۴۷ `SqlPlatformOrganizationTests`، درخواست `GET /api/auth/session` از نشست عضو غیرفعال‌شده به‌جای `401 authentication_required` پاسخ ۴۰۳ داد.
 - غیرفعال‌سازی، عضویت و اعطای نقش را ثبت می‌کرد ولی نشست سازمانی روی میزبان مشترک فعال می‌ماند. احراز Cookie نشست را معتبر می‌دید و بازسنجی عضویت داخل `GET /api/auth/session` به `403 access_denied` می‌رسید. اصلاح، فقط نشست‌های فعال همان عضویت و سازمان بیمه‌گر را با دلیل `MembershipChanged` در تراکنش غیرفعال‌سازی و Audit عضو ابطال می‌کند. از آن پس Cookie نشست لغوشده در مرحلهٔ احراز رد می‌شود. نقش یا اختیار لغوشده با نشست معتبر همچنان در مرحلهٔ مجوز رد می‌شود. FR-035/045، AC-028/033/044 و ADR-059/082.
 - `members.json` نسخهٔ `0.2.1` این رفتار را ثبت می‌کند. Migration لازم نیست. سناریوی SQL همان ۴ آزمون بالا است و بررسی می‌کند لغو نقش به‌تنهایی نشست را باطل نمی‌کند، هر دو نشست عضویت پیش از درخواست بعدی باطل‌اند، و تلاش تغییر با Cookie پیشین اثر و Audit موفق اضافه ایجاد نمی‌کند.
-- Locked Restore و Release Build با هشدارهای ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. آزمون‌های هدفمند احراز، مجوز، تفویض و OpenAPI **۲۵۴ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL **۴ SKIP** شدند و اجرای واقعی اصلاح در انتظار علی است.
+- Locked Restore و Release Build با هشدارهای ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. آزمون‌های هدفمند احراز، مجوز، تفویض و OpenAPI **۲۵۴ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL **۴ SKIP** شدند و اجرای واقعی اصلاح در انتظار مالک است.
 
 ## تسک ۲۹‑R02 — تفکیک آدرس کلاینت‌های آزمون Fresh OTP
 
-- علی روی SHA ‏`c0b9a8b821fceab7897792513080ccec4ea77d9e` در همان چهار سناریوی SQL نتیجهٔ **۳ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. سناریوی انتصاب بیمه‌گر از وارسی ۴۰۱ تسک ۲۹‑R01 گذشت. شکست تازه در `FreshCodeAsync` برای تعلیق بیمه‌گر در `POST /api/auth/fresh-action` بود. خط ۸۴۲، فراخوانی خط ۷۷۸، انتظار ۲۰۲ و پاسخ ۴۲۹. گزارش SQL کد Problem Details و هدر `Retry-After` را ارائه نکرد. شکست پیشین ۴۰۱/۴۰۳ روی SHA تسک ۲۹ در بخش بالا ثبت است.
+- مالک روی SHA ‏`c0b9a8b821fceab7897792513080ccec4ea77d9e` در همان چهار سناریوی SQL نتیجهٔ **۳ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. سناریوی انتصاب بیمه‌گر از وارسی ۴۰۱ تسک ۲۹‑R01 گذشت. شکست تازه در `FreshCodeAsync` برای تعلیق بیمه‌گر در `POST /api/auth/fresh-action` بود. خط ۸۴۲، فراخوانی خط ۷۷۸، انتظار ۲۰۲ و پاسخ ۴۲۹. گزارش SQL کد Problem Details و هدر `Retry-After` را ارائه نکرد. شکست پیشین ۴۰۱/۴۰۳ روی SHA تسک ۲۹ در بخش بالا ثبت است.
 - در آزمون، ورود مدیر پلتفرم ۲ درخواست، عملیات اولیه و سه اعطای او ۶ درخواست، و اعمال عضویت مدیر بیمه‌گر ۲ درخواست از همان آدرس loopback مصرف می‌کنند. Fresh OTP تعلیق درخواست یازدهم در پنجرهٔ ۶۰ ثانیه‌ای همان IP بود. آزمون HTTP این مسیر را با `429 rate_limited` و بدون `Retry-After` بازتولید می‌کند. کدهای موفق قبلی مصرف شده‌اند و ۲۹‑R01 فراخوانی OTP تازه‌ای اضافه نکرده است. `TestClock` زمان تجاری OTP را جابه‌جا می‌کند و پنجرهٔ محدودکنندهٔ HTTP از آن استفاده نمی‌کند.
 - در میزبان آزمون، کلاینت مدیر بیمه‌گر با اتصال TCP از `127.0.0.2` درخواست می‌دهد و مدیر پلتفرم از `127.0.0.1`. هر دو از TLS و محدودکنندهٔ واقعی عبور می‌کنند. بررسی HTTP نشان می‌دهد پرشدن سهمیهٔ آدرس اول، درخواست آدرس دوم را از رسیدن به کنترل احراز بازنمی‌دارد. انتظار ۲۰۲، مصرف یک‌باره، احراز تازه، CSRF و وارسی‌های عضویت در سناریوی SQL برقرارند. تغییر اجرایی یا Migration لازم نبود. فرمان دقیق همان چهار آزمون در بخش تسک ۲۹ است.
-- Locked Restore و Release Build با هشدار ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. آزمون‌های هدفمند احراز، محدودیت نرخ، مجوز، اعضا، تفویض و OpenAPI **۲۵۵ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL در این محیط **۴ SKIP** شدند و اجرای واقعی اصلاح با علی است.
+- Locked Restore و Release Build با هشدار ممیزی NuGet ‏`NU1900/NU1905` موفق شدند. آزمون‌های هدفمند احراز، محدودیت نرخ، مجوز، اعضا، تفویض و OpenAPI **۲۵۵ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. چهار سناریوی SQL در این محیط **۴ SKIP** شدند و اجرای واقعی اصلاح با مالک است.
 
-- تأیید علی برای شاخهٔ `dev/atefeh-backend-continuation` و SHA ‏`94afb6e6f92bcfb216cf5f3c4824456cc84b7877` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` دریافت شد. چهار سناریوی هدفمند تسک ۲۹ و اصلاحات آن **۴ PASS / ۰ FAIL / ۰ SKIP** شدند.
+- تأیید مالک برای شاخهٔ `dev/backend-continuation` و SHA ‏`94afb6e6f92bcfb216cf5f3c4824456cc84b7877` روی `lpc:localhost\SQLSERVER2019` و `InsuranceClaims_Test` دریافت شد. چهار سناریوی هدفمند تسک ۲۹ و اصلاحات آن **۴ PASS / ۰ FAIL / ۰ SKIP** شدند.
 
 ## تسک ۳۰ — سلامت، تحویل و آمادگی اتصال
 
 - بر مبنای `94afb6e6f92bcfb216cf5f3c4824456cc84b7877`، قرارداد `health.json` نسخهٔ `1.0.0`، `GET /health/live` و `GET /health/ready` را زیر `PathBase` ثبت می‌کند. بررسی آمادگی مرجع نشست را در SQL می‌سنجد و وضعیت تجمیعی کم‌افشای پیکربندی را می‌دهد. لاگ خطای مدیریت‌شده به وضعیت، نوع و TraceId محدود و کنسول با JSON/UTC تنظیم شد.
 - `script-database` اسکریپت idempotent ده مالک را آفلاین و به ترتیب وابستگی تولید می‌کند. Migration تازه لازم نبود. پردازش Outbox مهلت لغو ۱۵ ثانیه‌ای و ثبت شمار نتایج batch دارد و تحویل `Unknown` برای تطبیق باقی می‌ماند. اتصال نشان به `Neshan__Enabled=true` و کلیدهای معتبر و سقف مثبت نیاز دارد.
-- [بستهٔ پنج‌بخشی ورودی علی، تطبیق P0/P1 و دستورات SQL هدفمند](backend-task-30-owner-input.md) و [راهنمای Release، دامنه، پایش و Backup/Restore](../deployment-configuration.md) مسیر تحویل‌اند. انتخاب یا اتصال سرویس واقعی، سیاست‌های وابسته و شاهد عملیاتی M7 بازند. تسک ۳۱ آغاز نشده است.
-- Locked Restore، Release Build و Publish با `NU1900/NU1905` موفق شدند. Integration هدفمند شامل Provider، مجوز، OpenAPI و سازگاری Migration **۴۴۸ PASS**، معماری **۴۳ PASS** و Setup **۴ PASS** داشتند. هر سه مجموعه **۰ FAIL / ۰ SKIP** داشتند. Smoke بستهٔ منتشرشده زیر `/insuranceclaims` پاسخ‌های `200 Healthy`، `503 Unhealthy` در فقدان DB و `200` قرارداد OpenAPI را دید. هش SHA256 اسکریپت ده‌مالکی `78408C77C179FF7D5BB103C08125A0BC5130CC86EF3EE9032A68E899D74D814A` است. اجرای واقعی ۱۹ سناریوی SQL با علی است و اینجا ۱۹ مورد Skip شدند.
+- [بستهٔ پنج‌بخشی ورودی مالک، تطبیق P0/P1 و دستورات SQL هدفمند](backend-task-30-owner-input.md) و [راهنمای Release، دامنه، پایش و Backup/Restore](../deployment-configuration.md) مسیر تحویل‌اند. انتخاب یا اتصال سرویس واقعی، سیاست‌های وابسته و شاهد عملیاتی M7 بازند. تسک ۳۱ آغاز نشده است.
+- Locked Restore، Release Build و Publish با `NU1900/NU1905` موفق شدند. Integration هدفمند شامل Provider، مجوز، OpenAPI و سازگاری Migration **۴۴۸ PASS**، معماری **۴۳ PASS** و Setup **۴ PASS** داشتند. هر سه مجموعه **۰ FAIL / ۰ SKIP** داشتند. Smoke بستهٔ منتشرشده زیر `/insuranceclaims` پاسخ‌های `200 Healthy`، `503 Unhealthy` در فقدان DB و `200` قرارداد OpenAPI را دید. هش SHA256 اسکریپت ده‌مالکی `78408C77C179FF7D5BB103C08125A0BC5130CC86EF3EE9032A68E899D74D814A` است. اجرای واقعی ۱۹ سناریوی SQL با مالک است و اینجا ۱۹ مورد Skip شدند.
 
 ## تسک ۳۰‑R01 — تطبیق فهرست مستقل Migrationها
 
-- علی روی SHA تحویل تسک ۳۰، `bae14b437456fa1e28feedc782a149555b5ab661`، در `InsuranceClaims_Test` نتیجهٔ واقعی **۱۸ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. آزمون `SqlSchemaTests.EveryOwner_RecordedExactlyItsMigrations` در خط ۳۲ با دیدن Migration معتبر تسک ۲۸، `20261217165330_AddClaimDiscrepancyInvestigationsAndCancellation`، در تاریخچهٔ `Clm_` شکست خورد. فهرست ثابت آزمون آن را نداشت.
+- مالک روی SHA تحویل تسک ۳۰، `bae14b437456fa1e28feedc782a149555b5ab661`، در `InsuranceClaims_Test` نتیجهٔ واقعی **۱۸ PASS / ۱ FAIL / ۰ SKIP** را گزارش کرد. آزمون `SqlSchemaTests.EveryOwner_RecordedExactlyItsMigrations` در خط ۳۲ با دیدن Migration معتبر تسک ۲۸، `20261217165330_AddClaimDiscrepancyInvestigationsAndCancellation`، در تاریخچهٔ `Clm_` شکست خورد. فهرست ثابت آزمون آن را نداشت.
 - تطبیق آفلاین هر ده مالک، کسری دوم `20261217172027_ScopeInsurerMemberReceipts` در `Ops_` از تسک ۲۹ را پیدا کرد. هر دو نام به‌صراحت در `ExpectedSchema.Migrations` ثبت شدند. آزمون تازه ترتیب و عضویت همان فهرست را با متادیتای EF برای ده مالک مقایسه می‌کند. فایل Migration، Snapshot و تاریخچهٔ SQL دست‌نخورده‌اند.
-- Locked Restore و Release Build با هشدارهای `NU1900/NU1905` موفق شدند. Schema Model و تطبیق فهرست **۴۹ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. اجرای اصلاح روی SQL با علی است. فرمان بخش D بستهٔ تسک ۳۰ را با `--filter-not-method '*Migrations_CanBeRevertedAndAppliedAgain'` اجرا کند تا آزمون برگرداندن و بازسازی جدول‌ها از ۱۸ سناریوی هدفمند حذف شود. کشف همین ۱۸ سناریو بدون اتصال به SQL تأیید شد.
+- Locked Restore و Release Build با هشدارهای `NU1900/NU1905` موفق شدند. Schema Model و تطبیق فهرست **۴۹ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. اجرای اصلاح روی SQL با مالک است. فرمان بخش D بستهٔ تسک ۳۰ را با `--filter-not-method '*Migrations_CanBeRevertedAndAppliedAgain'` اجرا کند تا آزمون برگرداندن و بازسازی جدول‌ها از ۱۸ سناریوی هدفمند حذف شود. کشف همین ۱۸ سناریو بدون اتصال به SQL تأیید شد.
 
-- علی نتیجهٔ اجرای واقعی پس از اصلاح را روی SHA ‏`b0c9fd5dcd36570baf4f3933c42a7d422a050b87` و `InsuranceClaims_Test` با **۱۸ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد. آزمون rollback/reapply عمداً از این اجرای هدفمند خارج بود. SHA محلی و Remote در تحویل ۳۰‑R01 تطبیق داشتند.
+- مالک نتیجهٔ اجرای واقعی پس از اصلاح را روی SHA ‏`b0c9fd5dcd36570baf4f3933c42a7d422a050b87` و `InsuranceClaims_Test` با **۱۸ PASS / ۰ FAIL / ۰ SKIP** تأیید کرد. آزمون rollback/reapply عمداً از این اجرای هدفمند خارج بود. SHA محلی و Remote در تحویل ۳۰‑R01 تطبیق داشتند.
 
 ## تسک ۳۱ — نامزد Freeze Backend
 
-- مبنای ورود `b0c9fd5dcd36570baf4f3933c42a7d422a050b87` و SHA نهایی کد و آزمون `83ff5f7ae22adb9a23421dcd93ccb135435331e7` روی شاخهٔ `dev/atefeh-backend-continuation` هستند. تطبیق P0/P1، موجودی قراردادهای فعال، سیاست اتصال، گردش نقش‌ها و ورودی‌های مالک در [تحویل Backend به Frontend](backend-to-frontend.md) ثبت شده‌اند. ثبت مستقیم بیمه‌گر، آغاز پرونده از حساب شخصی و سایر موارد وابسته در همان ماتریس بازند. وضعیت `Backend Freeze Candidate` است.
+- مبنای ورود `b0c9fd5dcd36570baf4f3933c42a7d422a050b87` و SHA نهایی کد و آزمون `83ff5f7ae22adb9a23421dcd93ccb135435331e7` روی شاخهٔ `dev/backend-continuation` هستند. تطبیق P0/P1، موجودی قراردادهای فعال، سیاست اتصال، گردش نقش‌ها و ورودی‌های مالک در [تحویل Backend به Frontend](backend-to-frontend.md) ثبت شده‌اند. ثبت مستقیم بیمه‌گر، آغاز پرونده از حساب شخصی و سایر موارد وابسته در همان ماتریس بازند. وضعیت `Backend Freeze Candidate` است.
 - تولید SQL برای رفت‌وبرگشت کامل هر ده مالک به آزمون آفلاین اضافه شد. اسکریپت پذیرش، Playwright را فقط با `-Browser` فعال می‌کند و دستور Skip به همان مسیر اشاره می‌کند. قرارداد API، کد تولید، Migration و Snapshot تغییری ندارند.
 - Locked Restore در Sandbox با `NU1900` در دریافت `https://data.nuget.org/v3/index.json` و `NU1905` برای نرسیدن دادهٔ آسیب‌پذیری موفق شد. Locked Restore دوباره با دسترسی شبکه و Release Build با صفر هشدار و خطا گذشتند. گزارش `dotnet list InsuranceClaims.slnx package --vulnerable --include-transitive --no-restore --format json` با همان منبع رسمی هیچ موردی در گراف قفل‌شدهٔ بررسی‌شده گزارش نکرد. تنظیمات ممیزی و هشدارها حفظ شدند. [NuGet Audit](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages)
 - مجموعهٔ Integration **۶۲۸ PASS / ۰ FAIL / ۳۵۹ SKIP** داشت. علت Skipها ۳۵۸ مورد SQL غیرفعال و یک Playwright اختیاری بود. معماری **۴۳ PASS** و Setup **۴ PASS**، هر دو با صفر FAIL و SKIP، گذشتند. بازاجرای هدفمند Schema Model و OpenAPI نیز **۶۵ PASS / ۰ FAIL / ۰ SKIP** داشت و در شمار Integration تکراری است. هم‌خوانی ده Snapshot و فهرست مستقل Migration، تولید آفلاین Up/Down و قراردادهای فعال تأیید شد. `--list-tests` حضور آزمون rollback/reapply را در مجموعهٔ کامل تأیید کرد.
-- طبق گزارش مالک، پیش‌تر HTTP `500` گذرا در اجرای SQL دیده شد و بازاجرای همان آزمون به‌تنهایی و بازاجرای کلاس احراز هویت موفق بودند. شناسهٔ دقیق آزمون و Trace ID در شواهد تحویلی موجود نیستند. علی تأیید کرد این خطا در مجموعهٔ کامل نامزد تکرار نشد.
+- طبق گزارش مالک، پیش‌تر HTTP `500` گذرا در اجرای SQL دیده شد و بازاجرای همان آزمون به‌تنهایی و بازاجرای کلاس احراز هویت موفق بودند. شناسهٔ دقیق آزمون و Trace ID در شواهد تحویلی موجود نیستند. مالک تأیید کرد این خطا در مجموعهٔ کامل نامزد تکرار نشد.
 
 ```powershell
 .\scripts\Test-SqlIntegration.ps1 -Server 'lpc:localhost\SQLSERVER2019' -DotnetRoot 'C:\Program Files\dotnet'
@@ -644,17 +644,17 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 
 ## تسک ۳۱‑R01 — پذیرش SQL و راه‌اندازی Playwright
 
-- علی اجرای کامل SQL روی SHA ‏`83e56e874cdaa70b579d94ef337dc9f953c7b7d9` را روی `lpc:localhost\SQLSERVER2019`، پایگاه `InsuranceClaims_Test` و حساب `IC_Developer` تأیید کرد. از ۹۸۷ آزمون در ۱۳ دقیقه و ۴۴ ثانیه، **۹۸۶ PASS / ۰ FAIL / ۱ SKIP مورد انتظار Playwright** ثبت شد. آزمون rollback/reapply در مجموعهٔ کامل اجرا شد و HTTP `500` گذرا تکرار نشد.
+- مالک اجرای کامل SQL روی SHA ‏`83e56e874cdaa70b579d94ef337dc9f953c7b7d9` را روی `lpc:localhost\SQLSERVER2019`، پایگاه `InsuranceClaims_Test` و حساب `IC_Developer` تأیید کرد. از ۹۸۷ آزمون در ۱۳ دقیقه و ۴۴ ثانیه، **۹۸۶ PASS / ۰ FAIL / ۱ SKIP مورد انتظار Playwright** ثبت شد. آزمون rollback/reapply در مجموعهٔ کامل اجرا شد و HTTP `500` گذرا تکرار نشد.
 - اجرای جداگانهٔ `BrowserCompletesTheCaseJourneyAcrossTwoMemberships` با Node.js ‏`26.13.0` و خروجی Release در فراخوان خط ۱۲۳ `SqlBrowserJourney.cs` به جای exit `0` با exit `1` و `MODULE_NOT_FOUND` برای `playwright` متوقف شد. وابستگی npm در پروژهٔ آزمون ثبت نشده بود. manifest و lockfile نسخهٔ ثابت `1.61.0` در ریشهٔ پروژهٔ آزمون قرار گرفتند تا Node آن را هم از منبع و هم از `bin/Release/net10.0/Browser` پیدا کند. `-Browser` پیش از اتصال SQL، Node و راه‌اندازی مرورگر را بررسی می‌کند. مسیر پیش‌فرض Chromium ثابت Playwright و انتخاب صریح Chrome نصب‌شده با `IC_TEST_CHROME` است.
 - `npm ci` با صفر مورد در ممیزی npm، Release Build با صفر هشدار و خطا، **۱۲۹ PASS / ۰ FAIL / ۰ SKIP** در Integration هدفمند و **۴۳ PASS / ۰ FAIL / ۰ SKIP** در معماری تأیید شدند. دانلود Chromium ثابت در محیط اجرا با `403` و پیام محدودیت منطقه‌ای CDN روبه‌رو شد. اجرای واقعی headless با Chrome نصب‌شدهٔ `158.0.8127.108` و Playwright `1.61.0` از منبع و خروجی Release بدون SQL موفق بود. هر دو تشخیص نبود بسته و نبود مرورگر با exit `1` بررسی شدند.
-- اجرای SQL-backed مرورگر با علی و دستورهای [راه‌اندازی و اجرای مرورگر](backend-to-frontend.md#آمادهسازی-و-اجرای-مرورگر-توسط-علی) باقی است. اصلاح به زیرساخت آزمون محدود بود و شاهد موفق SQL روی SHA بالا معتبر است. تصمیم نهایی Freeze و گیت‌های کسب‌وکار، E2E و بهره‌برداری در تحویل ثبت شده‌اند.
+- اجرای SQL-backed مرورگر با مالک و دستورهای [راه‌اندازی و اجرای مرورگر](backend-to-frontend.md#آمادهسازی-و-اجرای-مرورگر-توسط-مالک) باقی است. اصلاح به زیرساخت آزمون محدود بود و شاهد موفق SQL روی SHA بالا معتبر است. تصمیم نهایی Freeze و گیت‌های کسب‌وکار، E2E و بهره‌برداری در تحویل ثبت شده‌اند.
 
 ## تسک ۳۱‑R02 — جداسازی چرخهٔ آزمون مرورگر
 
-- پس از نصب Playwright `1.61.0` و ممیزی npm با صفر مورد، علی با Node.js `26.13.0` و مرورگر نصب‌شدهٔ گزارش‌شده با عنوان `Chromium 158.0.8127.108` اجرا کرد. عرض ۱۲۸۰ عضویت‌های A و B، OTP، برند، Home، ایجاد/ویرایش/ثبت، بارگذاری/دریافت HTTPS، مجوز و جداسازی Tenant، RTL و خروج را گذراند. در عرض ۳۶۰، انتظار `401` با `429` و خروج پردازهٔ مرورگر `1` مواجه شد.
+- پس از نصب Playwright `1.61.0` و ممیزی npm با صفر مورد، مالک با Node.js `26.13.0` و مرورگر نصب‌شدهٔ گزارش‌شده با عنوان `Chromium 158.0.8127.108` اجرا کرد. عرض ۱۲۸۰ عضویت‌های A و B، OTP، برند، Home، ایجاد/ویرایش/ثبت، بارگذاری/دریافت HTTPS، مجوز و جداسازی Tenant، RTL و خروج را گذراند. در عرض ۳۶۰، انتظار `401` با `429` و خروج پردازهٔ مرورگر `1` مواجه شد.
 - ترتیب درخواست‌ها و بازتولید غیر SQL، اولین `POST /api/auth/staff/otp` با کد اشتباه برای عضویت A در عرض ۳۶۰ را مشخص کرد. دو عضویت دسکتاپ هرکدام دو درخواست ورود و دو OTP روی `127.0.0.1` ارسال کردند. دو درخواست ورود موبایل سهمیهٔ ۱۰ درخواست در ۶۰ ثانیهٔ همان میزبان را پر کردند. درخواست یازدهم `429 rate_limited` شد، در حالی که پاسخ کنترل OTP باید `401 otp_rejected` باشد. وارسی ناشناس `GET /api/cases` همچنان `401 authentication_required` داد. پیشبرد `TestClock` فاصلهٔ صدور OTP را می‌سنجد و همان‌طور که در ۲۹‑R02 ثبت شد، پنجرهٔ HTTP را جابه‌جا نمی‌کند.
 - هر عرض اکنون میزبان HTTPS، حساب/دو Tenant و پوشهٔ فایل و پردازهٔ مرورگر مستقل دارد. هر سفر هشت درخواست مشمول محدودیت دارد. در هر عرض دو OTP تحویل می‌شوند و احراز، دریافت فایل، جداسازی Tenant، خروج و بررسی RTL برقرارند. در شکست HTTP، گزارش عرض، عملیات، وضعیت و کد کنترل‌شدهٔ Problem Details را ثبت می‌کند. سقف تولید، تنظیمات TLS/CSRF و کد برنامه تغییری ندارند.
-- Release Build و بررسی نحو Node موفق شدند. احراز، محدودیت نرخ، مجوز و Host **۱۲۴ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. `browser:check` از منبع و خروجی Release با همان مرورگر نصب‌شده موفق شد و انتخاب آزمون در Runner دقیقاً یک سناریو را برگرداند. اجرای کامل سفر مرورگر با SQL روی SHA اصلاح با علی است. شاهد ۹۸۶ PASS مربوط به Backend پابرجاست و اجرای دوبارهٔ کل SQL برای این برش لازم نبود. [فرمان مرورگر](backend-to-frontend.md#آمادهسازی-و-اجرای-مرورگر-توسط-علی)
+- Release Build و بررسی نحو Node موفق شدند. احراز، محدودیت نرخ، مجوز و Host **۱۲۴ PASS / ۰ FAIL / ۰ SKIP** و معماری **۴۳ PASS / ۰ FAIL / ۰ SKIP** داشتند. `browser:check` از منبع و خروجی Release با همان مرورگر نصب‌شده موفق شد و انتخاب آزمون در Runner دقیقاً یک سناریو را برگرداند. اجرای کامل سفر مرورگر با SQL روی SHA اصلاح با مالک است. شاهد ۹۸۶ PASS مربوط به Backend پابرجاست و اجرای دوبارهٔ کل SQL برای این برش لازم نبود. [فرمان مرورگر](backend-to-frontend.md#آمادهسازی-و-اجرای-مرورگر-توسط-مالک)
 
 ## V1-F04-UX06 — مدیر سراسری، حساب کارکنان و پراکسی — ۲۰۲۶-۱۲-۲۴
 

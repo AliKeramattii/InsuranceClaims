@@ -13,14 +13,14 @@ $root = (Get-Location).Path.Replace('\','/')
 if ($root -ne 'C:/Projects/InsuranceClaims') { throw 'Unexpected working directory.' }
 function Assert-CandidateRevision {
     $branch = git -c safe.directory=$root branch --show-current
-    if ($LASTEXITCODE -or $branch -ne 'dev/atefeh-backend-continuation') { throw 'Unexpected branch.' }
+    if ($LASTEXITCODE -or $branch -ne 'dev/backend-continuation') { throw 'Unexpected branch.' }
     $head = git -c safe.directory=$root rev-parse HEAD
     if ($LASTEXITCODE -or $head -ne $ExpectedSha) { throw 'Candidate SHA mismatch.' }
     $changes = git -c safe.directory=$root status --porcelain --untracked-files=no
     if ($LASTEXITCODE -or $changes) { throw 'Tracked files differ from candidate.' }
 }
 function Assert-RemoteRevision {
-    $remote = git -c safe.directory=$root ls-remote --exit-code origin refs/heads/dev/atefeh-backend-continuation
+    $remote = git -c safe.directory=$root ls-remote --exit-code origin refs/heads/dev/backend-continuation
     if ($LASTEXITCODE -or ($remote -split '\s+')[0] -ne $ExpectedSha) { throw 'Remote SHA mismatch.' }
 }
 Assert-CandidateRevision

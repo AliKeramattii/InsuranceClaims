@@ -11,7 +11,7 @@ if ($env:USERNAME -ne 'IC_Developer' -or $env:IC_TEST_SQL) {
 }
 $root = (Get-Location).Path.Replace('\','/')
 if ($root -ne 'C:/Projects/InsuranceClaims') { throw 'Unexpected working directory.' }
-$branch = 'dev/atefeh-backend-continuation'
+$branch = 'dev/backend-continuation'
 $current = git -c safe.directory=$root branch --show-current
 if ($LASTEXITCODE -or $current -ne $branch) { throw 'Wrong branch.' }
 $remote = git -c safe.directory=$root ls-remote --exit-code origin "refs/heads/$branch"

@@ -26,7 +26,7 @@ Windows 11 Home x64 نسخهٔ `26H2` با Build `26300.10075` از حداقل P
 برای تفکیک خطای اجرای تودرتو از خطای میزبان، مالک آزمون را یک‌بار از PowerShell عادی و بدون Profile، در ریشهٔ پروژه و با همان باینری اجرا کند. فرمان داخل MXC اجرا می‌شود و تنظیم ذخیره‌شده را تغییر نمی‌دهد.
 
 ```powershell
-$codex = 'C:/Users/Ali/.vscode/extensions/openai.chatgpt-26.1201.41126-win32-x64/bin/windows-x86_64/codex.exe'
+$codex = "$env:USERPROFILE/.vscode/extensions/openai.chatgpt-26.1201.41126-win32-x64/bin/windows-x86_64/codex.exe"
 $cmd = Join-Path ([Environment]::GetFolderPath('System')) 'cmd.exe'
 & $codex -c 'windows.sandbox="mxc"' sandbox --include-managed-config --permission-profile ':workspace' -- $cmd /d /c 'echo MXC_OK'
 "ProbeExit=$LASTEXITCODE"

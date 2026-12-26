@@ -49,13 +49,8 @@ internal static class ReviewDataset
     private static Guid Generated(char tenant, int number) =>
         Guid.Parse($"b{tenant}000000-0000-4000-8000-{number:D12}");
 
-    private static readonly string[] FirstNames =
-        ["آرش", "مریم", "سارا", "رضا", "نگار", "حمید", "الهام", "کاوه", "شیرین", "بهرام", "نازنین", "امید",
-         "فرزانه", "سینا", "پریسا", "مهدی", "لیلا", "بابک", "ژیلا", "کامران", "مینا", "یاسر", "هستی", "پویا"];
-
-    private static readonly string[] LastNames =
-        ["نمونه‌زاده", "آزمایشی", "فرضی‌پور", "مثالی", "ساختگی‌نیا", "تمرینی", "الگویی", "نمایشی‌فر",
-         "آزمونی", "طرح‌نژاد", "مدل‌زاده", "پیش‌نمونه"];
+    /// <summary>A party is named by a number: no name of a person, not even an invented one, is kept in the repository.</summary>
+    private static string PartyName(Random random) => $"طرف نمونهٔ {Fa(random.Next(100, 1000))}";
 
     private static readonly string[] Cities = ["تهران", "اصفهان", "شیراز", "مشهد", "تبریز", "کرج", "قم", "رشت"];
 
@@ -262,7 +257,7 @@ internal static class ReviewDataset
                     cases.Add(new CaseParty
                     {
                         OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = vehicleParty, Position = v, VehiclePosition = v,
-                        FullName = $"{FirstNames[random.Next(FirstNames.Length)]} {LastNames[random.Next(LastNames.Length)]}",
+                        FullName = PartyName(random),
                         Side = two ? (v == 1 ? "InjuredParty" : "AtFaultParty") : "InjuredParty",
                     });
                     cases.Add(new CasePartyRole { OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = vehicleParty, Role = "Driver" });
@@ -276,7 +271,7 @@ internal static class ReviewDataset
                     cases.Add(new CaseParty
                     {
                         OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = injured, Position = vehicles + 1,
-                        FullName = $"{FirstNames[random.Next(FirstNames.Length)]} {LastNames[random.Next(LastNames.Length)]}",
+                        FullName = PartyName(random),
                         Side = "InjuredParty",
                     });
                     cases.Add(new CasePartyRole { OwnerTenantId = tenant, CaseId = record.CaseId, PartyId = injured, Role = "Injured" });

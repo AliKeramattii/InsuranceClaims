@@ -295,7 +295,7 @@ internal static class VisualReview
         // S01: the registered financial case with an accepted claim, two referrals, payments and a discrepancy.
         var main = Add(1, "Open", "Financial", "مالی ثبت‌شده با ارجاع، پرداخت و مغایرت", "broker", 12, "TwoVehicle", "دنا", "پژو ۲۰۶");
         Confirm(main);
-        Party(main, 2, "مریم نمونه‌زاده", "AtFaultParty", 2, "Driver", "Owner");
+        Party(main, 2, "رانندهٔ مقصر نمونه", "AtFaultParty", 2, "Driver", "Owner");
         cases.Add(new CaseInsurancePolicy
         {
             OwnerTenantId = tenant, CaseId = main.CaseId, Side = "AtFaultParty", Coverage = "ThirdParty", InsurerName = "بیمه آزمایشی",
@@ -452,8 +452,8 @@ internal static class VisualReview
         // S08: photos, a scanned policy and an open document request with two items.
         var documents = Add(8, "Open", "Financial", "تصاویر خسارت و درخواست مدرک باز", "operator", 3, "TwoVehicle", "شاهین", "پژو پارس");
         Confirm(documents);
-        var driver = Party(documents, 1, "آرش آزمایشی", "InjuredParty", 1, "Driver", "Owner");
-        Party(documents, 2, "سارا فرضی‌پور", "AtFaultParty", 2, "Driver");
+        var driver = Party(documents, 1, "مالک زیان‌دیدهٔ نمونه", "InjuredParty", 1, "Driver", "Owner");
+        Party(documents, 2, "رانندهٔ مقصر نمونه", "AtFaultParty", 2, "Driver");
         foreach (var (sample, display) in new[] { ("damage-front.jpg", "جلو-خودرو.jpg"), ("damage-side.jpg", "بدنهٔ-راست.jpg"), ("damage-rear.jpg", "عقب-خودرو.jpg") })
             File(documents, sample, "image/jpeg", display);
         File(documents, "policy-scan.png", "image/png", "بیمه‌نامهٔ-مقصر.png");
@@ -517,7 +517,7 @@ internal static class VisualReview
         {
             var record = Add(number, "Open", "Financial", label, "broker + claims", 8 + number, "TwoVehicle", "رانا", "ساینا");
             Confirm(record);
-            Party(record, 1, "نگار مثالی", "InjuredParty", 1, "Driver", "Owner");
+            Party(record, 1, "مالک زیان‌دیدهٔ نمونه", "InjuredParty", 1, "Driver", "Owner");
             var evidence = File(record, "payment-receipt.pdf", "application/pdf", "گواهی-پوشش.pdf");
             await SaveAsync();
             var tenantCase = data.A with { CaseId = record.CaseId, DocumentId = evidence.Document, FileId = Guid.Empty };
@@ -550,9 +550,9 @@ internal static class VisualReview
 
         // S16: complete two-vehicle details for the detail tabs and the initial review queue.
         var full = Add(16, "Open", "Both", "دو خودرویی با طرفین، بیمه‌نامه و تصاویر کامل", "operator", 1, "TwoVehicle", "آریزو ۵", "وانت نیسان");
-        Party(full, 1, "حمید تمرینی", "InjuredParty", 1, "Driver", "Owner");
-        Party(full, 2, "الهام نمایشی‌فر", "InjuredParty", null, "Injured");
-        Party(full, 3, "کاوه ساختگی‌نیا", "AtFaultParty", 2, "Driver");
+        Party(full, 1, "مالک زیان‌دیدهٔ نمونه", "InjuredParty", 1, "Driver", "Owner");
+        Party(full, 2, "مصدوم نمونه", "InjuredParty", null, "Injured");
+        Party(full, 3, "رانندهٔ مقصر نمونه", "AtFaultParty", 2, "Driver");
         foreach (var (side, coverage, number) in new[] { ("AtFaultParty", "ThirdParty", "SYN-S16-3P"), ("InjuredParty", "Body", "SYN-S16-BD") })
             cases.Add(new CaseInsurancePolicy
             {
