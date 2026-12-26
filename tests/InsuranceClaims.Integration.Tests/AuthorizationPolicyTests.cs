@@ -5,6 +5,7 @@ using InsuranceClaims.Modules.Org.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -120,6 +121,7 @@ public sealed class AuthorizationPolicyTests
             $"POST /api/auth/fresh-action -> {AccessPolicies.SignedIn}",
             $"POST /api/auth/personal/otp -> {Anonymous}",
             $"POST /api/auth/personal/sign-in -> {Anonymous}",
+            $"POST /api/auth/staff/captcha -> {Anonymous}",
             $"POST /api/auth/staff/otp -> {Anonymous}",
             $"POST /api/auth/staff/resend -> {Anonymous}",
             $"POST /api/auth/staff/password -> {Anonymous}",
@@ -487,6 +489,29 @@ public sealed class AuthorizationPolicyTests
 
     private static HeldPermission Held(string roleType, TenantOperation operation) =>
         new(roleType, operation.Code, operation.ResourceKind);
+
+    /// <summary>Nobody has proved anything yet where these are called, so only the client's allowance bounds them.</summary>
+    [Fact]
+    public async Task EveryAnonymousChange_IsRateLimited()
+    {
+        await using ApiTestHost host = await ApiTestHost.StartAsync();
+
+        string[] limits = [.. Endpoints(host)
+            .Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null && !Describe(endpoint).StartsWith("GET ", StringComparison.Ordinal))
+            .Select(endpoint => $"{Describe(endpoint)} -> {endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "NONE"}")
+            .Order(StringComparer.Ordinal)];
+
+        Assert.Equal(
+        [
+            "POST /api/auth/personal/otp -> authentication",
+            "POST /api/auth/personal/sign-in -> authentication",
+            "POST /api/auth/staff/captcha -> captcha",
+            "POST /api/auth/staff/otp -> authentication",
+            "POST /api/auth/staff/password -> authentication",
+            "POST /api/auth/staff/resend -> authentication",
+            "POST /api/auth/staff/sign-in -> authentication",
+        ], limits);
+    }
 
     private static IEnumerable<RouteEndpoint> Endpoints(ApiTestHost host) =>
         host.Services.GetRequiredService<EndpointDataSource>().Endpoints.Cast<RouteEndpoint>();

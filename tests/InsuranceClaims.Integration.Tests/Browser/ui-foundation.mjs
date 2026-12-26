@@ -98,7 +98,9 @@ try {
 /** The built-in question from the real endpoint. Only the refusal of the sign-in is scripted: this host has no database. */
 async function verifyCaptcha(page, width, height) {
     const root = shared.origin + mount;
-    const asked = () => page.waitForResponse(r => new URL(r.url()).pathname === mount + '/api/auth/staff/captcha');
+    // The whole address: the page being left, on the brokerage's own domain, may still be getting its question.
+    // Its body is gone with that page, so only the answer to this page may be read.
+    const asked = () => page.waitForResponse(r => r.url() === root + '/api/auth/staff/captcha');
     const label = page.locator('label[for=captcha]'), field = page.locator('#captcha');
     const question = /^حاصل جمع [۱-۹] و [۱-۹] چند است؟$/;
     const sent = [];
