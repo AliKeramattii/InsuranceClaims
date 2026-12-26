@@ -8,13 +8,13 @@
     @if (!BrokerCase.HasValue)
     {
         <div class="field-grid">
-        <label class="field">شناسهٔ پروندهٔ ارجاع‌شده
+        <label class="field">شناسهٔ پروندهٔ فرستاده‌شده برای شما
             <input class="input" dir="ltr" @bind="caseText" @bind:after="Reset" disabled="@busy" />
         </label>
         <label class="field">مسیر
             <select class="input" @bind="audience" @bind:after="Reset" disabled="@busy">
-                <option value="Offer">عرضهٔ جانی</option>
-                <option value="Assignment">تخصیص جانی من</option>
+                <option value="Offer">دعوت به ارزیابی جانی</option>
+                <option value="Assignment">ارزیابی جانی من</option>
             </select>
         </label>
         </div>
@@ -29,7 +29,7 @@
     @if (stage != null)
     {
         <p role="status">@Label(stage.State)، نسخهٔ گزارش @PersianDigits.Of(stage.ReportVersion)</p>
-        @if (stage.ExpiresAt is { } end) { <p>پایان عرضه @PersianDate.Of(end, Zone.Offset)</p> }
+        @if (stage.ExpiresAt is { } end) { <p>مهلت دعوت @PersianDate.Of(end, Zone.Offset)</p> }
         @if (tag != null && Actions.Length > 0)
         {
             <form class="form form-wide confirm-panel" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
@@ -82,13 +82,13 @@
 
     private static string Label(string code) => code switch
     {
-        "Pending" => "در انتظار عرضه", "Offered" => "عرضه شده", "Revoked" => "لغو شده", "Approved" => "تأیید شده",
-        "Assign" => "تخصیص مستقیم ارزیابی مجدد", "Decline" => "انصراف از عرضه", "Declined" => "انصراف ثبت شد",
-        "Terminate" => "خاتمهٔ نوبت", "Terminated" or "ReassessmentClosed" => "نوبت پایان یافته",
-        "ReassessmentRequired" => "نیازمند عرضهٔ مجدد",
-        "Expired" => "منقضی", "Submitted" => "ارسال شده", "Assigned" => "تخصیص یافته", "InProgress" => "در حال بررسی",
+        "Pending" => "در انتظار دعوت ارزیاب", "Offered" => "دعوت فرستاده شده", "Revoked" => "لغو شده", "Approved" => "تأیید شده",
+        "Assign" => "سپردن مستقیم ارزیابی مجدد", "Decline" => "رد دعوت", "Declined" => "رد دعوت ثبت شد",
+        "Terminate" => "پایان دادن به این دور", "Terminated" or "ReassessmentClosed" => "دور پایان یافته",
+        "ReassessmentRequired" => "نیازمند دعوت دوباره",
+        "Expired" => "منقضی", "Submitted" => "ارسال شده", "Assigned" => "سپرده‌شده به ارزیاب", "InProgress" => "در حال بررسی",
         "AwaitingDocuments" => "در انتظار مدارک", "CorrectionRequested" => "نیازمند اصلاح",
-        "Offer" => "عرضه", "Reassess" => "عرضهٔ مجدد", "Withdraw" => "لغو عرضه", "Accept" => "پذیرش",
+        "Offer" => "دعوت به ارزیابی", "Reassess" => "دعوت دوباره", "Withdraw" => "پس گرفتن دعوت", "Accept" => "پذیرش",
         "Revoke" => "پس‌گیری", "Start" => "شروع", "RequestDocuments" => "درخواست مدرک", "Resume" => "ادامه",
         "Submit" => "ارسال نسخهٔ گزارش", "Correct" => "درخواست اصلاح", "Approve" => "تأیید نسخه", _ => "نامشخص",
     };

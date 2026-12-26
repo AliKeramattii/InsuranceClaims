@@ -8,7 +8,7 @@
 
 <NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="ConfirmNavigationAsync" />
 <PageHeader Text="ارزیابی خسارت مالی" BackHref="assessments" BackText="داشبورد ارزیاب">
-    <button type="button" id="reload-assessment" class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی ارزیابی</button>
+    <button type="button" id="reload-assessment" class="button button-secondary" disabled="@busy" @onclick="LoadAsync">به‌روزرسانی ارزیابی</button>
 </PageHeader>
 <ProblemAlert Error="error" Message="@(validation ?? AssessmentText.Error(error?.Code))" />
 @if (notice is not null)
@@ -50,7 +50,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
         <StatusBadge Look="@StatusCatalog.Assessment(assignment.ProgressState)" />
         @if (assignment.ReassessmentScope == "Financial")
         {
-            <EmptyNote Text="این تخصیص برای ارزیابی مجدد مالی است." />
+            <EmptyNote Text="این کار ارزیابی مجدد مالی است." />
         }
         <dl class="facts">
             <Fact Label="نوع حادثه">@CaseLabels.Accident(facts.AccidentKind)</Fact>
@@ -237,7 +237,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                         <Fact Label="اقلام آسیب">@PersianDigits.Of(savedDamage.Count)</Fact>
                         <Fact Label="پیوست‌ها">@PersianDigits.Of(savedAttachments.Length)</Fact>
                     </dl>
-                    <div class="confirm-panel"><p><Icon Name="IconName.Alert" />ارسال گزارش، تخصیص فعال را پایان می‌دهد. پس از آن فقط با درخواست اصلاح کارگزاری می‌توانید گزارش را تغییر دهید.</p></div>
+                    <div class="confirm-panel"><p><Icon Name="IconName.Alert" />با ارسال گزارش، کار شما روی این پرونده پایان می‌یابد. پس از آن فقط با درخواست اصلاح کارگزاری می‌توانید گزارش را تغییر دهید.</p></div>
                     <div class="actions">
                         <button type="button" class="button" disabled="@busy" @onclick="SubmitAsync"><Icon Name="IconName.Send" />تأیید ارسال</button>
                         <button type="button" class="button button-secondary" data-close-dialog>بازگشت به گزارش</button>

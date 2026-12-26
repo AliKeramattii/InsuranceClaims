@@ -5,7 +5,7 @@
 
 <PageHeader Text="@(Central ? "انتشار کاتالوگ مرکزی" : "انتخاب کدهای کارگزاری")" BackHref="administration" BackText="مدیریت سازمان و پلتفرم"
             Lead="@(Central ? "گزینه‌هایی که کارگزاری‌ها می‌توانند از میان آن‌ها انتخاب کنند." : "گزینه‌هایی که در فرم ثبت پروندهٔ این کارگزاری دیده می‌شوند.")">
-    <button class="button button-secondary" type="button" disabled="@busy" @onclick="LoadAsync">بازخوانی</button>
+    <button class="button button-secondary" type="button" disabled="@busy" @onclick="LoadAsync">به‌روزرسانی</button>
 </PageHeader>
 <label class="field field-short">کاتالوگ
     <select class="input" @bind="catalog" @bind:after="LoadAsync" disabled="@busy">

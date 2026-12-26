@@ -42,7 +42,7 @@
         </select>
     </div>
     <div class="field">
-        <label for="review-readiness">آمادگی ارزیابی</label>
+        <label for="review-readiness">نتیجهٔ بررسی اولیه</label>
         <select id="review-readiness" class="input" @bind="readiness" disabled="@loading">
             <option value="">همه</option>
             <option value="@ReviewText.NotConfirmed">@ReviewText.Readiness(ReviewText.NotConfirmed)</option>
@@ -132,7 +132,7 @@ else if (result?.Value is { } page)
                         <th role="columnheader" scope="col">@UiText.ColumnKind</th>
                         <th role="columnheader" scope="col">@UiText.ColumnLoss</th>
                         <th role="columnheader" scope="col">@UiText.ColumnState</th>
-                        <th role="columnheader" scope="col">آمادگی ارزیابی</th>
+                        <th role="columnheader" scope="col">نتیجهٔ بررسی اولیه</th>
                         <th role="columnheader" scope="col">عملیات</th>
                     </tr>
                 </thead>
@@ -145,7 +145,7 @@ else if (result?.Value is { } page)
                             <td role="cell" data-label="نوع حادثه"><bdi>@CaseLabels.Accident(item.AccidentKind)</bdi></td>
                             <td role="cell" data-label="نوع خسارت">@CaseLabels.Loss(item.LossKind)</td>
                             <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Case(item.State)" /></td>
-                            <td role="cell" data-label="آمادگی ارزیابی"><span class="@(item.ReviewReadiness == ReviewText.Ready ? "answer answer-yes" : "answer")"><Icon Name="@(item.ReviewReadiness == ReviewText.Ready ? IconName.Check : IconName.Clock)" />@ReviewText.Readiness(item.ReviewReadiness)</span></td>
+                            <td role="cell" data-label="نتیجهٔ بررسی اولیه"><span class="@(item.ReviewReadiness == ReviewText.Ready ? "answer answer-yes" : "answer")"><Icon Name="@(item.ReviewReadiness == ReviewText.Ready ? IconName.Check : IconName.Clock)" />@ReviewText.Readiness(item.ReviewReadiness)</span></td>
                             <td role="cell" class="row-actions"><a class="button button-quiet" aria-label="@($"مشاهدهٔ پروندهٔ {item.CaseId.ToString("N")[^6..]}")"
                                 href="@(IsReview ? $"cases/review/{item.CaseId}" : $"cases/{item.CaseId}")">مشاهده<Icon Name="IconName.Next" /></a></td>
                         </tr>

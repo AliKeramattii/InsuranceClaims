@@ -13,9 +13,9 @@
         <FinancialAmounts Summary="finance" />
         @if (Version is not null && summary.ETag != Version)
         {
-            <p class="field-error" role="alert"><Icon Name="IconName.Alert" />نسخهٔ مالی با درخواست هم‌خوان نیست. درخواست را بازخوانی کنید.</p>
+            <p class="field-error" role="alert"><Icon Name="IconName.Alert" />نسخهٔ مالی با درخواست هم‌خوان نیست. «به‌روزرسانی درخواست» را بزنید.</p>
         }
-        <h5>موانع تعیین تکلیف مالی و حقوقی</h5>
+        <h5>موانع ثبت نتیجهٔ نهایی مالی و حقوقی</h5>
         <FinancialBlockers Blockers="@finance.Settlement?.Blockers" />
         @if (finance.Settlement?.ApprovedAmountVersion is { } decision)
         {
@@ -24,7 +24,7 @@
         @if (disposition is { } result)
         {
             <dl class="facts">
-                <Fact Label="@($"تعیین تکلیف نسخه {PersianDigits.Of(result.ClaimVersionNumber)}")">@FinancialText.State(result.Outcome)</Fact>
+                <Fact Label="@($"نتیجهٔ نهایی نسخه {PersianDigits.Of(result.ClaimVersionNumber)}")">@FinancialText.State(result.Outcome)</Fact>
                 <Fact Label="زمان ثبت">@PersianDate.Of(result.RecordedAt, Zone.Offset)</Fact>
                 <Fact Label="دلیل" Wide="true"><span class="assessment-notes">@result.Reason</span></Fact>
             </dl>
@@ -32,11 +32,11 @@
         }
         @if (Claim.State is not ("Draft" or "Cancelled") && CaseOpen)
         {
-            <h5>آمادگی لغو پس از ارجاع</h5>
+            <h5>آمادگی لغو پس از ارسال به بیمه</h5>
             <FinancialBlockers Blockers="finance.CancellationBlockers" />
             @if (Permissions.RecordDisposition)
             {
-                <p class="field-hint">تعیین تکلیف و لغو ارجاع به دلیل، مدرک دقیق و احراز تازه نیاز دارند.</p>
+                <p class="field-hint">ثبت نتیجهٔ نهایی و لغو ارسال به دلیل، مدرک دقیق و احراز تازه نیاز دارند.</p>
                 @if (CanChange && Permissions.DispositionEvidenceConfigured)
                 {
                     <div class="actions">
@@ -139,7 +139,7 @@
     }
 
     private FinancialCommand DispositionCommand(bool cancel) =>
-        new(cancel ? "لغو ارجاع" : "ثبت تعیین تکلیف", Path + "/disposition", Version,
+        new(cancel ? "لغو ارسال به بیمه" : "ثبت نتیجهٔ نهایی", Path + "/disposition", Version,
             value => new { value.Reason, value.EvidenceDocumentId, value.EvidenceVersionId, Outcome = cancel ? "Cancelled" : null },
             EvidenceUse.Required, Fresh: new("ClaimDisposition.Record", Version!, "") { RequestId = Claim.RequestId });
 

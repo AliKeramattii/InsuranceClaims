@@ -39,7 +39,7 @@ try {
         const offer = page.locator(`[data-offer="${offerId}"]`);
         await offer.waitFor();
         await page.getByText('ارزیابی جانی', {exact:true}).click();
-        await page.getByLabel('شناسهٔ پروندهٔ ارجاع‌شده').fill(caseId);
+        await page.getByLabel('شناسهٔ پروندهٔ فرستاده‌شده برای شما').fill(caseId);
         await page.getByRole('button', {name:'بررسی وضعیت جانی'}).click();
         await page.getByText(/تا تأیید صلاحیت تخصصی/).waitFor();
         assert.equal(await page.getByRole('button', {name:'ثبت اقدام جانی'}).count(), 0);
@@ -52,10 +52,10 @@ try {
             await page.screenshot({path: join(output, `dashboard-${variant}-${width}x${height}.png`), animations: 'disabled'});
 
         const declined = page.locator(`[data-offer="${outsiderId}"]`);
-        await declined.getByRole('button', { name: 'رد عرضه', exact: true }).click();
-        await declined.getByRole('button', { name: 'تأیید رد عرضه' }).click();
+        await declined.getByRole('button', { name: 'رد دعوت', exact: true }).click();
+        await declined.getByRole('button', { name: 'تأیید رد دعوت' }).click();
         await declined.waitFor({ state: 'detached' });
-        await offer.getByRole('button', { name: 'پذیرش عرضه', exact: true }).click();
+        await offer.getByRole('button', { name: 'پذیرش دعوت', exact: true }).click();
         await page.waitForURL(root + '/assessments/' + assignmentId);
         await page.locator('#report-notes').waitFor();
         const panel = page.locator('section[aria-labelledby="assignment-requests"]');
@@ -156,11 +156,11 @@ try {
         assert.ok(await page.locator('.references').getByText(evidenceVersionId, { exact: true }).isVisible());
 
         fixture.review = false;
-        await page.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
+        await page.getByRole('button', { name: 'به‌روزرسانی وضعیت', exact: true }).click();
         await page.waitForFunction(() => !document.querySelector('[aria-labelledby="case-assessment-title"]').matches('[aria-busy="true"]'));
         assert.equal(await page.getByRole('button', { name: 'درخواست اصلاح', exact: true }).count(), 0);
         fixture.review = true;
-        await page.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
+        await page.getByRole('button', { name: 'به‌روزرسانی وضعیت', exact: true }).click();
         await page.getByRole('button', { name: 'درخواست اصلاح', exact: true }).click();
         await page.locator('#assessment-command-reason').fill('شرح مالی را تکمیل کنید.');
         await page.locator('#assessment-command').getByRole('button', { name: 'ثبت اقدام' }).click();
@@ -217,7 +217,7 @@ try {
         await openBrokerAssessment(page, root, '/cases/' + caseId);
         await page.getByRole('button', { name: 'تأیید نسخه ۲', exact: true }).click();
         await page.locator('#assessment-command').getByRole('button', { name: 'ثبت اقدام' }).click();
-        await page.getByRole('button', { name: 'عرضه ارزیابی مجدد', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'دعوت به ارزیابی مجدد', exact: true }).waitFor();
         await withinViewport(page);
         if (width === 1440) {
             await scrollToTop(page);

@@ -81,9 +81,9 @@ internal static class DelegationScreens
         "Intake.Decide" => "بررسی و تصمیم تحویل حادثه",
         "Catalog.Select" => "انتخاب کدهای کارگزاری",
         "Intake.Submit" => "ثبت مستقیم و تحویل حادثه",
-        "ClaimReferral.Read" => "دیدن ارجاع‌های خسارت",
-        "ClaimReferral.StartReview" => "شروع بررسی ارجاع",
-        "ClaimReferral.Respond" => "پاسخ به ارجاع",
+        "ClaimReferral.Read" => "دیدن درخواست‌های خسارت رسیده",
+        "ClaimReferral.StartReview" => "شروع بررسی درخواست",
+        "ClaimReferral.Respond" => "پاسخ به درخواست",
         _ => code,
     };
 

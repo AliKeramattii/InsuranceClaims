@@ -44,7 +44,7 @@ try {
     const card = field.locator(`[data-offer="${offerId}"]`);
     const [acceptance] = await Promise.all([
         response(field, `/api/assessment-offers/${offerId}/accept`, 'POST', 201),
-        card.getByRole('button', { name: 'پذیرش عرضه', exact: true }).click(),
+        card.getByRole('button', { name: 'پذیرش دعوت', exact: true }).click(),
     ]);
     const { assignmentId } = await acceptance.json();
     const reportPath = `/api/assignments/${assignmentId}/report`;
@@ -66,7 +66,7 @@ try {
     await saveAndSubmit(field, reportPath, 'نسخه اول');
 
     at(office, 'request correction on submitted version', root + casePath);
-    await office.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
+    await office.getByRole('button', { name: 'به‌روزرسانی وضعیت', exact: true }).click();
     await office.getByRole('button', { name: 'درخواست اصلاح', exact: true }).click();
     await office.locator('#assessment-command-reason').fill('شرح گزارش تکمیل شود.');
     const [correction] = await Promise.all([
@@ -84,7 +84,7 @@ try {
     await saveAndSubmit(field, reportPath, 'نسخه اصلاحی');
 
     at(office, 'approve second version and verify pinned evidence', root + casePath);
-    await office.getByRole('button', { name: 'بازخوانی وضعیت', exact: true }).click();
+    await office.getByRole('button', { name: 'به‌روزرسانی وضعیت', exact: true }).click();
     await office.getByRole('button', { name: 'تأیید نسخه ۲', exact: true }).click();
     const [approval] = await Promise.all([
         response(office, reportPath + '/versions/2/approve', 'POST', 200),

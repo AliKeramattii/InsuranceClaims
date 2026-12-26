@@ -4,8 +4,8 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<PageHeader Text="رسیدگی به ارجاع خسارت" BackHref="insurer/claim-referrals" BackText="صف ارجاع">
-    <button type="button" class="button button-secondary" id="reload-referral" disabled="@busy" @onclick="ReloadAsync">بازخوانی ارجاع</button>
+<PageHeader Text="رسیدگی به درخواست خسارت" BackHref="insurer/claim-referrals" BackText="درخواست‌های رسیده">
+    <button type="button" class="button button-secondary" id="reload-referral" disabled="@busy" @onclick="ReloadAsync">به‌روزرسانی درخواست</button>
 </PageHeader>
 <ProblemAlert Error="error" Message="@(message ?? ClaimText.Explain(error?.Code))" />
 @if (notice is not null) { <StatusNotice Text="@notice" Dismiss="() => notice = null" /> }
@@ -20,11 +20,11 @@ else
         <NextStepBox Step="step" Go="() => GoOnAsync(referral)" Disabled="@(busy || tag is null)" />
     }
     <section class="documents" aria-labelledby="insurer-referral-heading">
-        <SectionHead Id="insurer-referral-heading" Icon="IconName.Document" Text="نسخهٔ ارجاع‌شده" Lead="@($"ارجاع در {PersianDate.Of(referral.SubmittedAt, Zone.Offset)}")">
+        <SectionHead Id="insurer-referral-heading" Icon="IconName.Document" Text="نسخهٔ فرستاده‌شده" Lead="@($"فرستاده‌شده در {PersianDate.Of(referral.SubmittedAt, Zone.Offset)}")">
             <StatusBadge Look="@StatusCatalog.Claim(referral.State)" />
         </SectionHead>
         <dl class="facts">
-            <Fact Label="شناسه ارجاع" Wide="true"><RecordId Value="referral.ReferralId" Full="true" Copy="true" /></Fact>
+            <Fact Label="شناسهٔ ارسال" Wide="true"><RecordId Value="referral.ReferralId" Full="true" Copy="true" /></Fact>
             <Fact Label="نسخه درخواست">@PersianDigits.Of(referral.ClaimVersionNumber)</Fact>
             @if (referral.Basis is { } basis)
             {
@@ -34,7 +34,7 @@ else
                 }
                 @if (basis.PolicySlot is { } slot)
                 {
-                    <Fact Label="جایگاه پوشش در نسخهٔ ارسالی">@ClaimText.Slot(slot)</Fact>
+                    <Fact Label="بیمه‌نامهٔ مربوط در نسخهٔ ارسالی">@ClaimText.Slot(slot)</Fact>
                 }
                 @if (basis.AssessmentAssignmentId is { } assignmentId && basis.AssessmentReportVersion is { } reportVersion)
                 {
@@ -85,17 +85,17 @@ else
                 {
                     <form class="form form-wide" @onsubmit="PrepareAmount" @onsubmit:preventDefault>
                         <fieldset class="group-list" disabled="@busy">
-                            <legend class="visually-hidden">مبلغ و شاهد آن</legend>
+                            <legend class="visually-hidden">مبلغ و مدرک آن</legend>
                             <div class="field">
                                 <label for="referral-amount">مبلغ مصوب به ریال</label>
                                 <input id="referral-amount" class="input" dir="ltr" inputmode="numeric" maxlength="19" required @bind="amountRials" />
                             </div>
                             <div class="field">
-                                <label for="referral-evidence">شناسهٔ مدرک شاهد مصوب</label>
+                                <label for="referral-evidence">شناسهٔ مدرک تأییدشده</label>
                                 <input id="referral-evidence" class="input" dir="ltr" maxlength="36" required @bind="evidenceId" />
                             </div>
                             <div class="field">
-                                <label for="referral-evidence-version">شناسهٔ نسخهٔ دقیق شاهد</label>
+                                <label for="referral-evidence-version">شناسهٔ نسخهٔ دقیق مدرک</label>
                                 <input id="referral-evidence-version" class="input" dir="ltr" maxlength="36" required @bind="evidenceVersionId" />
                             </div>
                             <button class="button button-secondary" type="submit">آماده‌سازی احراز دوباره</button>
@@ -107,19 +107,19 @@ else
                     <p>مبلغ پیشنهادی برای ثبت مصوبه <span class="amount-preview">@ClaimText.Money(amountInput.AmountRials)</span></p>
                     <FreshMfaForm @key="amountInput" Action="@(new FreshAction("ClaimFinance.ApproveInitialAmount", tag, "") { ReferralId = ReferralId })"
                                   Confirmed="ApproveAsync" Disabled="busy" SubmitLabel="تأیید مبلغ مصوب" />
-                    <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => amountInput = null">ویرایش مبلغ و شاهد</button>
+                    <button class="button button-secondary" type="button" disabled="@busy" @onclick="() => amountInput = null">ویرایش مبلغ و مدرک</button>
                 }
             }
             else
             {
-                <EmptyNote Icon="IconName.Lock" Text="ثبت مبلغ به ارائه‌دهندهٔ شاهد مصوب نیاز دارد." />
+                <EmptyNote Icon="IconName.Lock" Text="ثبت مبلغ به ارائه‌دهندهٔ مدرک تأییدشده نیاز دارد." />
             }
         </section>
     }
     <section class="documents" aria-labelledby="referral-history-heading">
         <SectionHead Id="referral-history-heading" Icon="IconName.Clock" Text="تاریخچهٔ همین نسخه" />
         <ol class="timeline">
-            <li><strong>ارجاع به بیمه‌گر</strong><span class="event-time">@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</span></li>
+            <li><strong>ارسال به بیمه</strong><span class="event-time">@PersianDate.Of(referral.SubmittedAt, Zone.Offset)</span></li>
             @foreach (ReferralEvent entry in referral.History ?? [])
             {
                 <li><strong>@ClaimText.State(entry.Outcome)</strong><span class="event-time">@PersianDate.Of(entry.OccurredAt, Zone.Offset)</span>
@@ -196,7 +196,7 @@ else
         if (!ClaimText.ValidRials(digits) || !Guid.TryParse(evidenceId, out Guid document) || document == Guid.Empty
             || !Guid.TryParse(evidenceVersionId, out Guid version) || version == Guid.Empty)
         {
-            Invalid("مبلغ صحیح ریالی و شناسهٔ معتبر مدرک و نسخهٔ شاهد لازم است.");
+            Invalid("مبلغ صحیح ریالی و شناسهٔ معتبر مدرک و نسخهٔ آن لازم است.");
             return;
         }
 

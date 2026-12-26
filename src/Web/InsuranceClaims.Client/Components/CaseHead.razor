@@ -19,7 +19,7 @@
         <Fact Label="@UiText.FieldAccidentKind"><bdi>@CaseLabels.Accident(Item.AccidentKind)</bdi></Fact>
         <Fact Label="@UiText.ColumnLoss">@CaseLabels.Loss(Item.LossKind)</Fact>
         <Fact Label="@UiText.FieldOccurredAt">@(Item.AccidentOccurredAt is { } when ? PersianDate.Of(when, Zone.Offset) : UiText.ValueUnset)</Fact>
-        <Fact Label="آمادگی ارزیابی">@ReviewText.Readiness(Item.ReviewReadiness)</Fact>
+        <Fact Label="نتیجهٔ بررسی اولیه">@ReviewText.Readiness(Item.ReviewReadiness)</Fact>
     </dl>
     @if (Reached is { } stage)
     {

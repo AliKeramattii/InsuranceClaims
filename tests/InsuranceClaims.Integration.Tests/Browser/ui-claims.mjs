@@ -48,7 +48,7 @@ try {
         await clickFor(office, claimPath + '/policy-slot', 'PUT', 412, '#save-claim');
         await workspace.getByRole('alert').getByText(/نسخه تغییر کرده است/).waitFor();
         assert.equal(await workspace.locator('#claim-edit-slot').count(), 0);
-        await workspace.getByRole('button', { name: 'بازخوانی درخواست', exact: true }).click();
+        await workspace.getByRole('button', { name: 'به‌روزرسانی درخواست', exact: true }).click();
         await workspace.locator('#claim-edit-slot').click();
         await office.locator('#claim-policy-slot').selectOption('InjuredParty:ThirdParty');
         await clickFor(office, claimPath + '/policy-slot', 'PUT', 200, '#save-claim');
@@ -63,7 +63,7 @@ try {
         await workspace.getByLabel('طرف مرتبط').selectOption(fixture.partyId);
         await clickFor(office, claimPath + '/items', 'PUT', 200, '#save-claim');
         // The previous blockers remain visible while saving items and refreshing the parent list.
-        await office.locator('.claim-workspace[aria-busy="false"] #claim-blockers').getByText(/شاهد مصوب پوشش/).waitFor();
+        await office.locator('.claim-workspace[aria-busy="false"] #claim-blockers').getByText(/مدرک تأییدشدهٔ پوشش/).waitFor();
         assert.equal(await office.locator('[data-open-dialog="send-claim"]').count(), 0);
         await capture(office, `broker-${variant}-${width}x${height}`);
 
@@ -76,7 +76,7 @@ try {
         // The controlled API advertises readiness independently of selecting a slot or insurer.
         // Production still requires the approved evidence providers.
         fixture.ready = true;
-        await workspace.getByRole('button', { name: 'بازخوانی درخواست', exact: true }).click();
+        await workspace.getByRole('button', { name: 'به‌روزرسانی درخواست', exact: true }).click();
         await submit(office, claimPath);
 
         await carrier.goto(root + '/insurer/claim-referrals');
@@ -108,7 +108,7 @@ try {
             root + '/api' + casePath + '/attachments/' + fixture.fileId + '/content');
         assert.equal(deniedDocument, 404);
 
-        await workspace.getByRole('button', { name: 'بازخوانی درخواست', exact: true }).click();
+        await workspace.getByRole('button', { name: 'به‌روزرسانی درخواست', exact: true }).click();
         await workspace.getByRole('button', { name: 'ایجاد نسخهٔ اصلاحی', exact: true }).click();
         await workspace.locator('#claim-change-reason').fill('اصلاح شرح');
         await clickFor(office, claimPath + '/revise', 'POST', 200, '#save-claim');
@@ -136,7 +136,7 @@ try {
         ]);
         await carrier.getByText('۹۰۰٬۷۱۹٬۹۲۵٬۴۷۴٬۰۹۹٫۳ تومان', { exact: true }).waitFor();
         if (finance) {
-            await workspace.getByRole('button', { name: 'بازخوانی درخواست', exact: true }).click();
+            await workspace.getByRole('button', { name: 'به‌روزرسانی درخواست', exact: true }).click();
             await workspace.locator('.payment-table').waitFor();
             await workspace.getByRole('button', { name: 'خواندن پاسخ نسخه' }).click();
             await workspace.getByText('اعتراض ساختگی', { exact: false }).waitFor();
@@ -156,8 +156,8 @@ try {
             await office.getByText('جمع کل درخواست‌های پرونده').waitFor();
             await office.locator('#case-total').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).waitFor();
             await office.locator('.case-finance').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).first().waitFor();
-            await office.getByText(/مغایرت مالی حل‌نشده/).first().waitFor();
-            assert.equal(await office.getByRole('button', { name: 'تأیید خاتمهٔ پرونده' }).count(), 0);
+            await office.getByText(/اختلاف حل‌نشده در پرداخت/).first().waitFor();
+            assert.equal(await office.getByRole('button', { name: 'تأیید بستن پرونده' }).count(), 0);
             await capture(office, 'closure-' + variant + '-' + width + 'x' + height);
         }
         assert.ok(fixture.claims.has(secondId));
@@ -183,7 +183,7 @@ try {
 async function submit(page, claimPath) {
     await page.locator('[data-open-dialog="send-claim"]').click();
     await clickFor(page, claimPath + '/submit', 'POST', 200, '#send-claim[open] button.button:not([data-close-dialog])');
-    await page.locator('.claim-workspace').getByText('ارجاع‌شده', { exact: true }).waitFor();
+    await page.locator('.claim-workspace').getByText('فرستاده‌شده به بیمه', { exact: true }).waitFor();
 }
 
 async function clickFor(page, path, method, status, selector) {

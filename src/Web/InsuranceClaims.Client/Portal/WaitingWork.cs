@@ -39,7 +39,7 @@ internal sealed record WorkCounts(
 
         List<WaitingWork> work =
         [
-            Report("payments", "Discrepancy", "رفع مغایرت پرداخت", "تا روشن نشود در جمع پرداخت‌ها نمی‌آید", IconName.Card),
+            Report("payments", "Discrepancy", "رفع اختلاف در پرداخت", "تا روشن نشود در جمع پرداخت‌ها نمی‌آید", IconName.Card),
             Report("payments", "SuspectedDuplicate", "بررسی پرداخت مشکوک به تکرار", "تا روشن نشود در جمع پرداخت‌ها نمی‌آید", IconName.Copy),
             Report("referrals", "RequiresCorrection", "اصلاح درخواست خسارت", "بیمه‌گر اصلاح خواسته است", IconName.Alert),
             Report("referrals", "CorrectableRejection", "اصلاح درخواست ردشده", "بیمه‌گر رد کرده، اما راه اصلاح باز است", IconName.Alert),
@@ -47,12 +47,12 @@ internal sealed record WorkCounts(
             Report("assessments", "Submitted", "بررسی گزارش ارزیاب", "گزارش رسیده و منتظر نظر شماست", IconName.Clipboard, broker),
             new("تصمیم دربارهٔ تحویل حادثه", "بیمه‌گر فرستاده و منتظر پذیرش یا رد شماست", Intakes ?? 0, "intakes", IconName.Send),
 
-            new("پاسخ به عرضهٔ ارزیابی", FirstDeadline is null ? "پیش از پایان مهلت پاسخ دهید" : $"نزدیک‌ترین مهلت {FirstDeadline}",
+            new("پاسخ به دعوت ارزیابی", FirstDeadline is null ? "پیش از پایان مهلت پاسخ دهید" : $"نزدیک‌ترین مهلت {FirstDeadline}",
                 Offers ?? 0, "assessments", IconName.Clock),
             new("تکمیل ارزیابی", "پذیرفته‌اید و هنوز پایان نیافته است",
                 Of("assessor/", "assessments", "Active"), "assessments#assigned-assessments", IconName.Clipboard),
 
-            new("شروع بررسی ارجاع‌ها", "رسیده و هنوز بررسی نشده است",
+            new("شروع بررسی درخواست‌های رسیده", "رسیده و هنوز بررسی نشده است",
                 Of("insurer/", "referrals", "Submitted"), "insurer/claim-referrals?state=Submitted", IconName.Send),
             new("ثبت نتیجهٔ بررسی", "بررسی آغاز شده و نتیجه ثبت نشده است",
                 Of("insurer/", "referrals", "UnderReview"), "insurer/claim-referrals?state=UnderReview", IconName.Clock),

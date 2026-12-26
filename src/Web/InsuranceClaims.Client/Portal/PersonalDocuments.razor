@@ -63,7 +63,7 @@
         <Pagination Label="درخواست‌ها" Page="@(1 + offset / 100)" HasNext="@(page.NextOffset is not null)"
                     Position="@PersianDigits.Of(1 + offset / 100)" PageChanged="p => ListAsync((p-1)*100)" />
     }
-    else if (!busy) { <button type="button" class="button" @onclick="() => ListAsync(offset)">بازخوانی درخواست‌ها</button> }
+    else if (!busy) { <button type="button" class="button" @onclick="() => ListAsync(offset)">به‌روزرسانی درخواست‌ها</button> }
 </section>
 
 @code {

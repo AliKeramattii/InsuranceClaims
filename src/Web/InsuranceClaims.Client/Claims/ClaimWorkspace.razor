@@ -10,7 +10,7 @@
 <section class="documents claim-workspace" aria-labelledby="claim-detail-heading" aria-busy="@(busy ? "true" : "false")">
     <SectionHead Id="claim-detail-heading" Icon="IconName.Document" Text="جزئیات درخواست خسارت">
         @if (detail is { } shown) { <StatusBadge Look="@StatusCatalog.Claim(shown.State)" /> }
-        <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReloadAsync">بازخوانی درخواست</button>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="ReloadAsync">به‌روزرسانی درخواست</button>
     </SectionHead>
     <ProblemAlert Error="error" Message="@(message ?? ClaimText.Explain(error?.Code))" />
     @if (notice is not null) { <div class="notice" role="status"><Icon Name="IconName.Check" /><p>@notice</p></div> }
@@ -33,11 +33,11 @@
             }
             @if (claim.PolicySlot is { } policy)
             {
-                <Fact Label="جایگاه ثبت‌شدهٔ بیمه‌نامه">@ClaimText.Slot(policy)</Fact>
+                <Fact Label="بیمه‌نامهٔ مربوط">@ClaimText.Slot(policy)</Fact>
             }
             @if (claim.AssessmentAssignmentId is { } assignment && claim.AssessmentReportVersion is { } reportVersion)
             {
-                <Fact Label="گزارش مبنا">نسخه @PersianDigits.Of(reportVersion)، <RecordId Value="assignment" /></Fact>
+                <Fact Label="گزارش ارزیابی این درخواست">نسخه @PersianDigits.Of(reportVersion)، <RecordId Value="assignment" /></Fact>
                 @if (BasisReport(assignment, reportVersion)?.EstimatedFinancialAmountRials is { } rials)
                 {
                     <Fact Label="برآورد ارزیاب"><span class="amount-preview">@ClaimText.Money(rials.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></Fact>
@@ -81,14 +81,14 @@
                     }
                     else if (readiness.ETag != tag)
                     {
-                        <p class="field-hint">آمادگی مربوط به نسخهٔ جاری نیست. درخواست را بازخوانی کنید.</p>
+                        <p class="field-hint">آمادگی مربوط به نسخهٔ جاری نیست. «به‌روزرسانی درخواست» را بزنید.</p>
                     }
                     else
                     {
                         <ul id="claim-blockers" class="blockers">
                             @foreach (string blocker in check.Blockers)
                             {
-                                <li>@(ClaimText.Explain(blocker) ?? "یکی از پیش‌نیازهای ارجاع هنوز تأیید نشده است.")</li>
+                                <li>@(ClaimText.Explain(blocker) ?? "یکی از پیش‌نیازهای ارسال به بیمه هنوز تأیید نشده است.")</li>
                             }
                         </ul>
                     }
@@ -97,14 +97,14 @@
                 {
                     <p>وضعیت آمادگی ارسال در دسترس نیست.</p>
                 }
-                <p class="field-hint">آمادگی ارجاع به شاهد پوشش، اعتبار رابطه و نسخهٔ مجاز مدرک وابسته است.</p>
+                <p class="field-hint">آمادگی ارسال به مدرک پوشش، اعتبار رابطه و نسخهٔ مجاز مدرک وابسته است.</p>
             </section>
         }
         <div class="toolbar">
             @if (CanEdit && editor is null)
             {
                 <button class="button button-secondary" id="claim-edit-details" type="button" disabled="@busy" @onclick='() => OpenEditor("details")'>انتخاب گزارش و گیرنده</button>
-                <button class="button button-secondary" id="claim-edit-slot" type="button" disabled="@(busy || !canReadPolicies)" @onclick='() => OpenEditor("slot")'>انتخاب جایگاه بیمه‌نامه</button>
+                <button class="button button-secondary" id="claim-edit-slot" type="button" disabled="@(busy || !canReadPolicies)" @onclick='() => OpenEditor("slot")'>انتخاب بیمه‌نامهٔ مربوط</button>
                 @if (claim.State == "Draft" && destinationMatches)
                 {
                     <button class="button button-secondary" id="claim-edit-destination" type="button" disabled="@busy" @onclick='() => OpenEditor("destination")'>انتخاب بیمه‌گر</button>
@@ -113,7 +113,7 @@
             }
             @if (CanSubmit && editor is null)
             {
-                <UiDialog Id="send-claim" Primary="true" Trigger="ارسال ارجاع" Title="ارسال نسخهٔ جاری به بیمه‌گر">
+                <UiDialog Id="send-claim" Primary="true" Trigger="ارسال به بیمه" Title="ارسال نسخهٔ جاری به بیمه‌گر">
                     <dl class="facts">
                         <Fact Label="بیمه‌گر مقصد"><bdi>@InsurerName(claim.InsurerOrganizationId!.Value)</bdi></Fact>
                         <Fact Label="نسخه">@PersianDigits.Of(claim.VersionNumber)</Fact>
@@ -146,7 +146,7 @@
                     @switch (section)
                     {
                         case "details":
-                            <legend>گزارش مبنا و گیرنده</legend>
+                            <legend>گزارش ارزیابی و گیرنده</legend>
                             <div class="field">
                             <label for="claim-kind">نوع خسارت</label>
                             <select class="input" id="claim-kind" @bind="kind" disabled="@(claim.State == "Revising")">
@@ -194,9 +194,9 @@
                             </div>
                             break;
                         case "slot":
-                            <legend>جایگاه بیمه‌نامه</legend>
+                            <legend>بیمه‌نامهٔ مربوط</legend>
                             <div class="field">
-                            <label for="claim-policy-slot">جایگاه ثبت‌شده در پرونده</label>
+                            <label for="claim-policy-slot">بیمه‌نامهٔ ثبت‌شده در پرونده</label>
                             <select class="input" id="claim-policy-slot" @bind="slotKey">
                                 <option value="">انتخاب نشده</option>
                                 @foreach (CasePolicy entry in policies)
@@ -205,7 +205,7 @@
                                 }
                                 @if (claim.PolicySlot is { } currentSlot && !policies.Any(x => x.Side == currentSlot.Side && x.Coverage == currentSlot.Coverage))
                                 {
-                                    <option value="@SlotKey(currentSlot.Side, currentSlot.Coverage)" disabled>جایگاه ثبت‌شده در دسترس نیست</option>
+                                    <option value="@SlotKey(currentSlot.Side, currentSlot.Coverage)" disabled>بیمه‌نامهٔ ثبت‌شده در دسترس نیست</option>
                                 }
                             </select>
                             </div>

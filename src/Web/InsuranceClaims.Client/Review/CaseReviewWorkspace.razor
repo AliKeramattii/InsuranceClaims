@@ -12,7 +12,7 @@
         {
             @if (review?.Value is { ReviewReadiness: ReviewText.NotConfirmed, Permissions.ConfirmReview: true } && caseResult.Value.State == ReviewText.Open)
             {
-                <a class="button" href="cases/review/@CaseId#review-readiness-result"><Icon Name="IconName.Check" />رفتن به تأیید آمادگی</a>
+                <a class="button" href="cases/review/@CaseId#review-readiness-result"><Icon Name="IconName.Check" />رفتن به تأیید پرونده</a>
             }
             <a class="button button-secondary" href="cases/@CaseId">مشاهدهٔ پرونده</a>
         }
@@ -108,7 +108,7 @@ else if (caseResult.Value is { } item)
 
             @if (ShowsReview)
             {
-            <ReviewSection T="CaseReview" SectionId="review-readiness-result" Icon="IconName.Check" Heading="آمادگی برای ارزیابی" Result="review" Context="status">
+            <ReviewSection T="CaseReview" SectionId="review-readiness-result" Icon="IconName.Check" Heading="نتیجهٔ بررسی اولیه" Result="review" Context="status">
                 <dl class="facts">
                     <Fact Label="وضعیت"><StatusBadge Look="@StatusCatalog.Look(ReviewText.Readiness(status.ReviewReadiness), status.ReviewReadiness)" /></Fact>
                     @if (status.ConfirmedAt is { } confirmed)
@@ -128,7 +128,7 @@ else if (caseResult.Value is { } item)
                             <label for="review-note">یادداشت بررسی (اختیاری)</label>
                             <textarea id="review-note" class="input input-area" rows="3" @bind="note" maxlength="500" disabled="@Busy"></textarea>
                         </div>
-                        <button type="submit" class="button" disabled="@Busy">تأیید آمادگی برای ارزیابی</button>
+                        <button type="submit" class="button" disabled="@Busy">تأیید کامل بودن پرونده</button>
                     </form>
                 }
             </ReviewSection>
@@ -416,7 +416,7 @@ else if (caseResult.Value is { } item)
         }
 
         return ChangeAsync(token => ReviewApi.ConfirmReviewAsync(CaseId, string.IsNullOrEmpty(submitted) ? null : submitted, tag, token),
-            "آمادگی پرونده برای ارزیابی تأیید شد.");
+            "کامل بودن پرونده تأیید شد.");
     }
 
     private Task MarkDuplicateAsync()

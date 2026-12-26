@@ -31,7 +31,7 @@
     }
     @if (canReadReferrals)
     {
-        <NavLink class="nav-link" href="insurer/claim-referrals"><Icon Name="IconName.Building" />ارجاع‌های بیمه‌گر</NavLink>
+        <NavLink class="nav-link" href="insurer/claim-referrals"><Icon Name="IconName.Building" />درخواست‌های رسیده</NavLink>
     }
 </nav>
 @if (User.FindFirst(SessionAuthenticationStateProvider.AuthLevelClaim)?.Value is "Password" or "Mfa")

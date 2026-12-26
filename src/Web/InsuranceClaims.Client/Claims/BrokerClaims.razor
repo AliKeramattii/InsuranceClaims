@@ -5,12 +5,12 @@
 @inject TimeZoneService Zone
 
 <section class="documents" aria-labelledby="case-claims-heading">
-    <SectionHead Id="case-claims-heading" Icon="IconName.Send" Text="درخواست‌های خسارت پرونده" Lead="هر درخواست مستقل به بیمه‌گر ارجاع می‌شود.">
+    <SectionHead Id="case-claims-heading" Icon="IconName.Send" Text="درخواست‌های خسارت پرونده" Lead="هر درخواست جداگانه برای بیمه فرستاده می‌شود.">
         @if (list?.Permissions?.Manage == true && Case.State == "Open")
         {
             <button type="button" class="button" id="create-claim" disabled="@busy" @onclick="CreateAsync"><Icon Name="IconName.Plus" />درخواست تازه</button>
         }
-        <button type="button" class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">بازخوانی فهرست</button>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">به‌روزرسانی فهرست</button>
     </SectionHead>
     <ProblemAlert Error="error" Message="@ClaimText.Explain(error?.Code)" />
     @if (busy && list is null)

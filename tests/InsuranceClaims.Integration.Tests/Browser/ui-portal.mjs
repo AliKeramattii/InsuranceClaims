@@ -184,7 +184,7 @@ try {
                 await page.getByRole('button', { name: 'پرونده‌های من' }).click();
                 revoked = true;
                 await card.click();
-                await page.getByRole('button', { name: 'بازخوانی فهرست' }).waitFor();
+                await page.getByRole('button', { name: 'به‌روزرسانی فهرست' }).waitFor();
                 assert.doesNotMatch(await page.locator('.personal').innerText(), new RegExp(caseId));
                 await page.getByRole('button', { name: 'ثبت حادثه' }).click();
                 await page.locator('.personal form').waitFor();

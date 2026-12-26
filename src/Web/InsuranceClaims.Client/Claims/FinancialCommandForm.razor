@@ -27,8 +27,8 @@
         }
         @if (Command.Evidence != EvidenceUse.None)
         {
-            <p class="field-hint">نسخهٔ قابل دسترس پس از بررسی فایل انتخاب می‌شود. اعتبار شاهد برای همین اقدام در سرور بررسی می‌شود.</p>
-            <button type="button" class="button button-secondary" @onclick="ReadFilesAsync">بازخوانی مدارک پرونده</button>
+            <p class="field-hint">نسخهٔ قابل دسترس پس از بررسی فایل انتخاب می‌شود. اعتبار مدرک برای همین اقدام در سرور بررسی می‌شود.</p>
+            <button type="button" class="button button-secondary" @onclick="ReadFilesAsync">به‌روزرسانی مدارک پرونده</button>
             <label class="field"><span>نسخهٔ مدرک @(Command.Evidence == EvidenceUse.Required ? " (الزامی)" : " (اختیاری)")</span>
                 <select class="input" @bind="selectedVersion">
                     <option value="">انتخاب نشده</option>
@@ -43,7 +43,7 @@
             @if (uploadNotice is not null) { <p role="status">@uploadNotice</p> }
         }
     </fieldset>
-    @if (stale) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />نسخه تغییر کرد. پیش از تصمیم دوباره، اطلاعات را بازخوانی کنید.</p> }
+    @if (stale) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />نسخه تغییر کرد. پیش از تصمیم دوباره، اطلاعات را به‌روز کنید.</p> }
     @if (retryOnly)
     {
         <p role="status">نتیجهٔ ارسال مشخص نیست. تکرار همین فرمان با همان شناسهٔ ثبت انجام می‌شود.</p>

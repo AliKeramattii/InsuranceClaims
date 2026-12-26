@@ -7,7 +7,7 @@
 @inject TimeZoneService Zone
 @inject NavigationManager Navigation
 
-<PageHeader Text="داشبورد ارزیاب" Lead="عرضه‌های تازه را پاسخ دهید و ارزیابی‌های پذیرفته‌شده را ادامه دهید.">
+<PageHeader Text="داشبورد ارزیاب" Lead="به دعوت‌های تازه پاسخ دهید و ارزیابی‌های پذیرفته‌شده را ادامه دهید.">
     <a class="button button-quiet" href="assessments#assigned-assessments">رفتن به ارزیابی‌های من</a>
     <button type="button" class="button button-secondary" disabled="@busy" @onclick="RefreshAsync">به‌روزرسانی</button>
 </PageHeader>
@@ -20,14 +20,14 @@
 else
 {
     <section class="documents" aria-labelledby="available-offers">
-        <SectionHead Id="available-offers" Icon="IconName.Send" Text="عرضه‌های قابل پذیرش" Lead="هر عرضه تا پایان مهلت آن قابل پاسخ است." />
+        <SectionHead Id="available-offers" Icon="IconName.Send" Text="دعوت‌های ارزیابی" Lead="به هر دعوت تا پایان مهلت آن می‌توانید پاسخ دهید." />
         @if (offers.Error is { } problem)
         {
             <ProblemAlert Error="problem" />
         }
         else if (offers.Value is { Items.Count: 0 })
         {
-            <EmptyNote Icon="IconName.Check" Text="عرضه فعالی در دسترس نیست." />
+            <EmptyNote Icon="IconName.Check" Text="دعوت تازه‌ای ندارید." />
         }
         else
         {
@@ -50,17 +50,17 @@ else
                             <p>@string.Join("، ", facts.VehicleModels)</p>
                             <p class="offer-deadline"><Icon Name="IconName.Clock" /><span>مهلت پذیرش <time datetime="@offer.ExpiresAt.ToString("O")">@PersianDate.Of(offer.ExpiresAt, Zone.Offset)</time></span></p>
                             <button type="button" class="button" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
-                                    @onclick="() => AcceptAsync(offer.OfferId)">پذیرش عرضه</button>
+                                    @onclick="() => AcceptAsync(offer.OfferId)">پذیرش دعوت</button>
                             @if (confirmDecline == offer.OfferId)
                             {
-                                <p>پس از رد، دیگر نمی‌توانید این عرضه را بپذیرید.</p>
-                                <button type="button" class="button button-danger" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد عرضه</button>
+                                <p>پس از رد، دیگر نمی‌توانید این دعوت را بپذیرید.</p>
+                                <button type="button" class="button button-danger" disabled="@busy" @onclick="() => DeclineAsync(offer)">تأیید رد دعوت</button>
                                 <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => confirmDecline = null">انصراف</button>
                             }
                             else
                             {
                                 <button type="button" class="button button-secondary" disabled="@(busy || rejectedOffers.Contains(offer.OfferId))"
-                                        @onclick="() => confirmDecline = offer.OfferId">رد عرضه</button>
+                                        @onclick="() => confirmDecline = offer.OfferId">رد دعوت</button>
                             }
                             </div>
                         </article>
@@ -71,7 +71,7 @@ else
     </section>
     <section class="documents" aria-labelledby="assigned-assessments">
         <SectionHead Id="assigned-assessments" Icon="IconName.Clipboard" Text="ارزیابی‌های من">
-            <label for="assessment-filter">وضعیت تخصیص</label>
+            <label for="assessment-filter">وضعیت ارزیابی</label>
             <select id="assessment-filter" class="input assessment-select" disabled="@busy" value="@filter" @onchange="FilterAsync">
                 <option value="">همه</option>
                 @foreach (string state in new[] { "Active", "Submitted", "Completed", "Revoked" })
@@ -96,7 +96,7 @@ else
                                 <h3>@CaseLabels.Accident(facts.AccidentKind)</h3>
                                 <span>@string.Join("، ", facts.VehicleModels)</span>
                             }
-                            <span class="field-hint">تخصیص @PersianDate.Of(assignment.AcceptedAt, Zone.Offset)</span>
+                            <span class="field-hint">پذیرفته‌شده در @PersianDate.Of(assignment.AcceptedAt, Zone.Offset)</span>
                         </div>
                         <StatusBadge Look="@StatusCatalog.Assessment(assignment.State == "Active" ? assignment.ProgressState : assignment.State)" />
                         @if (assignment is { Case: not null, State: "Active" })
@@ -108,10 +108,10 @@ else
             </ul>
             @if (assignments.Value.Items.Count == 0)
             {
-                <EmptyNote Icon="IconName.Search" Text="تخصیصی با این وضعیت پیدا نشد." />
+                <EmptyNote Icon="IconName.Search" Text="ارزیابی با این وضعیت پیدا نشد." />
             }
             <Pagination Page="page" HasNext="@(assignments.Value.NextOffset is not null)" Busy="busy"
-                        Label="صفحه‌های تخصیص" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadPageAsync" />
+                        Label="صفحه‌های ارزیابی" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadPageAsync" />
         }
     </section>
 }

@@ -7,8 +7,8 @@
 @inject SessionAuthenticationStateProvider Session
 
 <section class="documents case-finance" aria-labelledby="case-finance-heading">
-    <SectionHead Id="case-finance-heading" Icon="IconName.Card" Text="مالی و خاتمهٔ پرونده">
-        <button type="button" class="button button-secondary" @onclick="Changed">بازخوانی پرونده</button>
+    <SectionHead Id="case-finance-heading" Icon="IconName.Card" Text="پرداخت و بستن پرونده">
+        <button type="button" class="button button-secondary" @onclick="Changed">به‌روزرسانی پرونده</button>
     </SectionHead>
     <ProblemAlert Error="error" />
     @if (loading) { <LoadingSkeleton InApplication="true" /> }
@@ -16,13 +16,13 @@
     {
         <h3>جمع کل درخواست‌های پرونده</h3>
         <div id="case-total"><FinancialAmounts Summary="totals" /></div>
-        <p class="field-hint">کسری و مازاد هر درخواست مستقل است. معیار خاتمه، موانع اعلام‌شدهٔ سرور است.</p>
+        <p class="field-hint">کسری و مازاد هر درخواست مستقل است. معیار بستن پرونده، موانع اعلام‌شدهٔ سرور است.</p>
     }
 </section>
 @if (ready is { } check)
 {
     <section class="documents case-finance" aria-labelledby="closing-heading">
-        <SectionHead Id="closing-heading" Icon="IconName.Check" Text="چک‌لیست خاتمه"
+        <SectionHead Id="closing-heading" Icon="IconName.Check" Text="کارهای لازم برای بستن پرونده"
                      Lead="@(check.Blockers.Count == 0 ? null : $"{PersianDigits.Of(check.Blockers.Count)} مورد پیش از این تصمیم باقی مانده است.")" />
         <FinancialBlockers Blockers="check.Blockers" />
         @if (Version is not null && Case.State == "Open" && check.CanClose && check.Blockers.Count == 0)
@@ -44,7 +44,7 @@
                 <div class="section-head">
                     <div class="section-heading">
                         <h4>درخواست <RecordId Value="row.Claim.RequestId" /></h4>
-                        <p class="field-hint">برآورد ارزیاب در گزارش مبنا: @FinancialText.Money(row.Estimate)</p>
+                        <p class="field-hint">برآورد ارزیاب در گزارش این درخواست: @FinancialText.Money(row.Estimate)</p>
                     </div>
                     <StatusBadge Look="@StatusCatalog.Claim(row.Claim.State)" />
                 </div>
@@ -60,16 +60,16 @@
                     HasNext="@(claims?.NextOffset is not null)" Busy="loading" PageChanged="LoadPageAsync" />
     </section>
     <section class="documents case-finance" aria-labelledby="closure-history-heading">
-        <SectionHead Id="closure-history-heading" Icon="IconName.Clock" Text="تاریخچهٔ خاتمه و بازگشایی" />
+        <SectionHead Id="closure-history-heading" Icon="IconName.Clock" Text="تاریخچهٔ بستن و بازگشایی" />
         <FinanceList T="ClosureEvent" Path="@(Path + "/closure-history")" Context="change">
             <article class="record">
                 <div class="record-main">
-                    <strong>@(change.ChangeKind == "CaseClosed" ? "خاتمه" : "بازگشایی")</strong>
+                    <strong>@(change.ChangeKind == "CaseClosed" ? "بستن پرونده" : "بازگشایی")</strong>
                     <span>@change.DecisionReason</span>
                     <span class="field-hint">@PersianDate.Of(change.OccurredAt, Zone.Offset)</span>
                     @if (change.Snapshot is { } snapshot)
                     {
-                        <details class="disclosure"><summary>نسخه‌های ثبت‌شده هنگام خاتمه</summary>
+                        <details class="disclosure"><summary>نسخه‌های ثبت‌شده هنگام بستن پرونده</summary>
                             <EvidenceReference DocumentId="snapshot.EvidenceDocumentId" VersionId="snapshot.EvidenceVersionId" />
                             @foreach (var claim in snapshot.Claims)
                             {
@@ -85,7 +85,7 @@
                 </div>
             </article>
         </FinanceList>
-        <details class="disclosure"><summary>صف مغایرت‌های باز کارگزاری</summary>
+        <details class="disclosure"><summary>اختلاف‌های باز در پرداخت‌های کارگزاری</summary>
             <FinanceList T="DiscrepancyQueueRow" Path="api/claims/payment-discrepancies" Context="issue">
                 <div class="record">
                     <div class="record-main">
@@ -111,7 +111,7 @@
     private ClaimList? claims;
     private bool loading;
     private ApiError? error;
-    private FinancialCommand Close => new("تأیید خاتمهٔ پرونده", Path + "/close", Version,
+    private FinancialCommand Close => new("تأیید بستن پرونده", Path + "/close", Version,
         x => new { x.Reason, x.EvidenceDocumentId, x.EvidenceVersionId }, EvidenceUse.Required,
         Fresh: new("Case.Close", Version!, "") { CaseId = Case.CaseId }, ExpectedStatus: System.Net.HttpStatusCode.NoContent);
     private FinancialCommand Reopen => new("بازگشایی پرونده", Path + "/reopen", Version, x => new { x.Reason },

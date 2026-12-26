@@ -6,7 +6,7 @@
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
 
-<PageHeader Text="داشبورد خسارت بیمه‌گر" Lead="ارجاع‌هایی که کارگزاری‌ها فرستاده‌اند و پاسخ هر نسخه." />
+<PageHeader Text="داشبورد خسارت بیمه‌گر" Lead="درخواست‌هایی که کارگزاری‌ها فرستاده‌اند و پاسخ هر نسخه." />
 <ProblemAlert Error="result?.Error" />
 @if (busy && result is null)
 {
@@ -15,14 +15,14 @@
 else if (result?.Value is { } queue)
 {
     <section class="documents" aria-labelledby="insurer-queue">
-        <SectionHead Id="insurer-queue" Icon="IconName.Building" Text="صف ارجاع‌های ورودی" />
+        <SectionHead Id="insurer-queue" Icon="IconName.Building" Text="درخواست‌های رسیده از کارگزاری‌ها" />
         <div class="filter-bar">
             <div class="field">
-                <label for="referral-search">شناسهٔ کامل ارجاع</label>
+                <label for="referral-search">شناسهٔ کامل ارسال</label>
                 <input id="referral-search" class="input" type="search" dir="ltr" maxlength="36" @bind="search" @bind:event="oninput" />
             </div>
             <div class="field">
-                <label for="referral-state">وضعیت ارجاع</label>
+                <label for="referral-state">وضعیت درخواست</label>
                 <select id="referral-state" class="input" @bind="filter">
                     <option value="">همه</option>
                     @foreach (string state in ReviewStates) { <option value="@state">@ClaimText.State(state)</option> }
@@ -33,30 +33,30 @@ else if (result?.Value is { } queue)
         @if (invalidId) { <p class="field-error" role="alert"><Icon Name="IconName.Alert" />شناسهٔ کامل و معتبر وارد کنید.</p> }
         @if (queue.Items.Count == 0)
         {
-            <EmptyNote Icon="IconName.Search" Text="ارجاعی با انتخاب فعلی پیدا نشد." />
+            <EmptyNote Icon="IconName.Search" Text="درخواستی با انتخاب فعلی پیدا نشد." />
         }
         else
         {
-            <ul class="chips" aria-label="خلاصهٔ ارجاع‌های این صفحه">
+            <ul class="chips" aria-label="خلاصهٔ درخواست‌های این صفحه">
                 <li>در این صفحه <strong>@PersianDigits.Of(queue.Items.Count)</strong></li>
-                <li>ارجاع‌شده <strong>@PersianDigits.Of(queue.Items.Count(x => x.State == "Submitted"))</strong></li>
+                <li>رسیده <strong>@PersianDigits.Of(queue.Items.Count(x => x.State == "Submitted"))</strong></li>
                 <li>در حال بررسی <strong>@PersianDigits.Of(queue.Items.Count(x => x.State == "UnderReview"))</strong></li>
             </ul>
-            <div class="table-wrap case-list-table" role="region" aria-label="ارجاع‌های بیمه‌گر" tabindex="0">
+            <div class="table-wrap case-list-table" role="region" aria-label="درخواست‌های رسیده" tabindex="0">
                 <table class="table" role="table">
-                    <caption class="visually-hidden">صف ارجاع‌های بیمه‌گر</caption>
+                    <caption class="visually-hidden">درخواست‌های رسیده از کارگزاری‌ها</caption>
                     <thead role="rowgroup">
                         <tr role="row">
-                            <th role="columnheader" scope="col">شناسه ارجاع</th><th role="columnheader" scope="col">نسخه درخواست</th><th role="columnheader" scope="col">زمان ارجاع</th><th role="columnheader" scope="col">وضعیت</th>
+                            <th role="columnheader" scope="col">شناسهٔ ارسال</th><th role="columnheader" scope="col">نسخه درخواست</th><th role="columnheader" scope="col">زمان ارسال</th><th role="columnheader" scope="col">وضعیت</th>
                         </tr>
                     </thead>
                     <tbody role="rowgroup">
                         @foreach (ReferralRow item in queue.Items)
                         {
                             <tr @key="item.ReferralId" data-referral="@item.ReferralId" role="row">
-                                <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات ارجاع {RecordId.Short(item.ReferralId)}")"><RecordId Value="item.ReferralId" /></a></td>
+                                <td role="cell"><a href="insurer/claim-referrals/@item.ReferralId" aria-label="@($"جزئیات درخواست {RecordId.Short(item.ReferralId)}")"><RecordId Value="item.ReferralId" /></a></td>
                                 <td role="cell" data-label="نسخه">@PersianDigits.Of(item.ClaimVersionNumber)</td>
-                                <td role="cell" data-label="ارجاع">@PersianDate.Of(item.SubmittedAt, Zone.Offset)</td>
+                                <td role="cell" data-label="زمان ارسال">@PersianDate.Of(item.SubmittedAt, Zone.Offset)</td>
                                 <td role="cell" data-label="وضعیت"><StatusBadge Look="@StatusCatalog.Claim(item.State)" /></td>
                             </tr>
                         }
@@ -65,12 +65,12 @@ else if (result?.Value is { } queue)
             </div>
         }
         <Pagination Page="page" HasNext="@(queue.NextOffset is not null)" Busy="busy"
-                    Label="صفحه‌های ارجاع" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadAsync" />
+                    Label="صفحه‌های درخواست" Position="@($"صفحه {PersianDigits.Of(page)}")" PageChanged="LoadAsync" />
     </section>
 }
 else
 {
-    <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => LoadAsync(page)">بازخوانی صف</button>
+    <button type="button" class="button button-secondary" disabled="@busy" @onclick="() => LoadAsync(page)">به‌روزرسانی فهرست</button>
 }
 
 @code {

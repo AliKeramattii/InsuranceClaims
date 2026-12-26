@@ -204,7 +204,7 @@ public sealed class CaseReviewTests : ClientTestContext
 
         page.WaitForElement("#confirm-review-form").Submit();
         page.WaitForAssertion(() => Assert.Contains("آمادهٔ ارزیابی", page.Markup));
-        Assert.Contains("آمادگی پرونده برای ارزیابی تأیید شد", page.Markup);
+        Assert.Contains("کامل بودن پرونده تأیید شد", page.Markup);
         Assert.Empty(page.FindAll("#confirm-review-form"));
         Assert.Single(Server.Posts);
     }

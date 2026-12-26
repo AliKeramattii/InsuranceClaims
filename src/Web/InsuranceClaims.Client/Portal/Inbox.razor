@@ -6,7 +6,7 @@
     <SectionHead Icon="IconName.Bell" Text="@(count is int n && n > 0 ? $"صندوق اعلان‌ها ({PersianDigits.Of(n)} خوانده‌نشده)" : "صندوق اعلان‌ها")"
                  Lead="@(page is { } known ? $"تعداد نتایج {PersianDigits.Count(known.Total)}" : null)">
         <label class="check"><input type="checkbox" disabled="@busy" @bind="unreadOnly" @bind:after="FirstAsync" /><span>فقط خوانده‌نشده‌ها</span></label>
-        <button type="button" class="button button-secondary" disabled="@busy" @onclick="FirstAsync">بازخوانی</button>
+        <button type="button" class="button button-secondary" disabled="@busy" @onclick="FirstAsync">به‌روزرسانی</button>
     </SectionHead>
     <ProblemAlert Error="error" />
     @if (busy && page is null) { <LoadingSkeleton InApplication="true" /> }

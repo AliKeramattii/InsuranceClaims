@@ -29,12 +29,12 @@ public sealed record ReportDefinition(string Scope, string Kind)
     internal bool CanFilterInsurer => Platform && Kind is "referrals" or "payments";
     internal string Label => (Scope switch
     {
-        "platform/" => "پلتفرم", "insurer/" => "شرکت بیمه", "assessor/" => "تخصیص‌های من", _ => "کارگزاری"
+        "platform/" => "پلتفرم", "insurer/" => "شرکت بیمه", "assessor/" => "ارزیابی‌های من", _ => "کارگزاری"
     }) + " – " + KindLabel;
 
     internal string KindLabel => Kind switch
     {
-        "cases" => "پرونده‌ها", "assessments" => "نوبت‌های ارزیابی", "referrals" => "ارجاع‌ها", _ => "پرداخت‌ها"
+        "cases" => "پرونده‌ها", "assessments" => "دورهای ارزیابی", "referrals" => "ارسال‌ها به بیمه", _ => "پرداخت‌ها"
     };
 
     internal IconName Icon => Kind switch

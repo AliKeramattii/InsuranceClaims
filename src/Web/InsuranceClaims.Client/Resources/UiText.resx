@@ -220,10 +220,10 @@
   <data name="RouteAssess" xml:space="preserve"><value>ارزیابی</value></data>
   <data name="RouteAssessDetail" xml:space="preserve"><value>تصویر و گزارش خسارت</value></data>
   <data name="RouteClaim" xml:space="preserve"><value>درخواست خسارت</value></data>
-  <data name="RouteClaimDetail" xml:space="preserve"><value>ارجاع به شرکت بیمه</value></data>
-  <data name="RouteClose" xml:space="preserve"><value>پرداخت و خاتمه</value></data>
+  <data name="RouteClaimDetail" xml:space="preserve"><value>ارسال به شرکت بیمه</value></data>
+  <data name="RouteClose" xml:space="preserve"><value>پرداخت و بستن</value></data>
   <data name="RouteCloseDetail" xml:space="preserve"><value>ثبت پرداخت و بستن پرونده</value></data>
-  <data name="SignInHeadline" xml:space="preserve"><value>هر پرونده، از حادثه تا خاتمه، در یک مسیر روشن</value></data>
+  <data name="SignInHeadline" xml:space="preserve"><value>هر پرونده، از حادثه تا بستن آن، در یک مسیر روشن</value></data>
   <data name="SignInHeadlinePersonal" xml:space="preserve"><value>پروندهٔ خسارت خود را قدم‌به‌قدم دنبال کنید</value></data>
   <data name="SignInPlatformTitle" xml:space="preserve"><value>ورود مدیر پلتفرم</value></data>
   <data name="SignInPlatformIntro" xml:space="preserve"><value>فقط برای ادارهٔ سازمان‌ها و حساب‌های سامانه.</value></data>

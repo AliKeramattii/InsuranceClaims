@@ -23,7 +23,7 @@
     @if (operation.Length > 0 && partyId is Guid id && Parties.Any(x => Direct(x) && x.PartyId == id))
     {
         bool revoke = operation == "Revoke";
-        <label class="field">@(revoke ? "شناسهٔ تصمیم مستند لغو" : "شناسهٔ شاهد احرازشده برای همین طرف و نسخهٔ پرونده")
+        <label class="field">@(revoke ? "شناسهٔ تصمیم مستند لغو" : "شناسهٔ مدرک احرازشده برای همین طرف و نسخهٔ پرونده")
             <input class="input" id="grant-reference" autocomplete="off" dir="ltr" disabled="@Busy"
                    maxlength="36" @bind="reference" @bind:event="oninput" />
         </label>

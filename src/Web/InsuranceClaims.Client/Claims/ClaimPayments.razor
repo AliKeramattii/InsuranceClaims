@@ -81,7 +81,7 @@
                 }
                 else if (Permissions.CorrectPayment || Permissions.VoidPayment)
                 {
-                    <p class="field-hint">تغییر پرداخت به نسخهٔ معتبر، اختیار سازمان ثبت‌کننده و شاهد مصوب نیاز دارد.</p>
+                    <p class="field-hint">تغییر پرداخت به نسخهٔ معتبر، اختیار سازمان ثبت‌کننده و مدرک تأییدشده نیاز دارد.</p>
                 }
             </div>
         }
@@ -100,7 +100,7 @@
                 </div>
             </FinanceList>
         </details>
-        <h6>رسیدگی به مغایرت‌ها</h6>
+        <h6>رسیدگی به اختلاف در پرداخت</h6>
         <FinanceList T="Discrepancy" Path="@($"{Path}/{payment.PaymentId}/discrepancies")" Context="issue">
             <div class="record">
                 <div class="record-main">
@@ -112,7 +112,7 @@
                     }
                     @if (issue.ResolvedAt is { } end)
                     {
-                        <span>رفع مغایرت @PersianDate.Of(end, Zone.Offset)، @issue.ResolutionReason</span>
+                        <span>رفع اختلاف @PersianDate.Of(end, Zone.Offset)، @issue.ResolutionReason</span>
                         <EvidenceReference DocumentId="issue.ResolutionEvidenceDocumentId" VersionId="issue.ResolutionEvidenceVersionId" />
                     }
                 </div>
@@ -164,7 +164,7 @@
         Fresh: new("ClaimFinance.ReportExternalPayment", Version!, "") { CaseId = Claim.CaseId },
         ExpectedStatus: HttpStatusCode.Created);
 
-    private FinancialCommand Dispute(PaymentRow row) => new("گزارش مغایرت", $"{Path}/{row.PaymentId}/discrepancies", null,
+    private FinancialCommand Dispute(PaymentRow row) => new("گزارش اختلاف در پرداخت", $"{Path}/{row.PaymentId}/discrepancies", null,
         x => new { PaymentVersionNumber = row.VersionNumber, x.Reason }, Idempotent: true, ExpectedStatus: HttpStatusCode.Created);
 
     private FinancialCommand Investigate(PaymentRow row, Discrepancy issue) => new("آغاز بررسی",

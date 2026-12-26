@@ -116,7 +116,7 @@ internal static class PlatformScreens
                     var insurer = row.Text("organizationType") == "InsuranceCompany";
                     commands.Add(OrgCommand(id, "/initial-admin", "انتصاب مدیر نخست", "AssignInitialAdmin", tag, HttpMethod.Post,
                         [new("accountId", "شناسهٔ حساب کارکنان", "id"),
-                         new("nominationEvidenceId", "شناسهٔ شاهد معرفی مدیر", "id", Required: insurer)]));
+                         new("nominationEvidenceId", "شناسهٔ مدرک معرفی مدیر", "id", Required: insurer)]));
                 }
             }
             else if (row.Text("accessState") == "Suspended")

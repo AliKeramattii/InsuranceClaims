@@ -147,14 +147,14 @@ else
         ("api/intakes?probe=true", "intakes", "بررسی تحویل حادثه", IconName.Send),
         ("api/insurer/intakes/destinations", "insurer/intakes", "ثبت و تحویل حادثه", IconName.Send),
         (SessionAccess.Assignments, "assessments", "صف ارزیابی", IconName.Clipboard),
-        (SessionAccess.InsurerReferrals, "insurer/claim-referrals", "صف ارجاع بیمه‌گر", IconName.Building)
+        (SessionAccess.InsurerReferrals, "insurer/claim-referrals", "درخواست‌های رسیده", IconName.Building)
     ];
 
     private RenderFragment PartialFailure => @<div class="alert" role="alert">
         <Icon Name="IconName.Alert" />
         <div>
             <p>دریافت بخشی از گزارش‌ها ممکن نشد.</p>
-            <button type="button" class="button button-secondary" @onclick="DiscoverAsync">بازخوانی گزارش‌ها</button>
+            <button type="button" class="button button-secondary" @onclick="DiscoverAsync">به‌روزرسانی گزارش‌ها</button>
         </div>
     </div>;
 

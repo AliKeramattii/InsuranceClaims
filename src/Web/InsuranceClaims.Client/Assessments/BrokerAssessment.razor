@@ -9,9 +9,9 @@
     <SectionHead Id="case-assessment-title" Icon="IconName.Clipboard" Text="مدیریت ارزیابی پرونده">
         @if (currentCase is { } readiness)
         {
-            <StatusBadge Look="@StatusCatalog.Look(readiness.ReviewReadiness == "Ready" ? "آمادگی تأییدشده" : "در انتظار تأیید آمادگی", readiness.ReviewReadiness)" />
+            <StatusBadge Look="@StatusCatalog.Look(readiness.ReviewReadiness == "Ready" ? "بررسی اولیه تأیید شده" : "در انتظار بررسی اولیه", readiness.ReviewReadiness)" />
         }
-        <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی وضعیت</button>
+        <button class="button button-secondary" disabled="@busy" @onclick="LoadAsync">به‌روزرسانی وضعیت</button>
     </SectionHead>
     <ProblemAlert Error="error" Message="@(inputError ?? AssessmentText.Error(error?.Code))" />
     @if (notice is not null)
@@ -37,7 +37,7 @@
         @if (allocation && grants?.ManageOffers == true && !assessment.Assignments.Any(x => x.Assignment.State == "Completed"))
         {
             <button type="button" class="button" id="create-assessment-offer" disabled="@busy"
-                    @onclick='() => Select(new("offer", "عرضه پرونده برای ارزیابی مالی"))'>عرضه پرونده</button>
+                    @onclick='() => Select(new("offer", "فرستادن پرونده برای ارزیاب‌ها (ارزیابی مالی)"))'>فرستادن برای ارزیاب‌ها</button>
         }
         @if (command is { } pending)
         {
@@ -65,10 +65,10 @@
                 @if (pending.Kind == "resolve")
                 {
                     <div class="field">
-                    <label for="assessment-round-outcome">نتیجه نوبت</label>
+                    <label for="assessment-round-outcome">نتیجهٔ این دور</label>
                     <select id="assessment-round-outcome" class="input" @bind="outcome" disabled="@busy">
                         <option value="Cancelled">لغو</option>
-                        <option value="Terminated">خاتمه</option>
+                        <option value="Terminated">پایان دادن</option>
                     </select>
                     </div>
                 }
@@ -78,8 +78,8 @@
                 </div>
             </form>
         }
-        <h3>عرضه‌ها و نوبت‌ها</h3>
-        @if (assessment.Offers.Count == 0) { <EmptyNote Icon="IconName.Send" Text="عرضه‌ای ثبت نشده است." /> }
+        <h3>دعوت‌ها و دورهای ارزیابی</h3>
+        @if (assessment.Offers.Count == 0) { <EmptyNote Icon="IconName.Send" Text="هنوز دعوتی فرستاده نشده است." /> }
         else
         {
             <ul class="records">
@@ -88,7 +88,7 @@
                     AssessmentAssignment? assigned = assessment.Assignments.Select(x => x.Assignment).FirstOrDefault(x => x.OfferId == offer.OfferId);
                     <li class="record" @key="offer.OfferId">
                         <div class="record-main">
-                            <strong>@(offer.IsDirectAssignment ? "تخصیص مستقیم" : "عرضه")، @PersianDate.Of(offer.CreatedAt, Zone.Offset)</strong>
+                            <strong>@(offer.IsDirectAssignment ? "سپردن مستقیم به ارزیاب" : "دعوت به ارزیابی")، @PersianDate.Of(offer.CreatedAt, Zone.Offset)</strong>
                             @if (offer.State == "Open")
                             {
                                 <span class="field-hint">مهلت @PersianDate.Of(offer.ExpiresAt, Zone.Offset)</span>
@@ -109,12 +109,12 @@
                             @if (open && grants?.ManageOffers == true && offer.State == "Open")
                             {
                                 <button type="button" class="button button-secondary button-harsh" disabled="@busy"
-                                        @onclick='() => Select(new("revoke-offer", "پس‌گیری عرضه", offer.OfferId, offer.Version))'>پس‌گیری عرضه</button>
+                                        @onclick='() => Select(new("revoke-offer", "پس گرفتن دعوت", offer.OfferId, offer.Version))'>پس گرفتن دعوت</button>
                             }
                             @if (open && grants?.ResolveRounds == true && offer.Resolution is null && assigned?.State != "Completed")
                             {
                                 <button type="button" class="button button-secondary" disabled="@busy"
-                                        @onclick='() => Select(new("resolve", "تعیین تکلیف نوبت", offer.OfferId, assigned?.Version ?? offer.Version))'>تعیین تکلیف نوبت</button>
+                                        @onclick='() => Select(new("resolve", "پایان دادن به این دور", offer.OfferId, assigned?.Version ?? offer.Version))'>پایان دادن به این دور</button>
                             }
                         </div>
                     </li>
@@ -122,8 +122,8 @@
             </ul>
         }
 
-        <h3>تخصیص‌ها و گزارش‌ها</h3>
-        @if (assessment.Assignments.Count == 0) { <EmptyNote Icon="IconName.Clipboard" Text="تخصیصی ثبت نشده است." /> }
+        <h3>ارزیاب‌ها و گزارش‌ها</h3>
+        @if (assessment.Assignments.Count == 0) { <EmptyNote Icon="IconName.Clipboard" Text="پرونده هنوز به ارزیابی سپرده نشده است." /> }
         @foreach (AssessmentReport report in assessment.Assignments)
         {
             AssessmentAssignment assigned = report.Assignment;
@@ -131,7 +131,7 @@
             <article class="group" @key="assigned.AssignmentId">
                 <div class="section-head">
                     <div class="section-heading">
-                        <h4>تخصیص @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
+                        <h4>سپرده‌شده به ارزیاب در @PersianDate.Of(assigned.AcceptedAt, Zone.Offset)</h4>
                         <p class="field-hint">شناسه حساب ارزیاب <RecordId Value="assigned.AcceptedByAccountId" /></p>
                     </div>
                     <StatusBadge Look="@StatusCatalog.Assessment(assigned.State == "Active" ? assigned.ProgressState : assigned.State)" />
@@ -144,7 +144,7 @@
                     @if (open && grants?.RevokeAssignments == true && assigned.State == "Active")
                     {
                         <button class="button button-secondary button-harsh" disabled="@busy"
-                                @onclick='() => Select(new("revoke-assignment", "پس‌گیری تخصیص", assigned.AssignmentId, assigned.Version))'>پس‌گیری تخصیص</button>
+                                @onclick='() => Select(new("revoke-assignment", "پس گرفتن پرونده از ارزیاب", assigned.AssignmentId, assigned.Version))'>پس گرفتن پرونده از ارزیاب</button>
                     }
                     @if (open && grants?.ReviewReports == true && assigned.State == "Submitted" && latest is { State: "Submitted" })
                     {
@@ -158,12 +158,12 @@
                         @if (grants?.OfferReassessment == true)
                         {
                             <button class="button button-secondary" disabled="@busy"
-                                    @onclick='() => Select(new("reassess", "عرضه ارزیابی مجدد مالی", assigned.AssignmentId, ReportVersion: latest.VersionNumber))'>عرضه ارزیابی مجدد</button>
+                                    @onclick='() => Select(new("reassess", "دعوت به ارزیابی مجدد مالی", assigned.AssignmentId, ReportVersion: latest.VersionNumber))'>دعوت به ارزیابی مجدد</button>
                         }
                         @if (grants?.AssignReassessment == true)
                         {
                             <button class="button button-secondary" disabled="@busy"
-                                    @onclick='() => Select(new("assign", "تخصیص مستقیم ارزیابی مجدد مالی", assigned.AssignmentId, ReportVersion: latest.VersionNumber))'>تخصیص مستقیم</button>
+                                    @onclick='() => Select(new("assign", "سپردن مستقیم ارزیابی مجدد مالی", assigned.AssignmentId, ReportVersion: latest.VersionNumber))'>سپردن مستقیم به ارزیاب</button>
                         }
                     }
                 </div>

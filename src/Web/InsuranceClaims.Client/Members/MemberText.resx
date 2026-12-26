@@ -58,6 +58,6 @@
   <data name="Error_membership_not_active"><value>وضعیت فعلی عضو اجازهٔ این تغییر را نمی‌دهد. نسخهٔ تازه را بارگذاری کنید.</value></data>
   <data name="Error_account_not_eligible"><value>حساب فعال و واجد شرایط با این نام کاربری یافت نشد.</value></data>
   <data name="Error_membership_exists"><value>این حساب قبلاً در این کارگزاری عضویت داشته است.</value></data>
-  <data name="Error_idempotency_conflict"><value>این درخواست با اطلاعات دیگری ثبت شده است. فهرست اعضا را بازخوانی کنید.</value></data>
+  <data name="Error_idempotency_conflict"><value>این درخواست با اطلاعات دیگری ثبت شده است. فهرست اعضا را به‌روز کنید.</value></data>
   <data name="Error_operation_in_progress"><value>درخواست هنوز در حال پردازش است. کمی بعد دوباره تلاش کنید.</value></data>
 </root>
