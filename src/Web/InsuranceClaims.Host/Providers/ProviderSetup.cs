@@ -13,7 +13,9 @@ internal sealed class ProviderSetup : IOptionalFeatureReadiness
     private readonly HashSet<string> ready = new(StringComparer.Ordinal);
     public bool IsReady(string feature) => ready.Contains(feature);
 
-    internal static void Add(IServiceCollection services, IConfiguration configuration)
+    /// <param name="kavenegar">Stands in for <see cref="KavenegarSenders.Register"/> in a test.</param>
+    internal static void Add(IServiceCollection services, IConfiguration configuration,
+        Action<IServiceCollection, KavenegarOptions>? kavenegar = null)
     {
         var setup = new ProviderSetup();
         services.AddSingleton<IOptionalFeatureReadiness>(setup);
@@ -65,7 +67,9 @@ internal sealed class ProviderSetup : IOptionalFeatureReadiness
                 .ProtectKeysWithCertificate(thumbprint).SetApplicationName("InsuranceClaims");
         }
 
-        if (Register<ISmsGateway>("Sms", (g, _) => new BusinessSms(g)) && configuration.GetValue<bool>("Outbox:DispatchEnabled"))
+        bool notices = Register<ISmsGateway>("Sms", (g, _) => new BusinessSms(g));
+        notices |= KavenegarSetup.Add(services, configuration, kavenegar ?? KavenegarSenders.Register);
+        if (notices && configuration.GetValue<bool>("Outbox:DispatchEnabled"))
             setup.ready.Add(PlatformFeatureActions.SmsNotifications);
 
         if (NeshanAddressLookup.IsEnabled(configuration) && Approved("Neshan")

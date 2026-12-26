@@ -670,3 +670,9 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 - سقف سه کد در ده دقیقه برای ورود شخصی هم اجرا می‌شود. این رفتار تازه است.
 - یک آزمون موجود تغییر کرد: پاسخ ورود شخصی پیش‌تر دقیقاً `expiresAt` داشت و اکنون دقیقاً `expiresAt` و `resendAt` دارد. سخت‌گیری همان است.
 - آزمون: Integration ‏۱۲۰۲، ‏۱۱۹۷ موفق و همان ۵ شکست محیطی `SqlEnvironmentTests` روی LocalDB. پنج قاعده در نسخه‌ای موقت عمداً شکسته شد و آزمون مربوط به هر کدام شکست خورد. SQL Server 2019 اجرا نشده است.
+
+## محل اتصال کاوه‌نگار ـ ۲۰۲۶-۱۲-۲۶
+
+- کد ارسال را تیم سرور می‌نویسد. تنظیم‌ها در `Providers:Kavenegar` و تنها محل ثبت `KavenegarSenders.Register` است. رابط تازه‌ای اضافه نشد: `IOtpTransport` و `ISmsGateway` از قبل بودند. راهنما در [SERVER_TEAM_HANDOFF.md](../../SERVER_TEAM_HANDOFF.md) بندهای ۴-۳، ۷-۱ و ۷-۲.
+- `Enabled=true` بدون کد ارسال یا با تنظیم ناقص، جلوی شروع را می‌گیرد. بدون Migration و بدون تغییر قرارداد API.
+- آزمون: ۱۸۷ آزمون مرتبط PASS (۱۴۰ Integration بدون SQL، ۴۳ Architecture، ۴ Setup). آزمون‌های SQL و مرورگر دوباره اجرا نشدند. SHA همان commit این بخش است.

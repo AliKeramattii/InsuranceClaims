@@ -7,7 +7,7 @@
 | موضوع | کار شما |
 |---|---|
 | پایگاه داده | هیچ. Migration، جدول، ستون یا مجوز تازه‌ای نیست و `schema.sql` همان است |
-| تنظیم‌ها، رازها و سرویس‌های بیرونی | هیچ. نام یا کلید تازه‌ای نیست |
+| تنظیم‌ها، رازها و سرویس‌های بیرونی | بخش تازهٔ `Providers:Kavenegar`، خاموش و خالی (بند ۴-۳). تا کد ارسال شما ثبت نشده، روشنش نکنید. بقیهٔ نام‌ها همان است |
 | ارسال دوبارهٔ کد | مسیر تازهٔ `POST /api/auth/staff/resend` را در پراکسی و WAF مانند بقیهٔ `/api/auth` باز بگذارید و `Retry-After` را حذف نکنید (بند ۷-۸) |
 | سهمیهٔ پیامک | تا سه پیامک برای هر کاربر در ده دقیقه (بند ۷-۸) |
 | فهرست پرونده، تحویل و گزارش | فیلدهای تازه، فقط افزودنی (بند ۷-۹) |
@@ -70,7 +70,7 @@ dotnet publish src/Web/InsuranceClaims.Host/InsuranceClaims.Host.csproj -c Relea
 
 ## ۴. تنظیمات و رازها
 
-جداکنندهٔ متغیر محیطی دو زیرخط است: `Authentication:OtpKey` می‌شود `Authentication__OtpKey`. مقدار هیچ رازی در بسته نیست و نباید در `appsettings.json`، `web.config` داخل Git، خط فرمان یا لاگ نوشته شود. رازها را از مخزن راز سازمان به حساب سرویس تزریق کنید (در IIS: متغیرهای محیطی Application Pool).
+جداکنندهٔ متغیر محیطی دو زیرخط است: `Authentication:OtpKey` می‌شود `Authentication__OtpKey`. مقدار هیچ رازی در بسته نیست و نباید در `appsettings.json`، `web.config` داخل Git، خط فرمان یا لاگ نوشته شود. رازها را از مخزن راز سازمان به حساب سرویس تزریق کنید (در IIS: متغیرهای محیطی Application Pool). تنها جایگزین مجاز، فایل `appsettings.Production.json` روی خود سرور است (بند ۴-۳).
 
 ### ۴-۱. الزامی
 
@@ -125,6 +125,33 @@ $g = [Security.Cryptography.RandomNumberGenerator]::Create(); $g.GetBytes($b); $
 | `Reports__Pdf__Worker`، `Reports__Pdf__Sha256` | مسیر مطلق `PrivatePdf.exe` و هش SHA-256 آن با حروف بزرگ |
 
 سرویسی که `Enabled=true` باشد ولی تنظیم ناقص داشته باشد، عمداً جلوی شروع برنامه را می‌گیرد.
+
+**کاوه‌نگار.** جای تنظیم‌ها در `src/Web/InsuranceClaims.Host/appsettings.json` آماده و خالی است و به کلاس `KavenegarOptions` وصل می‌شود (`src/Web/InsuranceClaims.Host/Providers/Kavenegar.cs:26`):
+
+| نام | راز؟ | قاعده |
+|---|---|---|
+| `Providers__Kavenegar__Enabled` | خیر | `true` فقط پس از ثبت کد ارسال (بند ۷-۱) |
+| `Providers__Kavenegar__ApiKey` | **بله** | کلید حساب. فقط حروف و ارقام لاتین، `-` و `_` |
+| `Providers__Kavenegar__OtpTemplate` | خیر | نام الگوی تأییدشدهٔ کد ورود |
+| `Providers__Kavenegar__SenderLine` | خیر | خط فرستندهٔ پیامک کاری. فقط اگر `ISmsGateway` هم ثبت شود الزامی است |
+| `Providers__Kavenegar__TimeoutSeconds` | خیر | ۱ تا ۳۰ ثانیه. خالی یعنی ۵ |
+
+کلید واقعی را به یکی از این دو راه بدهید و در `appsettings.json` ننویسید:
+
+1. **متغیر محیطی (پیشنهاد ما).** `Providers__Kavenegar__ApiKey` را در متغیرهای محیطی Application Pool بگذارید. اگر هر دو راه پر باشند، متغیر محیطی برنده است.
+2. **فایل `appsettings.Production.json`** کنار `InsuranceClaims.Host.dll` روی سرور:
+
+```json
+{ "Providers": { "Kavenegar": {
+  "Enabled": true, "ApiKey": "<کلید>", "OtpTemplate": "<نام الگو>", "SenderLine": "<خط>" } } }
+```
+
+   - این نام در `.gitignore` مخزن هست. فایل را فقط روی سرور بسازید، نه در پوشهٔ سورس، چون `dotnet publish` آن را داخل خروجی کپی می‌کند.
+   - دسترسی خواندن را فقط به حساب سرویس و اجراکنندهٔ فرمان‌های بند ۵-۴ بدهید.
+   - فقط وقتی خوانده می‌شود که محیط `Production` باشد. فرمان‌های بند ۵-۴ را از داخل پوشهٔ نصب اجرا کنید تا همین فایل را ببینند.
+   - اگر هر نسخه را در پوشهٔ جدا نصب می‌کنید، فایل را به پوشهٔ تازه هم ببرید.
+
+پس از هر تغییر، برنامه را دوباره راه‌اندازی کنید.
 
 ### ۴-۴. برند (اختیاری)
 
@@ -302,59 +329,109 @@ dotnet InsuranceClaims.Host.dll bootstrap-platform-admin
 
 ### ۷-۱. OTP واقعی با کاوه‌نگار ـ مانع
 
-کد ساخت، انقضا، شمارش خطا و مصرف یک‌بار آماده است. فقط ارسال کم است.
+کد ارسال را شما می‌نویسید. ساخت کد، انقضا، شمارش خطا و مصرف یک‌بار، تنظیم‌ها و محل اتصال آماده است. مسیر فایل‌های `Kavenegar.cs` و `ProviderSetup.cs` پوشهٔ `src/Web/InsuranceClaims.Host/Providers/` است.
 
 | موضوع | جزئیات |
 |---|---|
-| رابط | `IOtpTransport` در `src/Modules/InsuranceClaims.Modules.Iam/Contracts/AuthenticationProviders.cs` |
+| **تنها محل ثبت** | متد `KavenegarSenders.Register` در `Kavenegar.cs:13`، زیر توضیح `SERVER TEAM` در خط ۱۵ |
+| رابط | `IOtpTransport` در `src/Modules/InsuranceClaims.Modules.Iam/Contracts/AuthenticationProviders.cs:39` |
 | امضا | `Task SubmitAsync(string destination, string code, DateTimeOffset expires, CancellationToken token)` |
-| محل کلاس جدید | `src/Web/InsuranceClaims.Host/Providers/`، کنار `OtpTransport` در `Authentication.cs` |
-| محل ثبت | `ProviderSetup.Add` در `src/Web/InsuranceClaims.Host/Providers/ProviderSetup.cs` |
-| اتصال به ورود | خودکار. اگر `IOtpTransport` ثبت باشد، `IamModule.cs` آن را با `ProtectedDelivery` به کار می‌گیرد |
-| ورودی | `destination` به شکل `+989…` است، کد شش رقمی و پنج دقیقه معتبر است |
-| موفق | برگشت عادی. هر چیز دیگر باید `InvalidOperationException` بدهد تا کد باطل و پاسخ ۵۰۳ شود |
+| محل کلاس جدید | یک فایل تازه در همان پوشهٔ `Providers` |
+| تنظیم‌ها | `IOptions<KavenegarOptions>` را در سازنده بگیرید. مهلت آماده در `options.Timeout` است |
+| اتصال به ورود | خودکار، در `src/Modules/InsuranceClaims.Modules.Iam/IamModule.cs:74`. فایل دیگری را تغییر ندهید |
+| ورودی | `destination` به شکل `+989…`، کد شش رقمی با اعتبار پنج دقیقه |
+| موفق | برگشت عادی، فقط پس از تأیید کاوه‌نگار |
 
-دو راه دارید:
+**تا پیش از ثبت و تنظیم، Production بسته می‌ماند:**
 
-- **الف (پیشنهاد ما): Adapter مستقیم.** متد `verify/lookup` کاوه‌نگار با الگوی تأییدشدهٔ دارای `%token`:
+| حالت | رفتار |
+|---|---|
+| `Enabled=false` (پیش‌فرض) | هیچ کدی فرستاده نمی‌شود، ورود ۵۰۳ می‌دهد و `/health/ready` برابر `Degraded` است |
+| `Enabled=true` بدون کد ارسال، با تنظیم ناقص یا هم‌زمان با `Providers__Otp__Enabled=true` | برنامه و فرمان‌های مدیریتی شروع نمی‌شوند. پیام خطا علت را می‌گوید، بدون مقدار تنظیم |
+| روشن‌بودن کد توسعه خارج از Development | برنامه شروع نمی‌شود (بند ۴-۵). هیچ‌وقت کد توسعه جای پیامک را نمی‌گیرد |
+
+**کد شما باید:**
+
+- کد، کلید و شمارهٔ کامل موبایل را در هیچ لاگ، خطا، Trace یا فایلی ننویسد. برای لاگ، فقط نوع خطا کافی است.
+- چون کلید کاوه‌نگار **داخل نشانی** است، نشانی را هم راز بداند: `.RemoveAllLoggers()` روی HttpClient، بدون Redirect و Cookie، و `ActivityHeadersPropagator = null`. نشانی خروجی را در پراکسی و APM هم ثبت نکنید.
+- هر شکست را `InvalidOperationException` با متن ثابت کند تا کد باطل و پاسخ ۵۰۳ شود. **پایان مهلت HttpClient را هم تبدیل کند.** آن خطا از نوع `OperationCanceledException` است و برنامه آن را لغو از سوی کاربر می‌داند، پس اگر تبدیل نشود کد باطل نمی‌شود.
+- دوباره نفرستد. شمارش برنامه ارسال خودکار را نمی‌بیند (بند ۷-۸).
+- کد را پس از ارسال نگه ندارد.
+
+ثبت پیشنهادی در `KavenegarSenders.Register`:
 
 ```csharp
-internal sealed class KavenegarOtpTransport(IHttpClientFactory clients, string apiKey, string template) : IOtpTransport
+services.AddHttpClient("kavenegar", client => client.Timeout = options.Timeout)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        { AllowAutoRedirect = false, UseCookies = false, UseProxy = false, ActivityHeadersPropagator = null })
+    .RemoveAllLoggers();
+services.AddSingleton<IOtpTransport, KavenegarOtpTransport>();
+```
+
+اگر سرور فقط از راه پراکسی به اینترنت می‌رسد، `UseProxy = false` را بردارید.
+
+نمونهٔ کلاس برای شروع، با متد `verify/lookup` و الگوی دارای `%token`. در برنامه نیست، با کد فعلی کامپایل شد و به کاوه‌نگار وصل نشده است:
+
+```csharp
+internal sealed class KavenegarOtpTransport(IHttpClientFactory clients, IOptions<KavenegarOptions> settings) : IOtpTransport
 {
     public async Task SubmitAsync(string destination, string code, DateTimeOffset expires, CancellationToken token)
     {
+        KavenegarOptions options = settings.Value;
         string receptor = destination.StartsWith("+98", StringComparison.Ordinal)
             ? "0" + destination[3..] : "00" + destination[1..];
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
-            { ["receptor"] = receptor, ["token"] = code, ["template"] = template });
-        using HttpResponseMessage response = await clients.CreateClient("kavenegar")
-            .PostAsync($"https://api.kavenegar.com/v1/{apiKey}/verify/lookup.json", form, token);
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("OTP submission not confirmed.");
-        using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
-        if (body.RootElement.GetProperty("return").GetProperty("status").GetInt32() != 200)
-            throw new InvalidOperationException("OTP submission not confirmed.");
+            { ["receptor"] = receptor, ["token"] = code, ["template"] = options.OtpTemplate });
+        using HttpClient client = clients.CreateClient("kavenegar");
+        try
+        {
+            using HttpResponseMessage response = await client.PostAsync(
+                $"https://api.kavenegar.com/v1/{options.ApiKey}/verify/lookup.json", form, token);
+            using JsonDocument body = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
+            if (response.IsSuccessStatusCode
+                && body.RootElement.GetProperty("return").GetProperty("status").GetInt32() == 200) return;
+        }
+        catch (Exception) when (!token.IsCancellationRequested) { }
+        throw new InvalidOperationException("OTP submission not confirmed.");
     }
 }
 ```
 
-  این نمونه با کد فعلی کامپایل می‌شود ولی به کاوه‌نگار وصل نشده است. کلید کاوه‌نگار **داخل نشانی** است. پس HttpClient نام‌دار را مثل بقیهٔ سرویس‌ها با `.RemoveAllLoggers()`، بدون Redirect و Cookie، با مهلت ۵ ثانیه و `ActivityHeadersPropagator = null` ثبت کنید و نشانی خروجی را در پراکسی یا APM لاگ نکنید. ارسال خودکارِ دوباره نگذارید. نام پیشنهادی تنظیم‌ها: `Providers__Kavenegar__Enabled`، `Providers__Kavenegar__ApiKey` (راز) و `Providers__Kavenegar__OtpTemplate`. تنظیم ناقص باید مانند بقیه جلوی شروع را بگیرد.
+**آزمون.** کنار `tests/InsuranceClaims.Integration.Tests/KavenegarSetupTests.cs` این‌ها را اضافه کنید: موفق، خطای کاوه‌نگار، قطع، پایان مهلت، و نبود کد، کلید و شماره در لاگ. آزمون `EnabledBeforeTheSendersExist_StopsTheStartup` پس از ثبت کد شما عمداً شکست می‌خورد. همان موقع حذفش کنید.
 
-- **ب: درگاه میانی.** سرویسی بسازید که `POST {Origin}/v1/otp` را با `Authorization: Bearer`، هدر `Idempotency-Key` و بدنهٔ `{destination, code, expires}` بگیرد و `200` با `{"status":"accepted"}` یا `"delivered"` برگرداند. در این حالت فقط تنظیم `Providers__Otp__*` لازم است و کد تغییر نمی‌کند.
+**راه دیگر، درگاه میانی.** سرویسی بسازید که `POST {Origin}/v1/otp` را با `Authorization: Bearer`، هدر `Idempotency-Key` و بدنهٔ `{destination, code, expires}` بگیرد و `200` با `{"status":"accepted"}` یا `"delivered"` برگرداند. در این حالت فقط `Providers__Otp__*` لازم است، کد تغییر نمی‌کند و کاوه‌نگار خاموش می‌ماند.
 
-آزمون‌ها را در `tests/InsuranceClaims.Integration.Tests/ProviderIntegrationTests.cs` کنار آزمون‌های فعلی اضافه کنید: موفق، خطای کاوه‌نگار، قطع و مهلت، و نبود کد و شماره در لاگ.
-
-### ۷-۲. پیامک کاری با کاوه‌نگار
+### ۷-۲. پیامک کاری و فهرست همهٔ پیامک‌ها
 
 | موضوع | جزئیات |
 |---|---|
-| رابط | `ISmsGateway` در `src/Modules/InsuranceClaims.Modules.Ntf/Contracts/Notifications.cs`: `bool IsConfigured` و `Task SendAsync(SmsMessage message, CancellationToken cancellationToken)` |
-| نمونهٔ موجود | `BusinessSms` در `src/Web/InsuranceClaims.Host/Providers/Authentication.cs` |
-| ثبت | همان `ProviderSetup.Add`. هنگام روشن‌بودن `Outbox__DispatchEnabled`، ویژگی `SmsNotifications` هم مانند کد فعلی آماده اعلام شود |
+| رابط | `ISmsGateway` در `src/Modules/InsuranceClaims.Modules.Ntf/Contracts/Notifications.cs:8`: `bool IsConfigured` و `Task SendAsync(SmsMessage message, CancellationToken cancellationToken)` |
+| ثبت | همان `KavenegarSenders.Register` در `Kavenegar.cs:13`. اختیاری است. بدون آن فقط کد ورود فرستاده می‌شود. با `Providers__Sms__Enabled=true` هم‌زمان پذیرفته نیست |
+| فعال‌شدن | `Outbox__DispatchEnabled=true`، و مدیر سراسری ویژگی `SmsNotifications` را برای کارگزاری روشن کند. اعلام آمادگی ویژگی خودکار است |
+| نمونهٔ موجود | `BusinessSms` در `src/Web/InsuranceClaims.Host/Providers/Authentication.cs`. مانند آن، پیام بدون `DeliveryId` یا با متنی جز `SmsMessage.GenericNotice` را رد کنید |
 | ورودی | موبایل `09…` و متن ثابت `SmsMessage.GenericNotice`. هیچ اطلاعات پرونده‌ای در پیامک نیست. متن را تغییر ندهید |
 | خروجی | `message.Receipt` باید `Accepted`، `Delivered` یا `Failed` شود. اگر نتیجه معلوم نیست، استثنا بدهید تا `Unknown` بماند |
 | جلوگیری از تکرار | `DeliveryId` یک UUID است ولی `localid` کاوه‌نگار عدد ۶۴ بیتی است. نگاشت ثابت و یکتا بسازید و برای پیگیری `Unknown` از `sms/statuslocalmessageid` استفاده کنید |
 
-پیامک برای درخواست مدرک، تغییر پرداخت و خاتمه فرستاده می‌شود و مدیر سراسری باید ویژگی `SmsNotifications` را برای کارگزاری روشن کند. وضعیت `Accepted` خودکار به `Delivered` تبدیل نمی‌شود، چون پیگیری یا Webhook نوشته نشده است.
+قاعده‌های لاگ، نشانی و نفرستادن دوباره در بند ۷-۱ اینجا هم برقرار است. وضعیت `Accepted` خودکار به `Delivered` تبدیل نمی‌شود، چون پیگیری یا Webhook نوشته نشده است.
+
+**همهٔ پیامک‌هایی که برنامه می‌فرستد:**
+
+| نوع | چه زمانی | گیرنده | رابط |
+|---|---|---|---|
+| کد ورود کارکنان | پس از رمز درست، برای نقش‌هایی که کد لازم دارند | موبایل تأییدشدهٔ عضو | `IOtpTransport` |
+| کد ورود مدیر سراسری | هر ورود | موبایل تأییدشدهٔ او | `IOtpTransport` |
+| کد تعویض رمز موقت | نخستین ورود یا پس از بازنشانی رمز | موبایل ثبت‌شدهٔ عضو | `IOtpTransport` |
+| کد تأیید عملیات حساس | مثل خاتمهٔ پرونده، ثبت پرداخت، بازنشانی رمز عضو یا تعلیق سازمان | انجام‌دهندهٔ عملیات | `IOtpTransport` |
+| کد ورود شخصی | ورود بیمه‌گذار و طرف حادثه | شمارهٔ واردشده | `IOtpTransport` |
+| کد فرمان‌های سرور | `bootstrap-first-admin`، `bootstrap-platform-admin`، `create-staff-account` و `reset-staff-password` | موبایل صاحب حساب | `IOtpTransport` |
+| اعلان درخواست مدرک | ثبت درخواست مدرک | شخص مخاطب درخواست | `ISmsGateway` |
+| اعلان خاتمهٔ پرونده | بسته‌شدن پرونده | اشخاص دارای دسترسی به پرونده | `ISmsGateway` |
+| اعلان پرداخت | ثبت، گزارش، توقف، اصلاح یا ابطال پرداخت | کارکنان دارای مجوز دیدن مالی | `ISmsGateway` |
+
+- ارسال دوبارهٔ کد (بند ۷-۸) همان نوع کد است. رابط، نوع کد را به شما نمی‌گوید، پس **یک الگو برای همهٔ کدها** بسازید، با متنی که هم برای ورود و هم برای تأیید عملیات درست باشد.
+- هر سه نوع اعلان همان یک متن ثابت را دارند و فقط به موبایل تأییدشده می‌روند.
+- بقیهٔ رخدادها، مثل ثبت پرونده، تخصیص ارزیاب یا بررسی مدرک، فقط اعلان درون‌برنامه‌ای دارند.
 
 ### ۷-۳. CAPTCHA واقعی ـ مانع
 
@@ -588,6 +665,7 @@ FROM dbo.Ntf_InAppNotification WHERE SmsState IS NOT NULL GROUP BY SmsState;
 - پنج شکست همان `SqlEnvironmentTests` است که حساب محدود `IC_Developer` را می‌خواهد.
 - آزمون‌ها در چند فرایند موازی اجرا شدند و هر آزمون یک بار شمرده شده است.
 - آزمون‌های ارسال دوباره این‌ها را پوشش می‌دهند: فاصلهٔ ۶۰ ثانیه، سه کد در ده دقیقه، ده دقیقه پس از رمز، انتقال شمارندهٔ خطا و قفل، سقف IP، CSRF، تعلیق حساب و عضویت، تغییر رمز و موبایل، لغو نقش سراسری، کوکی دستکاری‌شده، دامنهٔ دیگر، دو درخواست هم‌زمان، شکست تحویل و یکسانی پاسخ برای حساب موجود و ناموجود.
+- **پس از این جدول، محل اتصال کاوه‌نگار اضافه شد** (بندهای ۴-۳، ۷-۱ و ۷-۲). فقط آزمون‌های مرتبط دوباره اجرا شدند: ۱۴۰ آزمون Integration بدون SQL و ۴۷ آزمون Architecture و Setup، همه پاس. خروجی انتشار در حالت Production هم اجرا شد: با تنظیم پیش‌فرض بالا آمد و با کاوه‌نگار روشن ولی بدون کد ارسال، چه از متغیر محیطی و چه از `appsettings.Production.json`، شروع نشد و کلید در خروجی نیامد. هیچ پیامک واقعی فرستاده نشده است.
 - **`Test-V1Candidate.ps1` با `IC_Developer` و SQL Server 2019 هنوز روی این نسخه اجرا نشده است.** پیش از نصب، نتیجهٔ آن را از مالک محصول بگیرید.
 
 **نسخهٔ `1b0bed2` (V1-F04-UX06، بستهٔ `dacf97a`)**، روی Windows 11 و LocalDB با سطح سازگاری ۱۵۰:
