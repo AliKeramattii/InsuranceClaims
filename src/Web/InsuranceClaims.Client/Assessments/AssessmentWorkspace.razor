@@ -36,8 +36,14 @@
 {
     <LoadingSkeleton InApplication="true" />
 }
+else if (sentHere)
+{
+    <NextStepBox Step="CaseSteps.ReportSent" />
+}
 else if (report is { Assignment: { State: "Active", Case: { } facts } assignment })
 {
+    <NextStepBox Step="@CaseSteps.ForAssessor(assignment.ProgressState, Latest?.State == "CorrectionRequested", ReadyToSend(assignment))"
+                 Go="() => GoOnAsync(assignment)" Disabled="@(busy || tag is null)" />
     <div class="assessment-layout">
     <section class="documents assessment-aside" aria-labelledby="assignment-facts">
         <SectionHead Id="assignment-facts" Icon="IconName.Clipboard" Text="حادثه و پیشرفت" />
@@ -64,7 +70,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
         </dl>
         @if (tag is not null)
         {
-            <div class="assessment-progress">
+            <div class="assessment-progress" tabindex="-1" @ref="progressBox">
                 @if (assignment.ProgressState == "Assigned")
                 {
                     <button type="button" class="button button-block" disabled="@(busy || incoming is not null)"
@@ -185,7 +191,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                 }
                 <div class="field">
                     <label for="report-notes">شرح خسارت، تعمیر یا تعویض و هزینه‌های پیشنهادی</label>
-                    <textarea id="report-notes" class="input input-area" maxlength="4000" rows="6" @bind="notes" @bind:event="oninput"></textarea>
+                    <textarea id="report-notes" @ref="notesField" class="input input-area" maxlength="4000" rows="6" @bind="notes" @bind:event="oninput"></textarea>
                 </div>
                 <fieldset class="group">
                     <legend>پیوست‌های پیش‌نویس (حداکثر ۲۰)</legend>
@@ -219,9 +225,8 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                 </div>
             </fieldset>
         </form>
-        <div class="form-end">
-            @{ bool ready = !Dirty && incoming is null && tag is not null && assignment.ProgressState == "InProgress"
-                && Latest is { State: "Draft", EstimatedFinancialAmountRials: not null }; }
+        <div class="form-end" tabindex="-1" @ref="sendBox">
+            @{ bool ready = ReadyToSend(assignment); }
             <button id="save-assessment" class="@(ready ? "button button-secondary" : "button")" type="submit" form="assessment-form" disabled="@(busy || tag is null || incoming is not null)">ذخیره پیش‌نویس</button>
             @if (ready && Latest is { EstimatedFinancialAmountRials: { } estimate } draft)
             {
@@ -291,6 +296,20 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private string? validation;
     private string? notice;
 
+    /// <summary>The report left with this page open; the case is no longer this person's to see.</summary>
+    private bool sentHere;
+    private ElementReference progressBox;
+    private ElementReference sendBox;
+    private ElementReference notesField;
+
+    /// <summary>What is saved is all there is, and it has what a report needs to be sent.</summary>
+    private bool ReadyToSend(AssessmentAssignment assignment) => !Dirty && incoming is null && tag is not null
+        && assignment.ProgressState == "InProgress" && Latest is { State: "Draft", EstimatedFinancialAmountRials: not null };
+
+    private async Task GoOnAsync(AssessmentAssignment assignment) =>
+        await (assignment.ProgressState is "Assigned" or "AwaitingDocuments" ? progressBox
+            : ReadyToSend(assignment) ? sendBox : notesField).FocusAsync();
+
     private string DraftLead => Latest switch
     {
         { State: "Draft" } draft => $"نسخهٔ {PersianDigits.Of(draft.VersionNumber)}، {(Dirty ? "تغییرات ذخیره نشده‌اند." : "همهٔ تغییرات ذخیره شده‌اند.")}",
@@ -315,6 +334,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
         error = null;
         validation = null;
         notice = null;
+        sentHere = false;
         if (!Dirty)
         {
             loading = true;
@@ -482,8 +502,14 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             "پیش‌نویس ذخیره شد.", resetEditor: true);
     }
 
-    private Task SubmitAsync() => Dirty ? Task.CompletedTask :
-        RunAsync((version, token) => Api.SubmitAsync(AssignmentId, version, token), "گزارش برای بررسی کارگزاری ارسال شد.");
+    private async Task SubmitAsync()
+    {
+        if (Dirty) return;
+        await RunAsync((version, token) => Api.SubmitAsync(AssignmentId, version, token), SentNotice);
+        sentHere = notice == SentNotice;
+    }
+
+    private const string SentNotice = "گزارش برای بررسی کارگزاری ارسال شد.";
 
     private async Task RunAsync(Func<string, CancellationToken, Task<CaseResult<AssessmentReport>>> send, string success,
         bool resetEditor = false)

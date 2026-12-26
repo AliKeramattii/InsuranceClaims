@@ -163,6 +163,41 @@ public sealed class AssessmentTests : ClientTestContext
         Assert.DoesNotContain("Synthetic model", page.Markup);
     }
 
+    [Theory]
+    [InlineData("Assigned", "نوبت شما", "رفتن به آغاز ارزیابی")]
+    [InlineData("AwaitingDocuments", "منتظر مدارک", "رفتن به ادامهٔ ارزیابی")]
+    [InlineData("InProgress", "نوبت شما", "رفتن به ارسال گزارش")]
+    public void TheNextStep_FollowsTheProgress_AndOnlyMovesTheFocus(string progress, string turn, string action)
+    {
+        IRenderedComponent<Routes> page = Open(progress);
+
+        page.WaitForElement("#next-step-go");
+        Assert.Equal((turn, action), (page.Find(".next-step-turn").TextContent, page.Find("#next-step-go").TextContent));
+        page.Find("#next-step-go").Click();
+        Assert.NotEmpty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+        Assert.DoesNotContain(Server.Requests, x => x.Method != HttpMethod.Get);
+
+        // What is typed and not saved cannot be sent yet, so the step is the form again.
+        page.Find("#report-notes").Input("What I typed");
+        Assert.Equal(progress == "InProgress" ? "رفتن به فرم گزارش" : action, page.Find("#next-step-go").TextContent);
+    }
+
+    [Fact]
+    public void AfterSending_TheTurnIsTheBrokers()
+    {
+        IRenderedComponent<Routes> page = Open();
+        page.WaitForElement("[data-open-dialog=submit-assessment]");
+        Server.Answer($"{Report}/submit", HttpStatusCode.OK, $$"""
+            {"assignment":{"assignmentId":"{{Assignment}}","caseId":"{{Case}}","offerId":"{{Case}}","state":"Submitted",
+              "acceptedAt":"2026-12-20T08:00:00Z","acceptedByAccountId":"{{Case}}","version":"v2","progressState":"InProgress"},"versions":[]}
+            """, eTag: "\"v2\"");
+
+        page.Find("#submit-assessment button.button:not([data-close-dialog])").Click();
+
+        page.WaitForAssertion(() => Assert.Equal("نوبت کارگزار", page.Find(".next-step-turn").TextContent));
+        Assert.Empty(page.FindAll("#next-step-go, #assessment-form"));
+    }
+
     private const string Report = $"/api/assignments/{Assignment}/report";
 
     private void AnswerReport(string progress, string notes, string version) =>

@@ -223,6 +223,30 @@ public sealed class NextStepTests : ClientTestContext
         Assert.DoesNotContain(Server.Requests, x => x.Path == StatusPath);
     }
 
+    [Fact]
+    public void TheInsurersPage_LeadsToTheAnswer_AndSaysWhenTheTurnIsOver()
+    {
+        const string id = "33333333-2222-4333-8444-555555555555";
+        string path = $"/api/insurer/claim-referrals/{id}";
+        string Referral(string state, bool respond) => $$$"""
+            {"referralId":"{{{id}}}","claimVersionNumber":1,"submittedAt":"2026-12-20T08:00:00Z","state":"{{{state}}}","history":[],
+             "permissions":{"startReview":false,"respond":{{{(respond ? "true" : "false")}}},"approveInitialAmount":false,"amountEvidenceConfigured":false}}
+            """;
+        Server.Answer(path, HttpStatusCode.OK, Referral("UnderReview", true), eTag: "\"v1\"");
+        IRenderedComponent<Routes> page = Open($"/insurer/claim-referrals/{id}");
+
+        page.WaitForElement("#next-step-go").Click();
+        Assert.NotEmpty(JSInterop.Invocations["Blazor._internal.domWrapper.focus"]);
+        Server.Answer(path + "/response", HttpStatusCode.OK, Referral("RequiresCorrection", false), eTag: "\"v2\"");
+        Server.Answer(path, HttpStatusCode.OK, Referral("RequiresCorrection", false), eTag: "\"v2\"");
+        page.Find("#referral-outcome").Change("RequiresCorrection");
+        page.Find("#referral-reason").Input("Synthetic");
+        page.Find("#referral-response").Submit();
+
+        page.WaitForAssertion(() => Assert.Equal("نوبت کارگزار", page.Find(".next-step-turn").TextContent));
+        Assert.Empty(page.FindAll("#next-step-go"));
+    }
+
     // ---------- The five tabs ----------
 
     /// <summary>Every section that was a tab is still reached by its own key: by a link, and by its button inside a tab.</summary>

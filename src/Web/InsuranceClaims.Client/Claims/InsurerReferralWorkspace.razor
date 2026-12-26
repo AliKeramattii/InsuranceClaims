@@ -15,6 +15,10 @@
 }
 else
 {
+    @if (CaseSteps.ForInsurer(referral) is { } step)
+    {
+        <NextStepBox Step="step" Go="() => GoOnAsync(referral)" Disabled="@(busy || tag is null)" />
+    }
     <section class="documents" aria-labelledby="insurer-referral-heading">
         <SectionHead Id="insurer-referral-heading" Icon="IconName.Document" Text="نسخهٔ ارجاع‌شده" Lead="@($"ارجاع در {PersianDate.Of(referral.SubmittedAt, Zone.Offset)}")">
             <StatusBadge Look="@StatusCatalog.Claim(referral.State)" />
@@ -44,7 +48,7 @@ else
         </dl>
         @if (referral.Permissions?.StartReview == true && tag is not null)
         {
-            <button class="button" id="start-referral-review" type="button" disabled="@busy" @onclick="StartAsync">آغاز رسیدگی</button>
+            <button class="button" id="start-referral-review" @ref="startButton" type="button" disabled="@busy" @onclick="StartAsync">آغاز رسیدگی</button>
         }
     </section>
     @if (referral.Permissions?.Respond == true && tag is not null)
@@ -56,7 +60,7 @@ else
                     <legend class="visually-hidden">پاسخ بیمه‌گر</legend>
                     <div class="field">
                         <label for="referral-outcome">نتیجه رسیدگی</label>
-                        <select class="input" id="referral-outcome" required @bind="outcome">
+                        <select class="input" id="referral-outcome" @ref="outcomeField" required @bind="outcome">
                             <option value="">انتخاب نتیجه</option>
                             @foreach (string choice in ClaimText.Outcomes) { <option value="@choice">@ClaimText.State(choice)</option> }
                         </select>
@@ -73,7 +77,7 @@ else
     }
     @if (referral.Permissions?.ApproveInitialAmount == true && tag is not null)
     {
-        <section class="documents" aria-labelledby="referral-amount-heading">
+        <section class="documents" aria-labelledby="referral-amount-heading" tabindex="-1" @ref="amountBox">
             <SectionHead Id="referral-amount-heading" Icon="IconName.Card" Text="مبلغ مصوب اولیه" />
             @if (referral.Permissions.AmountEvidenceConfigured)
             {
@@ -142,7 +146,18 @@ else
     private string evidenceVersionId = "";
     private AmountInput? amountInput;
 
+    private ElementReference startButton;
+    private ElementReference outcomeField;
+    private ElementReference amountBox;
+
     protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private async Task GoOnAsync(ReferralDetail referral) => await (referral.State switch
+    {
+        "Submitted" => startButton,
+        "UnderReview" => outcomeField,
+        _ => amountBox,
+    }).FocusAsync();
 
     private Task ReloadAsync() => RunAsync(LoadAsync);
 
