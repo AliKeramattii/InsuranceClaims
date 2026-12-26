@@ -565,7 +565,7 @@ else
             nextReading = true;
             StateHasChanged();
             CaseResult<AssessmentStatus> status = await AssessmentsApi.StatusAsync(item.CaseId, CancellationToken.None);
-            CaseResult<ClaimList>? claims = status.Value is { } known && CaseSteps.NeedsClaims(known)
+            CaseResult<ClaimList>? claims = status.Value is { } known && CaseSteps.NeedsClaims(known, item.LossKind)
                 ? await ClaimsApi.ListAsync(item.CaseId, CancellationToken.None) : null;
             if (loadedCase != item.CaseId || !ReferenceEquals(current, item))
             {

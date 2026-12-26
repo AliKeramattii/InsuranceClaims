@@ -59,6 +59,20 @@ public sealed class NextStepTests : ClientTestContext
         Assert.Equal((stage, mine, action, section), (step.Stage, step.Mine, step.Action, step.Section));
     }
 
+    /// <summary>A claim that has gone to the insurer is past the assessment, even if none is on record. A draft is not.</summary>
+    [Theory]
+    [InlineData("", "assessment")]
+    [InlineData("Draft,Cancelled", "assessment")]
+    [InlineData("Submitted", "claims")]
+    [InlineData("Accepted", "finance")]
+    public void WithoutAnAssessment_ASentClaimDecides(string states, string section)
+    {
+        Assert.Equal(section, CaseSteps.Confirmed(new("NotOffered", "You"), Claims(states, all: true))!.Section);
+        Assert.True(CaseSteps.NeedsClaims(new("NotOffered", "You"), "Financial"));
+        Assert.False(CaseSteps.NeedsClaims(new("NotOffered", "You"), "Both"));
+        Assert.False(CaseSteps.NeedsClaims(new("InProgress", "Assessor"), "Financial"));
+    }
+
     /// <summary>The main button is only for who may act. Anyone else is told whose turn it is.</summary>
     [Theory]
     [InlineData("")]
@@ -203,6 +217,7 @@ public sealed class NextStepTests : ClientTestContext
         AnswerReviewSection("Ready");
         Server.Answer(CasePath, HttpStatusCode.OK, Case("Open", "Ready"), eTag: "\"v2\"");
         Server.Answer(StatusPath, HttpStatusCode.OK, """{"status":"NotOffered","turn":"You"}""");
+        Server.Answer(ClaimsPath, HttpStatusCode.Forbidden, ScriptedServer.Problem(403, "permission_denied"));
         page.Find("#confirm-review-form").Submit();
 
         page.WaitForAssertion(() => Assert.Equal("فرستادن برای ارزیاب‌ها", page.Find("#next-step-go").TextContent));

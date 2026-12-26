@@ -43,8 +43,12 @@ internal static class CaseSteps
     internal static bool NeedsAssessment(CaseItem item) =>
         item is { State: ReviewText.Open, ReviewReadiness: ReviewText.Ready };
 
-    /// <summary>Claims are read only when the assessment no longer holds the case.</summary>
-    internal static bool NeedsClaims(AssessmentStatus status) => status.Status is "ReportApproved" or "BodilyOnly";
+    /// <summary>
+    /// Claims are read only when the assessment does not hold the case. One that never began does not hold it either,
+    /// unless the case has both kinds of loss: a claim for one of them does not make up for the assessment of the other.
+    /// </summary>
+    internal static bool NeedsClaims(AssessmentStatus status, string? lossKind) =>
+        status.Status is "ReportApproved" or "BodilyOnly" || (status.Status == "NotOffered" && lossKind != "Both");
 
     internal static CaseStep Draft(IReadOnlyCollection<string> missing) => missing.Count == 0
         ? new(Register, You, true, "پرونده را ثبت نهایی کنید", "همهٔ اطلاعات لازم کامل است.", "رفتن به ثبت نهایی", "accident")
@@ -70,6 +74,7 @@ internal static class CaseSteps
         bool mine = status.Turn == "You";
         return status.Status switch
         {
+            "NotOffered" when claims?.Items.Any(x => x.State is not ("Draft" or "Cancelled")) == true => Claims(claims),
             "NotOffered" => Assess(mine, "پرونده را برای ارزیاب‌ها بفرستید", "یک ارزیاب باید انتخاب شود",
                 "اولین ارزیابی که قبول کند، کار را شروع می‌کند.", "فرستادن برای ارزیاب‌ها"),
             "OfferEnded" => Assess(mine, "دوباره برای ارزیاب‌ها بفرستید", "پرونده باید دوباره برای ارزیاب‌ها فرستاده شود",

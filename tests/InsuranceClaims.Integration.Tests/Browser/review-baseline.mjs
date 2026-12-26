@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { openSection } from './case-sections.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -229,7 +230,7 @@ async function visualTask() {
                     else await page.reload();
                     await page.locator('main, .signin, [role=main]').first().waitFor({ timeout: 20000 }).catch(() => {});
                     let ready = await quiet(page, state);
-                    if (tab) { await page.locator(tab).click().catch(() => {}); ready = await quiet(page, state); }
+                    if (tab) { await openSection(page, tab.replace('#case-tab-', '')).catch(() => {}); ready = await quiet(page, state); }
                     const checks = await page.evaluate(audit);
                     const file = path.join(out, role, `${slug}-${width}.png`);
                     mkdirSync(path.dirname(file), { recursive: true });
@@ -391,7 +392,7 @@ async function perfTask() {
         await quiet(page, state);
         result.tabs = [];
         for (const tab of ['parties', 'policies', 'documents', 'assessment', 'claims', 'finance', 'history', 'accident']) {
-            const timing = await measure(page, state, () => page.locator(`#case-tab-${tab}`).click(), `#case-tab-${tab}[aria-pressed=true]`);
+            const timing = await measure(page, state, () => openSection(page, tab), `#case-tab-${tab}[aria-pressed=true]`);
             result.tabs.push({ tab, ms: timing.ms, apiCalls: state.api.length, apiBytes: state.api.reduce((s, a) => s + (a.bytes ?? 0), 0),
                 slowestApiMs: Math.max(0, ...state.api.map(a => a.ms ?? 0)) });
         }
@@ -436,7 +437,7 @@ async function perfTask() {
         // Attachment upload through the real form, then image preview on S08.
         await page.evaluate(p => globalThis.Blazor.navigateTo(p), mount + `/cases/${scenario(8)}`);
         await quiet(page, state);
-        await page.locator('#case-tab-documents').click();
+        await openSection(page, 'documents');
         await quiet(page, state);
         const synthetic = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'synthetic.png');
         await page.setInputFiles('#file-input', synthetic);
