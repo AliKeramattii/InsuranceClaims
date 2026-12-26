@@ -57,7 +57,10 @@ internal sealed class CaseParty
     public string? Mobile { get; set; }
     public string? Side { get; set; }
 
-    /// <summary>The vehicle of the case this party belongs to, by its position.</summary>
+    /// <summary>
+    /// The vehicle of the case this party belongs to, by its position. Whoever moves or removes a vehicle moves
+    /// this with it, in the same transaction, or refuses.
+    /// </summary>
     public int? VehiclePosition { get; set; }
 }
 

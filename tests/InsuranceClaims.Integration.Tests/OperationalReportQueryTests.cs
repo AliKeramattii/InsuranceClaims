@@ -17,6 +17,21 @@ public sealed class OperationalReportQueryTests
     private const string Offline = "Server=model-only.invalid;Database=ModelOnly;Integrated Security=True";
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    /// <summary>A day of a report is a day in Iran, given to the database as a UTC instant.</summary>
+    [Fact]
+    public void AReportDay_StartsAtMidnightInIran()
+    {
+        Dictionary<string, string[]> errors = [];
+
+        DateTimeOffset? start = OperationalReportEndpoints.Boundary("2026-12-13", "from", errors);
+
+        Assert.Empty(errors);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 20, 30, 0, TimeSpan.Zero), start);
+        Assert.Equal(TimeSpan.Zero, start!.Value.Offset);
+        Assert.Null(OperationalReportEndpoints.Boundary("2026-02-30", "from", errors));
+        Assert.Single(errors);
+    }
+
     [Theory]
     [InlineData(OperationalReportKind.Cases, OperationalReportAudience.Brokerage, "Closed")]
     [InlineData(OperationalReportKind.Assessments, OperationalReportAudience.Assessor, "Active")]

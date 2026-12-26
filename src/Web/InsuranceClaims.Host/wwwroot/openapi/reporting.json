@@ -2,15 +2,15 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Operational Reporting API",
-    "version": "0.4.0",
-    "description": "Operational summaries, pages and independently authorized downloads. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. No attachments, party or bank details. Downloads require approved StatusDatesMaskedIdValidPayment.v1, live permission and effective format flag at generation and handoff."
+    "version": "0.5.0",
+    "description": "Operational summaries, pages and independently authorized downloads. Counts and totals apply to the entire authorized and filtered result. Date bounds are calendar days in Iran (UTC+03:30); instants in answers are UTC. No attachments, party or bank details. Downloads require approved StatusDatesMaskedIdValidPayment.v1, live permission and effective format flag at generation and handoff."
   },
   "paths": {
     "/api/reports/cases": {
       "get": {
         "operationId": "GetBrokerageCasesReport",
         "summary": "Read the brokerage cases report",
-        "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
+        "description": "One row per case by its current lifecycle state. Filters apply to case creation time, by calendar day in Iran. Duplicate and closed cases have their own states.",
         "x-permission": "Case.Read",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -59,7 +59,7 @@
       "get": {
         "operationId": "GetPlatformCasesReport",
         "summary": "Read the platform cases report",
-        "description": "One row per case by its current lifecycle state. Filters apply to case creation time (UTC). Duplicate and closed cases have their own states.",
+        "description": "One row per case by its current lifecycle state. Filters apply to case creation time, by calendar day in Iran. Duplicate and closed cases have their own states.",
         "x-permission": "platform-organization-administration",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -111,7 +111,7 @@
       "get": {
         "operationId": "GetBrokerageAssessmentsReport",
         "summary": "Read the brokerage assessments report",
-        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
+        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time, by calendar day in Iran.",
         "x-permission": "Assessment.Read",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -160,7 +160,7 @@
       "get": {
         "operationId": "GetPlatformAssessmentsReport",
         "summary": "Read the platform assessments report",
-        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC).",
+        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time, by calendar day in Iran.",
         "x-permission": "platform-organization-administration",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -212,7 +212,7 @@
       "get": {
         "operationId": "GetBrokerageReferralsReport",
         "summary": "Read the brokerage referrals report",
-        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
+        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time, by calendar day in Iran.",
         "x-permission": "ClaimDraft.Read",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -261,7 +261,7 @@
       "get": {
         "operationId": "GetPlatformReferralsReport",
         "summary": "Read the platform referrals report",
-        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC).",
+        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time, by calendar day in Iran.",
         "x-permission": "platform-organization-administration",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -316,7 +316,7 @@
       "get": {
         "operationId": "GetBrokeragePaymentsReport",
         "summary": "Read the brokerage payments report",
-        "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
+        "description": "One row per payment using its current version. Filters apply to that version's recording time, by calendar day in Iran. Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
         "x-permission": "ClaimFinance.Read",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -365,7 +365,7 @@
       "get": {
         "operationId": "GetPlatformPaymentsReport",
         "summary": "Read the platform payments report",
-        "description": "One row per payment using its current version. Filters apply to that version's recording time (UTC). Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
+        "description": "One row per payment using its current version. Filters apply to that version's recording time, by calendar day in Iran. Payment date is separately reported as a date. Only valid versions contribute amounts in exact rials.",
         "x-permission": "platform-organization-administration",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -420,7 +420,7 @@
       "get": {
         "operationId": "GetInsurerReferralsReport",
         "summary": "Read currently authorized insurer referrals",
-        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time (UTC). Only referrals addressed to the current insurer under a current relationship are visible.",
+        "description": "One row per claim request with an eligible referral. Uses its latest authorized referral version and latest review outcome. Filters apply to that referral's submission time, by calendar day in Iran. Only referrals addressed to the current insurer under a current relationship are visible.",
         "x-permission": "ClaimReferral.Read",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -469,7 +469,7 @@
       "get": {
         "operationId": "GetAssessorAssessmentsReport",
         "summary": "Read the assessor's currently assigned assessment rounds",
-        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time (UTC). The scope is the authenticated assessor's own active assignments.",
+        "description": "One row per assessment round by its current offer, assignment, or recorded resolution state. Filters apply to round creation time, by calendar day in Iran. The scope is the authenticated assessor's own active assignments.",
         "x-permission": "Assignment.Work",
         "parameters": [
           { "$ref": "#/components/parameters/Format" },
@@ -530,7 +530,7 @@
       "From": {
         "name": "from",
         "in": "query",
-        "description": "Inclusive UTC date for the report's recordedAt field.",
+        "description": "Inclusive calendar day in Iran (UTC+03:30) for the report's recordedAt field.",
         "schema": {
           "type": "string",
           "format": "date"
@@ -539,7 +539,7 @@
       "Before": {
         "name": "before",
         "in": "query",
-        "description": "Exclusive UTC date for the report's recordedAt field.",
+        "description": "Exclusive calendar day in Iran (UTC+03:30) for the report's recordedAt field.",
         "schema": {
           "type": "string",
           "format": "date"
@@ -742,7 +742,7 @@
           "advanced": { "type": "boolean" },
           "withinExportLimits": {
             "type": "boolean",
-            "description": "Both UTC date boundaries supplied, at most 31 days and at most 1000 rows across all pages. This does not authorize or enable exports."
+            "description": "Both date boundaries supplied, at most 31 days and at most 1000 rows across all pages. This does not authorize or enable exports."
           },
           "nextOffset": {
             "type": [

@@ -4,14 +4,33 @@
 @inject AssessmentApi Api
 @inject SessionAuthenticationStateProvider Session
 @inject TimeZoneService Zone
+@inject Microsoft.JSInterop.IJSRuntime Js
 
+<NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="ConfirmNavigationAsync" />
 <PageHeader Text="ارزیابی خسارت مالی" BackHref="assessments" BackText="داشبورد ارزیاب">
-    <button type="button" class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی ارزیابی</button>
+    <button type="button" id="reload-assessment" class="button button-secondary" disabled="@busy" @onclick="LoadAsync">بازخوانی ارزیابی</button>
 </PageHeader>
 <ProblemAlert Error="error" Message="@(validation ?? AssessmentText.Error(error?.Code))" />
 @if (notice is not null)
 {
     <StatusNotice Text="@notice" Dismiss="() => notice = null" />
+}
+@if (lost.Count > 0)
+{
+    <section id="lost-draft" class="notice notice-tall" aria-labelledby="lost-draft-heading">
+        <Icon Name="IconName.Alert" />
+        <div>
+            <h2 id="lost-draft-heading">نوشتهٔ ذخیره‌نشدهٔ شما</h2>
+            <p>این ارزیابی دیگر در اختیار شما نیست و نوشتهٔ زیر ذخیره نشده است. در صورت نیاز آن را رونوشت کنید.</p>
+            <dl class="unsaved-entries">
+                @foreach (var (label, value) in lost)
+                {
+                    <dt>@label</dt><dd class="assessment-notes"><bdi>@value</bdi></dd>
+                }
+            </dl>
+            <button type="button" class="button button-secondary" @onclick="() => lost = []">بستن این فهرست</button>
+        </div>
+    </section>
 }
 @if (loading)
 {
@@ -48,7 +67,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             <div class="assessment-progress">
                 @if (assignment.ProgressState == "Assigned")
                 {
-                    <button type="button" class="button button-block" disabled="@busy"
+                    <button type="button" class="button button-block" disabled="@(busy || incoming is not null)"
                             @onclick='() => ChangeProgressAsync("InProgress", null)'>آغاز ارزیابی</button>
                 }
                 else
@@ -59,12 +78,12 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                     </div>
                     @if (assignment.ProgressState == "AwaitingDocuments")
                     {
-                        <button type="button" class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
+                        <button type="button" class="button button-secondary" disabled="@(busy || incoming is not null || string.IsNullOrWhiteSpace(progressReason))"
                                 @onclick='() => ChangeProgressAsync("InProgress", progressReason.Trim())'>ادامه ارزیابی</button>
                     }
                     else if (assignment.ProgressState == "InProgress")
                     {
-                        <button type="button" class="button button-secondary" disabled="@(busy || string.IsNullOrWhiteSpace(progressReason))"
+                        <button type="button" class="button button-secondary" disabled="@(busy || incoming is not null || string.IsNullOrWhiteSpace(progressReason))"
                                 @onclick='() => ChangeProgressAsync("AwaitingDocuments", progressReason.Trim())'>ثبت انتظار مدارک</button>
                     }
                 }
@@ -76,6 +95,28 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
                    FilesChanged="OnFilesChanged" SessionExpired="Session.RefreshAsync" />
     <section class="documents" aria-labelledby="assessment-editor">
         <SectionHead Id="assessment-editor" Icon="IconName.Document" Text="پیش‌نویس برآورد" Lead="@DraftLead" />
+        @if (incoming?.Value is { } newer)
+        {
+            <section id="draft-conflict" class="notice notice-tall" aria-labelledby="draft-conflict-heading" tabindex="-1" @ref="conflictBox">
+                <Icon Name="IconName.Alert" />
+                <div>
+                    <h2 id="draft-conflict-heading">نوشتهٔ شما با نسخهٔ ذخیره‌شده فرق دارد</h2>
+                    <p>نوشتهٔ شما هنوز در فرم است و ذخیره نشده است. تفاوت‌ها را ببینید و یکی را انتخاب کنید.</p>
+                    <dl class="unsaved-entries">
+                        @foreach (var (label, mine, saved) in Differences(newer))
+                        {
+                            <dt>@label</dt>
+                            <dd class="assessment-notes"><strong>نوشتهٔ شما:</strong> <bdi>@mine</bdi></dd>
+                            <dd class="assessment-notes"><strong>نسخهٔ ذخیره‌شده:</strong> <bdi>@saved</bdi></dd>
+                        }
+                    </dl>
+                    <div class="actions">
+                        <button type="button" id="keep-draft" class="button" disabled="@busy" @onclick="KeepDraft">ادامه با نوشتهٔ من</button>
+                        <button type="button" id="use-latest" class="button button-secondary" disabled="@busy" @onclick="UseLatestAsync">استفاده از نسخهٔ ذخیره‌شده</button>
+                    </div>
+                </div>
+            </section>
+        }
         @if (Latest?.State == "CorrectionRequested")
         {
             <div class="alert alert-warning"><Icon Name="IconName.Alert" /><p class="assessment-notes">دلیل درخواست اصلاح: @Latest.CorrectionReason</p></div>
@@ -179,9 +220,9 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             </fieldset>
         </form>
         <div class="form-end">
-            @{ bool ready = !Dirty && tag is not null && assignment.ProgressState == "InProgress"
+            @{ bool ready = !Dirty && incoming is null && tag is not null && assignment.ProgressState == "InProgress"
                 && Latest is { State: "Draft", EstimatedFinancialAmountRials: not null }; }
-            <button id="save-assessment" class="@(ready ? "button button-secondary" : "button")" type="submit" form="assessment-form" disabled="@(busy || tag is null)">ذخیره پیش‌نویس</button>
+            <button id="save-assessment" class="@(ready ? "button button-secondary" : "button")" type="submit" form="assessment-form" disabled="@(busy || tag is null || incoming is not null)">ذخیره پیش‌نویس</button>
             @if (ready && Latest is { EstimatedFinancialAmountRials: { } estimate } draft)
             {
                 <UiDialog Id="submit-assessment" Primary="true" Trigger="ارسال گزارش برای بررسی" Title="ارسال نسخه پیش‌نویس">
@@ -216,6 +257,12 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private AssessmentReport? report;
     private AssessmentVersion? Latest => report?.Versions.MaxBy(x => x.VersionNumber);
     private string? tag;
+
+    /// <summary>A saved version read while the form held unsaved changes. Nothing is sent until the person chooses.</summary>
+    private CaseResult<AssessmentReport>? incoming;
+    private IReadOnlyList<(string Label, string Value)> lost = [];
+    private ElementReference conflictBox;
+    private bool focusConflict;
     private string amount = "";
     private string notes = "";
     private string progressReason = "";
@@ -264,22 +311,117 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private async Task LoadAsync()
     {
         if (busy) return;
-        loading = busy = true;
+        busy = true;
         error = null;
         validation = null;
         notice = null;
-        report = null;
-        tag = null;
+        if (!Dirty)
+        {
+            loading = true;
+            report = null;
+            tag = null;
+            incoming = null;
+        }
         try
         {
-            CaseResult<AssessmentReport> result = await Api.ReportAsync(AssignmentId, lifetime.Token);
-            if (result.Value is { Assignment.Case: not null }) Apply(result, resetEditor: true);
-            else await RefusedAsync(result);
+            await ReadLatestAsync();
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
         {
         }
         finally { loading = busy = false; }
+    }
+
+    /// <summary>Unsaved changes are never replaced here: the saved version is put beside them, if it says something else.</summary>
+    private async Task ReadLatestAsync()
+    {
+        CaseResult<AssessmentReport> result = await Api.ReportAsync(AssignmentId, lifetime.Token);
+        if (result.Value is not { Assignment: { State: "Active", Case: not null } } latest)
+        {
+            await RefusedAsync(result);
+        }
+        else if (Dirty && Differences(latest).Any())
+        {
+            incoming = result;
+            focusConflict = true;
+        }
+        else
+        {
+            incoming = null;
+            Apply(result, resetEditor: true);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusConflict && !busy && incoming is not null)
+        {
+            focusConflict = false;
+            await conflictBox.FocusAsync();
+        }
+    }
+
+    /// <summary>The form as it is, on top of the version that was read: saving then replaces that version knowingly.</summary>
+    private void KeepDraft()
+    {
+        if (incoming is not { } latest) return;
+        incoming = null;
+        Apply(latest, resetEditor: false);
+        notice = "نوشتهٔ شما در فرم ماند. با «ذخیره پیش‌نویس» جای نسخهٔ قبلی را می‌گیرد.";
+    }
+
+    private async Task UseLatestAsync()
+    {
+        if (incoming is not { } latest || (Dirty
+            && !await ConfirmAsync("نوشتهٔ ذخیره‌نشدهٔ شما پاک می‌شود و نسخهٔ ذخیره‌شده جای آن می‌آید. ادامه می‌دهید؟"))) return;
+        incoming = null;
+        Apply(latest, resetEditor: true);
+        notice = "نسخهٔ ذخیره‌شده در فرم آمد.";
+    }
+
+    private async Task ConfirmNavigationAsync(LocationChangingContext context)
+    {
+        if (Dirty && !await ConfirmAsync("تغییرات ذخیره نشده‌اند. از صفحه خارج می‌شوید؟")) context.PreventNavigation();
+    }
+
+    private Task<bool> ConfirmAsync(string question) =>
+        Microsoft.JSInterop.JSRuntimeExtensions.InvokeAsync<bool>(Js, "confirm", question).AsTask();
+
+    /// <summary>What the form says and the given version says otherwise.</summary>
+    private IEnumerable<(string Label, string Mine, string Saved)> Differences(AssessmentReport latest)
+    {
+        AssessmentVersion? saved = latest.Versions.MaxBy(x => x.VersionNumber);
+        IReadOnlyList<VehicleDamageItem> savedItems = saved?.DamageItems ?? [];
+        (string Label, string Mine, string Saved)[] all =
+        [
+            ("برآورد", AmountText(amount), AmountText(Rials(saved))),
+            ("شرح", notes.Trim(), saved?.Notes ?? ""),
+            ("پیوست‌ها", FileNames(selected), FileNames(saved?.AttachmentIds ?? [])),
+            ("اقلام آسیب", DamageLines(damage.Select(x => new VehicleDamageItem(x.Position, x.Text.Trim(), [.. x.Links]))), DamageLines(savedItems)),
+        ];
+        return all.Where(x => x.Mine != x.Saved)
+            .Select(x => (x.Label, x.Mine.Length > 0 ? x.Mine : UiText.ValueUnset, x.Saved.Length > 0 ? x.Saved : UiText.ValueUnset));
+    }
+
+    private static string Rials(AssessmentVersion? version) =>
+        version?.EstimatedFinancialAmountRials?.ToString(CultureInfo.InvariantCulture) ?? "";
+
+    private static string AmountText(string typed) =>
+        AssessmentText.TryAmount(typed, out long rials) ? AssessmentText.Amount(rials) : typed.Trim();
+
+    /// <summary>In one order, so that the same choice reads the same however it was made.</summary>
+    private string FileNames(IEnumerable<Guid> ids) =>
+        string.Join("، ", ids.Order().Select(id => files.FirstOrDefault(x => x.AttachmentId == id)?.FileName ?? $"پیوست {RecordId.Short(id)}"));
+
+    private string DamageLines(IEnumerable<VehicleDamageItem> items) => string.Join("\n", items.Select(x =>
+        $"خودروی {PersianDigits.Of(x.VehiclePosition)}: {x.Description}{(x.AttachmentIds.Count > 0 ? $" ({FileNames(x.AttachmentIds)})" : null)}"));
+
+    /// <summary>Only what the person typed; the facts of the case are no longer theirs to see.</summary>
+    private IReadOnlyList<(string Label, string Value)> Typed()
+    {
+        string items = string.Join("\n", damage.Select(x => $"خودروی {PersianDigits.Of(x.Position)}: {x.Text.Trim()}"));
+        (string Label, string Value)[] all = [("برآورد", AmountText(amount)), ("شرح", notes.Trim()), ("اقلام آسیب", items)];
+        return [.. all.Where(x => x.Value.Length > 0)];
     }
 
     private void OnFilesChanged(IReadOnlyList<AttachmentItem> items) => files = items;
@@ -346,7 +488,7 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private async Task RunAsync(Func<string, CancellationToken, Task<CaseResult<AssessmentReport>>> send, string success,
         bool resetEditor = false)
     {
-        if (busy || tag is null) return;
+        if (busy || tag is null || incoming is not null) return;
         busy = true;
         error = null;
         validation = null;
@@ -379,12 +521,14 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
             files = [];
             resetEditor = true;
         }
-        if (!resetEditor) return;
-        if (vehicleIndex >= (report?.Assignment.Case?.VehicleModels.Count ?? 0)) vehicleIndex = 0;
-        amount = savedAmount = Latest?.EstimatedFinancialAmountRials?.ToString(CultureInfo.InvariantCulture) ?? "";
-        notes = savedNotes = Latest?.Notes ?? "";
+        savedAmount = Rials(Latest);
+        savedNotes = Latest?.Notes ?? "";
         savedAttachments = Latest?.AttachmentIds.ToArray() ?? [];
         savedDamage = Latest?.DamageItems ?? [];
+        if (!resetEditor) return;
+        if (vehicleIndex >= (report?.Assignment.Case?.VehicleModels.Count ?? 0)) vehicleIndex = 0;
+        amount = savedAmount;
+        notes = savedNotes;
         damage.Clear();
         damage.AddRange(savedDamage.Select(x => new DamageRow(x.VehiclePosition) { Text = x.Description, Links = [.. x.AttachmentIds] }));
         selected.Clear();
@@ -394,9 +538,23 @@ else if (report is { Assignment: { State: "Active", Case: { } facts } assignment
     private async Task RefusedAsync(CaseResult<AssessmentReport> result)
     {
         error = result.Error ?? new ApiError("assignment_not_active");
-        if (result.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
-            or HttpStatusCode.PreconditionFailed || error.Code is "assignment_not_active" or "assessor_ineligible" or "case_not_open")
+        if (result.IsStale)
         {
+            // Someone, or another tab, saved first. The read leaves an error of its own if it fails or finds the access gone.
+            error = null;
+            await ReadLatestAsync();
+            if (error is null && incoming is null)
+            {
+                notice = "این گزارش در این فاصله تغییر کرده بود و نسخهٔ تازه بارگذاری شد. اقدام شما ثبت نشد. دوباره بررسی کنید.";
+            }
+            return;
+        }
+
+        if (result.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+            || error.Code is "assignment_not_active" or "assessor_ineligible" or "case_not_open")
+        {
+            if (Dirty) lost = Typed();
+            incoming = null;
             Apply(new CaseResult<AssessmentReport>(null), resetEditor: true);
         }
         if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();

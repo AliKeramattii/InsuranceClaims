@@ -397,6 +397,19 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         using HttpResponseMessage stale = await client.PutIfMatchAsync(Report(id), Draft(2000), first);
         await AssertProblemAsync(stale, HttpStatusCode.PreconditionFailed, "stale_version");
 
+        // Damage items name a vehicle by its place. The review that must precede every assessment ends the
+        // changes of the vehicles, so what stands at that place cannot become another vehicle.
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Operator, TenantOperations.CorrectCaseRegistration);
+        using HttpResponseMessage reviewed = await broker.GetAsync($"/api/cases/{caseId}", Cancel);
+        foreach (string resource in new[] { "accident-facts", "registration-facts" })
+        {
+            using HttpResponseMessage reordered = await broker.PutIfMatchAsync($"/api/cases/{caseId}/{resource}",
+                new { vehicles = new[] { new { vehicleModel = "Synthetic other" }, new { vehicleModel = "Synthetic" } } },
+                reviewed.Headers.ETag!.Tag);
+            await AssertProblemAsync(reordered, HttpStatusCode.Conflict,
+                resource == "accident-facts" ? "case_not_draft" : "registration_already_reviewed");
+        }
+
         using HttpResponseMessage submitted = await client.PostIfMatchAsync(
             Report(id) + "/submit", saved.Headers.ETag!.Tag);
         Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);

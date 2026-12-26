@@ -427,6 +427,51 @@ public sealed class CasePagesTests : ClientTestContext
     }
 
     [Fact]
+    public void TheFiles_ArePaged_LikeTheListOfCases()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile.Replace("]}", "],\"nextOffset\":15,\"total\":117}"));
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile.Replace("report.pdf", "older.pdf").Replace("]}", "],\"nextOffset\":30,\"total\":117}"));
+        Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile.Replace("]}", "],\"nextOffset\":15,\"total\":117}"));
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#case-tab-documents").Click();
+
+        page.WaitForElement("#docs-next");
+        Assert.Contains("صفحهٔ ۱ از ۸", page.Find(".documents .pager-position").TextContent);
+        page.Find("#docs-next").Click();
+        page.WaitForAssertion(() => Assert.Contains("older.pdf", page.Find(".documents tbody").TextContent));
+        Assert.Contains("صفحهٔ ۲ از ۸", page.Find(".documents .pager-position").TextContent);
+        page.Find("#docs-previous").Click();
+
+        page.WaitForAssertion(() => Assert.Equal(["?offset=0&limit=15", "?offset=15&limit=15", "?offset=0&limit=15"],
+            Server.Requests.Where(x => x.Path == AttachmentsPath).Select(x => x.Query)));
+    }
+
+    /// <summary>The same vehicle keeps its id when the one before it is removed; a new one has none.</summary>
+    [Fact]
+    public void RemovingTheFirstVehicle_SendsTheOtherWithItsOwnId()
+    {
+        const string second = "bbbbbbbb-0000-0000-0000-000000000002";
+        string two = Case().Replace("\"manualAddress\"", $$"""
+            "vehicles":[{"vehicleId":"bbbbbbbb-0000-0000-0000-000000000001","vehicleModel":"Model A"},{"vehicleId":"{{second}}","vehicleModel":"Model B"}],"manualAddress"
+            """);
+        Server.Answer(CasePath, HttpStatusCode.OK, two, eTag: "\"v1\"");
+        Server.Answer(FactsPath, HttpStatusCode.OK, two, eTag: "\"v2\"");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#vehicle-1");
+
+        page.FindAll(".vehicle-row button")[0].Click();
+        page.Find("#add-vehicle").Click();
+        page.Find("#vehicle-1").Input("Model C");
+        page.Find("#case-form").Submit();
+
+        page.WaitForAssertion(() => Assert.Contains(Server.Requests, x => x.Method == HttpMethod.Put));
+        Assert.Contains($$"""
+            "vehicles":[{"vehicleModel":"Model B","vehicleId":"{{second}}"},{"vehicleModel":"Model C"}]
+            """, Server.Requests.Single(x => x.Method == HttpMethod.Put).Body);
+    }
+
+    [Fact]
     public void ACaseWithoutFiles_SaysSo()
     {
         Server.Answer(CasePath, HttpStatusCode.OK, Case(), eTag: "\"v1\"");

@@ -63,7 +63,7 @@
         <BusyButton Busy="loading">اعمال فیلتر</BusyButton>
         <button type="button" class="button button-secondary" disabled="@loading" @onclick="ClearAsync">پاک‌سازی</button>
     </div>
-    <p id="case-date-help" class="field-hint">روز را به‌صورت جلالی وارد کنید. مرز هر روز در جست‌وجو ساعت ۰۰:۰۰ به وقت UTC است.</p>
+    <p id="case-date-help" class="field-hint">روز را به‌صورت جلالی وارد کنید. هر روز از ساعت ۰۰:۰۰ به وقت ایران آغاز می‌شود. روز پایان در نتیجه نمی‌آید.</p>
     @if (validation is not null)
     {
         <p id="case-filter-error" class="field-error" role="alert"><Icon Name="IconName.Alert" />@validation</p>

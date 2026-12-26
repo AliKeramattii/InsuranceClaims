@@ -89,7 +89,7 @@
         error = null;
         try
         {
-            var result = await Attachments.ListAsync(CaseId, lifetime.Token);
+            var result = await Attachments.ListAllAsync(CaseId, lifetime.Token);
             files = result.Value ?? [];
             error = result.Error;
             if (result.Status == HttpStatusCode.Unauthorized) await Session.RefreshAsync();

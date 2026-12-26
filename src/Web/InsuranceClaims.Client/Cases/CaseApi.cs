@@ -23,7 +23,10 @@ public sealed record SuggestedAddress(string Address, AccidentPoint Point, strin
 internal sealed record AddressList(SuggestedAddress[] Items);
 internal sealed record ReverseResult(string Address);
 
-public sealed record VehicleFact(string VehicleModel);
+/// <param name="VehicleId">The id the case gave this vehicle; none for one that was just written.</param>
+public sealed record VehicleFact(string VehicleModel,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? VehicleId = null);
 
 public sealed record CaseItem(
     Guid CaseId,

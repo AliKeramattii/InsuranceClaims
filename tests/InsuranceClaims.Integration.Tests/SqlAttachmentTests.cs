@@ -500,6 +500,52 @@ public sealed class SqlAttachmentTests(SqlSchemaFixture schema)
         await AssertProblemAsync(refused, HttpStatusCode.Conflict, "file_quarantined");
     }
 
+    [Fact]
+    public async Task EveryFile_IsReachedByPaging_AlsoPastTheFirstHundred()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient client = await s.SignedInAsync(s.Data.A);
+        Guid[] added = await s.AddFilesAsync(105);
+        string path = ListPath(s.Data.A.CaseId);
+
+        JsonElement first = await PageAsync(string.Empty);
+        JsonElement last = await PageAsync("?offset=100");
+        JsonElement middle = await PageAsync("?offset=15&limit=15");
+
+        // The seeded case has a document of its own.
+        Assert.Equal(105, first.GetProperty("total").GetInt32());
+        Assert.Equal(100, first.GetProperty("items").GetArrayLength());
+        Assert.Equal(100, first.GetProperty("nextOffset").GetInt32());
+        Assert.Equal(105, last.GetProperty("total").GetInt32());
+        Assert.Equal(5, last.GetProperty("items").GetArrayLength());
+        Assert.False(last.TryGetProperty("nextOffset", out _));
+        Guid[] all = [.. Ids(first), .. Ids(last)];
+        Assert.Equal(105, all.Distinct().Count());
+        Assert.Empty(added.Except(all));
+        Assert.Equal(all[15..30], Ids(middle));
+        Assert.Equal(30, middle.GetProperty("nextOffset").GetInt32());
+
+        foreach (string wrong in new[] { "?offset=-1", "?limit=0", "?limit=101" })
+        {
+            using HttpResponseMessage refused = await client.GetAsync(path + wrong, Cancel);
+            await AssertProblemAsync(refused, HttpStatusCode.BadRequest, "invalid_request");
+        }
+
+        using HttpClient other = await s.SignedInAsync(s.Data.B);
+        using HttpResponseMessage foreign = await other.GetAsync(path + "?offset=100", Cancel);
+        await AssertProblemAsync(foreign, HttpStatusCode.NotFound, "resource_unavailable");
+
+        async Task<JsonElement> PageAsync(string query)
+        {
+            using HttpResponseMessage response = await client.GetAsync(path + query, Cancel);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await ReadBodyAsync(response);
+        }
+
+        static Guid[] Ids(JsonElement page) =>
+            [.. page.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("attachmentId").GetGuid())];
+    }
+
     private static string ListPath(Guid caseId) => $"/api/cases/{caseId}/attachments";
 
     private static string ContentPath(Guid caseId, Guid id) => $"/api/cases/{caseId}/attachments/{id}/content";
@@ -605,6 +651,47 @@ public sealed class SqlAttachmentTests(SqlSchemaFixture schema)
 
         internal Task<HttpClient> SignedInAsync(SeededTenant tenant) => host.SignedInAsync(
             tenant.Broker.AccountId, tenant.Broker.MembershipId, tenant.Broker.OrganizationId);
+
+        /// <summary>Released files of case A, written directly; many share one creation time.</summary>
+        internal async Task<Guid[]> AddFilesAsync(int count)
+        {
+            await using DocDbContext doc = DocDbContext.Create(connectionString, TestTenant.For(data.A.Broker.TenantId));
+            DateTimeOffset start = new(2026, 1, 1, 8, 0, 0, TimeSpan.Zero);
+            var added = Enumerable.Range(0, count).Select(index =>
+            {
+                DateTimeOffset at = start.AddMinutes(index / 10);
+                FileObject file = new()
+                {
+                    OwnerTenantId = data.A.Broker.TenantId, CaseId = data.A.CaseId, FileId = Guid.NewGuid(),
+                    StorageRef = $"synthetic/{Guid.NewGuid():N}", ByteLength = 1, ValidatedMediaType = Pdf,
+                    ContentSha256 = SHA256.HashData([1]), InspectionEvidenceRef = ScriptedScanner.Evidence,
+                    AvailabilityState = "Available", CreatedAt = at,
+                };
+                Document document = new()
+                {
+                    OwnerTenantId = file.OwnerTenantId, CaseId = file.CaseId, DocumentId = Guid.NewGuid(),
+                    DocumentCategory = "CaseAttachment", CreatedAt = at,
+                };
+                DocumentVersion version = new()
+                {
+                    OwnerTenantId = file.OwnerTenantId, CaseId = file.CaseId, DocumentId = document.DocumentId,
+                    VersionId = Guid.NewGuid(), FileId = file.FileId, VersionDisposition = "Current",
+                    DisplayName = $"synthetic-{index}.pdf", CreatedByAccountId = data.A.Broker.AccountId, CreatedAt = at,
+                };
+                return (file, document, version);
+            }).ToArray();
+            doc.AddRange(added.Select(x => x.file));
+            doc.AddRange(added.Select(x => x.document));
+            doc.AddRange(added.Select(x => x.version));
+            await doc.SaveChangesAsync(Cancel);
+            foreach (var (_, document, version) in added)
+            {
+                document.CurrentVersionId = version.VersionId;
+            }
+
+            await doc.SaveChangesAsync(Cancel);
+            return [.. added.Select(x => x.document.DocumentId)];
+        }
 
         /// <summary>Read past the tenant filter, to check what really happened.</summary>
         internal async Task<FileObject> StoredFileAsync(Guid attachmentId)

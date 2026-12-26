@@ -208,7 +208,7 @@ else
                                     <label for="vehicle-@position">مدل @CaseLabels.Vehicle(position)</label>
                                     <div class="vehicle-entry">
                                         <input id="vehicle-@position" @ref="fields[VehicleField(position)]" class="input" maxlength="100" autocomplete="off"
-                                               value="@vehicles[position]" @oninput="e => vehicles[position] = e.Value?.ToString() ?? string.Empty"
+                                               value="@vehicles[position].VehicleModel" @oninput="e => vehicles[position] = vehicles[position] with { VehicleModel = e.Value?.ToString() ?? string.Empty }"
                                                aria-invalid="@Invalid(CaseApi.FieldVehicles)" />
                                         @if (vehicles.Count > VehiclesNeeded)
                                         {
@@ -353,7 +353,8 @@ else
         if (!busy && !readOnly) (manualAddress, point) = (choice.Address, choice.Point);
     }
     private string registrantMobile = string.Empty;
-    private List<string> vehicles = [];
+    private static readonly VehicleFact EmptyPlace = new(string.Empty);
+    private List<VehicleFact> vehicles = [];
 
     // One key for one set of values: a retry after a lost answer reuses it, so the server returns the
     // case it already made; changed values are a different request and get a new key.
@@ -380,7 +381,7 @@ else
             new(OccurredAtField, UiText.FieldOccurredAt, when.TryRead(out DateTime local) && local <= Now),
             new(CaseApi.FieldManualAddress, UiText.FieldManualAddress, point is not null || !string.IsNullOrWhiteSpace(manualAddress)),
             new(CaseApi.FieldVehicles, VehiclesNeeded > 1 ? "مدل هر دو خودرو" : UiText.FieldVehicleModel,
-                KnownVehicles() is var known && known.Count >= VehiclesNeeded && known.Count <= MaxVehicles && known.All(x => x.Length > 0)),
+                KnownVehicles() is var known && known.Count >= VehiclesNeeded && known.Count <= MaxVehicles && known.All(x => x.VehicleModel.Length > 0)),
             new(CaseApi.FieldRegistrantMobile, UiText.FieldRegistrantMobile, CaseApi.IsMobile(PersianDigits.ToAscii(registrantMobile.Trim()))),
         ];
 
@@ -449,16 +450,16 @@ else
     {
         while (vehicles.Count < VehiclesNeeded)
         {
-            vehicles.Add(string.Empty);
+            vehicles.Add(EmptyPlace);
         }
 
-        while (vehicles.Count > VehiclesNeeded && string.IsNullOrWhiteSpace(vehicles[^1]))
+        while (vehicles.Count > VehiclesNeeded && string.IsNullOrWhiteSpace(vehicles[^1].VehicleModel))
         {
             vehicles.RemoveAt(vehicles.Count - 1);
         }
     }
 
-    private void AddVehicle() => vehicles.Add(string.Empty);
+    private void AddVehicle() => vehicles.Add(EmptyPlace);
 
     private async Task RemoveVehicleAsync(int position)
     {
@@ -466,11 +467,11 @@ else
         await FocusFieldAsync(CaseApi.FieldVehicles);
     }
 
-    /// <summary>The written models. Empty places at the end are only places; one before a written model is a gap and is kept.</summary>
-    private List<string> KnownVehicles()
+    /// <summary>The written vehicles, each with the id it has. Empty places at the end are only places; one before a written model is a gap and is kept.</summary>
+    private List<VehicleFact> KnownVehicles()
     {
-        List<string> known = [.. vehicles.Select(x => x.Trim())];
-        while (known.Count > 0 && known[^1].Length == 0)
+        List<VehicleFact> known = [.. vehicles.Select(x => x with { VehicleModel = x.VehicleModel.Trim() })];
+        while (known.Count > 0 && known[^1].VehicleModel.Length == 0)
         {
             known.RemoveAt(known.Count - 1);
         }
@@ -643,7 +644,7 @@ else
         manualAddress = item.ManualAddress ?? string.Empty;
         point = item.Point;
         registrantMobile = item.RegistrantMobile ?? string.Empty;
-        vehicles = [.. (item.Vehicles ?? []).Select(x => x.VehicleModel)];
+        vehicles = [.. item.Vehicles ?? []];
         if (item.State == CaseLabels.DraftState)
         {
             SeatVehicles();
@@ -679,8 +680,8 @@ else
         createdHere = false;
         invalid = [];
         // Every field is checked before anything is sent, so one attempt names all of them.
-        List<string> models = KnownVehicles();
-        if (models.Count > MaxVehicles || models.Contains(string.Empty))
+        List<VehicleFact> written = KnownVehicles();
+        if (written.Count > MaxVehicles || written.Any(x => x.VehicleModel.Length == 0))
         {
             invalid.Add(CaseApi.FieldVehicles);
         }
@@ -720,7 +721,7 @@ else
             moment,
             manualAddress.Length > 0 ? manualAddress : null,
             mobile.Length > 0 ? mobile : null,
-            [.. models.Select(x => new VehicleFact(x))], point);
+            written, point);
 
         busy = true;
         CaseResult<CaseItem> result;
@@ -842,7 +843,7 @@ else
             string place = field switch
             {
                 OccurredAtField when OnlyTimeIsWrong => OccurredTimeField,
-                CaseApi.FieldVehicles => VehicleField(Math.Max(0, vehicles.FindIndex(string.IsNullOrWhiteSpace))),
+                CaseApi.FieldVehicles => VehicleField(Math.Max(0, vehicles.FindIndex(x => string.IsNullOrWhiteSpace(x.VehicleModel)))),
                 _ => field,
             };
             if (fields.TryGetValue(place, out ElementReference element))
@@ -871,7 +872,7 @@ else
     private string[] Entries() =>
     [
         accidentKind.Length > 0 ? CaseLabels.Accident(accidentKind) : "", lossKind.Length > 0 ? CaseLabels.Loss(lossKind) : "",
-        when.ToString(), manualAddress, string.Join("، ", KnownVehicles().Where(x => x.Length > 0)), registrantMobile,
+        when.ToString(), manualAddress, string.Join("، ", KnownVehicles().Select(x => x.VehicleModel).Where(x => x.Length > 0)), registrantMobile,
     ];
 
     private string? Error(string field, string text) => Has(field) ? FieldError(text) : null;

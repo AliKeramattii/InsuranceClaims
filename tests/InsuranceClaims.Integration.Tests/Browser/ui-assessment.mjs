@@ -176,6 +176,37 @@ try {
         await page.getByText('برای ارسال، ابتدا پیش‌نویس را ذخیره کنید.', { exact: true }).waitFor();
         await stored.check();
         await page.locator('#report-notes').fill('شرح تکمیل شده');
+        // Another tab saved first: the text stays, the saved version stands beside it, and nothing is lost without a yes.
+        fixture.savedElsewhere = 'شرح ذخیره شده در زبانه دیگر';
+        await page.locator('#save-assessment').click();
+        const conflict = page.locator('#draft-conflict');
+        await conflict.getByText('شرح ذخیره شده در زبانه دیگر').waitFor();
+        await page.waitForFunction(() => document.activeElement?.id === 'draft-conflict');
+        assert.equal(await page.locator('#report-notes').inputValue(), 'شرح تکمیل شده');
+        assert.ok(await page.locator('#save-assessment').isDisabled());
+        await withinViewport(page);
+        await conflict.screenshot({ path: join(output, `conflict-${variant}-${width}x${height}.png`), animations: 'disabled' });
+        const asked = [];
+        const answer = accept => page.once('dialog', dialog => {
+            asked.push(dialog.type());
+            return accept ? dialog.accept() : dialog.dismiss();
+        });
+        answer(false);
+        await conflict.locator('#use-latest').click();
+        assert.equal(await page.locator('#report-notes').inputValue(), 'شرح تکمیل شده');
+        answer(false);
+        await page.getByRole('link', { name: 'داشبورد ارزیاب' }).first().click();
+        assert.equal(page.url(), root + '/assessments/' + assignmentId);
+        await conflict.locator('#keep-draft').click();
+        await conflict.waitFor({ state: 'detached' });
+        assert.equal(await page.locator('#report-notes').inputValue(), 'شرح تکمیل شده');
+        // Asking for the saved version again, and a yes, is the only way the text goes.
+        await page.locator('#reload-assessment').click();
+        answer(true);
+        await conflict.locator('#use-latest').click();
+        await page.waitForFunction(() => document.querySelector('#report-notes').value === 'شرح ذخیره شده در زبانه دیگر');
+        assert.deepEqual(asked, ['confirm', 'confirm', 'confirm']);
+        await page.locator('#report-notes').fill('شرح تکمیل شده');
         await page.locator('#save-assessment').click();
         await page.getByText('پیش‌نویس ذخیره شد.', { exact: true }).waitFor();
         await page.getByRole('button', { name: 'ارسال گزارش برای بررسی', exact: true }).click();
@@ -312,6 +343,13 @@ async function installFixture(page) {
             fixture.commands.push('accept');
             return ok(assignment(), assignment().version, 201);
         }
+        if (fixture.savedElsewhere && path === assignmentPath + '/report' && method === 'PUT') {
+            versions.push({ ...versions.at(-1), versionNumber: versions.length + 1, state: 'Draft',
+                notes: fixture.savedElsewhere, createdAt: acceptedAt, attachmentVersions: [], correctionReason: null });
+            version++;
+            fixture.savedElsewhere = null;
+            return route.fulfill({ status: 412, contentType: 'application/problem+json', body: JSON.stringify({ code: 'stale_version' }) });
+        }
         assert.equal(headers['if-match'], '"' + assignment().version + '"');
         if (path === assignmentPath + '/report' && method === 'PUT') {
             lastSaved = request.postDataJSON();
@@ -319,6 +357,8 @@ async function installFixture(page) {
             assert.deepEqual(lastSaved.attachmentIds, [evidenceId]);
             assert.deepEqual(lastSaved.damageItems[0].attachmentIds, [evidenceId]);
             assert.equal(lastSaved.damageItems[0].description, 'آسیب سپر عقب');
+            // A draft is saved over itself; anything already sent gets a new version.
+            if (versions.at(-1)?.state === 'Draft') versions.pop();
             const versionNumber = versions.length + 1;
             versions.push({ ...lastSaved, versionNumber, state: 'Draft', createdAt: acceptedAt, attachmentVersions: [] });
             version++;

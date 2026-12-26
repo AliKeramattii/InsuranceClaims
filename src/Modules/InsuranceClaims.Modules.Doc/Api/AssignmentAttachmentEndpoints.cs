@@ -35,17 +35,24 @@ internal static partial class AttachmentEndpoints
 
     private static async Task<IResult> ListOwnAsync(
         Guid assignmentId,
+        int? offset,
+        int? limit,
         IAssignmentAccess assignments,
         ICurrentTenant tenant,
         DocDbContext database,
         CancellationToken cancellationToken)
     {
+        if (PageProblem(offset, limit) is { } invalid)
+        {
+            return invalid;
+        }
+
         AssignmentFileScope scope = new(assignmentId, Required(tenant).AccountId, assignments);
         if (await scope.ActiveCaseAsync(cancellationToken) is not { } caseId)
         {
             return Unavailable();
         }
-        var files = await AttachmentsAsync(database, caseId, cancellationToken, scope);
+        var files = await AttachmentsAsync(database, caseId, offset, limit, cancellationToken, scope);
         return await scope.ActiveCaseAsync(cancellationToken) == caseId ? Results.Ok(files) : Unavailable();
     }
 

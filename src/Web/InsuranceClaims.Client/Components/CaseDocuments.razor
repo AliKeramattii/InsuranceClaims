@@ -12,7 +12,7 @@
     <SectionHead Id="documents-title" Icon="IconName.Photograph" Text="@UiText.DocsTitle" Lead="@UiText.DocsHelp">
         @if (items.Count > 0 && !loading)
         {
-            <button type="button" class="button button-secondary" disabled="@(busy || pdfLoading)" @onclick="LoadAsync">تازه‌سازی وضعیت مدارک</button>
+            <button type="button" class="button button-secondary" disabled="@(busy || pdfLoading)" @onclick="RefreshAsync">تازه‌سازی وضعیت مدارک</button>
         }
     </SectionHead>
 
@@ -74,7 +74,7 @@
     else if (listError)
     {
         <p class="field-error" role="alert">@UiText.DocsLoadFailed</p>
-        <button type="button" id="docs-retry" class="button button-secondary" @onclick="LoadAsync">@UiText.Retry</button>
+        <button type="button" id="docs-retry" class="button button-secondary" @onclick="RefreshAsync">@UiText.Retry</button>
     }
     else if (items.Count == 0)
     {
@@ -123,13 +123,23 @@
                 </tbody>
             </table>
         </div>
+        <Pagination Page="@(offset / PageSize + 1)" HasNext="@(nextOffset is not null)" Busy="@(busy || pdfLoading)"
+                    Label="صفحه‌بندی مدارک" Position="@PersianDigits.Of(Position)"
+                    PreviousId="docs-previous" NextId="docs-next" PageChanged="page => LoadAsync((page - 1) * PageSize)" />
     }
 </section>
 
 @code {
     private IBrowserFile? picked;
     private int fileInputVersion;
-    private List<AttachmentItem> items = [];
+    private const int PageSize = 15;
+    private IReadOnlyList<AttachmentItem> items = [];
+    private int offset;
+    private int? nextOffset;
+    private int? total;
+    private string Position => total is { } count
+        ? $"صفحهٔ {offset / PageSize + 1} از {Math.Max(offset / PageSize + 1, (count + PageSize - 1) / PageSize)}"
+        : $"صفحهٔ {offset / PageSize + 1}";
     private bool loading = true;
     private bool listError;
     private bool busy;
@@ -148,6 +158,8 @@
     public Guid CaseId { get; set; }
 
     [Parameter] public Guid? AssignmentId { get; set; }
+
+    /// <summary>All files, not only the page shown, for a form in which some of them are chosen.</summary>
     [Parameter] public EventCallback<IReadOnlyList<AttachmentItem>> FilesChanged { get; set; }
 
     /// <summary>Whether the case still takes files; the server decides again on every upload.</summary>
@@ -165,33 +177,59 @@
             return Task.CompletedTask;
         }
         loadedScope = scope;
-        return LoadAsync();
+        return LoadAsync(0, tellAll: true);
     }
 
-    private async Task LoadAsync()
+    private Task RefreshAsync() => LoadAsync(offset, tellAll: true);
+
+    private async Task LoadAsync(int start, bool tellAll = false)
     {
         ClosePreview();
         await ClosePdfAsync();
         loading = true;
         listError = false;
-        CaseResult<IReadOnlyList<AttachmentItem>> result = await Api.ListAsync(CaseId, assignmentId: AssignmentId);
-        if (result.Succeeded)
+        offset = start;
+        CaseResult<CasePage<AttachmentItem>> result = await Api.ListAsync(CaseId, start, PageSize, assignmentId: AssignmentId);
+        HttpStatusCode status = result.Status;
+        if (result.Value is { } page)
         {
-            items = [.. result.Value!];
-            await FilesChanged.InvokeAsync(items);
+            (items, nextOffset, total) = (page.Items, page.NextOffset > start ? page.NextOffset : null, page.Total);
+            if (tellAll && FilesChanged.HasDelegate)
+            {
+                status = await TellAllAsync();
+            }
         }
         else
         {
             listError = true;
-            items = [];
-            await FilesChanged.InvokeAsync(items);
-            if (result.Status == HttpStatusCode.Unauthorized)
+            (items, nextOffset, total) = ([], null, null);
+            // What was known stays known while only a page is missing.
+            if (tellAll)
             {
-                await SessionExpired.InvokeAsync();
+                await FilesChanged.InvokeAsync(items);
             }
         }
 
+        if (status == HttpStatusCode.Unauthorized)
+        {
+            await SessionExpired.InvokeAsync();
+        }
+
         loading = false;
+    }
+
+    private async Task<HttpStatusCode> TellAllAsync()
+    {
+        if (offset == 0 && nextOffset is null)
+        {
+            await FilesChanged.InvokeAsync(items);
+            return HttpStatusCode.OK;
+        }
+
+        CaseResult<IReadOnlyList<AttachmentItem>> all = await Api.ListAllAsync(CaseId, assignmentId: AssignmentId);
+        listError = !all.Succeeded;
+        await FilesChanged.InvokeAsync(all.Value ?? []);
+        return all.Status;
     }
 
     private Task StartPdfPreviewAsync(Guid attachmentId) =>
@@ -317,7 +355,8 @@
             notice = UiText.DocsUploaded;
             picked = null;
             fileInputVersion++;
-            await LoadAsync();
+            // The newest file is on the first page.
+            await LoadAsync(0, tellAll: true);
             return;
         }
 

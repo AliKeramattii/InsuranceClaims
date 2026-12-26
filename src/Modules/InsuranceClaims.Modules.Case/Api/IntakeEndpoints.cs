@@ -161,6 +161,7 @@ internal static partial class CaseEndpoints
         if (facts.AccidentKind is not ("TwoVehicle" or "SingleVehicle" or "Pedestrian" or "FixedObject" or "ThirdPartyProperty")
             || (facts.AccidentKind == "SingleVehicle" && facts.Vehicles?.Count != 1))
             errors["accidentKind"] = ["Select a supported accident type and matching vehicles."];
+        if (NamesVehicleIds(facts)) errors["vehicles"] = ["A new case gives its vehicles their ids."];
         if (!IsOptionalText(input.Participant, 200) || !IsOptionalText(input.PolicyNumber, 100)
             || (input.PolicyNumber == null ? input.Coverage != null : !CasePolicySlot.IsKnown(input.Side, input.Coverage)))
             errors["participant"] = ["Invalid party or policy."];

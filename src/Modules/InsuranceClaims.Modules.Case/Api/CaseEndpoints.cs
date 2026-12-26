@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Data.Common;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -39,6 +38,7 @@ internal static partial class CaseEndpoints
     private const int ContractVersion = 1;
     private const string CreationScope = "case:new";
     private const string RegisterOperation = "Case.Register";
+    private const string DraftCreated = "DraftCreated";
     private const string Draft = "Draft";
     private const string Open = "Open";
     private const string ResourceKind = "Case";
@@ -195,11 +195,11 @@ internal static partial class CaseEndpoints
         {
             return null;
         }
-        if (DateOnly.TryParseExact(input, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        if (IranCalendar.TryReadStartOfDay(input, out DateTimeOffset start))
         {
-            return new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            return start;
         }
-        errors[field] = ["Must be a UTC calendar date in YYYY-MM-DD format."];
+        errors[field] = ["Must be a calendar date in Iran in YYYY-MM-DD format."];
         return null;
     }
 
@@ -300,6 +300,38 @@ internal static partial class CaseEndpoints
     ];
 
     /// <summary>
+    /// The vehicles an update asks for, or null when it names one the case does not have, or one twice. A vehicle
+    /// named by its id is the same one at any place and with any model. A caller that names no ids says nothing about
+    /// identity, so only an unchanged model at an unchanged place is the same vehicle; everything else is a new one.
+    /// </summary>
+    private static List<CaseVehicle>? ArrangeVehicles(
+        CaseRecord record, AccidentFactsRequest request, IReadOnlyList<CaseVehicle> stored)
+    {
+        List<CaseVehicle> arranged = NewVehicles(record, request);
+        Guid?[] named = [.. (request.Vehicles ?? []).Select(x => x.VehicleId)];
+        Guid[] ids = [.. named.OfType<Guid>()];
+        if (ids.Distinct().Count() != ids.Length || ids.Except(stored.Select(x => x.VehicleId)).Any())
+        {
+            return null;
+        }
+
+        for (int index = 0; index < arranged.Count; index++)
+        {
+            CaseVehicle wanted = arranged[index];
+            if (stored.FirstOrDefault(x => ids.Length > 0
+                ? x.VehicleId == named[index]
+                : x.Position == wanted.Position && x.VehicleModel == wanted.VehicleModel) is { } same)
+            {
+                same.Position = wanted.Position;
+                same.VehicleModel = wanted.VehicleModel;
+                arranged[index] = same;
+            }
+        }
+
+        return arranged;
+    }
+
+    /// <summary>
     /// Creates a draft in the tenant of the session. Repeating the request with the same
     /// Idempotency-Key returns what the first one returned and creates nothing.
     /// </summary>
@@ -321,6 +353,7 @@ internal static partial class CaseEndpoints
 
         Dictionary<string, string[]> errors = Validate(request);
         if (request.Point != null) errors["point"] = ["Select a point after saving the draft."];
+        if (NamesVehicleIds(request)) errors["vehicles"] = ["A new case gives its vehicles their ids."];
         if (!IsWellFormedKey(key))
         {
             errors[IdempotencyKeyHeader] = ["Must be 8 to 128 ASCII letters, digits, hyphens or underscores."];
@@ -366,7 +399,7 @@ internal static partial class CaseEndpoints
 
             database.CaseRecords.Add(record);
             database.CaseVehicles.AddRange(vehicles);
-            database.CaseHistory.Add(History(record, "DraftCreated", before: null, vehicles, actor, now));
+            database.CaseHistory.Add(History(record, DraftCreated, before: null, vehicles, actor, now));
             await database.SaveChangesAsync(cancellationToken);
 
             await RecordEffectAsync(
@@ -414,14 +447,35 @@ internal static partial class CaseEndpoints
             return Unavailable();
         }
 
+        Guid?[] vehicleIds = await CreatedVehicleIdsAsync(database, receipt.EffectId, cancellationToken);
         http.Response.Headers[ReplayedHeader] = "true";
         return Created(
             http,
             new CaseResponse(
                 receipt.EffectId, Draft, createdAt.Value, request.AccidentKind, request.LossKind,
                 request.AccidentOccurredAt?.ToUniversalTime(), request.ManualAddress, request.RegistrantMobile,
-                [.. (request.Vehicles ?? []).Select(x => new VehicleResponse(x.VehicleModel!.Trim()))]),
+                [.. (request.Vehicles ?? []).Select((x, index) =>
+                    new VehicleResponse(x.VehicleModel!.Trim(), vehicleIds.ElementAtOrDefault(index)))]),
             receipt.EffectVersion);
+    }
+
+    /// <summary>The ids the creation gave, from its own history record; none for a case made before they were recorded.</summary>
+    private static async Task<Guid?[]> CreatedVehicleIdsAsync(
+        CaseDbContext database, Guid caseId, CancellationToken cancellationToken)
+    {
+        string? facts = await database.CaseHistory.AsNoTracking()
+            .Where(x => x.CaseId == caseId && x.ChangeKind == DraftCreated)
+            .Select(x => x.BeforeAfterFacts)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (facts is null)
+        {
+            return [];
+        }
+
+        using JsonDocument document = JsonDocument.Parse(facts);
+        return document.RootElement.GetProperty("after").TryGetProperty("VehicleIds", out JsonElement ids)
+            ? [.. ids.EnumerateArray().Select(x => (Guid?)x.GetGuid())]
+            : [];
     }
 
     private static Task<IResult> UpdateAccidentFactsAsync(
@@ -494,34 +548,51 @@ internal static partial class CaseEndpoints
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        List<CaseVehicle> vehicles = NewVehicles(record, request);
         List<CaseVehicle> oldVehicles = await database.CaseVehicles
             .Where(x => x.CaseId == caseId).OrderBy(x => x.Position).ToListAsync(cancellationToken);
+        // A party names its vehicle by place, so the vehicle that stands there now is read before any place changes.
+        List<CaseParty> linkedParties = await database.CaseParties
+            .Where(x => x.CaseId == caseId && x.VehiclePosition != null).OrderBy(x => x.Position).ToListAsync(cancellationToken);
+        Dictionary<Guid, Guid?> vehicleOf = linkedParties.ToDictionary(
+            x => x.PartyId, x => oldVehicles.FirstOrDefault(vehicle => vehicle.Position == x.VehiclePosition)?.VehicleId);
         var previousAccident = record.AccidentKind;
         var previousLoss = record.LossKind;
-        string before = Facts(record, oldVehicles);
+        string before = Facts(record, oldVehicles, linkedParties);
+        if (ArrangeVehicles(record, request, oldVehicles) is not { } vehicles)
+        {
+            return Invalid("vehicles", "A vehicleId must be one of this case and appear once. Leave it out for a new vehicle.");
+        }
+
         Apply(record, request);
         if (correctingRegistration && RegistrationGaps(record, vehicles, now) is { Count: > 0 } missing)
         {
             return ApiProblem.InvalidFields(missing);
         }
 
-        if (await HasMissingPartyVehicleAsync(database, caseId, vehicles.Count, cancellationToken))
+        // A link follows its vehicle to the new place. Without that vehicle the person decides about the party first.
+        foreach (CaseParty party in linkedParties)
         {
-            return new ApiProblem(StatusCodes.Status409Conflict, "party_vehicle_missing");
+            if (vehicles.FirstOrDefault(x => x.VehicleId == vehicleOf[party.PartyId]) is not { } vehicle)
+            {
+                return new ApiProblem(StatusCodes.Status409Conflict, "party_vehicle_missing");
+            }
+
+            party.VehiclePosition = vehicle.Position;
         }
 
         TenantContext actor = Required(tenant);
-        // The vehicles are replaced as a set.
-        database.CaseVehicles.RemoveRange(oldVehicles);
-        database.CaseVehicles.AddRange(vehicles);
+        database.CaseVehicles.RemoveRange(oldVehicles.Except(vehicles));
+        database.CaseVehicles.AddRange(vehicles.Except(oldVehicles));
         // Every accepted change makes a new version, also one that repeats the same values.
         database.Entry(record).Property(x => x.State).IsModified = true;
         string changeKind = correctingRegistration ? "CaseRegistrationCorrected" : "AccidentFactsUpdated";
-        database.CaseHistory.Add(History(record, changeKind, before, vehicles, actor, now));
+        database.CaseHistory.Add(History(record, changeKind, before, vehicles, actor, now, linkedParties));
 
         await using IDbContextTransaction transaction =
             await database.Database.BeginTransactionAsync(cancellationToken);
+        // This writes parties too, so it takes the case first, as every change of the parties does. The version
+        // read above still decides: a change committed meanwhile makes this one stale.
+        await LockOwnedCaseAsync(database, actor.TenantId, caseId, cancellationToken);
         if (correctingRegistration && (previousAccident != record.AccidentKind || previousLoss != record.LossKind))
         {
             var options = await http.RequestServices.GetRequiredService<IRegistrationCatalog>()
@@ -738,7 +809,8 @@ internal static partial class CaseEndpoints
         string? before,
         IReadOnlyCollection<CaseVehicle> vehicles,
         TenantContext actor,
-        DateTimeOffset now) => new()
+        DateTimeOffset now,
+        IReadOnlyCollection<CaseParty>? linkedParties = null) => new()
         {
             OwnerTenantId = record.OwnerTenantId,
             CaseId = record.CaseId,
@@ -746,13 +818,14 @@ internal static partial class CaseEndpoints
             ChangeKind = changeKind,
             BeforeState = before is null ? null : record.State,
             AfterState = record.State,
-            BeforeAfterFacts = $$"""{"before":{{before ?? "null"}},"after":{{Facts(record, vehicles)}}}""",
+            BeforeAfterFacts = $$"""{"before":{{before ?? "null"}},"after":{{Facts(record, vehicles, linkedParties)}}}""",
             ActorAccountId = actor.AccountId,
             ActingOrganizationId = actor.OrganizationId,
             OccurredAt = now,
         };
 
-    private static string Facts(CaseRecord record, IEnumerable<CaseVehicle> vehicles) => JsonSerializer.Serialize(new
+    private static string Facts(CaseRecord record, IReadOnlyCollection<CaseVehicle> vehicles,
+        IReadOnlyCollection<CaseParty>? linkedParties = null) => JsonSerializer.Serialize(new
     {
         record.AccidentKind,
         record.LossKind,
@@ -762,6 +835,8 @@ internal static partial class CaseEndpoints
         record.Longitude,
         record.RegistrantMobile,
         Vehicles = vehicles.OrderBy(x => x.Position).Select(x => x.VehicleModel),
+        VehicleIds = vehicles.OrderBy(x => x.Position).Select(x => x.VehicleId),
+        PartyVehicles = (linkedParties ?? []).Select(x => new { x.PartyId, x.VehiclePosition }),
     });
 
     private static void Apply(CaseRecord record, AccidentFactsRequest request)
@@ -835,6 +910,9 @@ internal static partial class CaseEndpoints
         return errors;
     }
 
+    private static bool NamesVehicleIds(AccidentFactsRequest request) =>
+        request.Vehicles?.Any(x => x?.VehicleId is not null) == true;
+
     private static TenantContext Required(ICurrentTenant tenant) =>
         tenant.Context ?? throw new InvalidOperationException("The endpoint ran without a tenant context.");
 
@@ -864,7 +942,7 @@ internal static partial class CaseEndpoints
         record.AccidentOccurredAt,
         record.ManualAddress,
         record.RegistrantMobile,
-        [.. vehicles.OrderBy(x => x.Position).Select(x => new VehicleResponse(x.VehicleModel))],
+        [.. vehicles.OrderBy(x => x.Position).Select(x => new VehicleResponse(x.VehicleModel, x.VehicleId))],
         Point: record.Latitude is decimal lat && record.Longitude is decimal lng ? new(lat, lng) : null);
 }
 
@@ -892,9 +970,11 @@ internal sealed record CaseSearchFilter(Guid? CaseId, DateTimeOffset? CreatedFro
     }
 }
 
-internal sealed record VehicleRequest(string? VehicleModel);
+/// <param name="VehicleId">The id the case gave this vehicle; left out for a new one.</param>
+internal sealed record VehicleRequest(string? VehicleModel, Guid? VehicleId = null);
 
-internal sealed record VehicleResponse(string VehicleModel);
+internal sealed record VehicleResponse(
+    string VehicleModel, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? VehicleId = null);
 
 internal sealed record CaseResponse(
     Guid CaseId,

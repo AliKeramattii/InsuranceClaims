@@ -1,5 +1,6 @@
 using System.Data;
 using System.Security.Cryptography;
+using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Case.Contracts;
 using InsuranceClaims.Modules.Doc.Contracts;
 using InsuranceClaims.Modules.Doc.Files;
@@ -51,19 +52,43 @@ internal static partial class AttachmentEndpoints
     }
 
     private static async Task<IResult> ListAsync(
-        Guid caseId, ICaseDirectory cases, DocDbContext database, CancellationToken cancellationToken)
+        Guid caseId, int? offset, int? limit, ICaseDirectory cases, DocDbContext database, CancellationToken cancellationToken)
     {
+        if (PageProblem(offset, limit) is { } invalid)
+        {
+            return invalid;
+        }
+
         return await cases.FindAsync(caseId, cancellationToken) is null
             ? Unavailable()
-            : Results.Ok(await AttachmentsAsync(database, caseId, cancellationToken));
+            : Results.Ok(await AttachmentsAsync(database, caseId, offset, limit, cancellationToken));
     }
 
-    private static async Task<AttachmentListResponse> AttachmentsAsync(
-        DocDbContext database, Guid caseId, CancellationToken cancellationToken, AssignmentFileScope? assignment = null)
+    /// <summary>The same limits as the list of cases.</summary>
+    private static ApiProblem? PageProblem(int? offset, int? limit)
     {
+        Dictionary<string, string[]> errors = [];
+        if (offset is < 0)
+        {
+            errors["offset"] = ["Must be zero or greater."];
+        }
+
+        if (limit is < 1 or > ListLimit)
+        {
+            errors["limit"] = [$"Must be between 1 and {ListLimit}."];
+        }
+
+        return errors.Count > 0 ? ApiProblem.InvalidFields(errors) : null;
+    }
+
+    private static async Task<AttachmentListResponse> AttachmentsAsync(DocDbContext database, Guid caseId,
+        int? offset, int? limit, CancellationToken cancellationToken, AssignmentFileScope? assignment = null)
+    {
+        int start = offset ?? 0;
+        int size = limit ?? ListLimit;
         Guid? sourceAssignment = assignment?.AssignmentId;
         Guid? uploadedBy = assignment?.AccountId;
-        var rows = await (
+        var matching =
             from document in database.Documents.AsNoTracking()
             where document.CaseId == caseId && document.DocumentCategory != DocumentRequestSubmission.DocumentCategory
                 && (sourceAssignment == null || document.SourceAssignmentId == sourceAssignment)
@@ -73,7 +98,6 @@ internal static partial class AttachmentEndpoints
             where uploadedBy == null || version.CreatedByAccountId == uploadedBy
             join file in database.FileObjects
                 on new { version.OwnerTenantId, version.CaseId, version.FileId } equals new { file.OwnerTenantId, file.CaseId, file.FileId }
-            orderby document.CreatedAt descending, document.DocumentId
             select new
             {
                 document.DocumentId,
@@ -83,13 +107,24 @@ internal static partial class AttachmentEndpoints
                 file.ByteLength,
                 file.AvailabilityState,
                 document.CreatedAt,
-            })
-            .Take(ListLimit)
+            };
+        // One extra row tells whether another page follows.
+        var rows = await matching
+            .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.DocumentId)
+            .Skip(start).Take(size + 1)
             .ToListAsync(cancellationToken);
+        bool more = rows.Count > size;
+        // The last page already shows how many there are; any other page asks, with the same conditions.
+        int total = !more && (rows.Count > 0 || start == 0)
+            ? start + rows.Count
+            : await matching.CountAsync(cancellationToken);
 
-        return new AttachmentListResponse([.. rows.Select(x => new AttachmentResponse(
-            x.DocumentId, x.DisplayName, x.ValidatedMediaType, x.ByteLength,
-            StateOf(x.AvailabilityState), x.CreatedAt, x.VersionId))]);
+        return new AttachmentListResponse(
+            [.. rows.Take(size).Select(x => new AttachmentResponse(
+                x.DocumentId, x.DisplayName, x.ValidatedMediaType, x.ByteLength,
+                StateOf(x.AvailabilityState), x.CreatedAt, x.VersionId))],
+            more && start <= int.MaxValue - size ? start + size : null,
+            total);
     }
 
     /// <summary>
@@ -534,4 +569,8 @@ internal sealed record AttachmentResponse(
     DateTimeOffset CreatedAt,
     Guid VersionId);
 
-internal sealed record AttachmentListResponse(IReadOnlyList<AttachmentResponse> Items);
+/// <param name="Total">All files the caller may list here, not only this page.</param>
+internal sealed record AttachmentListResponse(
+    IReadOnlyList<AttachmentResponse> Items,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset,
+    int Total);

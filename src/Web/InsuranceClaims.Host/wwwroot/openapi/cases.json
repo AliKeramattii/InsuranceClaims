@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.14.0",
+    "version": "0.15.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
@@ -376,7 +376,7 @@
       "put": {
         "operationId": "UpdateCaseAccidentFacts",
         "summary": "Replace the accident facts of a draft case of the current tenant",
-        "description": "To remove a vehicle position referenced by a party, explicitly change the party's vehiclePosition first. An unsuccessful update leaves parties and vehicles unchanged.",
+        "description": "A vehicle sent with its vehicleId stays the same vehicle: when its place changes, the vehiclePosition of its parties changes with it in the same transaction. Without any vehicleId only an unchanged model at an unchanged place is the same vehicle. To remove a vehicle a party belongs to, change that party's vehiclePosition first. An unsuccessful update leaves parties and vehicles unchanged.",
         "parameters": [
           { "$ref": "#/components/parameters/CaseId" },
           { "$ref": "#/components/parameters/CsrfToken" },
@@ -406,7 +406,7 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
           "409": {
-            "description": "code case_not_draft or party_vehicle_missing (a party refers to a vehicle position that the update would remove)",
+            "description": "code case_not_draft or party_vehicle_missing (a party belongs to a vehicle that the update would remove)",
             "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
           },
           "412": {
@@ -714,7 +714,7 @@
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
-          "409": { "description": "code case_not_open, registration_already_reviewed or party_vehicle_missing", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "409": { "description": "code case_not_open, registration_already_reviewed or party_vehicle_missing (a party belongs to a vehicle that the correction would remove; vehicles keep their identity as in UpdateCaseAccidentFacts)", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "412": { "description": "code stale_version", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "415": { "$ref": "#/components/responses/UnsupportedMedia" },
           "428": { "description": "code precondition_required", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
@@ -1040,8 +1040,12 @@
     "/api/cases/{caseId}/attachments": {
       "get": {
         "operationId": "ListCaseAttachments",
-        "summary": "List the attachments of a case of the current tenant, newest first (at most 100). Needs Case.Read.",
-        "parameters": [{ "$ref": "#/components/parameters/CaseId" }],
+        "summary": "List the attachments of a case of the current tenant, newest first, in pages. Needs Case.Read.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CaseId" },
+          { "$ref": "#/components/parameters/PageOffset" },
+          { "$ref": "#/components/parameters/PageLimit" }
+        ],
         "responses": {
           "200": {
             "description": "Descriptions only, never the content",
@@ -1049,14 +1053,17 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items"],
+                  "required": ["items", "total"],
                   "properties": {
-                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Attachment" } }
+                    "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Attachment" } },
+                    "nextOffset": { "$ref": "#/components/schemas/NextOffset" },
+                    "total": { "type": "integer", "minimum": 0, "description": "All attachments of the case, whatever the page" }
                   }
                 }
               }
             }
           },
+          "400": { "description": "code invalid_request: an invalid paging value", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/ResourceUnavailable" },
@@ -2308,8 +2315,8 @@
       "StateFilter": { "name": "state", "in": "query", "schema": { "enum": ["Draft", "Open", "DestinationReview", "Duplicate", "Cancelled", "Closed"] } },
       "ReviewReadinessFilter": { "name": "reviewReadiness", "in": "query", "schema": { "enum": ["NotConfirmed", "Ready"] } },
       "CaseReference": { "name": "reference", "in": "query", "description": "Exact case identifier within the current tenant.", "schema": { "type": "string", "format": "uuid" } },
-      "CreatedFrom": { "name": "createdFrom", "in": "query", "description": "Inclusive case creation date at midnight UTC.", "schema": { "type": "string", "format": "date" } },
-      "CreatedBefore": { "name": "createdBefore", "in": "query", "description": "Exclusive case creation date at midnight UTC.", "schema": { "type": "string", "format": "date" } },
+      "CreatedFrom": { "name": "createdFrom", "in": "query", "description": "Inclusive case creation date: from 00:00 of this calendar day in Iran (UTC+03:30).", "schema": { "type": "string", "format": "date" } },
+      "CreatedBefore": { "name": "createdBefore", "in": "query", "description": "Exclusive case creation date: up to 00:00 of this calendar day in Iran (UTC+03:30).", "schema": { "type": "string", "format": "date" } },
       "CaseId": { "name": "caseId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
       "PartyId": { "name": "partyId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
       "PageOffset": {
@@ -2494,7 +2501,8 @@
         "type": "object",
         "required": ["vehicleModel"],
         "properties": {
-          "vehicleModel": { "type": "string", "minLength": 1, "maxLength": 100 }
+          "vehicleModel": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "vehicleId": { "type": ["string", "null"], "format": "uuid", "description": "The identity of the vehicle in its case, kept across changes. In a change, send the id of a vehicle that stays, at any place in the list; leave it out for a new one. Not accepted when a case is created." }
         }
       },
       "CaseMapPoint": {

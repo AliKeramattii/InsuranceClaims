@@ -7,15 +7,17 @@ namespace InsuranceClaims.Integration.Tests;
 public sealed class CaseFilterValidationTests
 {
     [Fact]
-    public void SearchUsesExactReferenceAndUtcCalendarBoundaries()
+    public void SearchUsesExactReferenceAndIranCalendarBoundaries()
     {
         Guid caseId = Guid.NewGuid();
         Dictionary<string, string[]> errors = [];
         CaseSearchFilter filter = CaseEndpoints.ValidateSearch(caseId.ToString(), "2026-12-13", "2026-12-14", errors);
         Assert.Empty(errors);
         Assert.Equal(caseId, filter.CaseId);
-        Assert.Equal(new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), filter.CreatedFrom);
-        Assert.Equal(new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero), filter.CreatedBefore);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 20, 30, 0, TimeSpan.Zero), filter.CreatedFrom);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 20, 30, 0, TimeSpan.Zero), filter.CreatedBefore);
+        // The database accepts and compares UTC instants only.
+        Assert.Equal(TimeSpan.Zero, filter.CreatedFrom!.Value.Offset);
     }
 
     [Theory]

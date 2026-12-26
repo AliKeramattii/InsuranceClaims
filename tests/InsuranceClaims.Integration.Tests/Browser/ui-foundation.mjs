@@ -304,8 +304,11 @@ async function verifyCasePresentation(page, width, height) {
             return route.fulfill({ status: 201, json: photograph });
         }
         assert.equal(method, 'GET');
-        if (path === casePath + '/attachments') {
-            if (!uploaded) return route.fulfill({ json: { items: [pdfAttachment] } });
+        if (path === casePath + '/attachments?offset=15&limit=15') {
+            return route.fulfill({ json: { items: [{ ...pdfAttachment, attachmentId: otherId, fileName: 'older.pdf' }], total: 16 } });
+        }
+        if (path === casePath + '/attachments?offset=0&limit=15') {
+            if (!uploaded) return route.fulfill({ json: { items: [pdfAttachment], nextOffset: 15, total: 16 } });
             return refresh.promise.then(() => route.fulfill({ json: { items: [photograph, pdfAttachment] } }));
         }
         if (path === content) {
@@ -356,9 +359,14 @@ async function verifyCasePresentation(page, width, height) {
     await pdfLink.waitFor();
     assert.match(await pdfLink.getAttribute('href'), /^blob:/);
     await page.getByRole('button', { name: 'بستن پیش‌نمایش PDF' }).click();
+    await page.locator('#docs-next').click();
+    await page.getByText('older.pdf', { exact: true }).waitFor();
+    await page.locator('.documents .pager-position').getByText('صفحهٔ ۲ از ۲').waitFor();
+    assert.ok(await page.locator('#docs-next').isDisabled());
+    await capture('documents-second-page');
     const attachmentsUrl = root + casePath + '/attachments';
     await page.locator('#file-input').setInputFiles({ name: fileName, mimeType: 'image/png', buffer: previewImage });
-    const refreshRequested = page.waitForRequest(request => request.url() === attachmentsUrl && request.method() === 'GET');
+    const refreshRequested = page.waitForRequest(request => request.url() === attachmentsUrl + '?offset=0&limit=15' && request.method() === 'GET');
     const [stored] = await Promise.all([
         page.waitForResponse(response => response.url() === attachmentsUrl && response.request().method() === 'POST'),
         page.locator('#upload-form button').click(),

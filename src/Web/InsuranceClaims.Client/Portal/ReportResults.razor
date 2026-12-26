@@ -1,10 +1,11 @@
 @implements IDisposable
 @using InsuranceClaims.Client.Claims
 @inject PortalApi Api
+@inject TimeZoneService Zone
 @inject SessionAuthenticationStateProvider Session
 
 <section class="documents" aria-labelledby="report-heading">
-    <SectionHead Id="report-heading" Icon="Definition.Icon" Text="@Definition.Label" Lead="بازهٔ روزهای شمسی بر اساس زمان ثبت در UTC است. روز پایان در نتیجه نمی‌آید." />
+    <SectionHead Id="report-heading" Icon="Definition.Icon" Text="@Definition.Label" Lead="بازهٔ روزهای شمسی بر اساس زمان ثبت به وقت ایران است. روز پایان در نتیجه نمی‌آید." />
     <form class="report-filters" id="report-filters" @onsubmit="ApplyAsync" @onsubmit:preventDefault>
         <label class="field">از تاریخ<input id="report-from" class="input" dir="ltr" placeholder="۱۴۰۵/۰۱/۰۱" @bind="from" /></label>
         <label class="field">قبل از تاریخ<input id="report-before" class="input" dir="ltr" placeholder="۱۴۰۵/۰۲/۰۱" @bind="before" /></label>
@@ -35,7 +36,7 @@
 else if (report is { } data)
 {
     <section class="documents" aria-labelledby="report-summary">
-        <SectionHead Id="report-summary" Icon="IconName.Chart" Text="@($"کل نتایج فیلتر اعمال‌شده: {PersianDigits.Count(data.Total)}")" Lead="@($"زمان گزارش {PersianDate.Of(data.GeneratedAt, TimeSpan.Zero)} UTC")">
+        <SectionHead Id="report-summary" Icon="IconName.Chart" Text="@($"کل نتایج فیلتر اعمال‌شده: {PersianDigits.Count(data.Total)}")" Lead="@($"زمان گزارش {PersianDate.Of(data.GeneratedAt, Zone.Offset)} به وقت ایران")">
             @if (data.WithinExportLimits == true)
             {
                 @if (data.Excel) { <a class="button button-secondary" download href="@($"{Definition.Path}?format=xlsx{applied}")">دریافت Excel</a> }
@@ -81,7 +82,7 @@ else if (report is { } data)
             <div class="table-wrap portal-table" tabindex="0" role="region" aria-label="@Definition.Label">
                 <table class="table">
                     <caption class="visually-hidden">@Definition.Label</caption>
-                    <thead><tr><th scope="col">شناسه</th><th scope="col">وضعیت</th><th scope="col">ثبت (UTC)</th>
+                    <thead><tr><th scope="col">شناسه</th><th scope="col">وضعیت</th><th scope="col">ثبت (به وقت ایران)</th>
                         @if (Definition.Platform) { <th scope="col">شناسهٔ مستأجر مالک</th> }
                         @if (Definition.Kind == "payments") { <th scope="col">تاریخ پرداخت</th><th scope="col">مبلغ معتبر</th> }
                         @if (NamesCases(data)) { <th scope="col">پرونده</th> }
@@ -95,7 +96,7 @@ else if (report is { } data)
                                     else { <RecordId Value="row.Id" /> }
                                 </td>
                                 <td><StatusBadge Look="@StatusCatalog.Look(Definition.State(row.State), row.State)" /></td>
-                                <td>@PersianDate.Of(row.RecordedAt, TimeSpan.Zero)</td>
+                                <td>@PersianDate.Of(row.RecordedAt, Zone.Offset)</td>
                                 @if (Definition.Platform) { <td>@RecordId.Short(row.OwnerTenantId)</td> }
                                 @if (Definition.Kind == "payments")
                                 {

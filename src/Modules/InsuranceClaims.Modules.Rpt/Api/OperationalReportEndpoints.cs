@@ -245,17 +245,17 @@ internal static class OperationalReportEndpoints
 
     private static string? Rials(decimal? value) => value?.ToString("0", CultureInfo.InvariantCulture);
 
-    private static DateTimeOffset? Boundary(string? value, string field, Dictionary<string, string[]> errors)
+    internal static DateTimeOffset? Boundary(string? value, string field, Dictionary<string, string[]> errors)
     {
         if (value is null)
         {
             return null;
         }
-        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        if (IranCalendar.TryReadStartOfDay(value, out DateTimeOffset start))
         {
-            return new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            return start;
         }
-        errors[field] = ["Must be a UTC date in yyyy-MM-dd format."];
+        errors[field] = ["Must be a calendar date in Iran in yyyy-MM-dd format."];
         return null;
     }
 }
