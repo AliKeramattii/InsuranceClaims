@@ -54,6 +54,7 @@
 
 @code {
     [Parameter, EditorRequired] public CaseItem Case { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private ClaimList? list;
     private Guid? selected;
@@ -94,6 +95,7 @@
             offset = 0;
             selected = created.RequestId;
             await LoadAsync(token);
+            await Changed.InvokeAsync();
         }
         else if (result.Status == HttpStatusCode.Unauthorized)
         {
@@ -101,10 +103,11 @@
         }
     });
 
-    private Task ChangedAsync(Guid id)
+    private async Task ChangedAsync(Guid id)
     {
         selected = id;
-        return RefreshAsync();
+        await RefreshAsync();
+        await Changed.InvokeAsync();
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> work)

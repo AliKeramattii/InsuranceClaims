@@ -176,6 +176,7 @@
 
 @code {
     [Parameter, EditorRequired] public CaseItem Case { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private CaseAssessment? data;
     private CaseItem? currentCase;
@@ -288,6 +289,7 @@
                 attemptKeys.Remove(keyInput);
                 notice = "اقدام ارزیابی ثبت شد.";
                 await ReadAsync(token);
+                await Changed.InvokeAsync();
             }
             else if (status is HttpStatusCode.PreconditionFailed or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
             {

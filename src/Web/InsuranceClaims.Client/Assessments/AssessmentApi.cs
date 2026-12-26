@@ -40,6 +40,8 @@ public sealed record AssessmentPermissions(bool ManageOffers, bool OfferReassess
     bool RevokeAssignments, bool ResolveRounds, bool ReviewReports);
 public sealed record CaseAssessment([property: JsonRequired] IReadOnlyList<AssessmentOffer> Offers,
     [property: JsonRequired] IReadOnlyList<AssessmentReport> Assignments, AssessmentPermissions? Permissions);
+/// <summary>Two codes, no report: where the assessment stands and who acts next ("You" is this session).</summary>
+public sealed record AssessmentStatus([property: JsonRequired] string Status, [property: JsonRequired] string Turn);
 public sealed record AssessmentProgress(Guid ChangeId, string BeforeState, string AfterState, string? Reason,
     Guid ActorAccountId, DateTimeOffset OccurredAt);
 
@@ -62,6 +64,9 @@ public sealed class AssessmentApi(HttpClient http, AuthApi auth)
         Guid? targetAssessorId, string tag, string key, CancellationToken token) =>
         SendAsync<BodilyStage>(HttpMethod.Post, $"api/cases/{id}/bodily-assessment/{action}",
             new { evidenceId, evidenceVersionId, targetAssessorId }, new(Version: tag, IdempotencyKey: key), HttpStatusCode.OK, token);
+
+    public Task<CaseResult<AssessmentStatus>> StatusAsync(Guid id, CancellationToken token) =>
+        GetAsync<AssessmentStatus>($"api/cases/{id}/assessment/status", token);
 
     public Task<CaseResult<CaseAssessment>> CaseAsync(Guid id, CancellationToken token) =>
         GetAsync<CaseAssessment>($"api/cases/{id}/assessment", token);

@@ -302,6 +302,11 @@ async function installFixture(page) {
             }, 'case-0') : missing();
         }
         if (path === pathForCase() + '/review') return ok({ caseId, reviewReadiness: 'Ready', permissions: {} }, 'case-0');
+        if (path === pathForCase() + '/assessment/status') return fixture.role === 'broker' ? ok({
+            Active: { status: 'InProgress', turn: 'Assessor' }, Completed: { status: 'ReportApproved', turn: 'None' },
+            Submitted: { status: 'ReportSubmitted', turn: fixture.review ? 'You' : 'Broker' },
+        }[state] ?? { status: 'Offered', turn: 'Assessor' }) : missing();
+        if (path === pathForCase() + '/claims') return ok({ items: [], permissions: {} });
         if (path === pathForCase() + '/assessment') {
             return fixture.role === 'broker' ? ok({
                 offers: [{ ...baseOffer, state: 'Accepted' }], assignments: [report(false)],

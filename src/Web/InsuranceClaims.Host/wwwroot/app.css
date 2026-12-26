@@ -2781,6 +2781,69 @@ input[type="color"].input {
     border-block-start: var(--border-width) solid var(--color-divider);
 }
 
+/* The next step stands out only when it is this person's turn: a full line round it instead of the card's thin one. */
+.next-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+}
+
+.next-step-mine {
+    border: var(--path-width) solid var(--brand-fill);
+}
+
+.next-step-text {
+    display: grid;
+    flex: 1 1 var(--size-aside);
+    gap: var(--space-1);
+    min-inline-size: 0;
+}
+
+.next-step-text > * {
+    margin: 0;
+}
+
+.next-step-text > h2 {
+    font-size: var(--font-heading);
+    line-height: var(--leading-tight);
+}
+
+.next-step-stage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--font-small);
+}
+
+.next-step-turn {
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--color-control-hover);
+    color: var(--color-text);
+}
+
+.next-step-mine .next-step-turn {
+    background: var(--brand-fill);
+    color: var(--brand-on-fill);
+}
+
+/* The button of the next step leads here. */
+.case-section {
+    display: grid;
+    gap: var(--space-5);
+    scroll-margin-block-start: var(--size-topbar);
+}
+
+@media (max-width: 47.99rem) {
+    .next-step > .button {
+        inline-size: 100%;
+    }
+}
+
 .step-number > .icon {
     inline-size: var(--space-4);
     block-size: var(--space-4);

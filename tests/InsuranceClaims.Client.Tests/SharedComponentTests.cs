@@ -109,18 +109,20 @@ public sealed class SharedComponentTests : ClientTestContext
     /// <summary>The path in the head of a case says only what the case itself says.</summary>
     [Theory]
     [InlineData("Open", "NotConfirmed", 1, "بررسی اولیه")]
-    [InlineData("Open", "Ready", 2, "ارزیابی و خسارت")]
-    [InlineData("Closed", "Ready", 4, null)]
-    [InlineData("Draft", "NotConfirmed", null, null)]
+    // A confirmed case may be anywhere from the assessment on, so without more the head names no present stage.
+    [InlineData("Open", "Ready", 2, null)]
+    [InlineData("Open", "Ready", 3, "درخواست خسارت", 3)]
+    [InlineData("Closed", "Ready", 5, null)]
+    [InlineData("Draft", "NotConfirmed", 0, "ثبت حادثه")]
     [InlineData("Cancelled", "Ready", null, null)]
     [InlineData("Duplicate", "NotConfirmed", null, null)]
-    public void TheHeadOfACase_ShowsHowFarItIs(string state, string readiness, int? done, string? present)
+    public void TheHeadOfACase_ShowsHowFarItIs(string state, string readiness, int? done, string? present, int? stage = null)
     {
         CaseItem item = new(Guid.NewGuid(), state, DateTimeOffset.UnixEpoch, "TwoVehicle", "Financial", null, null, ReviewReadiness: readiness);
 
-        IRenderedComponent<CaseHead> head = Render<CaseHead>(x => x.Add(p => p.Item, item));
+        IRenderedComponent<CaseHead> head = Render<CaseHead>(x => x.Add(p => p.Item, item).Add(p => p.Stage, stage));
 
-        Assert.Equal(done is null ? 0 : 4, head.FindAll(".case-path .step").Count);
+        Assert.Equal(done is null ? 0 : 5, head.FindAll(".case-path .step").Count);
         Assert.Equal(done ?? 0, head.FindAll(".case-path .step-done").Count);
         Assert.Equal(present, head.FindAll(".case-path [aria-current=step] .step-name").SingleOrDefault()?.TextContent);
     }

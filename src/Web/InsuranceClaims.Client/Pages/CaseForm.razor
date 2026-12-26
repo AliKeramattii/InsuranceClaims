@@ -10,6 +10,8 @@
 @inject PortalApi Portal
 @inject CaseApi Api
 @inject CaseReviewApi ReviewApi
+@inject AssessmentApi AssessmentsApi
+@inject ClaimApi ClaimsApi
 @inject TimeZoneService Zone
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
@@ -46,7 +48,25 @@ else
 {
     @if (current is { } item)
     {
-        <CaseHead Item="item" />
+        <CaseHead Item="item" Stage="@Step?.Stage" />
+        @if (Step is { } step)
+        {
+            <NextStepBox Step="step" Go="GoOnAsync" Disabled="@(busy || nextReading)" />
+        }
+        else if (nextReading)
+        {
+            <section id="next-step" class="documents next-step" aria-busy="true"><p class="field-hint">در حال مشخص کردن قدم بعدی</p></section>
+        }
+        else if (nextFailed)
+        {
+            <section id="next-step" class="documents next-step" aria-labelledby="next-step-title">
+                <div class="next-step-text">
+                    <h2 id="next-step-title">قدم بعدی مشخص نشد</h2>
+                    <p class="field-hint">وضعیت این پرونده دریافت نشد. بخش‌های پایین در دسترس‌اند.</p>
+                </div>
+                <button type="button" id="next-step-retry" class="button button-secondary" disabled="@busy" @onclick="RetryNextAsync">@UiText.Retry</button>
+            </section>
+        }
         <nav class="route-tabs" aria-label="بخش‌های پرونده">
             @foreach (var tab in Tabs)
             {
@@ -78,13 +98,11 @@ else
             </div>
         </section>
     }
-    @if (!readOnly && !correcting)
+    @if (IsNew)
     {
         <ol class="steps case-steps" aria-label="@UiText.CaseStepsLabel">
-            <li class="step @(IsNew ? null : "step-done")" aria-current="@(IsNew ? "step" : null)">
-                <span class="step-number" aria-hidden="true">@if (IsNew) { @PersianDigits.Of(1) } else { <Icon Name="IconName.Check" /> }</span>@UiText.CaseStepDraft
-            </li>
-            <li class="step" aria-current="@(IsNew ? null : "step")">
+            <li class="step" aria-current="step"><span class="step-number" aria-hidden="true">@PersianDigits.Of(1)</span>@UiText.CaseStepDraft</li>
+            <li class="step">
                 <span class="step-number" aria-hidden="true">@PersianDigits.Of(2)</span>@UiText.CaseStepRegister
             </li>
             <li class="step"><span class="step-number" aria-hidden="true">@PersianDigits.Of(3)</span>@UiText.CaseStepDocuments</li>
@@ -244,7 +262,7 @@ else
                 </section>
             </div>
 
-            <section class="documents case-entry-side" aria-labelledby="entry-ready">
+            <section class="documents case-entry-side" aria-labelledby="entry-ready" tabindex="-1" @ref="readyBox">
                 <SectionHead Id="entry-ready" Text="@(correcting ? "اطلاعات لازم پرونده" : "لازم برای ثبت نهایی")"
                              Lead="@(complete ? "همهٔ موارد کامل است." : $"{PersianDigits.Of(ready.Count(x => x.Done))} از {PersianDigits.Of(ready.Length)} مورد کامل است.")" />
                 <ReadinessList Items="ready" Chosen="FocusFieldAsync" />
@@ -281,13 +299,14 @@ else
 
     @if (CaseId is { } caseId)
     {
+        <div id="case-section" class="case-section" tabindex="-1" @ref="sectionBox">
         @if (section == "documents")
         {
             <CaseDocuments @key="caseId" CaseId="caseId" CanUpload="@acceptsFiles" SessionExpired="Session.RefreshAsync" />
         }
         @if (section is "parties" or "policies" or "review")
         {
-            <CaseReviewWorkspace @key="(caseId, section)" CaseId="caseId" Section="@section" />
+            <CaseReviewWorkspace @key="(caseId, section)" CaseId="caseId" Section="@section" Changed="RefreshAsync" />
         }
         @if (section == "finance" && current is { } financeCase)
         {
@@ -299,12 +318,13 @@ else
         }
         @if (section == "assessment" && current is { } assessmentCase)
         {
-            <BrokerAssessment @key="caseId" Case="assessmentCase" />
+            <BrokerAssessment @key="caseId" Case="assessmentCase" Changed="RefreshAsync" />
         }
         @if (section == "claims" && current is { } claimCase)
         {
-            <BrokerClaims @key="caseId" Case="claimCase" />
+            <BrokerClaims @key="caseId" Case="claimCase" Changed="RefreshAsync" />
         }
+        </div>
     }
 }
 
@@ -328,6 +348,7 @@ else
     private HashSet<string> invalid = [];
     private CaseItem? current;
     private bool canCorrect;
+    private CaseResult<CaseReview>? review;
     private bool correcting;
     private string section = "accident";
     private string savedFields = "";
@@ -479,6 +500,113 @@ else
         return known;
     }
 
+    // ---------- The next step ----------
+
+    private CaseStep? next;
+    private bool nextReading;
+    private bool nextFailed;
+    private bool focusSection;
+    private ElementReference sectionBox;
+    private ElementReference readyBox;
+
+    /// <summary>A draft is judged by what is on the form now; any other case by what the server answered.</summary>
+    private CaseStep? Step => current is null ? null
+        : CanRegister ? CaseSteps.Draft([.. Readiness().Where(x => !x.Done).Select(x => x.Label)])
+        : next;
+
+    /// <summary>
+    /// Asks only what the stage needs: nothing for a draft or a case that has ended, and the claims only when the
+    /// assessment no longer holds the case. A failure is said; it never becomes a guess.
+    /// </summary>
+    private async Task ReadNextAsync()
+    {
+        nextFailed = false;
+        if (current is not { } item || item.State == CaseLabels.DraftState)
+        {
+            next = null;
+            return;
+        }
+
+        CaseStep? step = CaseSteps.Ended(item);
+        bool failed = false;
+        if (item.State == ReviewText.Open && item.ReviewReadiness == ReviewText.NotConfirmed)
+        {
+            failed = review?.Value is null;
+            step = failed ? null : CaseSteps.FirstReview(review!.Value!.Permissions);
+        }
+        else if (CaseSteps.NeedsAssessment(item))
+        {
+            nextReading = true;
+            StateHasChanged();
+            CaseResult<AssessmentStatus> status = await AssessmentsApi.StatusAsync(item.CaseId, CancellationToken.None);
+            CaseResult<ClaimList>? claims = status.Value is { } known && CaseSteps.NeedsClaims(known)
+                ? await ClaimsApi.ListAsync(item.CaseId, CancellationToken.None) : null;
+            if (loadedCase != item.CaseId || !ReferenceEquals(current, item))
+            {
+                return;
+            }
+
+            nextReading = false;
+            // Not being allowed to read claims is an answer: the step is then someone else's.
+            failed = status.Value is null || claims is { Value: null, Status: not System.Net.HttpStatusCode.Forbidden };
+            step = failed ? null : CaseSteps.Confirmed(status.Value!, claims?.Value);
+        }
+
+        (next, nextFailed) = (step, failed);
+    }
+
+    private async Task RetryNextAsync()
+    {
+        if (current is { } item)
+        {
+            await LoadCorrectionPermissionAsync(item);
+            await ReadNextAsync();
+        }
+    }
+
+    /// <summary>A section changed the case: the head and the next step follow, and the section stays as it is.</summary>
+    private async Task RefreshAsync()
+    {
+        if (CaseId is not { } id || HasUnsavedChanges)
+        {
+            return;
+        }
+
+        CaseResult<CaseItem> result = await Api.GetAsync(id);
+        if (loadedCase == id && result.Value is { } item)
+        {
+            Fill(item, result.ETag);
+            await LoadCorrectionPermissionAsync(item);
+            await ReadNextAsync();
+        }
+    }
+
+    private async Task GoOnAsync()
+    {
+        if (Step is not { Section: { } target })
+        {
+            return;
+        }
+
+        if (target != section)
+        {
+            await SelectSectionAsync(target);
+            focusSection = section == target;
+        }
+        else if (target != "accident")
+        {
+            await sectionBox.FocusAsync();
+        }
+        else if (Readiness().FirstOrDefault(x => !x.Done) is { } missing)
+        {
+            await FocusFieldAsync(missing.Field);
+        }
+        else
+        {
+            await readyBox.FocusAsync();
+        }
+    }
+
     // ---------- What the page says back ----------
 
     private bool createdHere;
@@ -580,8 +708,9 @@ else
         createdHere = registeredHere = false;
         unsaved = [];
         invalid = [];
-        correcting = canCorrect = false;
+        correcting = canCorrect = nextFailed = nextReading = false;
         current = null;
+        next = null;
         var requested = CaseId;
         bool made = createdCase is not null && createdCase == requested;
         createdCase = null;
@@ -622,6 +751,7 @@ else
         }
 
         loading = false;
+        await ReadNextAsync();
     }
 
     private async Task LoadOptionsAsync()
@@ -656,13 +786,18 @@ else
 
     private async Task LoadCorrectionPermissionAsync(CaseItem item)
     {
+        review = null;
+        canCorrect = false;
         if (item.State == ReviewText.Open && item.ReviewReadiness == ReviewText.NotConfirmed && eTag is not null)
         {
             CaseResult<CaseReview> permission = await ReviewApi.GetReviewAsync(item.CaseId, CancellationToken.None);
-            if (loadedCase == item.CaseId)
+            if (loadedCase != item.CaseId)
             {
-                canCorrect = permission.Value?.Permissions?.CorrectRegistration == true;
+                return;
             }
+
+            review = permission;
+            canCorrect = permission.Value?.Permissions?.CorrectRegistration == true;
         }
     }
 
@@ -813,7 +948,12 @@ else
             return;
         }
 
-        if (focusFeedback)
+        if (focusSection && !loading)
+        {
+            focusSection = false;
+            await (section == "accident" ? readyBox : sectionBox).FocusAsync();
+        }
+        else if (focusFeedback)
         {
             focusFeedback = false;
             await feedbackBox.FocusAsync();
@@ -940,6 +1080,7 @@ else
             registeredHere = true;
             Announce(UiText.CaseRegistered);
             await LoadCorrectionPermissionAsync(result.Value!);
+            await ReadNextAsync();
             return;
         }
 

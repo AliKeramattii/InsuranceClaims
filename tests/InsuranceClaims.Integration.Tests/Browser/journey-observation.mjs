@@ -4,7 +4,7 @@ const knownPaths = new Set([
     '/api/auth/session', '/api/auth/antiforgery', '/api/auth/staff/sign-in', '/api/auth/staff/otp', '/api/auth/sign-out',
     '/api/cases', '/api/cases/summary', '/api/members', '/api/cases/:id', '/api/cases/:id/accident-facts',
     '/api/cases/:id/register', '/api/cases/:id/attachments', '/api/cases/:id/attachments/:id/content',
-    '/assessments', '/assessments/:id', '/api/cases/:id/assessment', '/api/cases/:id/assessment-offers',
+    '/assessments', '/assessments/:id', '/api/cases/:id/assessment', '/api/cases/:id/assessment/status', '/api/cases/:id/assessment-offers',
     '/api/assessment-offers/mine', '/api/assessment-offers/:id/accept', '/api/assignments/mine',
     '/api/assignments/:id/attachments', '/api/assignments/:id/report', '/api/assignments/:id/report/submit',
     '/api/assignments/:id/report/request-correction', '/api/assignments/:id/report/versions/2/approve',

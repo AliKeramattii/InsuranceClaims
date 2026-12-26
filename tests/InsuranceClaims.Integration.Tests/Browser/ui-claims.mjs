@@ -302,6 +302,7 @@ async function actor(fixture, role, viewport, errors) {
         if (path === casePath + '/closure-history') return ok({ items: [] });
         if (path === casePath) return ok({ caseId: fixture.caseId, state: 'Open', reviewReadiness: 'Ready',
             createdAt: now, accidentKind: 'SingleVehicle', lossKind: 'Financial', vehicles: [] }, 'case');
+        if (path === casePath + '/assessment/status') return ok({ status: 'ReportApproved', turn: 'None' });
         if (path === casePath + '/assessment') return ok({ offers: [], assignments: [{
             assignment: { assignmentId: fixture.assignmentId }, versions: [{ ...approvedReport, versionNumber: 1, state: 'CorrectionRequested' }, approvedReport],
         }] });

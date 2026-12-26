@@ -251,6 +251,9 @@ else if (caseResult.Value is { } item)
 
     [Parameter, EditorRequired] public Guid CaseId { get; set; }
     [Parameter] public string? Section { get; set; }
+
+    /// <summary>Something about the case was changed here, so what stands above this section may be out of date.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
     private bool IsStandalone => Section is null;
     private bool ShowsReview => IsStandalone || Section == "review";
 
@@ -463,6 +466,7 @@ else if (caseResult.Value is { } item)
                 note = original = duplicateReason = null;
                 acknowledged = false;
                 await LoadSnapshotAsync(token);
+                await Changed.InvokeAsync();
             }
             else
             {

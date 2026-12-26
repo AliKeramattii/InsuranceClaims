@@ -21,13 +21,13 @@
         <Fact Label="@UiText.FieldOccurredAt">@(Item.AccidentOccurredAt is { } when ? PersianDate.Of(when, Zone.Offset) : UiText.ValueUnset)</Fact>
         <Fact Label="آمادگی ارزیابی">@ReviewText.Readiness(Item.ReviewReadiness)</Fact>
     </dl>
-    @if (Stage is { } stage)
+    @if (Reached is { } stage)
     {
         <ol class="steps case-path" aria-label="@UiText.RouteLabel">
-            @for (int index = 0; index < Stages.Length; index++)
+            @for (int index = 0; index < CaseSteps.Stages.Length; index++)
             {
-                <li class="step @(index < stage ? "step-done" : null)" aria-current="@(index == stage ? "step" : null)">
-                    <span class="step-number" aria-hidden="true">@if (index < stage) { <Icon Name="IconName.Check" /> } else { @PersianDigits.Of(index + 1) }</span><span class="step-name">@Stages[index]</span>
+                <li class="step @(index < stage ? "step-done" : null)" aria-current="@(index == Current ? "step" : null)">
+                    <span class="step-number" aria-hidden="true">@if (index < stage) { <Icon Name="IconName.Check" /> } else { @PersianDigits.Of(index + 1) }</span><span class="step-name">@CaseSteps.Stages[index]</span>
                 </li>
             }
         </ol>
@@ -35,16 +35,18 @@
 </section>
 
 @code {
-    private static readonly string[] Stages = ["ثبت حادثه", "بررسی اولیه", "ارزیابی و خسارت", "خاتمه"];
-
     [Parameter, EditorRequired] public CaseItem Item { get; set; } = default!;
 
-    /// <summary>Only what the case itself says. A draft has its own steps, and a case that left the road has none.</summary>
-    private int? Stage => (Item.State, Item.ReviewReadiness) switch
-    {
-        ("Open", ReviewText.NotConfirmed) => 1,
-        ("Open", ReviewText.Ready) => 2,
-        ("Closed", _) => Stages.Length,
-        _ => null,
-    };
+    /// <summary>The stage the next step belongs to, when the page knows it.</summary>
+    [Parameter] public int? Stage { get; set; }
+
+    private int? Current => Stage ?? CaseSteps.StageOf(Item);
+
+    /// <summary>
+    /// How many stages are behind. A confirmed case whose stage is not known has two behind it and no present one,
+    /// and a case that left the road has none.
+    /// </summary>
+    private int? Reached => Item.State is "Open" or "Closed" or CaseLabels.DraftState
+        ? Current ?? (CaseSteps.NeedsAssessment(Item) ? CaseSteps.Assessment : null)
+        : null;
 }
