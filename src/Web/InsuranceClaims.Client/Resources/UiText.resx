@@ -42,6 +42,10 @@
   <data name="StartOver" xml:space="preserve"><value>بازگشت و شروع دوباره</value></data>
   <data name="Working" xml:space="preserve"><value>در حال انجام…</value></data>
   <data name="AccessDeniedTitle" xml:space="preserve"><value>دسترسی مجاز نیست</value></data>
+  <data name="CaptchaHelp" xml:space="preserve"><value>برای اطمینان از اینکه ربات نیستید. پاسخ را با رقم فارسی یا انگلیسی بنویسید.</value></data>
+  <data name="CaptchaLoading" xml:space="preserve"><value>در حال دریافت پرسش…</value></data>
+  <data name="CaptchaRenewed" xml:space="preserve"><value>پرسش امنیتی تازه:</value></data>
+  <data name="CaptchaRetry" xml:space="preserve"><value>دریافت دوبارهٔ پرسش امنیتی</value></data>
   <data name="CaptchaRequired" xml:space="preserve"><value>پاسخ بررسی امنیتی را وارد کنید.</value></data>
   <data name="CloseMenu" xml:space="preserve"><value>بستن منو</value></data>
   <data name="EmptyTitle" xml:space="preserve"><value>هنوز موردی ثبت نشده است</value></data>
@@ -69,7 +73,7 @@
   <data name="Error_antiforgery_rejected" xml:space="preserve"><value>درخواست پذیرفته نشد. صفحه را دوباره بارگذاری کنید.</value></data>
   <data name="Error_authentication_required" xml:space="preserve"><value>نشست شما پایان یافته است. دوباره وارد شوید.</value></data>
   <data name="Error_authentication_unavailable" xml:space="preserve"><value>ورود در حال حاضر در دسترس نیست.</value></data>
-  <data name="Error_captcha_rejected" xml:space="preserve"><value>پاسخ CAPTCHA پذیرفته نشد.</value></data>
+  <data name="Error_captcha_rejected" xml:space="preserve"><value>پاسخ بررسی امنیتی درست نبود یا مهلت آن گذشته است. دوباره پاسخ دهید.</value></data>
   <data name="Error_https_required" xml:space="preserve"><value>ورود فقط با اتصال امن (HTTPS) ممکن است.</value></data>
   <data name="Error_invalid_credentials" xml:space="preserve"><value>نام کاربری یا رمز عبور درست نیست، یا ورود به این حساب فعلاً ممکن نیست.</value></data>
   <data name="Error_invalid_request" xml:space="preserve"><value>اطلاعات واردشده معتبر نیست.</value></data>

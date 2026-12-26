@@ -67,6 +67,14 @@ public static class UiText
 
     public static string Captcha => Get();
 
+    public static string CaptchaHelp => Get();
+
+    public static string CaptchaLoading => Get();
+
+    public static string CaptchaRenewed => Get();
+
+    public static string CaptchaRetry => Get();
+
     public static string ChooseMembership => Get();
 
     public static string ErrorReference => Get();

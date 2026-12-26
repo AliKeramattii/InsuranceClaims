@@ -226,6 +226,7 @@ async function actor(fixture, role, viewport, errors) {
         const missing = () => ok(unavailable, null, 404);
         if (path === '/api/auth/session') return ok(auth);
         if (path === '/api/auth/antiforgery') return ok({ headerName: 'X-CSRF-TOKEN', token: 'fe05-fixture' });
+        if (path === '/api/auth/staff/captcha') return route.fulfill({ status: 204 });
         if (path === '/api/auth/fresh-action') {
             assert.equal(role, 'insurer');
             assert.equal(request.headers()['x-csrf-token'], 'fe05-fixture');

@@ -123,21 +123,8 @@ else if (!codeRequired)
             </fieldset>
         }
 
-        <div class="field">
-            <label for="captcha" class="field-required">@UiText.Captcha</label>
-            <CaptchaWidget Action="signin" Value="@captcha" ValueChanged="@(value => captcha = value)" Activated="@(active => widget = active)" />
-            @if (!widget)
-            {
-            <input id="captcha" class="input" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false"
-                   readonly="@busy"
-                   maxlength="4096" required @ref="captchaInput" @bind="captcha" @bind:event="oninput"
-                   aria-invalid="@Invalid(CaptchaMissing)" aria-describedby="@(CaptchaMissing ? "captcha-error" : null)" />
-            }
-            @if (CaptchaMissing)
-            {
-                <p id="captcha-error" class="field-error">@UiText.CaptchaRequired</p>
-            }
-        </div>
+        <CaptchaWidget @key="sessionChecks" Id="captcha" Action="signin" @ref="captchaField" @bind-Value="captcha" Busy="busy" Missing="CaptchaMissing"
+                       Activated="@(active => singleUse = active)" />
 
         <BusyButton Class="button-block" Busy="busy">@(memberships is null ? UiText.SignInSubmit : UiText.SignInContinue)</BusyButton>
     </form>
@@ -229,7 +216,9 @@ else
     private string login = string.Empty;
     private string password = string.Empty;
     private string captcha = string.Empty;
-    private bool widget;
+    private bool singleUse;
+    // A new check starts the question over too: what kept the session away kept the question away.
+    private int sessionChecks;
     private string code = string.Empty;
     private Guid? membershipId;
     private IReadOnlyList<MembershipChoice>? memberships;
@@ -252,7 +241,7 @@ else
 
     private ElementReference loginInput;
     private ElementReference passwordInput;
-    private ElementReference captchaInput;
+    private CaptchaWidget captchaField = default!;
     private ElementReference newPasswordInput;
     private ElementReference membershipGroup;
     private OtpInput codeInput = default!;
@@ -324,6 +313,8 @@ else
 
         Clear();
         checkingSession = true;
+        sessionChecks++;
+        captcha = string.Empty;
         await Session.RefreshAsync();
         await CheckSessionAsync();
         if (!checkingSession && error is null)
@@ -371,7 +362,7 @@ else
             hint = UiText.RequiredFields;
             focusNext = LoginMissing ? () => loginInput
                 : PasswordMissing ? () => passwordInput
-                : CaptchaMissing ? widget ? null : () => captchaInput
+                : CaptchaMissing ? () => captchaField.Element
                 : () => membershipGroup;
             return;
         }
@@ -401,7 +392,7 @@ else
                     focusNext = () => codeInput.Element;
                     break;
                 case SignInStep.MembershipRequired:
-                    if (widget) captcha = string.Empty;
+                    if (singleUse) captcha = string.Empty;
                     membershipId = null;
                     memberships = result.Memberships;
                     focusNext = () => membershipGroup;

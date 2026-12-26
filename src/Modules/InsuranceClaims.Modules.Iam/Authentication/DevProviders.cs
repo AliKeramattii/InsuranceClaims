@@ -33,12 +33,14 @@ internal static class DevProviders
             : DevelopmentOtpSink.Choose(configuration, environment);
     }
 
-    internal static ICaptchaVerifier ChooseCaptcha(IConfiguration configuration, IHostEnvironment environment)
+    /// <summary>The built-in question, everywhere but where a developer has switched the stand-in on.</summary>
+    internal static ICaptchaVerifier ChooseCaptcha(
+        IConfiguration configuration, IHostEnvironment environment, TimeProvider clock)
     {
         EnsureAllowed(configuration, environment);
         return IsOn(configuration, TestCaptchaSetting)
             ? new DevTestCaptchaVerifier()
-            : new UnconfiguredCaptchaVerifier();
+            : new SumCaptcha(clock);
     }
 
     private static bool IsOn(IConfiguration configuration, string setting) =>

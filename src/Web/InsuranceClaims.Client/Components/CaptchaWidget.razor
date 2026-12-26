@@ -1,51 +1,173 @@
 @using Microsoft.JSInterop
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject AuthApi Api
 
-<div @ref="container"></div>
-@if (failed)
-{
-    <p role="alert" class="field-hint">بررسی امنیتی در دسترس نیست. پس از برقراری سرویس دوباره تلاش کنید.</p>
-}
+@* The whole field of the anti-automation check: the frame of a configured provider, the server's own
+   question, or a plain field where the server offers neither. The question is the label of its field. *@
+<div class="field">
+    @if (mode == Mode.Failed)
+    {
+        <p class="field-error" role="alert"><Icon Name="IconName.Alert" />@UiText.ForProblem(problem!.Code)</p>
+        <button type="button" id="@(Id + "-retry")" class="button button-secondary" disabled="@Busy" @onclick="LoadAsync">@UiText.CaptchaRetry</button>
+    }
+    else if (mode == Mode.Frame)
+    {
+        <span class="field-required">@UiText.Captcha</span>
+    }
+    else
+    {
+        <label for="@Id" class="field-required">@(mode == Mode.Question ? question!.Question : PlainLabel ?? UiText.Captcha)</label>
+        <input id="@Id" class="input" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" required
+               inputmode="@(mode == Mode.Question ? "numeric" : null)" maxlength="@(mode == Mode.Question ? 3 : 4096)"
+               placeholder="@(mode == Mode.Loading ? UiText.CaptchaLoading : null)" readonly="@(Busy || mode == Mode.Loading)"
+               @ref="input" @bind:get="typed" @bind:set="TypeAsync" @bind:event="oninput"
+               aria-invalid="@(Missing ? "true" : null)" aria-describedby="@DescribedBy" />
+        @if (mode == Mode.Question)
+        {
+            <p id="@(Id + "-help")" class="field-hint">@UiText.CaptchaHelp</p>
+        }
+    }
+    <div @ref="container" tabindex="-1" hidden="@(mode != Mode.Frame)"></div>
+    @if (frameFailed)
+    {
+        <p role="alert" class="field-hint">بررسی امنیتی در دسترس نیست. پس از برقراری سرویس دوباره تلاش کنید.</p>
+    }
+    @if (Missing && mode != Mode.Failed)
+    {
+        <p id="@(Id + "-error")" class="field-error">@UiText.CaptchaRequired</p>
+    }
+    <span class="visually-hidden" role="status">@(renewed && mode == Mode.Question ? UiText.CaptchaRenewed + " " + question!.Question : null)</span>
+</div>
 
 @code {
-    [Parameter] public string Action { get; set; } = "";
+    private enum Mode { Loading, Frame, Question, Plain, Failed }
+
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter] public string Id { get; set; } = $"captcha-{Guid.NewGuid():N}";
+    [Parameter] public string? PlainLabel { get; set; }
+    [Parameter] public bool Busy { get; set; }
+
+    /// <summary>The user tried to send the form without an answer.</summary>
+    [Parameter] public bool Missing { get; set; }
+
+    /// <summary>What the server is sent. The parent empties it once it has been used, which brings a new question.</summary>
     [Parameter] public string Value { get; set; } = "";
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>True once each answer is known to be good for one attempt only.</summary>
     [Parameter] public EventCallback<bool> Activated { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
     private ElementReference container;
+    private ElementReference input;
     private DotNetObjectReference<CaptchaWidget>? reference;
     private IJSObjectReference? module;
-    private bool failed, completed;
+    private Mode mode;
+    private CaptchaQuestion? question;
+    private ApiError? problem;
+    private string typed = "";
+    private string given = "";
+    private bool frameFailed, renew, renewed;
+
+    /// <summary>For moving focus here.</summary>
+    public ElementReference Element => mode is Mode.Frame or Mode.Failed ? container : input;
+
+    private string? DescribedBy => (mode == Mode.Question, Missing) switch
+    {
+        (true, true) => $"{Id}-help {Id}-error",
+        (true, false) => Id + "-help",
+        (false, true) => Id + "-error",
+        _ => null,
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (Value.Length != 0 || given.Length == 0)
+        {
+            return;
+        }
+
+        given = typed = "";
+        renewed = renew = mode is Mode.Frame or Mode.Question;
+        if (mode == Mode.Question)
+        {
+            mode = Mode.Loading; // At once, so nobody answers a question that is spent.
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool first)
     {
-        if (!first && (!completed || Value.Length != 0)) return;
-        completed = false;
-        reference ??= DotNetObjectReference.Create(this);
-        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./provider-frames.js");
-        if (module != null && await module.InvokeAsync<bool>("captcha", container, Action, reference))
-            await Activated.InvokeAsync(true);
+        if (first || renew)
+        {
+            renew = false;
+            await LoadAsync();
+        }
     }
 
-    [JSInvokable]
-    public async Task Receive(string token)
+    private async Task LoadAsync()
     {
-        completed = true;
-        failed = false;
-        await ValueChanged.InvokeAsync(token);
+        try
+        {
+            reference ??= DotNetObjectReference.Create(this);
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", lifetime.Token, "./provider-frames.js");
+            if (module is not null && await module.InvokeAsync<bool>("captcha", lifetime.Token, container, Action, reference))
+            {
+                mode = Mode.Frame;
+            }
+            else
+            {
+                mode = Mode.Loading;
+                StateHasChanged();
+                (question, problem) = await Api.CreateCaptchaAsync(Action, lifetime.Token);
+                mode = question is not null ? Mode.Question : problem is not null ? Mode.Failed : Mode.Plain;
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (mode is Mode.Frame or Mode.Question)
+        {
+            await Activated.InvokeAsync(true);
+        }
+
+        StateHasChanged();
+    }
+
+    private Task TypeAsync(string? text)
+    {
+        typed = text ?? "";
+        string answer = typed.Trim();
+        return GiveAsync(answer.Length == 0 || mode != Mode.Question ? answer : $"{question!.ChallengeId}.{answer}");
+    }
+
+    private Task GiveAsync(string value)
+    {
+        given = value;
+        return ValueChanged.InvokeAsync(value);
     }
 
     [JSInvokable]
-    public void Unavailable() { failed = true; StateHasChanged(); }
+    public Task Receive(string token)
+    {
+        frameFailed = false;
+        return GiveAsync(token);
+    }
+
+    [JSInvokable]
+    public void Unavailable() { frameFailed = true; StateHasChanged(); }
 
     public async ValueTask DisposeAsync()
     {
+        await lifetime.CancelAsync();
         if (module != null)
         {
             await module.InvokeVoidAsync("detach", container);
             await module.DisposeAsync();
         }
         reference?.Dispose();
+        lifetime.Dispose();
     }
 }

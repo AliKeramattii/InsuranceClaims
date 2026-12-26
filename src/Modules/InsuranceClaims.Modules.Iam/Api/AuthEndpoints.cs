@@ -23,6 +23,10 @@ internal static class AuthEndpoints
         auth.MapGet("antiforgery", GetAntiforgeryToken)
             .WithName("GetAntiforgeryToken")
             .AllowAnonymous();
+        auth.MapPost("staff/captcha", CreateCaptcha)
+            .WithName("CreateCaptcha")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationPolicy.CaptchaRateLimitPolicy);
         auth.MapPost("staff/sign-in", StartStaffSignInAsync)
             .WithName("StartStaffSignIn")
             .AllowAnonymous()
@@ -72,6 +76,18 @@ internal static class AuthEndpoints
         AntiforgeryTokenSet tokens = antiforgery.GetAndStoreTokens(http);
         http.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new AntiforgeryTokenResponse(tokens.RequestToken!, tokens.HeaderName!));
+    }
+
+    /// <summary>A question of the built-in CAPTCHA. No content where another verifier is in use.</summary>
+    private static IResult CreateCaptcha(CaptchaRequest request, HttpContext http, ICaptchaVerifier captcha)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (!SumCaptcha.IsAction(request.Action))
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid_request");
+        }
+
+        return captcha is SumCaptcha sum ? Results.Ok(sum.Issue(request.Action!)) : Results.NoContent();
     }
 
     /// <summary>
@@ -438,6 +454,9 @@ internal static class AuthEndpoints
 
     private static ApiProblem Problem(int status, string code) => new(status, code);
 }
+
+/// <param name="Action">What the answer will be good for: signin or fresh.</param>
+internal sealed record CaptchaRequest(string? Action);
 
 internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName);
 

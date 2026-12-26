@@ -676,3 +676,10 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 - کد ارسال را تیم سرور می‌نویسد. تنظیم‌ها در `Providers:Kavenegar` و تنها محل ثبت `KavenegarSenders.Register` است. رابط تازه‌ای اضافه نشد: `IOtpTransport` و `ISmsGateway` از قبل بودند. راهنما در [SERVER_TEAM_HANDOFF.md](../../SERVER_TEAM_HANDOFF.md) بندهای ۴-۳، ۷-۱ و ۷-۲.
 - `Enabled=true` بدون کد ارسال یا با تنظیم ناقص، جلوی شروع را می‌گیرد. بدون Migration و بدون تغییر قرارداد API.
 - آزمون: ۱۸۷ آزمون مرتبط PASS (۱۴۰ Integration بدون SQL، ۴۳ Architecture، ۴ Setup). آزمون‌های SQL و مرورگر دوباره اجرا نشدند. SHA همان commit این بخش است.
+
+## CAPTCHA داخلی ـ ۲۰۲۶-۱۲-۲۶
+
+- تصمیم‌ها در [ADR-261](../adr/ADR-261-built-in-captcha.md) و رفتار برای تیم سرور در [SERVER_TEAM_HANDOFF.md](../../SERVER_TEAM_HANDOFF.md) بند ۷-۳. بدون Migration و بدون تنظیم.
+- قرارداد، فقط افزودنی: `auth.json` 0.16.0 با `CreateCaptcha` (`POST /api/auth/staff/captcha`). پاسخ ۲۰۴ یعنی ارائه‌دهندهٔ بیرونی یا جانشین توسعه فعال است و فرم مانند قبل کار می‌کند.
+- چهار انتظار در آزمون‌های موجود عوض شد، چون CAPTCHA دیگر «پیکربندی‌نشده» نیست. سفر مرورگر با SQL اکنون پرسش واقعی را حل می‌کند.
+- آزمون‌های مرتبط PASS: Client ‏۲۵۴، Architecture و Setup ‏۴۷، Integration بدون SQL ‏۲۱۳، با SQL ‏۱۳۱، مرورگر ۶ و سفر SQL در ریشه و زیر مسیر. SQL Server 2019 اجرا نشده است. SHA همان commit این بخش است.

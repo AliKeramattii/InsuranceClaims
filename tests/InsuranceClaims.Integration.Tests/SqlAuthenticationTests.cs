@@ -91,6 +91,42 @@ public sealed partial class SqlAuthenticationTests(SqlSchemaFixture schema)
         Assert.Equal(TimeSpan.FromHours(8), session.AbsoluteExpiresAt - session.EstablishedAt);
     }
 
+    /// <summary>The product's own question instead of the stand-in: it changes nothing about the lockout behind it.</summary>
+    [Fact]
+    public async Task WithTheBuiltInCaptcha_EachAnswerIsGoodOnce_AndTheLockoutStays()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema, settings: _ => new(schema.RequireConnectionString())
+        {
+            WithProviders = true,
+            ConfigureServices = SumCaptchaTests.UseBuiltIn,
+        });
+        using HttpClient browser = await s.BrowserAsync();
+        string first = await SumCaptchaTests.SolveAsync(browser);
+        using HttpResponseMessage started = await s.SignInAsync(browser, captcha: first);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        using HttpResponseMessage completed = await SendCodeAsync(browser, s.Host.Codes.Latest);
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+
+        using HttpClient other = await s.BrowserAsync();
+        using HttpResponseMessage replayed = await s.SignInAsync(other, password: "Synthetic-wrong-password", captcha: first);
+        await AssertProblemAsync(replayed, HttpStatusCode.BadRequest, "captcha_rejected");
+        using HttpResponseMessage wrongSum = await s.SignInAsync(other, captcha: await SumCaptchaTests.SolveAsync(other, offBy: 1));
+        await AssertProblemAsync(wrongSum, HttpStatusCode.BadRequest, "captcha_rejected");
+        Assert.Equal(0, (await s.CredentialAsync()).FailedSignInCount);
+
+        for (int attempt = 0; attempt < AuthenticationPolicy.MaxConsecutiveFailures; attempt++)
+        {
+            using HttpResponseMessage wrong = await s.SignInAsync(
+                other, password: "Synthetic-wrong-password", captcha: await SumCaptchaTests.SolveAsync(other));
+            await AssertProblemAsync(wrong, HttpStatusCode.Unauthorized, "invalid_credentials");
+        }
+
+        using HttpResponseMessage locked = await s.SignInAsync(other, captcha: await SumCaptchaTests.SolveAsync(other));
+        await AssertProblemAsync(locked, HttpStatusCode.Unauthorized, "invalid_credentials");
+        Assert.NotNull((await s.CredentialAsync()).LockedUntil);
+        Assert.Equal(1, s.Host.Codes.Count);
+    }
+
     [Fact]
     public async Task WrongPasswordAndUnknownUser_GetTheSameAnswer()
     {
@@ -818,14 +854,14 @@ public sealed partial class SqlAuthenticationTests(SqlSchemaFixture schema)
         }
 
         internal Task<HttpResponseMessage> SignInAsync(
-            HttpClient client, string? login = null, string? password = null, Guid? membershipId = null) =>
+            HttpClient client, string? login = null, string? password = null, Guid? membershipId = null, string? captcha = null) =>
             client.PostAsJsonAsync(
                 SignInPath,
                 new
                 {
                     loginIdentifier = login ?? Login,
                     password = password ?? Password,
-                    captchaResponse = ApiTestHost.SyntheticCaptcha,
+                    captchaResponse = captcha ?? ApiTestHost.SyntheticCaptcha,
                     membershipId,
                 },
                 Cancel);

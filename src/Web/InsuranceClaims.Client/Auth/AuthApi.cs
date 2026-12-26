@@ -23,6 +23,9 @@ public sealed record ApiError(string Code, string? TraceId = null)
     public const string Unknown = "unknown";
 }
 
+/// <summary>A question of the server's own CAPTCHA. The server alone knows the answer.</summary>
+public sealed record CaptchaQuestion(string ChallengeId, string Question);
+
 public sealed record MembershipChoice(Guid MembershipId, string OrganizationName);
 
 public enum SignInStep
@@ -82,6 +85,32 @@ public sealed class AuthApi(HttpClient http)
         catch (Exception error) when (IsTransportFailure(error, cancellationToken))
         {
             return (null, new ApiError(ApiError.Network));
+        }
+    }
+
+    /// <summary>A question for one attempt at the action; neither a question nor an error where the server asks none.</summary>
+    internal async Task<(CaptchaQuestion? Question, ApiError? Error)> CreateCaptchaAsync(string action, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var content = JsonContent.Create(new { action });
+            using HttpResponseMessage response = await PostAsync("api/auth/staff/captcha", content, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NoContent)
+            {
+                return (null, null);
+            }
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return (null, await ReadErrorAsync(response, cancellationToken));
+            }
+
+            CaptchaQuestion? question = await response.Content.ReadFromJsonAsync<CaptchaQuestion>(cancellationToken);
+            return question is { ChallengeId.Length: > 0, Question.Length: > 0 } ? (question, null) : (null, new(ApiError.Unknown));
+        }
+        catch (Exception error) when (IsTransportFailure(error, cancellationToken))
+        {
+            return (null, new(ApiError.Network));
         }
     }
 

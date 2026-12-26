@@ -68,6 +68,9 @@ internal sealed class ScriptedServer : HttpMessageHandler
     /// <summary>The brand object of the session answer, as JSON; none when null.</summary>
     internal string? SessionBrand { get; set; }
 
+    /// <summary>Asked by the form itself. Without a scripted question the server has none, as with the Dev stand-in.</summary>
+    internal List<Sent> CaptchaRequests { get; } = [];
+
     internal IEnumerable<Sent> Posts => Requests.Where(x => x.Method == HttpMethod.Post);
 
     internal void Answer(string path, HttpStatusCode status, string? problemOrJson = null, bool signsIn = false, string? eTag = null,
@@ -130,7 +133,8 @@ internal sealed class ScriptedServer : HttpMessageHandler
             }
         }
 
-        Requests.Add(new Sent(
+        bool captcha = path == "/api/auth/staff/captcha";
+        (captcha ? CaptchaRequests : Requests).Add(new Sent(
             request.Method,
             path,
             request.Headers.TryGetValues("X-CSRF-TOKEN", out IEnumerable<string>? values) ? values.Single() : null,
@@ -142,6 +146,11 @@ internal sealed class ScriptedServer : HttpMessageHandler
         if (Unreachable)
         {
             throw new HttpRequestException("Synthetic network failure with internal detail");
+        }
+
+        if (captcha && !(answers.TryGetValue(path, out var questions) && questions.Count > 0))
+        {
+            return Response(HttpStatusCode.NoContent, null);
         }
 
         if (request.Method == HttpMethod.Post && WaitForPostResponse is { } pending)

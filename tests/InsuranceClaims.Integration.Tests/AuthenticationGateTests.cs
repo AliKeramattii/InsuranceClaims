@@ -102,7 +102,7 @@ public sealed class AuthenticationGateTests
 
         await AssertProblemAsync(response, HttpStatusCode.ServiceUnavailable, "authentication_unavailable");
         Assert.Contains("OTP delivery provider configured: False", host.Logs.All, StringComparison.Ordinal);
-        Assert.Contains("CAPTCHA provider configured: False", host.Logs.All, StringComparison.Ordinal);
+        Assert.Contains("CAPTCHA provider configured: True", host.Logs.All, StringComparison.Ordinal);
         Assert.DoesNotContain(SyntheticSignIn().Password, host.Logs.All, StringComparison.Ordinal);
     }
 
@@ -388,12 +388,12 @@ public sealed class AuthenticationGateTests
     }
 
     [Fact]
-    public async Task ByDefault_NoOtpDeliveryOrCaptchaIsConfigured()
+    public async Task ByDefault_NoOtpDeliveryIsConfigured_AndTheCaptchaIsTheBuiltInOne()
     {
         await using ApiTestHost host = await ApiTestHost.StartAsync();
 
         Assert.False(host.Services.GetRequiredService<IOtpDelivery>().IsConfigured);
-        Assert.False(host.Services.GetRequiredService<ICaptchaVerifier>().IsConfigured);
+        Assert.IsType<SumCaptcha>(host.Services.GetRequiredService<ICaptchaVerifier>());
     }
 
     [Theory]
@@ -421,7 +421,7 @@ public sealed class AuthenticationGateTests
         });
 
         Assert.IsType<DevelopmentOtpSink>(host.Services.GetRequiredService<IOtpDelivery>());
-        Assert.False(host.Services.GetRequiredService<ICaptchaVerifier>().IsConfigured);
+        Assert.IsType<SumCaptcha>(host.Services.GetRequiredService<ICaptchaVerifier>());
     }
 
     [Fact]

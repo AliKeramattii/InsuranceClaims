@@ -24,7 +24,7 @@ if (process.argv[2] === '--check') {
 const input = createInterface({ input: process.stdin });
 const lines = input[Symbol.asyncIterator]();
 const fixture = JSON.parse((await lines.next()).value);
-const { width, origin, mount = '', login, password, captcha, memberA, memberB, ownCaseB } = fixture;
+const { width, origin, mount = '', login, password, memberA, memberB, ownCaseB } = fixture;
 const app = origin + mount;
 const journey = observeJourney({ origin, mount, width });
 const pdf = Buffer.from('%PDF-1.4\n% Synthetic browser attachment\n%%EOF\n');
@@ -102,6 +102,14 @@ async function expectStatus(pending, expectedStatus, operation) {
     return result;
 }
 
+/** Reads the built-in question as a person would. Each answer is good once, so every submission needs this. */
+async function solve(page) {
+    await page.locator('#captcha:not([readonly])').waitFor();
+    const [, first, second] = /^حاصل جمع ([۱-۹]) و ([۱-۹]) چند است؟$/.exec(await page.locator('label[for=captcha]').textContent());
+    const sum = '۰۱۲۳۴۵۶۷۸۹'.indexOf(first) + '۰۱۲۳۴۵۶۷۸۹'.indexOf(second);
+    await page.fill('#captcha', String(sum).replace(/[0-9]/g, digit => '۰۱۲۳۴۵۶۷۸۹'[digit]));
+}
+
 async function signIn(page, target, entry) {
     const membership = `membership ${target.toUpperCase()}`;
     const entryUrl = app + '/b/test-' + entry + '/sign-in';
@@ -112,7 +120,7 @@ async function signIn(page, target, entry) {
     await withinViewport(page);
     await page.fill('#login', login);
     await page.fill('#password', password);
-    await page.fill('#captcha', captcha);
+    await solve(page);
     journey.at(membership + ': submit credentials and list memberships');
     await Promise.all([
         expectStatus(response(page, '/api/auth/staff/sign-in', 'POST'), 409, `${membership}: choose membership`),
@@ -121,6 +129,7 @@ async function signIn(page, target, entry) {
     await visible(page, 'input[name=membership]');
     assert.equal(await page.locator('input[name=membership]').count(), 2);
     await page.check('input[value="' + (target === 'a' ? memberA : memberB) + '"]');
+    await solve(page);
     journey.at(membership + ': request OTP');
     await Promise.all([
         expectStatus(response(page, '/api/auth/staff/sign-in', 'POST'), 202, `${membership}: issue OTP`),

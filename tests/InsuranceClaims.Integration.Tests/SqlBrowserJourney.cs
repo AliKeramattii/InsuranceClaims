@@ -38,6 +38,7 @@ public sealed partial class SqlAuthenticationTests
                 UseDevScanner = true,
                 DevStorePath = files.FullName,
                 Configuration = BrandConfiguration(data, mount),
+                ConfigureServices = SumCaptchaTests.UseBuiltIn,
             });
             Guid otherMembership = Guid.NewGuid();
             await using (OrgDbContext org = OrgDbContext.Create(connection))
@@ -107,7 +108,6 @@ public sealed partial class SqlAuthenticationTests
                 pin = s.Host.CertificatePin,
                 login = s.Login,
                 password = s.Password,
-                captcha = ApiTestHost.SyntheticCaptcha,
                 memberA = s.Data.A.Broker.MembershipId,
                 memberB = otherMembership,
                 ownCaseB = s.Data.B.CaseId,

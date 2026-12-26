@@ -31,6 +31,17 @@ internal static class AuthenticationPolicy
 
     internal const string RateLimitPolicy = "authentication";
 
+    /// <summary>
+    /// CAPTCHA questions per client address per minute, counted apart from the requests above. More than
+    /// those, since reloading the page or a wrong answer needs another question.
+    /// </summary>
+    internal const int CaptchasPerMinutePerAddress = 30;
+
+    internal const string CaptchaRateLimitPolicy = "captcha";
+
+    /// <summary>Time to fill in the form around the question (ADR-261).</summary>
+    internal static readonly TimeSpan CaptchaLifetime = TimeSpan.FromMinutes(5);
+
     /// <summary>The rule for a chosen staff password (ADR-254).</summary>
     internal const int MinNewPasswordLength = 12;
 

@@ -43,10 +43,12 @@ public sealed class HealthProbeTests
 
         Assert.Equal(HealthStatus.Degraded, report.Status);
         string? missing = report.Entries["provider-configuration"].Description;
-        foreach (string name in new[] { "otp-delivery", "captcha", "private-storage", "file-scanner", "notification-sms", "neshan", "outbox-delivery" })
+        foreach (string name in new[] { "otp-delivery", "private-storage", "file-scanner", "notification-sms", "neshan", "outbox-delivery" })
         {
             Assert.Contains(name, missing, StringComparison.Ordinal);
         }
+
+        Assert.DoesNotContain("captcha", missing, StringComparison.Ordinal); // Built in.
     }
 }
 

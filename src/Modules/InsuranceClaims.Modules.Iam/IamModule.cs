@@ -79,24 +79,33 @@ public static class IamModule
             provider.GetRequiredService<DevConsole>()));
         services.TryAddSingleton<ICaptchaVerifier>(provider => DevProviders.ChooseCaptcha(
             provider.GetRequiredService<IConfiguration>(),
-            provider.GetRequiredService<IHostEnvironment>()));
+            provider.GetRequiredService<IHostEnvironment>(),
+            provider.GetRequiredService<TimeProvider>()));
 
         services.AddRateLimiter(options =>
         {
-            options.AddPolicy(AuthenticationPolicy.RateLimitPolicy, http =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    ClientPartition(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = AuthenticationPolicy.RequestsPerMinutePerAddress,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0,
-                    }));
+            options.AddPolicy(AuthenticationPolicy.RateLimitPolicy,
+                http => PerMinute(http, AuthenticationPolicy.RequestsPerMinutePerAddress));
+            // Where another verifier is in use the endpoint makes nothing, so there is nothing to limit.
+            options.AddPolicy(AuthenticationPolicy.CaptchaRateLimitPolicy,
+                http => http.RequestServices.GetRequiredService<ICaptchaVerifier>() is SumCaptcha
+                    ? PerMinute(http, AuthenticationPolicy.CaptchasPerMinutePerAddress)
+                    : RateLimitPartition.GetNoLimiter(string.Empty));
             options.OnRejected = async (context, _) =>
                 await new ApiProblem(StatusCodes.Status429TooManyRequests).ExecuteAsync(context.HttpContext);
         });
         return services;
     }
+
+    private static RateLimitPartition<string> PerMinute(HttpContext http, int permits) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ClientPartition(http.Connection.RemoteIpAddress),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permits,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            });
 
     /// <summary>
     /// One allowance per client. The host has already put the client's own address here for a trusted

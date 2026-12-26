@@ -14,14 +14,6 @@ internal sealed class UnconfiguredOtpDelivery : IOtpDelivery
         throw new InvalidOperationException("No OTP delivery provider is configured.");
 }
 
-/// <summary>Stands in until a CAPTCHA provider is chosen. Nothing passes it.</summary>
-internal sealed class UnconfiguredCaptchaVerifier : ICaptchaVerifier
-{
-    public bool IsConfigured => false;
-
-    public Task<bool> VerifyAsync(string response, CancellationToken cancellationToken) => Task.FromResult(false);
-}
-
 /// <summary>
 /// For local development only. It sends nothing: the latest code of each phone stays in the memory
 /// of this process, where a debugger can read it. It writes the code to no log and no file.

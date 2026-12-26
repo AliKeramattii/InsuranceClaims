@@ -28,8 +28,9 @@ try {
                 && url.pathname === mount + '/api/cases/aecdee1a-58ef-4139-99ad-03697b97a1cd/location/map';
             const unavailableWorkspaceNav = response.status() === 403 && url.search === '?limit=1'
                 && ['/api/assignments/mine', '/api/insurer/claim-referrals'].some(path => url.pathname === mount + path);
+            const scriptedRefusal = response.status() === 400 && url.pathname === mount + '/api/auth/staff/sign-in';
             if (!url.pathname.startsWith(mount + '/') || ![shared.origin, dedicated.origin].includes(url.origin)
-                || (response.status() >= 400 && !anonymousSession && !unavailableWorkspaceNav && !expectedDisabledMap)) {
+                || (response.status() >= 400 && !anonymousSession && !unavailableWorkspaceNav && !expectedDisabledMap && !scriptedRefusal)) {
                 failures.push(`${response.status()} ${url}`);
             }
         });
@@ -76,6 +77,8 @@ try {
         await page.waitForFunction(() => document.querySelector('.brand-logo')?.naturalWidth > 0);
         assert.match(await page.locator('.signin').getAttribute('style'), /--brand-primary:#0B3D4A/i);
         assert.deepEqual(failures, [], `Viewport ${width}×${height}`);
+        await verifyCaptcha(page, width, height);
+        assert.deepEqual(failures, [], `Security question at ${width}x${height}`);
         await verifyAnotherCode(page, width, height);
         assert.deepEqual(failures, [], `Another code at ${width}x${height}`);
         await verifyPlatformPresentation(page, width, height);
@@ -90,6 +93,72 @@ try {
     console.log(`PASS ${mount || '/'} on Chromium ${browser.version()} at 360×800, 390×844, 768×1024 and 1440×1024`);
 } finally {
     await browser.close();
+}
+
+/** The built-in question from the real endpoint. Only the refusal of the sign-in is scripted: this host has no database. */
+async function verifyCaptcha(page, width, height) {
+    const root = shared.origin + mount;
+    const asked = () => page.waitForResponse(r => new URL(r.url()).pathname === mount + '/api/auth/staff/captcha');
+    const label = page.locator('label[for=captcha]'), field = page.locator('#captcha');
+    const question = /^حاصل جمع [۱-۹] و [۱-۹] چند است؟$/;
+    const sent = [];
+    const path = '**/api/auth/staff/sign-in';
+    await page.route(path, route => { sent.push(route.request().postDataJSON().captchaResponse);
+        return route.fulfill({ status: 400, contentType: 'application/problem+json', body: JSON.stringify({ code: 'captcha_rejected' }) }); });
+    const [answer] = await Promise.all([asked(), page.goto(root + '/sign-in')]);
+    const first = await answer.json();
+    assert.deepEqual(Object.keys(first).sort(), ['challengeId', 'expiresAt', 'question']);
+    await page.locator('#captcha:not([readonly])').waitFor();
+    assert.match(first.question, question);
+    assert.equal(await label.textContent(), first.question);
+    assert.equal(await label.evaluate(el => getComputedStyle(el).direction), 'rtl');
+    await label.click();
+    assert.equal(await field.evaluate(el => el === document.activeElement), true);
+    assert.equal(await field.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    assert.ok((await field.boundingBox()).height >= 44);
+    const plain = await page.evaluate(() => document.documentElement.outerHTML);
+    assert.ok(!plain.includes(first.challengeId), 'The reference is kept out of the page');
+
+    await page.fill('#login', 'synthetic@example.invalid');
+    await page.fill('#password', 'Synthetic-only-1');
+    await page.keyboard.press('Tab');
+    await field.focus();
+    await page.keyboard.type('۱۲');
+    for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        assert.ok(await contrast(label) >= 4.5, `${scheme} question`);
+        assert.ok(await contrast(page.locator('#captcha-help')) >= 4.5, `${scheme} hint`);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+        await page.locator('#captcha-help').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: join(output, `captcha-${scheme}-${mount ? 'mounted' : 'root'}-${width}x${height}.png`), animations: 'disabled' });
+    }
+    await page.emulateMedia({ colorScheme: null });
+    const [renewed] = await Promise.all([asked(), page.keyboard.press('Enter')]);
+    const second = await renewed.json();
+    await page.locator('#captcha:not([readonly])').waitFor();
+    assert.deepEqual(sent, [first.challengeId + '.۱۲']);
+    assert.notEqual(second.challengeId, first.challengeId);
+    assert.equal(await label.textContent(), second.question);
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await page.locator('#password').inputValue(), 'Synthetic-only-1');
+    await page.locator('[role=alert]').getByText('بررسی امنیتی').waitFor();
+    await page.unroute(path);
+}
+
+/** The contrast of a text with the nearest background painted behind it. */
+function contrast(locator) {
+    return locator.evaluate(element => {
+        const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const light = colour => {
+            canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = colour; canvas.fillRect(0, 0, 1, 1);
+            const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(x => x / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        let behind = element;
+        while (behind.parentElement && /^(rgba\(0, 0, 0, 0\)|transparent)$/.test(getComputedStyle(behind).backgroundColor)) behind = behind.parentElement;
+        const [a, b] = [light(getComputedStyle(element).color), light(getComputedStyle(behind).backgroundColor)].sort((x, y) => y - x);
+        return (a + 0.05) / (b + 0.05);
+    });
 }
 
 /** The code step in a real browser: which phone, the wait, another code. The limits themselves are verified on the server. */
