@@ -790,6 +790,145 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
         await AssertProblemAsync(noCorrection, HttpStatusCode.Forbidden, "permission_denied");
     }
 
+    /// <summary>The status follows every step, says whose turn it is and nothing else, and leaves no report disclosure behind.</summary>
+    [Fact]
+    public async Task TheStatus_FollowsTheAssessment_SaysWhoseTurnItIs_AndDisclosesNoReport()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient operatorClient = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Operator));
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+
+        async Task ExpectAsync(string status, string forBroker, string forOperator)
+        {
+            foreach ((HttpClient client, string turn) in new[] { (broker, forBroker), (operatorClient, forOperator) })
+            {
+                JsonElement body = await ReadAsync(client, Status(caseId));
+                Assert.Equal(["status", "turn"], body.EnumerateObject().Select(x => x.Name));
+                Assert.Equal((status, turn), (body.GetProperty("status").GetString(), body.GetProperty("turn").GetString()));
+            }
+        }
+
+        await ExpectAsync("NotOffered", "You", "You");
+        using HttpResponseMessage offered = await broker.PostWithKeyAsync(Offers(caseId), new { }, NewKey());
+        await ExpectAsync("Offered", "Assessor", "Assessor");
+        using HttpResponseMessage withdrawn = await broker.PostWithHeaderIfMatchAsync(
+            $"/api/assessment-offers/{(await ReadBodyAsync(offered)).GetProperty("offerId").GetGuid()}/revoke",
+            new { reason = "Synthetic" }, offered.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, withdrawn.StatusCode);
+        await ExpectAsync("OfferEnded", "You", "You");
+
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(await OfferAsync(broker, caseId)), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        await ExpectAsync("Accepted", "Assessor", "Assessor");
+        string progress = $"/api/assignments/{id}/progress";
+        using HttpResponseMessage started = await assessor.PutIfMatchAsync(progress, new { state = "InProgress" }, accepted.Headers.ETag!.Tag);
+        await ExpectAsync("InProgress", "Assessor", "Assessor");
+        using HttpResponseMessage waiting = await assessor.PutIfMatchAsync(progress,
+            new { state = "AwaitingDocuments", reason = "Synthetic" }, started.Headers.ETag!.Tag);
+        await ExpectAsync("AwaitingDocuments", "Assessor", "Assessor");
+        using HttpResponseMessage resumed = await assessor.PutIfMatchAsync(progress,
+            new { state = "InProgress", reason = "Synthetic" }, waiting.Headers.ETag!.Tag);
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(Report(id), Draft(1000), resumed.Headers.ETag!.Tag);
+        using HttpResponseMessage submitted = await assessor.PostIfMatchAsync(Report(id) + "/submit", saved.Headers.ETag!.Tag);
+
+        // The operator holds the review permission in the data, but the role type may never use it.
+        await ExpectAsync("ReportSubmitted", "You", "Broker");
+        using HttpResponseMessage approved = await broker.PostIfMatchAsync(Report(id) + "/versions/1/approve", submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        await ExpectAsync("ReportApproved", "None", "None");
+
+        Assert.DoesNotContain("Assessment.ReadReportHistory", await s.ActionsAsync(s.Data.A.Broker.AccountId));
+        await ReadAsync(broker, $"/api/cases/{caseId}/assessment");
+        Assert.Contains("Assessment.ReadReportHistory", await s.ActionsAsync(s.Data.A.Broker.AccountId));
+    }
+
+    [Fact]
+    public async Task TheStatus_OfACaseThatIsNotReadyOrNotOpen_IsNobodysTurn_AndAnEndedReassessmentIsStillOwed()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        Guid unreviewed = await s.AddOpenCaseAsync(s.Data.A);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+
+        async Task ExpectAsync(Guid id, string status, string turn)
+        {
+            JsonElement body = await ReadAsync(broker, Status(id));
+            Assert.Equal((status, turn), (body.GetProperty("status").GetString(), body.GetProperty("turn").GetString()));
+        }
+
+        await ExpectAsync(unreviewed, "NotReady", "None");
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Bodily' WHERE CaseId = @id", caseId);
+        await ExpectAsync(caseId, "BodilyOnly", "None");
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET LossKind = 'Financial' WHERE CaseId = @id", caseId);
+
+        using HttpResponseMessage accepted = await assessor.PostWithKeyAsync(Accept(await OfferAsync(broker, caseId)), new { }, NewKey());
+        Guid id = (await ReadBodyAsync(accepted)).GetProperty("assignmentId").GetGuid();
+        using HttpResponseMessage saved = await assessor.PutIfMatchAsync(Report(id), Draft(1000), accepted.Headers.ETag!.Tag);
+        using HttpResponseMessage submitted = await assessor.PostIfMatchAsync(Report(id) + "/submit", saved.Headers.ETag!.Tag);
+        using HttpResponseMessage approved = await broker.PostIfMatchAsync(Report(id) + "/versions/1/approve", submitted.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        // The renewed round ends without a report. Only who may offer a reassessment is told that the turn is theirs.
+        DateTimeOffset later = s.Host.Clock.GetUtcNow().AddMinutes(1);
+        await using (AsmDbContext asm = s.Asm(s.Data.A))
+        {
+            asm.Add(new AssessmentOffer
+            {
+                OwnerTenantId = s.Data.A.Broker.TenantId, CaseId = caseId, OfferId = Guid.NewGuid(), State = "Expired",
+                CreatedAt = later, CreatedByAccountId = s.Data.A.Broker.AccountId, ExpiresAt = later,
+                PreviousAssignmentId = id, PreviousReportVersion = 1, ReassessmentReason = "Synthetic",
+            });
+            await asm.SaveChangesAsync(Cancel);
+        }
+
+        await ExpectAsync(caseId, "OfferEnded", "Broker");
+        await s.Data.GrantRoleAsync(s.Data.A.Broker, RoleTypes.Broker, TenantOperations.OfferReassessment);
+        await ExpectAsync(caseId, "OfferEnded", "You");
+        await s.Data.ExecuteAsync("UPDATE dbo.Case_CaseRecord SET State = 'Closed' WHERE CaseId = @id", caseId);
+        await ExpectAsync(caseId, "OfferEnded", "None");
+    }
+
+    [Fact]
+    public async Task TheStatus_IsRefusedWhereTheAssessmentIsRefused()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient anonymous = s.Host.Anonymous();
+        using HttpClient assessor = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.Assessor));
+        using HttpClient insurer = await s.SignedInAsync(await s.AddMemberAsync(s.Data.A, RoleTypes.InsuranceClaimsOperator));
+        using HttpClient otherBroker = await s.BrokerAsync(s.Data.B);
+        using HttpClient broker = await s.BrokerAsync(s.Data.A);
+        Guid caseId = await s.AddReviewedCaseAsync(s.Data.A);
+
+        foreach ((HttpClient client, Guid id, HttpStatusCode status, string code) in new[]
+        {
+            (anonymous, caseId, HttpStatusCode.Unauthorized, "authentication_required"),
+            (assessor, caseId, HttpStatusCode.Forbidden, "permission_denied"),
+            (insurer, caseId, HttpStatusCode.Forbidden, "permission_denied"),
+            (otherBroker, caseId, HttpStatusCode.NotFound, "resource_unavailable"),
+            (broker, Guid.NewGuid(), HttpStatusCode.NotFound, "resource_unavailable"),
+        })
+        {
+            using HttpResponseMessage ours = await client.GetAsync(Status(id), Cancel);
+            using HttpResponseMessage existing = await client.GetAsync($"/api/cases/{id}/assessment", Cancel);
+            await AssertProblemAsync(ours, status, code);
+            await AssertProblemAsync(existing, status, code);
+        }
+
+        // Losing the permission takes effect on the next request.
+        await ReadAsync(broker, Status(caseId));
+        await s.Data.ExecuteAsync("""
+            DELETE rolePermission
+            FROM dbo.Org_RolePermission rolePermission
+            JOIN dbo.Org_Permission permission ON rolePermission.PermissionId = permission.PermissionId
+            WHERE rolePermission.OrganizationId = @id AND permission.OperationCode = 'Assessment.Read'
+            """, s.Data.A.Broker.OrganizationId, rows: 2);
+        using HttpResponseMessage lost = await broker.GetAsync(Status(caseId), Cancel);
+        await AssertProblemAsync(lost, HttpStatusCode.Forbidden, "permission_denied");
+    }
+
     /// <summary>The data step for roles made before these operations existed.</summary>
     [Fact]
     public async Task TheGrantStep_GivesEachRoleTypeOnlyItsOwnOperations()
@@ -819,6 +958,8 @@ public sealed partial class SqlAssessmentTests(SqlSchemaFixture schema)
     }
 
     private static string Offers(Guid caseId) => $"/api/cases/{caseId}/assessment-offers";
+
+    private static string Status(Guid caseId) => $"/api/cases/{caseId}/assessment/status";
 
     private static string Accept(Guid offerId) => $"/api/assessment-offers/{offerId}/accept";
 

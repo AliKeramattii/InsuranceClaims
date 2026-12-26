@@ -1575,6 +1575,51 @@
         }
       }
     },
+    "/api/cases/{caseId}/assessment/status": {
+      "get": {
+        "operationId": "GetCaseAssessmentStatus",
+        "x-status": "API_READY",
+        "x-permission": "Assessment.Read",
+        "x-roles": [
+          "Broker",
+          "Operator"
+        ],
+        "summary": "Where the assessment of a case stands and who acts next, without report content, amounts, names or dates",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CaseId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The status and the turn, and nothing else",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentStatus"
+                },
+                "example": {
+                  "status": "ReportSubmitted",
+                  "turn": "You"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceUnavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/Failure"
+          }
+        }
+      }
+    },
     "/api/cases/{caseId}/assessment/assignments/{assignmentId}/progress-history": {
       "get": {
         "operationId": "GetAssessmentProgressHistory",
@@ -3722,6 +3767,42 @@
         "required": [
           "assignment",
           "versions"
+        ]
+      },
+      "AssessmentStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NotReady",
+              "BodilyOnly",
+              "NotOffered",
+              "Offered",
+              "OfferEnded",
+              "Accepted",
+              "InProgress",
+              "AwaitingDocuments",
+              "ReportSubmitted",
+              "ReportApproved"
+            ],
+            "description": "NotReady: the first review is not confirmed. BodilyOnly: the bodily assessment has its own operations. OfferEnded: the last offer expired or was withdrawn, or its assignment was revoked, and the round is not resolved. The other values follow the financial assessment."
+          },
+          "turn": {
+            "type": "string",
+            "enum": [
+              "You",
+              "Broker",
+              "Assessor",
+              "None"
+            ],
+            "description": "You: the caller holds the permission of the next action; the command still checks state and eligibility. Broker: a brokerage member with that permission acts next. None: nobody acts on the assessment now, or the case is not open."
+          }
+        },
+        "required": [
+          "status",
+          "turn"
         ]
       },
       "CaseAssessment": {

@@ -260,6 +260,7 @@ public sealed class AuthorizationPolicyTests
             "POST /api/brand/rollback/{version:int} -> Brand.Publish",
             "POST /api/brand/reset -> Brand.Publish",
             "GET /api/cases/{caseId:guid}/assessment -> Assessment.Read",
+            "GET /api/cases/{caseId:guid}/assessment/status -> Assessment.Read",
             "GET /api/cases/{caseId:guid}/assessment/assignments/{assignmentId:guid}/progress-history -> Assessment.Read",
             "POST /api/cases/{caseId:guid}/assessment-rounds/{offerId:guid}/resolve -> Assessment.Resolve",
             "GET /api/assessment-offers/mine -> AssessmentOffer.Respond",
