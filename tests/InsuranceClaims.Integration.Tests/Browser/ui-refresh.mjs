@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { openSection } from './case-sections.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const env = process.env;
@@ -23,7 +24,7 @@ assert.ok(states, 'IC_REFRESH_STATE is required');
 const list = (value, fallback) => (value ?? fallback)?.split(',').map(x => x.trim()).filter(Boolean);
 const c = n => `/cases/5ce0a000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const a = n => `/assessments/5ce0a000-0000-4000-8001-${String(n).padStart(12, '0')}`;
-const tab = name => page => page.locator(`#case-tab-${name}`).click();
+const tab = name => page => openSection(page, name);
 const press = name => page => page.getByRole('button', { name }).first().click();
 const personal = '/b/test-a/sign-in?personal=true';
 const nothing = '00000000-0000-4000-8000-000000000000';

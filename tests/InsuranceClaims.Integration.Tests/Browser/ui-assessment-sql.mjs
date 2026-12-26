@@ -100,7 +100,7 @@ try {
         response(other, '/api' + casePath, 'GET', 404),
         other.goto(root + casePath),
     ]);
-    assert.equal(await other.locator('#case-tab-assessment').count(), 0);
+    assert.equal(await other.locator('#case-group-review').count(), 0);
     at(field, 'verify assessor loses access after approval', root + '/assessments/' + assignmentId);
     await Promise.all([
         response(field, reportPath, 'GET', 404),

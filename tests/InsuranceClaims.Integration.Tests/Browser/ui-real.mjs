@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { observeJourney } from './journey-observation.mjs';
 import { verifyPhotographPreview } from './photograph-preview.mjs';
+import { openSection } from './case-sections.mjs';
 
 const require = createRequire(import.meta.url);
 const chromium = loadChromium();
@@ -204,7 +205,7 @@ async function makeCase(page) {
     console.log('PASS create, edit, register');
 
     journey.at('membership A: upload attachment');
-    await page.click('#case-tab-documents');
+    await openSection(page, 'documents');
     await visible(page, '#docs-empty');
     await page.locator('#file-input').setInputFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: pdf });
     await Promise.all([
@@ -244,10 +245,10 @@ async function makeCase(page) {
     journey.at('membership A: refresh registered case', app + uiPath);
     await page.reload();
     await visible(page, '#case-facts');
-    await page.click('#case-tab-documents');
+    await openSection(page, 'documents');
     await visible(page, '.documents a[download]');
     journey.at('membership A: read registration history and find this case by reference');
-    await page.click('#case-tab-history');
+    await openSection(page, 'history');
     await visible(page, '.case-history li');
     await page.goto(app + '/cases');
     // On a phone the filters are folded behind their button. isVisible does not wait for the page to render.

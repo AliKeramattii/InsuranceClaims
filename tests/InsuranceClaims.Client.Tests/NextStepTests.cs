@@ -223,6 +223,59 @@ public sealed class NextStepTests : ClientTestContext
         Assert.DoesNotContain(Server.Requests, x => x.Path == StatusPath);
     }
 
+    // ---------- The five tabs ----------
+
+    /// <summary>Every section that was a tab is still reached by its own key: by a link, and by its button inside a tab.</summary>
+    [Theory]
+    [InlineData("accident", "case-group-accident")]
+    [InlineData("parties", "case-group-accident")]
+    [InlineData("policies", "case-group-accident")]
+    [InlineData("documents", "case-group-documents")]
+    [InlineData("review", "case-group-review")]
+    [InlineData("assessment", "case-group-review")]
+    [InlineData("claims", "case-group-claims")]
+    [InlineData("finance", "case-group-claims")]
+    [InlineData("history", "case-tab-history")]
+    [InlineData("requests", "case-group-documents")]
+    [InlineData("something-else", "case-group-accident")]
+    public void ALinkToASection_OpensItInsideItsTab(string key, string tab)
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case("Closed", "Ready"), eTag: "\"v1\"");
+        foreach (string path in new[] { "", "/parties", "/insurance-policies", "/review", "/duplicate-candidates", "/document-requests",
+            "/attachments", "/assessment", "/claims", "/closure-readiness", "/history" })
+        {
+            Server.Answer(CasePath + path, HttpStatusCode.Forbidden, ScriptedServer.Problem(403, "permission_denied"));
+        }
+
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}?tab={key}");
+
+        page.WaitForElement(".route-tabs");
+        Assert.Equal(5, page.FindAll(".route-tabs > button").Count);
+        Assert.Equal(tab, Assert.Single(page.FindAll(".route-tabs > [aria-pressed=true]")).Id);
+        Assert.Equal(key == "something-else" ? "case-tab-accident" : $"case-tab-{key}",
+            page.FindAll(".section-tabs > [aria-pressed=true]").Concat(page.FindAll(".route-tabs > #case-tab-history[aria-pressed=true]")).Single().Id);
+    }
+
+    [Fact]
+    public void TheTabWithTheNextStep_IsMarkedInWords_AndOpensOnIt()
+    {
+        Server.Answer(CasePath, HttpStatusCode.OK, Case("Open", "Ready"), eTag: "\"v1\"");
+        Server.Answer(StatusPath, HttpStatusCode.OK, """{"status":"AwaitingDocuments","turn":"Assessor"}""");
+        IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
+        page.WaitForElement("#next-step-go");
+
+        Assert.Contains("قدم بعدی اینجاست", page.Find("#case-group-documents").TextContent);
+        Assert.Single(page.FindAll(".next-mark"));
+        AnswerReviewSection("Ready");
+        page.Find("#case-group-documents").Click();
+
+        // The requests moved here from the first review, and only what this section shows is asked for.
+        page.WaitForElement("#review-new-doc-request");
+        Assert.Equal("true", page.Find("#case-tab-requests").GetAttribute("aria-pressed"));
+        Assert.Empty(page.FindAll("#confirm-review-form, #review-duplicates"));
+        Assert.DoesNotContain(Server.Requests, x => x.Path == $"{CasePath}/duplicate-candidates");
+    }
+
     private void AnswerReviewSection(string readiness)
     {
         string tag = readiness == "Ready" ? "\"v2\"" : "\"v1\"";

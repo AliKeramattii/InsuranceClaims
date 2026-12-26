@@ -67,13 +67,26 @@ else
                 <button type="button" id="next-step-retry" class="button button-secondary" disabled="@busy" @onclick="RetryNextAsync">@UiText.Retry</button>
             </section>
         }
-        <nav class="route-tabs" aria-label="بخش‌های پرونده">
-            @foreach (var tab in Tabs)
+        <nav class="route-tabs case-tabs" aria-label="بخش‌های پرونده">
+            @foreach (SectionGroup group in Groups)
             {
-                <button id="case-tab-@tab.Key" type="button" class="button button-secondary" aria-pressed="@(section == tab.Key ? "true" : "false")"
-                        disabled="@busy" @onclick="() => SelectSectionAsync(tab.Key)">@tab.Label</button>
+                bool holdsNext = Step?.Section is { } target && group.Holds(target);
+                <button id="@(group.Sections.Length == 1 ? $"case-tab-{group.Sections[0].Key}" : $"case-group-{group.Key}")" type="button" class="button button-secondary"
+                        aria-pressed="@(group.Holds(section) ? "true" : "false")" disabled="@busy" @onclick="() => SelectGroupAsync(group)">
+                    @(group.Label)@if (holdsNext) { <span class="next-mark"><span class="visually-hidden">، قدم بعدی اینجاست</span></span> }
+                </button>
             }
         </nav>
+        @if (Groups.Single(x => x.Holds(section)) is { Sections.Length: > 1 } open)
+        {
+            <nav class="section-tabs" aria-label="@open.Label">
+                @foreach ((string key, string label) in open.Sections)
+                {
+                    <button id="case-tab-@key" type="button" class="button button-secondary" aria-pressed="@(section == key ? "true" : "false")"
+                            disabled="@busy" @onclick="() => SelectSectionAsync(key)">@label</button>
+                }
+            </nav>
+        }
     }
 
     @if (FeedbackOnTop)
@@ -304,7 +317,7 @@ else
         {
             <CaseDocuments @key="caseId" CaseId="caseId" CanUpload="@acceptsFiles" SessionExpired="Session.RefreshAsync" />
         }
-        @if (section is "parties" or "policies" or "review")
+        @if (section is "parties" or "policies" or "review" or "requests")
         {
             <CaseReviewWorkspace @key="(caseId, section)" CaseId="caseId" Section="@section" Changed="RefreshAsync" />
         }
@@ -354,12 +367,25 @@ else
     private string savedFields = "";
     private Guid? loadedCase;
     private bool HasUnsavedChanges => !loading && !readOnly && savedFields != FormFields();
-    private static readonly (string Key, string Label)[] Tabs =
+
+    /// <summary>One tab of the case. Its sections keep the keys, and so the links, they had when each was a tab.</summary>
+    private sealed record SectionGroup(string Key, string Label, params (string Key, string Label)[] Sections)
+    {
+        internal bool Holds(string section) => Sections.Any(x => x.Key == section);
+    }
+
+    private static readonly SectionGroup[] Groups =
     [
-        ("accident", "حادثه و خودروها"), ("parties", "طرفین"), ("policies", "بیمه‌نامه‌ها"),
-        ("documents", "مدارک و تصاویر"), ("review", "بررسی اولیه"), ("assessment", "ارزیابی"),
-        ("claims", "درخواست‌های خسارت"), ("finance", "مالی و خاتمه"), ("history", "تاریخچه"),
+        new("accident", "حادثه و افراد", ("accident", "حادثه و خودروها"), ("parties", "طرفین"), ("policies", "بیمه‌نامه‌ها")),
+        new("documents", "مدارک", ("documents", "مدارک و تصاویر"), ("requests", "مدارک درخواست‌شده")),
+        new("review", "بررسی و ارزیابی", ("review", "بررسی اولیه"), ("assessment", "ارزیابی")),
+        new("claims", "خسارت و پرداخت", ("claims", "درخواست‌های خسارت"), ("finance", "پرداخت و بستن پرونده")),
+        new("history", "تاریخچه", ("history", "تاریخچه")),
     ];
+
+    /// <summary>The section a link asks for, by its key. An unknown one is the first section, as without a link.</summary>
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? LinkedSection { get; set; }
 
     private string? eTag;
     private string accidentKind = string.Empty;
@@ -665,7 +691,7 @@ else
 
     protected override Task OnParametersSetAsync()
     {
-        section = "accident";
+        section = CaseId is not null && LinkedSection is { } linked && Groups.Any(x => x.Holds(linked)) ? linked : "accident";
         loadedCase = CaseId;
         return LoadAsync();
     }
@@ -680,6 +706,10 @@ else
             context.PreventNavigation();
         }
     }
+
+    /// <summary>A tab opens where the next step is, if it holds it, and otherwise on its first section.</summary>
+    private Task SelectGroupAsync(SectionGroup group) => group.Holds(section) ? Task.CompletedTask
+        : SelectSectionAsync(Step?.Section is { } target && group.Holds(target) ? target : group.Sections[0].Key);
 
     private async Task SelectSectionAsync(string next)
     {

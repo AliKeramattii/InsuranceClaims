@@ -215,6 +215,9 @@ else if (caseResult.Value is { } item)
                     </form>
                 }
             </ReviewSection>
+            }
+            @if (IsStandalone || Section == "requests")
+            {
             <ReviewSection T="DocumentRequestList" SectionId="review-document-requests" Icon="IconName.Send" Heading="درخواست‌های تکمیل مدارک" Result="requests" Context="requestData">
                 <ReviewDocumentRequests CaseId="CaseId" Data="requestData" Parties="@(parties?.Value?.Parties ?? [])"
                                         CanManage="@(permissions?.ManageDocumentRequests == true && !needsRefresh)" CanCreate="@(item.State == ReviewText.Open)"
@@ -315,11 +318,11 @@ else if (caseResult.Value is { } item)
             return;
         }
 
-        Task<CaseResult<PartyList>>? getParties = ShowsReview || Section == "parties" ? ReviewApi.GetPartiesAsync(CaseId, token) : null;
+        Task<CaseResult<PartyList>>? getParties = IsStandalone || Section is "parties" or "requests" ? ReviewApi.GetPartiesAsync(CaseId, token) : null;
         Task<CaseResult<PolicyList>>? getPolicies = IsStandalone || Section == "policies" ? ReviewApi.GetPoliciesAsync(CaseId, token) : null;
         Task<CaseResult<CaseReview>> getReview = ReviewApi.GetReviewAsync(CaseId, token);
         Task<CaseResult<DuplicateCandidateList>>? getCandidates = ShowsReview ? ReviewApi.GetCandidatesAsync(CaseId, token) : null;
-        Task<CaseResult<DocumentRequestList>>? getRequests = ShowsReview ? ReviewApi.GetDocumentRequestsAsync(CaseId, token) : null;
+        Task<CaseResult<DocumentRequestList>>? getRequests = IsStandalone || Section == "requests" ? ReviewApi.GetDocumentRequestsAsync(CaseId, token) : null;
         StateHasChanged();
 
         await Task.WhenAll(new Task?[] { getParties, getPolicies, getReview, getCandidates, getRequests }.OfType<Task>());

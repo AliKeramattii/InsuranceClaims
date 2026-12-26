@@ -416,7 +416,7 @@ public sealed class CasePagesTests : ClientTestContext
 
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
 
-        page.WaitForElement("#case-tab-documents").Click();
+        page.WaitForElement("#case-group-documents").Click();
         page.WaitForElement(".documents table");
         Assert.Equal(2, page.FindAll(".documents tbody tr").Count);
         Assert.Equal(
@@ -434,7 +434,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile.Replace("report.pdf", "older.pdf").Replace("]}", "],\"nextOffset\":30,\"total\":117}"));
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile.Replace("]}", "],\"nextOffset\":15,\"total\":117}"));
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
-        page.WaitForElement("#case-tab-documents").Click();
+        page.WaitForElement("#case-group-documents").Click();
 
         page.WaitForElement("#docs-next");
         Assert.Contains("صفحهٔ ۱ از ۸", page.Find(".documents .pager-position").TextContent);
@@ -479,7 +479,7 @@ public sealed class CasePagesTests : ClientTestContext
 
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
 
-        page.WaitForElement("#case-tab-documents").Click();
+        page.WaitForElement("#case-group-documents").Click();
         page.WaitForAssertion(() => Assert.Equal(UiText.DocsEmpty, page.Find("#docs-empty").TextContent));
     }
 
@@ -490,7 +490,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
         Server.Answer(AttachmentsPath, HttpStatusCode.ServiceUnavailable, ScriptedServer.Problem(503, "file_storage_unavailable"));
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
-        page.WaitForElement("#case-tab-documents").Click();
+        page.WaitForElement("#case-group-documents").Click();
         page.WaitForElement("#file-input");
 
         page.FindComponent<InputFile>().UploadFiles(
@@ -529,7 +529,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(AttachmentsPath, HttpStatusCode.Created, attachments.RootElement.GetProperty("items")[0].GetRawText());
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, OneFile);
         IRenderedComponent<Routes> page = Open($"/cases/{CaseId}");
-        page.WaitForElement("#case-tab-documents").Click();
+        page.WaitForElement("#case-group-documents").Click();
         page.WaitForElement("#file-input");
         IRenderedComponent<InputFile> input = page.FindComponent<InputFile>();
         InputFile original = input.Instance;
@@ -550,7 +550,7 @@ public sealed class CasePagesTests : ClientTestContext
         Server.Answer(CasePath, HttpStatusCode.OK, Case(state: "Open"), eTag: "\"v1\"");
         Server.Answer(AttachmentsPath, HttpStatusCode.OK, """{"items":[]}""");
         IRenderedComponent<Routes> open = Open($"/cases/{CaseId}");
-        open.WaitForElement("#case-tab-documents").Click();
+        open.WaitForElement("#case-group-documents").Click();
         open.WaitForElement("#upload-form");
     }
     // A moment copied from another program, with or without seconds, is taken apart into its two fields.

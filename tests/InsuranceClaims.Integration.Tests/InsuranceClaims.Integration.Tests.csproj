@@ -29,6 +29,7 @@
     <None Update="Browser/ui-portal.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/ui-assessment-sql.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/assessment-navigation.mjs" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Browser/case-sections.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/journey-observation.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/photograph-preview.mjs" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Browser/synthetic.png" CopyToOutputDirectory="PreserveNewest" />

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { observeJourney } from './journey-observation.mjs';
 import { verifyPhotographPreview } from './photograph-preview.mjs';
+import { openSection } from './case-sections.mjs';
 
 const [origin, pin, domain, mount, output] = process.argv.slice(2);
 const shared = new URL(origin);
@@ -353,7 +354,7 @@ async function verifyCasePresentation(page, width, height) {
     await page.locator('#manual-address').fill(item.manualAddress);
 
     await page.goto(root + '/cases/' + caseId);
-    await page.locator('#case-tab-documents').click();
+    await openSection(page, 'documents');
     await page.getByRole('button', { name: 'پیش‌نمایش PDF' }).click();
     const pdfLink = page.getByRole('link', { name: 'باز کردن PDF در تب جدید' });
     await pdfLink.waitFor();
@@ -381,7 +382,7 @@ async function verifyCasePresentation(page, width, height) {
         `Documents overflow at ${width}×${height}`);
     await capture('documents');
 
-    await page.locator('#case-tab-review').click();
+    await openSection(page, 'review');
     await page.locator('#confirm-review-form').waitFor();
     await page.locator('#review-duplicate-form').waitFor();
     await page.getByRole('button', { name: 'مقایسه', exact: true }).click();

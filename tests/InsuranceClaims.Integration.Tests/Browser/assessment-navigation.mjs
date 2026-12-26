@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { openSection } from './case-sections.mjs';
 
 // Establish the pinned HTTPS connection with a single request before loading the WASM resources.
 export async function verifyBrowserSession(page, root) {
@@ -31,13 +32,10 @@ export async function openBrokerAssessment(page, root, casePath, journey) {
     assert.equal(item.state === 'Open' && item.reviewReadiness === 'Ready', true, 'case is open and reviewed');
 
     journey?.at('open assessment tab and read permitted operations', destination);
-    const tab = page.locator('.route-tabs #case-tab-assessment');
-    await tab.waitFor({ state: 'visible' });
-    const [assessment] = await Promise.all([
+    const [assessment, tab] = await Promise.all([
         expectResponse(page, root, '/api' + casePath + '/assessment', 'GET', 200, journey, 'read assessment'),
-        tab.click(),
+        openSection(page, 'assessment'),
     ]);
-    await page.locator('#case-tab-assessment[aria-pressed="true"]').waitFor({ state: 'visible' });
     // The pointer still rests on the tab just chosen: its label stays readable under hover (WCAG 1.4.3).
     const contrast = await tab.evaluate(element => {
         // rgb() is 0-255; color(srgb …), produced by color-mix(), is already 0-1.

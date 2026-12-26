@@ -127,7 +127,7 @@ try {
             await assert.rejects(openBrokerAssessment(page, root, '/cases/' + caseId),
                 { code: 'ERR_ASSERTION', actual: 403, expected: 200, message: /^read broker case/ });
             await page.getByRole('alert').waitFor();
-            assert.equal(await page.locator('#case-tab-assessment').count(), 0);
+            assert.equal(await page.locator('#case-group-review').count(), 0);
             fixture.caseBlocked = false;
 
             const readStarted = Promise.withResolvers();
@@ -142,7 +142,7 @@ try {
                 (async () => {
                     await readStarted.promise;
                     try {
-                        assert.equal(await page.locator('#case-tab-assessment').count(), 0);
+                        assert.equal(await page.locator('#case-group-review').count(), 0);
                     } finally {
                         allowRead.resolve();
                     }

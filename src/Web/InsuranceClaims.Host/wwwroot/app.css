@@ -2790,6 +2790,10 @@ input[type="color"].input {
     gap: var(--space-4);
 }
 
+.next-step > .button {
+    align-self: center;
+}
+
 .next-step-mine {
     border: var(--path-width) solid var(--brand-fill);
 }
@@ -2831,9 +2835,74 @@ input[type="color"].input {
     color: var(--brand-on-fill);
 }
 
+/* Where the next step is, beside the name of its tab. Words say the same to who cannot see it. */
+.next-mark {
+    position: relative;
+    display: inline-block;
+    inline-size: var(--space-2);
+    block-size: var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--color-path);
+}
+
+/* Five short names: on a phone they share one row, on two lines where a name needs it, and nothing scrolls away. */
+@media (max-width: 47.99rem) {
+    .route-tabs.case-tabs {
+        overflow-x: visible;
+    }
+
+    .route-tabs.case-tabs::after {
+        content: none;
+    }
+
+    .route-tabs.case-tabs > .button {
+        flex: 1 1 auto;
+        display: inline-block;
+        min-inline-size: 0;
+        padding: var(--space-1);
+        font-size: var(--font-caption);
+        line-height: var(--leading-tight);
+        white-space: normal;
+    }
+
+    .case-tabs .next-mark {
+        margin-inline-start: var(--space-1);
+    }
+}
+
+/* The sections of the open tab. */
+.section-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.section-tabs > .button {
+    border-color: var(--color-divider);
+    border-radius: var(--radius-pill);
+    font-weight: var(--weight-medium);
+    /* As with the tabs above: the label never stands on a half-drawn colour. */
+    transition: transform var(--duration-press) var(--ease-out);
+}
+
+.section-tabs > .button[aria-pressed="true"] {
+    border-color: var(--brand-fill);
+    background: var(--brand-tint);
+    color: var(--brand-fill);
+    font-weight: var(--weight-bold);
+}
+
+@media (max-width: 47.99rem) {
+    .section-tabs > .button {
+        padding-inline: var(--space-3);
+        font-size: var(--font-small);
+    }
+}
+
 /* The button of the next step leads here. */
 .case-section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
     scroll-margin-block-start: var(--size-topbar);
 }
@@ -2872,9 +2941,19 @@ input[type="color"].input {
         padding-block-start: var(--space-3);
     }
 
+    /* The name of the present stage may be wider than its place: it runs out evenly, at the ends inwards. */
     .case-path .step {
+        grid-template-columns: minmax(0, 1fr);
         padding-inline: 0;
         white-space: nowrap;
+    }
+
+    .case-path .step:first-child .step-name {
+        justify-self: start;
+    }
+
+    .case-path .step:last-child .step-name {
+        justify-self: end;
     }
 
     .case-path .step:not([aria-current="step"]) .step-name {

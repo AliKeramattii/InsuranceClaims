@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { expectResponse, verifyBrowserSession } from './assessment-navigation.mjs';
+import { openSection } from './case-sections.mjs';
 
 const [origin, pin, , mount, output] = process.argv.slice(2);
 const finance = process.argv.at(-1) === 'IC_FE06_SCREENSHOTS';
@@ -28,7 +29,7 @@ try {
             expectResponse(office, root, '/api' + casePath, 'GET', 200),
             office.goto(root + casePath),
         ]);
-        await office.locator('#case-tab-claims').click();
+        await openSection(office, 'claims');
         const collection = '/api' + casePath + '/claims';
         const created = await clickFor(office, collection, 'POST', 201, '#create-claim');
         const { requestId } = await created.json();
@@ -151,7 +152,7 @@ try {
                 dialog.getByRole('button', { name: 'تأیید و ثبت' }).click(),
             ]);
             await dialog.waitFor({ state: 'detached' });
-            await office.locator('#case-tab-finance').click();
+            await openSection(office, 'finance');
             await office.getByText('جمع کل درخواست‌های پرونده').waitFor();
             await office.locator('#case-total').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).waitFor();
             await office.locator('.case-finance').getByText(/۹٬۰۰۷٬۱۹۹٬۲۵۴٬۷۴۰٬۹۹۳ ریال/).first().waitFor();
