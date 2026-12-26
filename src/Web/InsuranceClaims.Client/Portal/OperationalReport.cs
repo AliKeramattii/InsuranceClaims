@@ -7,7 +7,7 @@ using InsuranceClaims.Client.Resources;
 namespace InsuranceClaims.Client.Portal;
 
 internal sealed record ReportRow(Guid Id, string State, DateTimeOffset RecordedAt, DateOnly? PaymentDate,
-    string? AmountRials, Guid? OwnerTenantId);
+    string? AmountRials, Guid? OwnerTenantId, Guid? CaseId = null);
 internal sealed record ReportCount(string State, long Count);
 internal sealed record OperationalReport(DateTimeOffset GeneratedAt, ReportCount[] Counts,
     string? ValidAmountRials, ReportRow[] Items, int? NextOffset, bool? WithinExportLimits = null,

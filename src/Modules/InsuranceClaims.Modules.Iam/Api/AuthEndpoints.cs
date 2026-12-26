@@ -31,6 +31,10 @@ internal static class AuthEndpoints
             .WithName("CompleteStaffSignIn")
             .AllowAnonymous()
             .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
+        auth.MapPost("staff/resend", ResendStaffCodeAsync)
+            .WithName("ResendStaffCode")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthenticationPolicy.RateLimitPolicy);
         auth.MapPost("staff/password", ReplaceTemporaryPasswordAsync)
             .WithName("ReplaceTemporaryPassword")
             .AllowAnonymous()
@@ -133,27 +137,56 @@ internal static class AuthEndpoints
             case SignInOutcome.SignedIn:
                 return await BeginSessionAsync(http, sessions, start.Staff!, AuthLevels.Password, cancellationToken)
                     ? Results.NoContent() : Problem(StatusCodes.Status401Unauthorized, "invalid_credentials");
-            case SignInOutcome.CodeSent:
-            case SignInOutcome.PasswordChangeCodeSent:
-                http.Response.Cookies.Append(
-                    ChallengeCookie, start.Challenge!.Serialize(), ChallengeCookieOptions());
-                return Results.Json(
-                    new CodeSentResponse(start.Challenge.ExpiresAt, start.Outcome == SignInOutcome.PasswordChangeCodeSent),
-                    statusCode: StatusCodes.Status202Accepted);
             case SignInOutcome.CaptchaRejected:
                 return Problem(StatusCodes.Status400BadRequest, "captcha_rejected");
             case SignInOutcome.InvalidCredentials:
                 return Problem(StatusCodes.Status401Unauthorized, "invalid_credentials");
             case SignInOutcome.MembershipSelectionRequired:
                 return ApiProblem.MembershipSelectionRequired(start.Memberships!);
+            default:
+                return StaffCodeAnswer(http, start);
+        }
+    }
+
+    /// <summary>
+    /// Another code for the sign-in the cookie names. One refusal stands for a missing, foreign, used or
+    /// expired cookie, an account that may no longer sign in and the limit of codes: the password is needed.
+    /// </summary>
+    private static async Task<IResult> ResendStaffCodeAsync(
+        HttpContext http, StaffSignIn signIn, CancellationToken cancellationToken)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return PendingChallenge.Parse(http.Request.Cookies[ChallengeCookie]) is { ProvedAt: not null } pending
+            ? StaffCodeAnswer(http, await signIn.ResendAsync(pending, http.Features.Get<TenantRequestContext>(), cancellationToken))
+            : Problem(StatusCodes.Status401Unauthorized, "password_required");
+    }
+
+    private static IResult StaffCodeAnswer(HttpContext http, SignInStart start)
+    {
+        switch (start.Outcome)
+        {
+            case SignInOutcome.CodeSent:
+            case SignInOutcome.PasswordChangeCodeSent:
+                http.Response.Cookies.Append(
+                    ChallengeCookie, start.Challenge!.Serialize(), ChallengeCookieOptions());
+                return Results.Json(
+                    new CodeSentResponse(start.Challenge.ExpiresAt, start.Outcome == SignInOutcome.PasswordChangeCodeSent,
+                        start.ResendAt, start.MaskedPhone),
+                    statusCode: StatusCodes.Status202Accepted);
+            case SignInOutcome.PasswordRequired:
+                return Problem(StatusCodes.Status401Unauthorized, "password_required");
             case SignInOutcome.CodeRequestedTooSoon:
-                return Problem(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon");
+                return TooSoon(start);
             case SignInOutcome.TemporarilyLocked:
                 return Problem(StatusCodes.Status429TooManyRequests, "otp_temporarily_locked");
             default:
                 return Problem(StatusCodes.Status503ServiceUnavailable, "authentication_unavailable");
         }
     }
+
+    /// <summary>The only refusal that says how long to wait: a lock after wrong codes does not.</summary>
+    private static ApiProblem TooSoon(SignInStart start) =>
+        new(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon") { RetryAfter = start.RetryAfter };
 
     private static async Task<IResult> CompleteStaffSignInAsync(
         OtpRequest request,
@@ -237,9 +270,9 @@ internal static class AuthEndpoints
             case SignInOutcome.CodeSent:
                 PendingChallenge pending = start.Challenge!;
                 http.Response.Cookies.Append(PersonalChallengeName(tenant), pending.Serialize(), ChallengeCookieOptions());
-                return Results.Json(new CodeSentResponse(pending.ExpiresAt), statusCode: StatusCodes.Status202Accepted);
+                return Results.Json(new CodeSentResponse(pending.ExpiresAt, ResendAt: start.ResendAt), statusCode: StatusCodes.Status202Accepted);
             case SignInOutcome.CodeRequestedTooSoon:
-                return Problem(StatusCodes.Status429TooManyRequests, "otp_requested_too_soon");
+                return TooSoon(start);
             case SignInOutcome.TemporarilyLocked:
                 return Problem(StatusCodes.Status429TooManyRequests, "otp_temporarily_locked");
             default:
@@ -411,9 +444,13 @@ internal sealed record AntiforgeryTokenResponse(string Token, string HeaderName)
 /// <param name="PasswordChangeRequired">
 /// Present only when the password was temporary: the code then goes to staff/password, not to staff/otp.
 /// </param>
+/// <param name="ResendAt">When another code may be asked for; absent when that first needs the password.</param>
+/// <param name="MaskedPhone">Only for staff, after a correct password.</param>
 internal sealed record CodeSentResponse(
     DateTimeOffset ExpiresAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PasswordChangeRequired = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PasswordChangeRequired = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ResendAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MaskedPhone = null);
 
 internal sealed record FreshActionInput(string? Operation, Guid? CaseId, Guid? ReferralId, Guid? RequestId, Guid? RelationshipId,
     Guid? DiscrepancyId, Guid? PaymentId, string? Version, string? CaptchaResponse, Guid? OrganizationId = null,

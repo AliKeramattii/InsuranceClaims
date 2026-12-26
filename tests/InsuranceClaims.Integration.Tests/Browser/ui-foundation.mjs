@@ -76,6 +76,8 @@ try {
         await page.waitForFunction(() => document.querySelector('.brand-logo')?.naturalWidth > 0);
         assert.match(await page.locator('.signin').getAttribute('style'), /--brand-primary:#0B3D4A/i);
         assert.deepEqual(failures, [], `Viewport ${width}×${height}`);
+        await verifyAnotherCode(page, width, height);
+        assert.deepEqual(failures, [], `Another code at ${width}x${height}`);
         await verifyPlatformPresentation(page, width, height);
         assert.deepEqual(failures, [], `Platform presentation at ${width}x${height}`);
         await verifyCasePresentation(page, width, height);
@@ -88,6 +90,38 @@ try {
     console.log(`PASS ${mount || '/'} on Chromium ${browser.version()} at 360×800, 390×844, 768×1024 and 1440×1024`);
 } finally {
     await browser.close();
+}
+
+/** The code step in a real browser: which phone, the wait, another code. The limits themselves are verified on the server. */
+async function verifyAnotherCode(page, width, height) {
+    const root = shared.origin + mount;
+    const sent = seconds => ({ status: 202, json: { expiresAt: '2030-01-01T00:05:00Z', maskedPhone: '0912***4567',
+        resendAt: new Date(Date.parse('2030-01-01T00:00:00Z') + seconds * 1000).toISOString() } });
+    const paths = ['sign-in', 'resend'].map(name => `**/api/auth/staff/${name}`);
+    const asked = [];
+    await page.route(paths[0], route => route.fulfill(sent(2)));
+    await page.route(paths[1], route => { asked.push(route.request()); return route.fulfill(sent(60)); });
+    await page.goto(root + '/sign-in');
+    await page.fill('#login', 'synthetic@example.invalid');
+    await page.fill('#password', 'Synthetic-only-1');
+    await page.fill('#captcha', 'synthetic');
+    await page.locator('#credentials-form button[type=submit]').click();
+    await page.locator('#code').waitFor();
+    // Inside its own left-to-right run; loose in the sentence the number would be read backwards.
+    assert.equal(await page.locator('#code-intro bdi[dir=ltr]').textContent(), '۰۹۱۲***۴۵۶۷');
+    assert.match(await page.locator('[role=timer]').textContent(), /^۰:۰[۱۲]$/);
+    assert.equal(await page.locator('#resend-code').count(), 0);
+
+    await page.locator('#resend-code').click(); // Waits for the button, which comes with the end of the count.
+    await page.locator('.signin-resent').waitFor();
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0].postData(), null);
+    assert.ok(asked[0].headers()['x-csrf-token']);
+    assert.match(await page.locator('[role=timer]').textContent(), /^(۱:۰۰|۰:۵۹)$/);
+    assert.equal(await page.locator('#code').evaluate(el => el === document.activeElement), true);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    await page.screenshot({ path: join(output, `another-code-${mount ? 'mounted' : 'root'}-${width}x${height}.png`), animations: 'disabled' });
+    for (const path of paths) await page.unroute(path);
 }
 
 async function verifyPlatformPresentation(page, width, height) {

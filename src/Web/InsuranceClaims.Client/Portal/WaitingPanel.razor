@@ -88,8 +88,8 @@
     /// <summary>Whether a part could not be read. Then an empty list does not prove that nothing waits.</summary>
     [Parameter] public bool Incomplete { get; set; }
 
-    /// <summary>Whether handed-over accidents are open to this session. The server has no count of them, and reading
-    /// the queue is recorded as a disclosure, so the panel says that they are left out.</summary>
+    /// <summary>Whether handed-over accidents are open to this session but their number could not be read. The panel then
+    /// says that they are left out; it does not read the queue to count them, since that is recorded as a disclosure.</summary>
     [Parameter] public bool Uncounted { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }

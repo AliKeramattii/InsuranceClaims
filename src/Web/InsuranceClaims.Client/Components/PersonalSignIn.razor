@@ -93,6 +93,10 @@ else
                 </div>
             }
             <BusyButton Class="button-block" Busy="busy">@(codeRequired ? UiText.OtpSubmit : "دریافت کد پیامکی")</BusyButton>
+            @if (codeRequired)
+            {
+                <ResendCode Sent="sent" Again="resent" Busy="busy" OnResend="ResendAsync" />
+            }
         </form>
     }
 }
@@ -115,6 +119,8 @@ else
     private bool destinationUnavailable;
     private bool confirmAll;
     private bool codeRequired;
+    private CodeSent sent = new();
+    private bool resent;
     private bool focusCode;
     private bool focusMobile;
     private bool mobileInvalid;
@@ -178,7 +184,9 @@ else
         {
             if (!codeRequired)
             {
-                error = await Api.StartPersonalAsync(mobile, ScopeKey, lifetime.Token);
+                (CodeSent? first, error) = await Api.StartPersonalAsync(mobile, ScopeKey, lifetime.Token);
+                sent = first ?? sent;
+                resent = false;
                 codeRequired = focusCode = error is null;
                 return;
             }
@@ -190,6 +198,32 @@ else
                 await ReadSessionAsync();
                 if (!signedIn) error ??= new ApiError("authentication_required");
                 else ChangeMobile();
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ResendAsync()
+    {
+        if (busy || !codeRequired || signedIn) return;
+        busy = true;
+        error = null;
+        codeInvalid = resent = false;
+        try
+        {
+            (CodeSent? next, error) = await Api.StartPersonalAsync(mobile, ScopeKey, lifetime.Token);
+            if (next is not null)
+            {
+                sent = next;
+                resent = focusCode = true;
+                code = "";
+            }
+            else if (error!.RetryAfter is { } wait)
+            {
+                sent = new(wait);
             }
         }
         finally

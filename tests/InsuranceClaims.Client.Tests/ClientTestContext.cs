@@ -70,7 +70,8 @@ internal sealed class ScriptedServer : HttpMessageHandler
 
     internal IEnumerable<Sent> Posts => Requests.Where(x => x.Method == HttpMethod.Post);
 
-    internal void Answer(string path, HttpStatusCode status, string? problemOrJson = null, bool signsIn = false, string? eTag = null)
+    internal void Answer(string path, HttpStatusCode status, string? problemOrJson = null, bool signsIn = false, string? eTag = null,
+        TimeSpan? retryAfter = null)
     {
         if (!answers.TryGetValue(path, out Queue<Func<HttpResponseMessage>>? queue))
         {
@@ -84,6 +85,11 @@ internal sealed class ScriptedServer : HttpMessageHandler
             if (eTag is not null)
             {
                 response.Headers.TryAddWithoutValidation("ETag", eTag);
+            }
+
+            if (retryAfter is { } wait)
+            {
+                response.Headers.RetryAfter = new(wait);
             }
 
             return response;

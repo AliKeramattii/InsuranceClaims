@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using InsuranceClaims.Modules.Iam.Contracts;
 using InsuranceClaims.Modules.Org.Contracts;
 using InsuranceClaims.Modules.Rpt.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -162,6 +164,11 @@ internal static class OperationalReportEndpoints
         var totals = await Totals(rows, payments).ToListAsync(token);
         var page = await Page(rows, offset, limit).ToListAsync(token);
 
+        // Only its own brokerage opens a case, and only who may read cases there learns which one a row belongs to.
+        bool namesCase = audience == OperationalReportAudience.Brokerage
+            && (await services.GetRequiredService<IAuthorizationService>().AuthorizeAsync(
+                http.User, http, new TenantPermissionRequirement(TenantOperations.ReadCase))).Succeeded;
+
         IDisclosureAudit audit = services.GetRequiredService<IDisclosureAudit>();
         await audit.RecordDisclosureAsync(new AuditEffect($"OperationalReport.{kind}.Read", account, tenantId,
             actingOrganization, $"{kind}Report", tenantId ?? insurerOrganization ?? Guid.Empty)
@@ -174,7 +181,7 @@ internal static class OperationalReportEndpoints
             totals.Select(x => new StateCount(x.State, x.Count)).ToArray(),
             payments ? Rials(totals.Sum(x => x.ValidAmountRials ?? 0)) : null,
             page.Take(limit).Select(x => new ReportItem(x.Id, x.State, x.RecordedAt, x.PaymentDate,
-                Rials(x.ValidAmountRials), platform ? x.OwnerTenantId : null)).ToArray(),
+                Rials(x.ValidAmountRials), platform ? x.OwnerTenantId : null, namesCase ? x.CaseId : null)).ToArray(),
             page.Count > limit ? offset + limit : null,
             WithinExportLimits(from, before, totals.Sum(x => x.Count)),
             await CanExportAsync("xlsx"), await CanExportAsync("pdf"),
@@ -258,6 +265,7 @@ internal sealed record ReportFilter(string? From, string? Before, string? State,
 internal sealed record StateTotal(string State, long Count, decimal? ValidAmountRials);
 internal sealed record StateCount(string State, long Count);
 internal sealed record ReportItem(Guid Id, string State, DateTimeOffset RecordedAt, DateOnly? PaymentDate,
-    string? AmountRials, Guid? OwnerTenantId);
+    string? AmountRials, Guid? OwnerTenantId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CaseId = null);
 internal sealed record OperationalReportResponse(DateTimeOffset GeneratedAt, IReadOnlyList<StateCount> Counts,
     string? ValidAmountRials, IReadOnlyList<ReportItem> Items, int? NextOffset, bool WithinExportLimits, bool Excel, bool Pdf, bool Advanced);

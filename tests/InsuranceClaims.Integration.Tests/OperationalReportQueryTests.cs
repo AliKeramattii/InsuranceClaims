@@ -84,6 +84,9 @@ public sealed class OperationalReportQueryTests
         public Task<IReadOnlyList<RelatedInsurer>> ListActiveInsurersAsync(
             Guid brokerageTenantId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<IReadOnlyList<BrokerageRelationshipAccess>> ListActiveRelationshipsForBrokerageAsync(
+            Guid brokerageTenantId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<OrganizationRelationshipEvidence?> LockActiveAsync(Guid brokerageTenantId, Guid insurerOrganizationId,
             DbTransaction transaction, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Operational Reporting API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Operational summaries, pages and independently authorized downloads. Counts and totals apply to the entire authorized and filtered result. Date bounds are UTC calendar dates. No attachments, party or bank details. Downloads require approved StatusDatesMaskedIdValidPayment.v1, live permission and effective format flag at generation and handoff."
   },
   "paths": {
@@ -725,6 +725,7 @@
                   "pattern": "^[0-9]+$",
                   "description": "Current valid payment amount in rials. Other rows return null."
                 },
+                "caseId": { "type": "string", "format": "uuid", "description": "The case of the row. Only in the reports of the brokerage itself, and only for a caller who also holds Case.Read; absent otherwise." },
                 "ownerTenantId": {
                   "type": [
                     "string",

@@ -110,13 +110,18 @@ internal static partial class CaseEndpoints
         int start = offset ?? 0;
         int size = limit ?? ListLimit;
         // Tenant and queue filters apply before paging. Fetch one extra row to detect the next page.
-        List<CaseRecord> records = await search.Apply(Filtered(database, state, reviewReadiness))
+        IQueryable<CaseRecord> matching = search.Apply(Filtered(database, state, reviewReadiness));
+        List<CaseRecord> records = await matching
             .OrderByDescending(x => x.CreatedAt)
             .ThenBy(x => x.CaseId)
             .Skip(start)
             .Take(size + 1)
             .ToListAsync(cancellationToken);
         int? nextOffset = RemoveExtraItem(records, start, size);
+        // The last page already shows how many there are; any other page asks, with the same filters.
+        int total = nextOffset is null && (records.Count > 0 || start == 0)
+            ? start + records.Count
+            : await matching.CountAsync(cancellationToken);
 
         Guid[] ids = [.. records.Select(x => x.CaseId)];
         List<CaseVehicle> vehicles = await database.CaseVehicles.AsNoTracking()
@@ -135,7 +140,7 @@ internal static partial class CaseEndpoints
             ReviewReadiness = ready.Contains(x.CaseId) ? Ready : NotConfirmed,
             Point = null,
             DuplicateOfCaseId = originals.TryGetValue(x.CaseId, out Guid original) ? original : null,
-        })], nextOffset));
+        })], nextOffset, total));
     }
 
     /// <summary>Counts of the tenant's cases by state, from the database at this moment. Nothing is cached or estimated.</summary>
@@ -905,9 +910,11 @@ internal sealed record CaseResponse(
     Guid? DuplicateOfCaseId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CaseMapPoint? Point = null);
 
+/// <param name="Total">All cases of the tenant that match the filters, not only this page.</param>
 internal sealed record CaseListResponse(
     IReadOnlyList<CaseResponse> Items,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? NextOffset,
+    int Total);
 
 internal sealed record CaseHistoryItem(Guid ChangeId, string ChangeKind, string? BeforeState, string AfterState,
     DateTimeOffset OccurredAt, Guid ActorAccountId);

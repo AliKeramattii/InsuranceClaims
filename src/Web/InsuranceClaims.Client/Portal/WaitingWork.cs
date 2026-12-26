@@ -12,12 +12,13 @@ internal sealed record WorkCounts(
     int? Unreviewed = null,
     int? Offers = null,
     string? FirstDeadline = null,
-    int? Unread = null)
+    int? Unread = null,
+    int? Intakes = null)
 {
     internal bool Reads(string scope, string kind) => Reports.ContainsKey(new(scope, kind));
 
     /// <summary>Whether any place where work can wait was open to this session.</summary>
-    internal bool AnyQueue => Unread is not null || Offers is not null || Unreviewed is not null
+    internal bool AnyQueue => Unread is not null || Intakes is not null || Offers is not null || Unreviewed is not null
         || Reads("", "cases") || Reads("insurer/", "referrals") || Reads("assessor/", "assessments");
 
     private long Of(string scope, string kind, string state) =>
@@ -44,6 +45,7 @@ internal sealed record WorkCounts(
             Report("referrals", "CorrectableRejection", "اصلاح درخواست ردشده", "بیمه‌گر رد کرده، اما راه اصلاح باز است", IconName.Alert),
             Report("referrals", "AwaitingReassessment", "پیگیری ارزیابی مجدد", "بیمه‌گر ارزیابی تازه خواسته است", IconName.Clipboard),
             Report("assessments", "Submitted", "بررسی گزارش ارزیاب", "گزارش رسیده و منتظر نظر شماست", IconName.Clipboard, broker),
+            new("تصمیم دربارهٔ تحویل حادثه", "بیمه‌گر فرستاده و منتظر پذیرش یا رد شماست", Intakes ?? 0, "intakes", IconName.Send),
 
             new("پاسخ به عرضهٔ ارزیابی", FirstDeadline is null ? "پیش از پایان مهلت پاسخ دهید" : $"نزدیک‌ترین مهلت {FirstDeadline}",
                 Offers ?? 0, "assessments", IconName.Clock),

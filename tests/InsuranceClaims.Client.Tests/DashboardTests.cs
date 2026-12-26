@@ -141,6 +141,34 @@ public sealed class DashboardTests : ClientTestContext
         Assert.Equal("?probe=true", Assert.Single(Server.Requests, x => x.Path == "/api/intakes").Query);
     }
 
+    /// <summary>The number comes from the count; the queue itself, whose reading is recorded, is only probed.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(0)]
+    public void HandedOverAccidents_AreCounted_WithoutReadingTheQueue(int waiting)
+    {
+        Server.CanReadMemberNav = false;
+        Server.Answer("/api/cases/summary", HttpStatusCode.OK, """{"total":1,"byState":[{"state":"Closed","count":1}]}""");
+        Server.Answer("/api/intakes", HttpStatusCode.OK, """{"items":[]}""");
+        Server.Answer("/api/intakes/summary", HttpStatusCode.OK, $$"""{"waiting":{{waiting}}}""");
+        foreach (string kind in new[] { "cases", "assessments", "referrals", "payments" })
+        {
+            Server.Answer("/api/reports/" + kind, HttpStatusCode.OK, Report());
+        }
+
+        IRenderedComponent<Routes> page = Open("/");
+
+        page.WaitForElement(waiting > 0 ? ".waiting-lead" : ".waiting-clear");
+        Assert.Equal(waiting > 0 ? ["intakes"] : [], Waiting(page));
+        if (waiting > 0)
+        {
+            Assert.Equal("۳", page.Find(".waiting-lead .waiting-count").TextContent);
+        }
+
+        Assert.DoesNotContain("در این شمار نیست", page.Find(".waiting").TextContent);
+        Assert.Equal("?probe=true", Assert.Single(Server.Requests, x => x.Path == "/api/intakes").Query);
+    }
+
     [Fact]
     public void AnOperator_FirstSeesTheReview_AndNoWorkOfABroker()
     {

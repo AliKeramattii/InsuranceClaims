@@ -42,7 +42,8 @@ public sealed record CaseFilters(
     string? State = null, string? Readiness = null, Guid? Reference = null,
     DateOnly? CreatedFrom = null, DateOnly? CreatedBefore = null);
 
-public sealed record CasePage<T>(IReadOnlyList<T> Items, int? NextOffset);
+/// <param name="Total">All records that match the filters, where the list counts them.</param>
+public sealed record CasePage<T>(IReadOnlyList<T> Items, int? NextOffset, int? Total = null);
 
 public sealed record CaseHistoryEvent(Guid ChangeId, string ChangeKind, string? BeforeState,
     string AfterState, DateTimeOffset OccurredAt, Guid ActorAccountId);

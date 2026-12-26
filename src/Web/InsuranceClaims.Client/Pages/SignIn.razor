@@ -161,7 +161,20 @@ else
 {
     <div class="signin-intro">
         <Title Text="@(passwordChange ? UiText.NewPasswordTitle : UiText.OtpTitle)" />
-        <p id="code-intro">@(passwordChange ? UiText.NewPasswordIntro : UiText.OtpIntro)</p>
+        <p id="code-intro">
+            @if (sent.MaskedPhone is { } phone)
+            {
+                <span>کد ۶ رقمی به شمارهٔ <bdi dir="ltr" class="signin-phone">@PersianDigits.Of(phone)</bdi> فرستاده شد.</span>
+            }
+            else if (!passwordChange)
+            {
+                @UiText.OtpIntro
+            }
+            @if (passwordChange)
+            {
+                @(" " + UiText.NewPasswordIntro)
+            }
+        </p>
     </div>
     <form id="code-form" class="form" @onsubmit="SubmitCodeAsync" @onsubmit:preventDefault novalidate>
         <div class="field">
@@ -202,6 +215,8 @@ else
             </ul>
         }
         <BusyButton Class="button-block" Busy="busy">@(passwordChange ? UiText.NewPasswordSubmit : UiText.OtpSubmit)</BusyButton>
+        <ResendCode Sent="sent" Again="resent" Busy="busy" OnResend="ResendAsync"
+                    Never="برای دریافت کد تازه، شروع دوباره را بزنید و رمز را وارد کنید." />
         <button type="button" class="button button-text button-block" id="start-over" disabled="@busy" @onclick="StartOver">
             @UiText.StartOver
         </button>
@@ -223,6 +238,8 @@ else
     private bool codeRequired;
     private bool passwordChange;
     private bool passwordSaved;
+    private CodeSent sent = new();
+    private bool resent;
     private string newPassword = string.Empty;
     private string newPasswordAgain = string.Empty;
     private bool busy;
@@ -379,6 +396,8 @@ else
                     captcha = string.Empty;
                     codeRequired = true;
                     passwordChange = result.Step == SignInStep.PasswordChangeRequired;
+                    sent = result.Code!;
+                    resent = false;
                     focusNext = () => codeInput.Element;
                     break;
                 case SignInStep.MembershipRequired:
@@ -444,6 +463,53 @@ else
             {
                 await FinishAsync();
             }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    /// <summary>
+    /// The code step stays as it is, with the new password already typed. Only when the server wants the
+    /// password again does the form go back to it, with the login kept.
+    /// </summary>
+    private async Task ResendAsync()
+    {
+        if (busy || !codeRequired)
+        {
+            return;
+        }
+
+        Clear();
+        busy = true;
+        resent = false;
+        try
+        {
+            (CodeSent? next, ApiError? refused) = await Api.ResendStaffAsync();
+            if (next is not null)
+            {
+                sent = next;
+                resent = true;
+                code = string.Empty;
+                focusNext = () => codeInput.Element;
+                return;
+            }
+
+            if (refused!.Code == "password_required")
+            {
+                ResetCredentialsStep();
+            }
+            else if (refused.Code is "otp_temporarily_locked" or "authentication_unavailable")
+            {
+                sent = sent with { Wait = null }; // The code before it is closed too.
+            }
+            else if (refused.RetryAfter is { } wait)
+            {
+                sent = sent with { Wait = wait };
+            }
+
+            error = refused;
         }
         finally
         {

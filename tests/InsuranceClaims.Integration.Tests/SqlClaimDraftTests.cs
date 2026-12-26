@@ -108,7 +108,22 @@ public sealed class SqlClaimDraftTests(SqlSchemaFixture schema)
         Assert.Equal("125", operational.GetProperty("validAmountRials").GetString());
         Assert.Equal(2, Assert.Single(operational.GetProperty("counts").EnumerateArray()).GetProperty("count").GetInt64());
         Assert.Equal(1, operational.GetProperty("nextOffset").GetInt32());
-        Assert.Single(operational.GetProperty("items").EnumerateArray());
+        Assert.Equal(data.A.CaseId,
+            Assert.Single(operational.GetProperty("items").EnumerateArray()).GetProperty("caseId").GetGuid());
+        // Who reads payments but no cases sees the row without its case.
+        await data.ExecuteAsync("""
+            DELETE link FROM dbo.Org_RolePermission link JOIN dbo.Org_Permission permission
+                ON permission.PermissionId = link.PermissionId
+            WHERE link.OrganizationId = @id AND permission.OperationCode = 'Case.Read';
+            """, owner.OrganizationId);
+        using (HttpResponseMessage withoutCases = await broker.GetAsync("/api/reports/payments?state=Valid&limit=1", Cancel))
+        {
+            Assert.Equal(HttpStatusCode.OK, withoutCases.StatusCode);
+            Assert.False(Assert.Single((await ReadBodyAsync(withoutCases)).GetProperty("items").EnumerateArray())
+                .TryGetProperty("caseId", out _));
+        }
+
+        await data.GrantRoleAsync(owner, RoleTypes.Broker, TenantOperations.ReadCase);
         using HttpResponseMessage otherTenantReport = await outsider.GetAsync("/api/reports/payments", Cancel);
         Assert.Equal(HttpStatusCode.OK, otherTenantReport.StatusCode);
         var outside = await ReadBodyAsync(otherTenantReport);

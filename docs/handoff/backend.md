@@ -662,3 +662,11 @@ $env:IC_TEST_SQL = 'Server=lpc:localhost\SQLSERVER2019;Database=InsuranceClaims_
 - قرارداد: `members.json` 0.3.0 (`POST …/members/accounts`، `POST …/members/{id}/password-reset`، `canResetPassword`) و `auth.json` 0.14.0 (`passwordChangeRequired` و `POST /api/auth/staff/password`). غیرفعال کردن عضو کارگزاری اکنون نشست‌ها را هم می‌بندد، پس درخواست بعدی او ۴۰۱ است.
 - Migration: `20261224090000_AddTemporaryStaffPassword`، یک ستون اختیاری در `Iam_StaffCredential`.
 - آزمون روی LocalDB: Integration ‏۱۱۳۷ PASS و ۵ FAIL وابسته به حساب `IC_Developer`، چهار سفر Chrome موفق، معماری ۴۳ و Setup ‏۴. مالک `Test-V1Candidate.ps1` را روی `1b0bed2cc1c272452a6dff57038860b336b2c6e0` با `IC_Developer` و SQL Server 2019 اجرا کرد: Integration ‏۱۱۴۲ از ۱۱۴۲ و هر چهار سفر مرورگر PASS. Staging اجرا نشد. پیامک و CAPTCHA واقعی آزموده نشده‌اند.
+
+## `ui/refresh` فاز ۴ — کد ورود، تعداد کل و دو کمبود — ۲۰۲۶-۱۲-۲۶
+
+- تصمیم‌ها در [ADR-260](../adr/ADR-260-another-sign-in-code.md) و رفتار برای تیم سرور در [SERVER_TEAM_HANDOFF.md](../../SERVER_TEAM_HANDOFF.md) بندهای ۷-۸ و ۷-۹. بدون Migration.
+- قرارداد، فقط افزودنی: `auth.json` 0.15.0 (`ResendStaffCode`، `resendAt`، `maskedPhone`، `Retry-After`)، `cases.json` 0.14.0 (`total`)، `intakes.json` 0.2.0 (`ReceivedIntakeSummary`)، `reporting.json` 0.4.0 (`caseId`).
+- سقف سه کد در ده دقیقه برای ورود شخصی هم اجرا می‌شود. این رفتار تازه است.
+- یک آزمون موجود تغییر کرد: پاسخ ورود شخصی پیش‌تر دقیقاً `expiresAt` داشت و اکنون دقیقاً `expiresAt` و `resendAt` دارد. سخت‌گیری همان است.
+- آزمون: Integration ‏۱۲۰۲، ‏۱۱۹۷ موفق و همان ۵ شکست محیطی `SqlEnvironmentTests` روی LocalDB. پنج قاعده در نسخه‌ای موقت عمداً شکسته شد و آزمون مربوط به هر کدام شکست خورد. SQL Server 2019 اجرا نشده است.

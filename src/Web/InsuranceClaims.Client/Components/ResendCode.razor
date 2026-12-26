@@ -1,0 +1,86 @@
+@* When another code can be asked for. The server decides; this only counts down to the time it gave, so that nobody
+   has to guess or be refused. The seconds are not read out: a screen reader hears only that the wait is over. *@
+@implements IDisposable
+
+<div class="signin-resend">
+    @if (Again)
+    {
+        <p class="signin-resent" role="status"><Icon Name="IconName.Check" />کد تازه فرستاده شد. کد قبلی دیگر کار نمی‌کند.</p>
+    }
+    @if (Sent.Wait is null && Never is not null)
+    {
+        <p class="field-hint" id="resend-never">@Never</p>
+    }
+    else if (left > 0)
+    {
+        <p class="field-hint signin-code-help"><Icon Name="IconName.Clock" />ارسال دوبارهٔ کد تا
+            <bdi role="timer" aria-live="off" dir="ltr">@PersianDigits.Of($"{left / 60}:{left % 60:00}")</bdi> دیگر</p>
+    }
+    else
+    {
+        <button type="button" id="resend-code" class="button button-secondary button-block" disabled="@Busy" @onclick="OnResend">
+            <Icon Name="IconName.Send" />ارسال دوبارهٔ کد
+        </button>
+    }
+    <span class="visually-hidden" role="status">@(counted && left == 0 ? "اکنون می‌توانید کد تازه بخواهید." : null)</span>
+</div>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private CodeSent? shown;
+    private long until;
+    private int left;
+    private bool counted;
+
+    /// <summary>The code on its way. A new one, or a refusal that names a time, starts the count again.</summary>
+    [Parameter, EditorRequired] public CodeSent Sent { get; set; } = default!;
+    /// <summary>What to say when no further code can be asked for here. Without it, the button stays.</summary>
+    [Parameter] public string? Never { get; set; }
+    [Parameter] public bool Again { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnResend { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(shown, Sent))
+        {
+            return;
+        }
+
+        shown = Sent;
+        // Counted from now and not from the clock of the device, which may be wrong.
+        until = Environment.TickCount64 + (long)(Sent.Wait ?? TimeSpan.Zero).TotalMilliseconds;
+        counted = false;
+        left = SecondsLeft();
+        if (left > 0)
+        {
+            _ = CountAsync(Sent);
+        }
+    }
+
+    private int SecondsLeft() => (int)Math.Ceiling(Math.Max(0, until - Environment.TickCount64) / 1000d);
+
+    private async Task CountAsync(CodeSent counting)
+    {
+        using PeriodicTimer second = new(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (left > 0 && await second.WaitForNextTickAsync(lifetime.Token) && ReferenceEquals(counting, shown))
+            {
+                left = SecondsLeft();
+                counted = left == 0;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The form is gone.
+        }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Case API",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "description": "Every operation acts in the brokerage tenant of the authenticated session. No parameter, header or body field selects a tenant. The membership of the session must currently hold the operation: Case.Read for the two reads, Case.CreateDraft to create, Case.UpdateDraft to change, each through a Broker or Operator role. The session comes from the authentication API (auth.json) and is a cookie. Changing requests also need the antiforgery token. A single case carries a strong ETag, which a change must send back in If-Match. A creation needs an Idempotency-Key. Every change is committed together with its audit record. Attachments are private: Case.Read lists and downloads them, Case.UpdateDraft adds them. Examples are invented."
   },
   "paths": {
@@ -220,10 +220,11 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items"],
+                  "required": ["items", "total"],
                   "properties": {
                     "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/Case" } },
-                    "nextOffset": { "$ref": "#/components/schemas/NextOffset" }
+                    "nextOffset": { "$ref": "#/components/schemas/NextOffset" },
+                    "total": { "type": "integer", "minimum": 0, "description": "All cases of the tenant that match the filters, whatever the page" }
                   }
                 }
               }

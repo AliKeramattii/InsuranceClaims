@@ -110,6 +110,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             var referralRow = Assert.Single(reportData.GetProperty("items").EnumerateArray());
             Assert.Equal(referralId, referralRow.GetProperty("id").GetGuid());
             Assert.Equal(System.Text.Json.JsonValueKind.Null, referralRow.GetProperty("ownerTenantId").ValueKind);
+            Assert.False(referralRow.TryGetProperty("caseId", out _));
             Assert.Equal(1, Assert.Single(reportData.GetProperty("counts").EnumerateArray()).GetProperty("count").GetInt64());
             using HttpResponseMessage forbiddenReport = await unrelated.GetAsync("/api/insurer/reports/referrals", Cancel);
             Assert.Equal(HttpStatusCode.Forbidden, forbiddenReport.StatusCode);
@@ -567,11 +568,19 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             Assert.Empty((await ReadBodyAsync(later)).GetProperty("items").EnumerateArray());
             using var wrongState = await broker.GetAsync($"/api/intakes?state=Rejected&id={id}", Cancel);
             Assert.Empty((await ReadBodyAsync(wrongState)).GetProperty("items").EnumerateArray());
+            // The number alone, for the brokerage that must decide, and no record that anybody read an intake.
+            int reads = await QueueReadsAsync();
+            Assert.Equal(1, await WaitingAsync(broker));
+            Assert.Equal(0, await WaitingAsync(unrelated));
+            using (var refused = await carrier.GetAsync("/api/intakes/summary", Cancel))
+                Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal(reads, await QueueReadsAsync());
             var tag = "\"" + pending.GetProperty("version").GetString() + "\"";
             string decision = $"/api/intakes/{id}/decision";
             using var flagged = await broker.PostWithHeaderIfMatchAsync(decision,
                 new { outcome = "DestinationReview", reason = "Test routing" }, tag);
             Assert.Equal(HttpStatusCode.OK, flagged.StatusCode);
+            Assert.Equal(1, await WaitingAsync(broker));
             var body = new { outcome, reason = "Test decision" };
             using var stale = await broker.PostWithHeaderIfMatchAsync(decision, body, tag);
             Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
@@ -580,6 +589,7 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
             var result = await ReadBodyAsync(receipt);
             Assert.Equal(id, result.GetProperty("intakeId").GetGuid());
             Assert.Equal(outcome, result.GetProperty("state").GetString());
+            Assert.Equal(0, await WaitingAsync(broker));
             Assert.Equal(outcome == "Accepted" ? 2 : 1, await data.CaseCountAsync(data.A));
             Assert.Equal(1, await data.CaseCountAsync(data.B));
             using var status = await carrier.GetAsync(path, Cancel);
@@ -627,6 +637,18 @@ public sealed class SqlClaimReviewCycleTests(SqlSchemaFixture schema)
         {
             removed = await RemoveIntakeFixtureAsync(connection, owner.TenantId, link, membership);
         }
+
+        async Task<int> WaitingAsync(HttpClient client)
+        {
+            using var summary = await client.GetAsync("/api/intakes/summary", Cancel);
+            Assert.Equal(HttpStatusCode.OK, summary.StatusCode);
+            Assert.True(summary.Headers.CacheControl?.NoStore);
+            var only = Assert.Single((await ReadBodyAsync(summary)).EnumerateObject());
+            Assert.Equal("waiting", only.Name);
+            return only.Value.GetInt32();
+        }
+
+        async Task<int> QueueReadsAsync() => (await data.AuditAsync(data.A)).Count(x => x.ActionCode == "Intake.ReadQueue");
 
         // Verify each business effect independently of the number of supporting IAM/Org records.
         Assert.Equal(2, removed.Decisions);

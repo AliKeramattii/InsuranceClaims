@@ -35,7 +35,12 @@ public enum SignInStep
 }
 
 public sealed record SignInResult(
-    SignInStep Step, ApiError? Error = null, IReadOnlyList<MembershipChoice>? Memberships = null);
+    SignInStep Step, ApiError? Error = null, IReadOnlyList<MembershipChoice>? Memberships = null, CodeSent? Code = null);
+
+/// <summary>A code is on its way. A class of its own instance each time, so that a new code is told from the last.</summary>
+/// <param name="Wait">How long until another may be asked for; null when the server offers none here.</param>
+/// <param name="MaskedPhone">For staff, the end of the number it went to.</param>
+public sealed record CodeSent(TimeSpan? Wait = null, string? MaskedPhone = null, bool PasswordChangeRequired = false);
 
 /// <summary>
 /// The authentication API (wwwroot/openapi/auth.json in the host), called from the same origin: the
@@ -44,6 +49,8 @@ public sealed record SignInResult(
 public sealed class AuthApi(HttpClient http)
 {
     private const string MembershipSelectionCode = "membership_selection_required";
+
+    private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
 
     /// <summary>The current session, or null when there is none or it cannot be confirmed.</summary>
     public async Task<SessionInfo?> GetSessionAsync(CancellationToken cancellationToken = default) =>
@@ -101,8 +108,9 @@ public sealed class AuthApi(HttpClient http)
 
             if (response.StatusCode == HttpStatusCode.Accepted)
             {
-                return new SignInResult(await RequiresPasswordChangeAsync(response, cancellationToken)
-                    ? SignInStep.PasswordChangeRequired : SignInStep.CodeRequired);
+                CodeSent code = await ReadCodeSentAsync(response, cancellationToken);
+                return new SignInResult(
+                    code.PasswordChangeRequired ? SignInStep.PasswordChangeRequired : SignInStep.CodeRequired, Code: code);
             }
 
             JsonElement? problem = await ReadProblemAsync(response, cancellationToken);
@@ -126,32 +134,52 @@ public sealed class AuthApi(HttpClient http)
         string code, string newPassword, CancellationToken cancellationToken = default) =>
         ExpectNoContentAsync("api/auth/staff/password", JsonContent.Create(new { code, newPassword }), cancellationToken);
 
-    /// <summary>An answer without a readable body means the ordinary code step.</summary>
-    private static async Task<bool> RequiresPasswordChangeAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    /// <summary>An answer without a readable body means the ordinary code step, without another code.</summary>
+    private static async Task<CodeSent> ReadCodeSentAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
-            return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(cancellationToken))
-                is { ValueKind: JsonValueKind.Object } body
-                && body.TryGetProperty("passwordChangeRequired", out JsonElement required) && required.ValueKind == JsonValueKind.True;
+            if (JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(cancellationToken))
+                is not { ValueKind: JsonValueKind.Object } body)
+            {
+                return new();
+            }
+
+            // Both times are the server's. Their distance needs no clock here: a code lives five minutes.
+            TimeSpan? wait = body.TryGetProperty("resendAt", out JsonElement next) && next.TryGetDateTimeOffset(out DateTimeOffset resendAt)
+                && body.TryGetProperty("expiresAt", out JsonElement end) && end.TryGetDateTimeOffset(out DateTimeOffset expiresAt)
+                    ? CodeLifetime - (expiresAt - resendAt) : null;
+            return new(wait < TimeSpan.Zero ? TimeSpan.Zero : wait, Text(body, "maskedPhone"),
+                body.TryGetProperty("passwordChangeRequired", out JsonElement required) && required.ValueKind == JsonValueKind.True);
         }
         catch (JsonException)
         {
-            return false;
+            return new();
         }
     }
 
-    internal async Task<ApiError?> StartPersonalAsync(string mobile, string? brandKey, CancellationToken token)
+    /// <summary>Another code for the staff sign-in this browser has begun; its cookie is all that names it.</summary>
+    internal Task<(CodeSent? Code, ApiError? Error)> ResendStaffAsync(CancellationToken cancellationToken = default) =>
+        RequestCodeAsync("api/auth/staff/resend", null, cancellationToken);
+
+    /// <summary>The first code of a personal sign-in, and every later one.</summary>
+    internal async Task<(CodeSent? Code, ApiError? Error)> StartPersonalAsync(string mobile, string? brandKey, CancellationToken token)
     {
         using var content = JsonContent.Create(new { mobile });
+        return await RequestCodeAsync(AuthPath("personal/sign-in", brandKey), content, token);
+    }
+
+    private async Task<(CodeSent? Code, ApiError? Error)> RequestCodeAsync(string path, HttpContent? content, CancellationToken token)
+    {
         try
         {
-            using HttpResponseMessage response = await PostAsync(AuthPath("personal/sign-in", brandKey), content, token);
-            return response.StatusCode == HttpStatusCode.Accepted ? null : await ReadErrorAsync(response, token);
+            using HttpResponseMessage response = await PostAsync(path, content, token);
+            return response.StatusCode == HttpStatusCode.Accepted
+                ? (await ReadCodeSentAsync(response, token), null) : (null, await ReadErrorAsync(response, token));
         }
         catch (Exception error) when (IsTransportFailure(error, token))
         {
-            return new ApiError(ApiError.Network);
+            return (null, new ApiError(ApiError.Network));
         }
     }
 

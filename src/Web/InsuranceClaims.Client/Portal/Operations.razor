@@ -13,7 +13,7 @@
     <section class="portal dashboard" aria-label="عملیات مجاز">
         @if (loading || work.AnyQueue || failed)
         {
-            <WaitingPanel Work="@(loading ? null : work.Waiting())" Incomplete="failed" Uncounted="@links.Any(x => x.Address == "intakes")">
+            <WaitingPanel Work="@(loading ? null : work.Waiting())" Incomplete="failed" Uncounted="@(work.Intakes is null && links.Any(x => x.Address == "intakes"))">
                 @if (failed && !loading)
                 {
                     @PartialFailure
@@ -184,7 +184,8 @@ else
             var (uncheckedCases, casesFailed) = await unreviewed;
             var (offered, deadline, offersFailed) = await offers;
             failed |= casesFailed || offersFailed;
-            work = new(allowed.ToDictionary(r => r.Definition, r => r.Data), uncheckedCases, offered, deadline, (await Access.InboxAsync()).Unread);
+            work = new(allowed.ToDictionary(r => r.Definition, r => r.Data), uncheckedCases, offered, deadline, (await Access.InboxAsync()).Unread,
+                links.Any(x => x.Address == "intakes") ? await IntakesAsync(token) : null);
         }
         else
         {
@@ -205,6 +206,12 @@ else
             $"api/cases/summary?state={ReviewText.Open}&reviewReadiness={ReviewText.NotConfirmed}", token);
         return (result.Value?.Total, (int)result.Status >= 500);
     }
+
+    /// <summary>Handed-over accidents that wait for a decision; null when the number could not be read.</summary>
+    private async Task<int?> IntakesAsync(CancellationToken token) =>
+        (await Api.ReadAsync<IntakeSummary>("api/intakes/summary", token)).Value?.Waiting;
+
+    private sealed record IntakeSummary(int Waiting);
 
     /// <summary>Open offers this assessor has not answered, the one that ends first at the top.</summary>
     private async Task<(int? Count, string? Deadline, bool Failed)> OffersAsync(CancellationToken token)

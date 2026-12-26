@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InsuranceClaims Intake",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Personal registration is authorized only by verified branded destination and current independent direct identity evidence. No case access is granted by a receipt. For insurer handoffs the validated relationship selects the owner. The sender remains responsible until acceptance. Decision creates a case only on acceptance. All responses are private."
   },
   "paths": {
@@ -853,6 +853,26 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
+        }
+      }
+    },
+    "/api/intakes/summary": {
+      "get": {
+        "operationId": "ReceivedIntakeSummary",
+        "summary": "Intake.Decide. How many intakes of the queue wait for a decision.",
+        "description": "Counts Pending and DestinationReview under a current relationship, as the queue shows them. A number only: it discloses no intake and records no disclosure.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["waiting"],
+              "properties": { "waiting": { "type": "integer", "minimum": 0 } }
+            } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "default": { "$ref": "#/components/responses/Error" }
         }
       }
     },

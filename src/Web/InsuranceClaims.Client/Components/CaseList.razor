@@ -100,7 +100,7 @@ else if (result?.Value is { } page)
 {
     @if (page.Items.Count == 0)
     {
-        @if (applied == new CaseFilters(IsReview ? ReviewText.Open : "", ""))
+        @if (applied == Unfiltered)
         {
             <StatePanel Icon="IconName.Folder" Heading="@UiText.CasesEmpty" Text="می‌توانید فیلترها را تغییر دهید." />
         }
@@ -113,6 +113,15 @@ else if (result?.Value is { } page)
     }
     else
     {
+        @if (page.Total is { } total)
+        {
+            <p class="list-count" role="status">
+                <strong>@PersianDigits.Count(total)</strong> پرونده@(applied == Unfiltered ? "" : " با این فیلترها")@if (total > page.Items.Count)
+                {
+                    <span>، ردیف @PersianDigits.Count(offsets[^1] + 1) تا @PersianDigits.Count(offsets[^1] + page.Items.Count)</span>
+                }
+            </p>
+        }
         <div class="case-list-table">
             <table class="table" role="table">
                 <caption class="visually-hidden">@(IsReview ? ReviewText.Queue : UiText.CasesTableCaption)</caption>
@@ -146,7 +155,7 @@ else if (result?.Value is { } page)
         </div>
     }
     <Pagination Page="@offsets.Count" HasNext="@(page.NextOffset > offsets[^1])" Busy="@loading"
-                Label="صفحه‌بندی پرونده‌ها" Position="@PersianDigits.Of($"صفحهٔ {offsets.Count}")"
+                Label="صفحه‌بندی پرونده‌ها" Position="@PersianDigits.Of(Position(page))"
                 PreviousId="case-previous" NextId="case-next" PageChanged="ChangePageAsync" />
 }
 
@@ -172,6 +181,11 @@ else if (result?.Value is { } page)
 
     [Parameter] public bool IsReview { get; set; }
     private string Heading => IsReview ? ReviewText.Queue : UiText.NavCases;
+
+    private CaseFilters Unfiltered => new(IsReview ? ReviewText.Open : "", "");
+
+    private string Position(CasePage<CaseItem> page) => page.Total is { } total
+        ? $"صفحهٔ {offsets.Count} از {Math.Max(offsets.Count, (total + PageSize - 1) / PageSize)}" : $"صفحهٔ {offsets.Count}";
 
     private bool Narrowed => (!IsReview && !string.IsNullOrEmpty(applied.State)) || !string.IsNullOrEmpty(applied.Readiness);
 

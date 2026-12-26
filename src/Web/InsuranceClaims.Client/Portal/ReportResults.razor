@@ -84,12 +84,16 @@ else if (report is { } data)
                     <thead><tr><th scope="col">شناسه</th><th scope="col">وضعیت</th><th scope="col">ثبت (UTC)</th>
                         @if (Definition.Platform) { <th scope="col">شناسهٔ مستأجر مالک</th> }
                         @if (Definition.Kind == "payments") { <th scope="col">تاریخ پرداخت</th><th scope="col">مبلغ معتبر</th> }
+                        @if (NamesCases(data)) { <th scope="col">پرونده</th> }
                     </tr></thead>
                     <tbody>
                         @foreach (var row in data.Items)
                         {
                             <tr data-record="@row.Id">
-                                <td><RecordId Value="row.Id" /></td>
+                                <td>
+                                    @if (Definition.Kind == "cases" && row.CaseId is { } own) { <a href="cases/@own"><RecordId Value="row.Id" /></a> }
+                                    else { <RecordId Value="row.Id" /> }
+                                </td>
                                 <td><StatusBadge Look="@StatusCatalog.Look(Definition.State(row.State), row.State)" /></td>
                                 <td>@PersianDate.Of(row.RecordedAt, TimeSpan.Zero)</td>
                                 @if (Definition.Platform) { <td>@RecordId.Short(row.OwnerTenantId)</td> }
@@ -97,6 +101,10 @@ else if (report is { } data)
                                 {
                                     <td>@(row.PaymentDate is { } d ? PersianDate.Of(d) : "—")</td>
                                     <td>@(row.AmountRials is null ? "—" : FinancialText.Money(row.AmountRials))</td>
+                                }
+                                @if (NamesCases(data))
+                                {
+                                    <td>@if (row.CaseId is { } caseId) { <a href="cases/@caseId" aria-label="@($"پروندهٔ {caseId.ToString("N")[^6..]}")"><RecordId Value="caseId" /></a> }</td>
                                 }
                             </tr>
                         }
@@ -111,6 +119,9 @@ else if (report is { } data)
 }
 
 @code {
+    /// <summary>The server names the case only to its own brokerage; in the report of cases the row is the case.</summary>
+    private bool NamesCases(OperationalReport data) => Definition.Kind != "cases" && data.Items.Any(x => x.CaseId is not null);
+
     /// <summary>A bar of the summary narrows the report to the state it counts, as the list of states above does.</summary>
     private Task NarrowAsync(string code)
     {

@@ -83,6 +83,18 @@ internal sealed class PhoneProtector(IConfiguration configuration)
 internal static class PhoneNumbers
 {
     /// <summary>
+    /// What may be shown after the password: an Iranian mobile as 0912***4567, any other number by its last
+    /// four digits alone.
+    /// </summary>
+    internal static string Mask(string normalized)
+    {
+        ArgumentNullException.ThrowIfNull(normalized);
+        return normalized.Length == 13 && normalized.StartsWith("+989", StringComparison.Ordinal)
+            ? $"0{normalized[3..6]}***{normalized[^4..]}"
+            : $"***{normalized[^4..]}";
+    }
+
+    /// <summary>
     /// International form (+ and 8 to 15 digits). Accepts Persian and Arabic digits, spaces, dashes,
     /// brackets, a 00 prefix, and an Iranian mobile written as 09xxxxxxxxx.
     /// </summary>

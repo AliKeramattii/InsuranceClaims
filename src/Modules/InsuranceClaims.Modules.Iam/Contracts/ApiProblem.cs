@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -40,6 +41,9 @@ public sealed class ApiProblem : IResult
 
     public int Status { get; }
 
+    /// <summary>How long the caller has to wait, sent as Retry-After in whole seconds.</summary>
+    public TimeSpan? RetryAfter { get; init; }
+
     /// <summary>400 naming the fields at fault. The messages state the rule, never the value sent.</summary>
     public static ApiProblem InvalidFields(IReadOnlyDictionary<string, string[]> errors) =>
         new(StatusCodes.Status400BadRequest, "invalid_request", errors, null);
@@ -73,6 +77,12 @@ public sealed class ApiProblem : IResult
 
         httpContext.Response.StatusCode = Status;
         httpContext.Response.Headers.CacheControl = "no-store";
+        if (RetryAfter is { } wait)
+        {
+            httpContext.Response.Headers.RetryAfter =
+                Math.Max(1, (long)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
+
         return httpContext.Response.WriteAsJsonAsync(
             body, options: null, contentType: ContentType, httpContext.RequestAborted);
     }

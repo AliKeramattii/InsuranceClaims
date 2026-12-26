@@ -9,6 +9,13 @@ internal static class AuthenticationPolicy
     internal static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan OtpResendInterval = TimeSpan.FromSeconds(60);
 
+    /// <summary>
+    /// At most this many codes go to one phone for one purpose within the window (ADR-260). Staff may go on
+    /// after it only with the password and the CAPTCHA; a personal sign-in has neither, so it waits.
+    /// </summary>
+    internal const int MaxCodesPerWindow = 3;
+    internal static readonly TimeSpan OtpWindow = TimeSpan.FromMinutes(10);
+
     internal static readonly TimeSpan OrganizationSessionLifetime = TimeSpan.FromHours(8);
     internal static readonly TimeSpan OrganizationSessionIdle = TimeSpan.FromMinutes(30);
     internal static readonly TimeSpan PlatformSessionLifetime = TimeSpan.FromHours(4);

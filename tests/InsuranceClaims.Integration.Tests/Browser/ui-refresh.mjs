@@ -81,7 +81,11 @@ const said = button => async page => {
 };
 const register = said('#register'), save = said('#case-form button[type=submit]');
 
-const staffSignIn = '**/api/auth/staff/sign-in';
+const staffSignIn = '**/api/auth/staff/sign-in', staffResend = '**/api/auth/staff/resend';
+/** A code that lives five minutes; another may follow after so many seconds, or none may. */
+const sent = (seconds, more) => ({ expiresAt: '2030-01-01T00:05:00Z', maskedPhone: '0912***4567',
+    ...seconds !== null && { resendAt: new Date(Date.parse('2030-01-01T00:00:00Z') + seconds * 1000).toISOString() }, ...more });
+const both = (...steps) => async page => { for (const step of steps) await step(page); };
 /** Sends made-up credentials; the answer is always one of the scripted ones below, so no account is touched. */
 const credentials = async page => {
     await page.fill('#login', 'synthetic@example.invalid'); await page.fill('#password', 'Synthetic-only-1'); await page.fill('#captcha', 'synthetic');
@@ -97,13 +101,19 @@ export const pages = {
         ['signin', 'sign-in-refused', '/sign-in', credentials, answer(staffSignIn, 401, problem(401, 'invalid_credentials'))],
         ['signin', 'sign-in-membership', '/sign-in', credentials, answer(staffSignIn, 409, { ...problem(409, 'membership_selection_required'),
             memberships: [1, 2, 3].map(n => ({ membershipId: nothing.replace(/.$/, n), organizationName: `سازمان ساختگی ${'۰۱۲۳'[n]}` })) })],
-        ['signin', 'sign-in-code', '/sign-in', async page => { await credentials(page); await page.fill('#code', '123'); }, answer(staffSignIn, 202, { expiresAt: '2030-01-01T00:00:00Z' })],
+        ['signin', 'sign-in-code', '/sign-in', async page => { await credentials(page); await page.fill('#code', '123'); }, answer(staffSignIn, 202, sent(60))],
+        ['signin', 'sign-in-code-ready', '/sign-in', credentials, answer(staffSignIn, 202, sent(0))],
+        ['signin', 'sign-in-code-again', '/sign-in', async page => { await credentials(page); await page.locator('#resend-code').click(); await page.locator('.signin-resent').waitFor(); },
+            both(answer(staffSignIn, 202, sent(0)), answer(staffResend, 202, sent(60)))],
+        ['signin', 'sign-in-code-last', '/sign-in', credentials, answer(staffSignIn, 202, sent(null))],
+        ['signin', 'sign-in-code-password', '/sign-in', async page => { await credentials(page); await page.locator('#resend-code').click(); await page.locator('#credentials-form').waitFor(); },
+            both(answer(staffSignIn, 202, sent(0)), answer(staffResend, 401, problem(401, 'password_required')))],
         ['signin', 'sign-in-new-password', '/sign-in', async page => { await credentials(page); await page.fill('#new-password', 'Synthetic-chosen-1'); },
-            answer(staffSignIn, 202, { expiresAt: '2030-01-01T00:00:00Z', passwordChangeRequired: true })],
+            answer(staffSignIn, 202, sent(60, { passwordChangeRequired: true }))],
         ['signin', 'personal-sign-in', personal], ['signin', 'personal-without-brokerage', '/sign-in?personal=true'],
         ['signin', 'personal-code', personal, async page => {
             await page.fill('#personal-mobile', '09000000000'); await page.locator('form:has(#personal-mobile) button[type=submit]').click(); await page.locator('#personal-code').waitFor(); },
-            answer('**/api/auth/personal/*', 202, { expiresAt: '2030-01-01T00:00:00Z' })],
+            answer('**/api/auth/personal/*', 202, { ...sent(60), maskedPhone: undefined })],
         // What the page shows until the application has started: the start script never arrives.
         ['shell', 'boot-sign-in', '/sign-in', null, page => page.route('**/blazor.web*.js', () => {}), { hold: '.boot .skeleton' }],
         ['shell', 'boot-page', '/cases', null, page => page.route('**/blazor.web*.js', () => {}), { hold: '.boot .skeleton' }],
@@ -112,7 +122,7 @@ export const pages = {
     broker: [
         ['home', 'home', '/'], ['shell', 'dialog-drawer', '/', async page => { if (page.viewportSize().width < 1024) await page.locator('.menu-button').click(); }],
         ['shell', 'fatal-error', '/', page => page.evaluate(() => { document.getElementById('blazor-error-ui').style.display = 'block'; })],
-        ['cases', 'cases', '/cases'], ['cases', 'review-queue', '/cases/review'],
+        ['cases', 'cases', '/cases'], ['cases', 'cases-second-page', '/cases?state=Open', async page => { if (await page.locator('#case-next').count()) await page.locator('#case-next').click(); }], ['cases', 'review-queue', '/cases/review'],
         ['caseform', 'case-new', '/cases/new'], ['caseform', 'case-new-errors', '/cases/new', async page => {
             await page.fill('#registrant-mobile', '12'); await save(page); }],
         ['caseform', 'case-new-filled', '/cases/new', async page => {

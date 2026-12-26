@@ -78,6 +78,33 @@ public sealed class SqlPlatformBootstrapTests(SqlSchemaFixture schema) : IAsyncD
         Assert.Equal(HttpStatusCode.OK, organizations.StatusCode);
     }
 
+    [Fact]
+    public async Task AnotherCode_NeedsTheGrantToStillStand()
+    {
+        string connection = await EmptyDatabaseAsync();
+        await using ApiTestHost host = await ApiTestHost.StartAsync(connection);
+        Person person = new(host, connection);
+        Assert.Equal(BootstrapResult.Created, await RunAsync(host, person.Console));
+        using HttpClient browser = host.Anonymous();
+        await ApiTestHost.AddCsrfTokenAsync(browser);
+        using HttpResponseMessage started = await browser.PostAsJsonAsync("/api/auth/staff/sign-in", new
+        {
+            loginIdentifier = person.Login, password = person.Password, captchaResponse = ApiTestHost.SyntheticCaptcha, platform = true,
+        }, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        host.Clock.Advance(TimeSpan.FromSeconds(61));
+
+        using HttpResponseMessage resent = await browser.PostAsync("/api/auth/staff/resend", null, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, resent.StatusCode);
+        int codes = host.Codes.Count;
+        await ExecuteAsync(connection, "UPDATE dbo.Iam_PlatformRoleGrant SET GrantState = 'Revoked';");
+        host.Clock.Advance(TimeSpan.FromSeconds(61));
+        using HttpResponseMessage refused = await browser.PostAsync("/api/auth/staff/resend", null, Cancel);
+
+        await AssertProblemAsync(refused, HttpStatusCode.Unauthorized, "password_required");
+        Assert.Equal(codes, host.Codes.Count);
+    }
+
     /// <summary>The second run also stays refused when the grant is gone: the audit record cannot be deleted.</summary>
     [Theory]
     [InlineData(null)]

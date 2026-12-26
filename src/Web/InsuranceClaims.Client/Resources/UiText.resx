@@ -75,7 +75,8 @@
   <data name="Error_invalid_request" xml:space="preserve"><value>اطلاعات واردشده معتبر نیست.</value></data>
   <data name="Error_network" xml:space="preserve"><value>ارتباط با سرور برقرار نشد.</value></data>
   <data name="Error_otp_rejected" xml:space="preserve"><value>کد پذیرفته نشد. اگر منقضی شده است، دوباره شروع کنید.</value></data>
-  <data name="Error_otp_requested_too_soon" xml:space="preserve"><value>برای دریافت کد تازه یک دقیقه صبر کنید.</value></data>
+  <data name="Error_otp_requested_too_soon" xml:space="preserve"><value>برای دریافت کد تازه کمی صبر کنید.</value></data>
+  <data name="Error_password_required" xml:space="preserve"><value>برای دریافت کد تازه، رمز و بررسی امنیتی را دوباره وارد کنید.</value></data>
   <data name="Error_otp_temporarily_locked" xml:space="preserve"><value>پس از چند کد نادرست، دریافت کد تا پانزده دقیقه ممکن نیست.</value></data>
   <data name="Error_rate_limited" xml:space="preserve"><value>تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.</value></data>
   <data name="Error_feature_prerequisites_unavailable" xml:space="preserve"><value>شرایط فعال‌سازی این قابلیت هنوز کامل نشده است.</value></data>

@@ -376,6 +376,37 @@ public sealed class SqlStaffProvisioningTests(SqlSchemaFixture schema)
         Assert.Equal(codes, s.Host.Codes.Count);
     }
 
+    [Fact]
+    public async Task AnotherCodeForATemporaryPassword_StaysInThatStep_AndEndsWithAReset()
+    {
+        await using Scenario s = await Scenario.StartAsync(schema);
+        using HttpClient admin = await s.AdministratorAsync(s.Data.A);
+        (NewStaff staff, Guid membershipId, string temporary) = await s.CreatedAsync(admin);
+        using HttpClient browser = await s.BrowserAsync();
+        using HttpResponseMessage started = await SignInAsync(browser, staff.Login, temporary);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        string oldCode = s.Host.Codes.Latest;
+        s.Host.Clock.Advance(TimeSpan.FromSeconds(61));
+
+        using HttpResponseMessage resent = await browser.PostAsync("/api/auth/staff/resend", null, Cancel);
+        Assert.Equal(HttpStatusCode.Accepted, resent.StatusCode);
+        JsonElement body = await ReadBodyAsync(resent);
+        Assert.True(body.GetProperty("passwordChangeRequired").GetBoolean());
+        Assert.Equal($"{staff.Phone[..4]}***{staff.Phone[^4..]}", body.GetProperty("maskedPhone").GetString());
+        string code = s.Host.Codes.Latest;
+        await RefusedAsync(browser, "/api/auth/staff/otp", new { code }, HttpStatusCode.Unauthorized, "otp_rejected");
+        await RefusedAsync(browser, "/api/auth/staff/password", new { code = oldCode == code ? Other(code) : oldCode, newPassword = staff.Password },
+            HttpStatusCode.Unauthorized, "otp_rejected");
+
+        using HttpResponseMessage reset = await s.ResetAsync(admin, membershipId, await ETagAsync(admin, membershipId));
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        int codes = s.Host.Codes.Count;
+        s.Host.Clock.Advance(TimeSpan.FromSeconds(61));
+        using HttpResponseMessage refused = await browser.PostAsync("/api/auth/staff/resend", null, Cancel);
+        await AssertProblemAsync(refused, HttpStatusCode.Unauthorized, "password_required");
+        Assert.Equal(codes, s.Host.Codes.Count);
+    }
+
     /// <summary>The reset wins over a password change that was begun with the earlier temporary password.</summary>
     [Fact]
     public async Task AResetWhileThePasswordIsBeingChosen_VoidsThatAttempt()

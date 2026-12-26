@@ -108,6 +108,23 @@ internal static partial class CaseEndpoints
         return Results.Ok(new { items, nextOffset = rows.Count > query.Size ? (int?)(query.Skip + query.Size) : null });
     }
 
+    /// <summary>
+    /// How many intakes of the queue still wait for a decision. A number only, like the case summary: it opens no
+    /// intake, so it takes no lock and records no disclosure. Reading the queue itself still does both.
+    /// </summary>
+    private static async Task<IResult> ReceivedSummaryAsync(HttpContext http, ICurrentTenant tenant, CaseDbContext db,
+        IOrganizationRelationshipAuthority links, CancellationToken token)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var active = await links.ListActiveRelationshipsForBrokerageAsync(Required(tenant).TenantId, token);
+        var keys = active.Select(x => $"{x.InsurerOrganizationId:D}:{x.RelationshipId:D}:{x.ProposalVersionId:D}").ToArray();
+        int waiting = await db.Intakes.AsNoTracking().CountAsync(x => x.InsurerOrganizationId != null
+            && (x.State == "Pending" || x.State == "DestinationReview")
+            && keys.Contains(x.InsurerOrganizationId!.Value.ToString().ToLower() + ":" + x.RelationshipId!.Value.ToString().ToLower()
+                + ":" + x.ProposalVersionId!.Value.ToString().ToLower()), token);
+        return Results.Ok(new { waiting });
+    }
+
     private static bool Matches(Intake row, OrganizationRelationshipEvidence? link) =>
         link != null && link.RelationshipId == row.RelationshipId && link.ProposalVersionId == row.ProposalVersionId;
 

@@ -36,6 +36,8 @@ internal static partial class CaseEndpoints
         insurer.MapPost("", SubmitInsurerAsync).WithName("SubmitInsurerIntake");
         var receiving = endpoints.MapGroup("/api/intakes").RequireTenantContext();
         receiving.MapGet("", ReceivedAsync).WithName("ListReceivedIntakes").RequirePermission(TenantOperations.DecideIntake);
+        receiving.MapGet("summary", ReceivedSummaryAsync).WithName("ReceivedIntakeSummary")
+            .RequirePermission(TenantOperations.DecideIntake);
         receiving.MapPost("{intakeId:guid}/decision", DecideAsync).WithName("DecideIntake")
             .RequirePermission(TenantOperations.DecideIntake);
     }

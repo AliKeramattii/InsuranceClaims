@@ -53,11 +53,27 @@ public sealed class SqlCaseReviewTests(SqlSchemaFixture schema)
         Guid firstId = Assert.Single(firstPage.GetProperty("items").EnumerateArray()).GetProperty("caseId").GetGuid();
         int nextOffset = firstPage.GetProperty("nextOffset").GetInt32();
         Assert.Equal(1, nextOffset);
+        Assert.Equal(2, firstPage.GetProperty("total").GetInt32());
         using HttpResponseMessage second = await client.GetAsync($"/api/cases?state=Open&limit=1&offset={nextOffset}", Cancel);
         JsonElement secondPage = await ReadBodyAsync(second);
         Guid secondId = Assert.Single(secondPage.GetProperty("items").EnumerateArray()).GetProperty("caseId").GetGuid();
         Assert.Equal(new[] { open, ready }.Order(), new[] { firstId, secondId }.Order());
         Assert.False(secondPage.TryGetProperty("nextOffset", out _));
+
+        // The number is of the whole filtered list, within the tenant, whatever page is asked for.
+        Assert.Equal(2, await TotalAsync(client, "?state=Open&limit=1&offset=1"));
+        Assert.Equal(2, await TotalAsync(client, "?state=Open&offset=50"));
+        Assert.Equal(3, await TotalAsync(client, "?limit=1"));
+        Assert.Equal(1, await TotalAsync(client, "?reviewReadiness=Ready"));
+        Assert.Equal(1, await TotalAsync(client, Window + "&limit=1"));
+        Assert.Equal(0, await TotalAsync(client, "?state=Closed"));
+        Assert.Equal(0, await TotalAsync(client, $"?reference={foreign}"));
+
+        static async Task<int> TotalAsync(HttpClient client, string query)
+        {
+            using HttpResponseMessage page = await client.GetAsync("/api/cases" + query, Cancel);
+            return (await ReadBodyAsync(page)).GetProperty("total").GetInt32();
+        }
     }
 
     [Fact]

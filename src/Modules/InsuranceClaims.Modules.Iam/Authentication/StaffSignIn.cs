@@ -19,13 +19,19 @@ internal enum SignInOutcome
     MembershipSelectionRequired,
     CodeRequestedTooSoon,
     TemporarilyLocked,
+
+    /// <summary>Another code needs the password again, whatever the reason.</summary>
+    PasswordRequired,
 }
 
 internal sealed record SignInStart(
     SignInOutcome Outcome,
     PendingChallenge? Challenge = null,
     IReadOnlyList<StaffMembership>? Memberships = null,
-    VerifiedStaff? Staff = null);
+    VerifiedStaff? Staff = null,
+    TimeSpan? RetryAfter = null,
+    DateTimeOffset? ResendAt = null,
+    string? MaskedPhone = null);
 
 internal enum PasswordChange
 {
@@ -55,7 +61,8 @@ internal sealed partial class StaffSignIn(
     IStaffMembershipDirectory directory,
     IAuditTrail audit,
     ILogger<StaffSignIn> logger,
-    PlatformGrants platformGrants)
+    PlatformGrants platformGrants,
+    PhoneProtector phones)
 {
     private const string Purpose = "StaffSignIn";
     private const string PlatformPurpose = "PlatformSignIn";
@@ -106,6 +113,7 @@ internal sealed partial class StaffSignIn(
             return await RefuseAsync("WrongPassword", credential.AccountId, cancellationToken);
         }
 
+        DateTimeOffset provedAt = clock.GetUtcNow();
         string current = result == PasswordVerificationResult.SuccessRehashNeeded
             ? passwords.Hash(password)
             : verifier;
@@ -125,7 +133,7 @@ internal sealed partial class StaffSignIn(
 
         if (credential.TemporaryPasswordExpiresAt is DateTimeOffset temporaryUntil)
         {
-            return await StartPasswordChangeAsync(credential, temporaryUntil, platform, destination, cancellationToken);
+            return await StartPasswordChangeAsync(credential, temporaryUntil, platform, destination, provedAt, cancellationToken);
         }
 
         if (platform)
@@ -135,8 +143,8 @@ internal sealed partial class StaffSignIn(
                 : await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
             return platformPhone is null
                 ? await RefuseAsync("NoUsablePlatformAuthority", credential.AccountId, cancellationToken)
-                : await challenges.IssueAsync(OtpTarget.Registered(platformPhone), PlatformPurpose,
-                    grantId!.Value, cancellationToken);
+                : WithPhone(platformPhone, await challenges.IssueAsync(OtpTarget.Registered(platformPhone), PlatformPurpose,
+                    grantId!.Value, cancellationToken, provedAt: provedAt));
         }
 
         DateTimeOffset membershipCheckedAt = clock.GetUtcNow();
@@ -164,8 +172,116 @@ internal sealed partial class StaffSignIn(
         PhoneCredential? phone = await VerifiedPhoneAsync(credential.AccountId, cancellationToken);
         return phone is null
             ? await RefuseAsync("NoVerifiedPhone", credential.AccountId, cancellationToken)
-            : await challenges.IssueAsync(OtpTarget.Registered(phone), Purpose, chosen.MembershipId, cancellationToken,
-                staffTenantId: destination?.TenantId);
+            : WithPhone(phone, await challenges.IssueAsync(OtpTarget.Registered(phone), Purpose, chosen.MembershipId,
+                cancellationToken, staffTenantId: destination?.TenantId, provedAt: provedAt));
+    }
+
+    /// <summary>
+    /// Another code for the sign-in this browser has begun, without the password again (ADR-260). It is
+    /// refused unless the code before it is still live and everything the password opened still holds. The
+    /// caller learns only that the password is needed, never why.
+    /// </summary>
+    internal async Task<SignInStart> ResendAsync(
+        PendingChallenge pending, TenantRequestContext? destination, CancellationToken cancellationToken)
+    {
+        if (!delivery.IsConfigured || !codes.IsConfigured)
+        {
+            return new(SignInOutcome.Unavailable);
+        }
+
+        AuthenticationChallenge? challenge = await database.AuthenticationChallenges.AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.ChallengeId == pending.ChallengeId
+                    && (x.PurposeCode == Purpose || x.PurposeCode == PlatformPurpose || x.PurposeCode == PasswordChangePurpose),
+                cancellationToken);
+        if (challenge?.AccountId is not Guid accountId || pending.ProvedAt is not { } provedAt
+            || !CryptographicOperations.FixedTimeEquals(challenge.ContextBinding, pending.Binding()))
+        {
+            return await RefuseResendAsync("ChallengeRejected", challenge?.AccountId);
+        }
+
+        if (await EligiblePhoneAsync(challenge, accountId, pending.MembershipId, provedAt, destination, cancellationToken)
+            is not { } phone)
+        {
+            return await RefuseResendAsync("NoLongerEligible", accountId);
+        }
+
+        SignInStart start = await challenges.IssueAsync(
+            OtpTarget.Registered(phone), challenge.PurposeCode, pending.MembershipId, cancellationToken,
+            staffTenantId: challenge.StaffTenantId, provedAt: provedAt, replaces: pending);
+        return start.Outcome switch
+        {
+            SignInOutcome.CodeSent when challenge.PurposeCode == PasswordChangePurpose =>
+                WithPhone(phone, start) with { Outcome = SignInOutcome.PasswordChangeCodeSent },
+            SignInOutcome.CodeSent => WithPhone(phone, start),
+            SignInOutcome.Unavailable => start,
+            _ => await RefuseResendAsync(start.Outcome.ToString(), accountId, start),
+        };
+
+        async Task<SignInStart> RefuseResendAsync(string reason, Guid? account, SignInStart? answer = null)
+        {
+            await audit.RecordRefusalAsync(new AuditRefusal("Session.ResendCode", reason, account), cancellationToken);
+            return answer ?? new(SignInOutcome.PasswordRequired);
+        }
+    }
+
+    /// <summary>The phone of the challenge, if the account could begin this same sign-in now.</summary>
+    private async Task<PhoneCredential?> EligiblePhoneAsync(
+        AuthenticationChallenge challenge, Guid accountId, Guid scopeId, DateTimeOffset provedAt,
+        TenantRequestContext? destination, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = clock.GetUtcNow();
+        bool passwordChange = challenge.PurposeCode == PasswordChangePurpose;
+        if (!await IsAccountActiveAsync(accountId, cancellationToken)
+            || !await database.StaffCredentials.AnyAsync(
+                x => x.AccountId == accountId && x.RevokedAt == null && x.CredentialState == Active && x.ChangedAt <= provedAt
+                    && (passwordChange
+                        ? x.StaffCredentialId == scopeId && x.TemporaryPasswordExpiresAt > now
+                        : x.TemporaryPasswordExpiresAt == null),
+                cancellationToken))
+        {
+            return null;
+        }
+
+        bool allowed;
+        if (challenge.PurposeCode == PlatformPurpose)
+        {
+            allowed = destination is null && await platformGrants.FindCurrentAsync(accountId, cancellationToken) == scopeId;
+        }
+        else
+        {
+            IReadOnlyList<StaffMembership> memberships =
+                await directory.FindActiveAsync(accountId, cancellationToken, destination?.OrganizationId);
+            allowed = passwordChange
+                ? memberships.Count > 0
+                : challenge.StaffTenantId == destination?.TenantId && memberships.Any(x => x.MembershipId == scopeId);
+        }
+
+        PhoneCredential? phone = !allowed ? null
+            : passwordChange ? await CurrentPhoneAsync(accountId, cancellationToken)
+            : await VerifiedPhoneAsync(accountId, cancellationToken);
+        return phone?.PhoneCredentialId == challenge.PhoneCredentialId ? phone : null;
+    }
+
+    /// <summary>
+    /// Adds the end of the number to an answer that follows a correct password, so that its owner can see
+    /// which phone to look at. A number that cannot be read is left out; it stops nothing.
+    /// </summary>
+    private SignInStart WithPhone(PhoneCredential phone, SignInStart start)
+    {
+        if (start.Outcome != SignInOutcome.CodeSent || !phones.IsConfigured)
+        {
+            return start;
+        }
+
+        try
+        {
+            return start with { MaskedPhone = PhoneNumbers.Mask(phones.Unprotect(phone.PhoneCredentialId, phone.ProtectedPhone)) };
+        }
+        catch (CryptographicException)
+        {
+            return start;
+        }
     }
 
     /// <summary>
@@ -174,7 +290,7 @@ internal sealed partial class StaffSignIn(
     /// </summary>
     private async Task<SignInStart> StartPasswordChangeAsync(
         StaffCredential credential, DateTimeOffset temporaryUntil, bool platform, TenantRequestContext? destination,
-        CancellationToken cancellationToken)
+        DateTimeOffset provedAt, CancellationToken cancellationToken)
     {
         if (platform || temporaryUntil <= clock.GetUtcNow())
         {
@@ -192,8 +308,9 @@ internal sealed partial class StaffSignIn(
             return await RefuseAsync("NoVerifiedPhone", credential.AccountId, cancellationToken);
         }
 
-        SignInStart start = await challenges.IssueAsync(
-            OtpTarget.Registered(phone), PasswordChangePurpose, credential.StaffCredentialId, cancellationToken);
+        SignInStart start = WithPhone(phone, await challenges.IssueAsync(
+            OtpTarget.Registered(phone), PasswordChangePurpose, credential.StaffCredentialId, cancellationToken,
+            provedAt: provedAt));
         return start.Outcome == SignInOutcome.CodeSent
             ? start with { Outcome = SignInOutcome.PasswordChangeCodeSent } : start;
     }
@@ -325,8 +442,10 @@ internal sealed partial class StaffSignIn(
             return null;
         }
 
+        DateTimeOffset provedAt = pending.ProvedAt ?? challenge.IssuedAt;
+        // A password changed since it was proved voids the sign-in, also one that a second code prolonged.
         bool credentialActive = await database.StaffCredentials.AnyAsync(
-            x => x.AccountId == accountId && x.RevokedAt == null && x.CredentialState == Active,
+            x => x.AccountId == accountId && x.RevokedAt == null && x.CredentialState == Active && x.ChangedAt <= provedAt,
             cancellationToken);
         if (challenge.PurposeCode == PlatformPurpose)
         {
@@ -334,7 +453,7 @@ internal sealed partial class StaffSignIn(
                 && await platformGrants.FindCurrentAsync(accountId, cancellationToken) == pending.MembershipId
                 && (await VerifiedPhoneAsync(accountId, cancellationToken))?.PhoneCredentialId == challenge.PhoneCredentialId)
             {
-                return new VerifiedStaff(accountId, null, challenge.IssuedAt, pending.MembershipId);
+                return new VerifiedStaff(accountId, null, provedAt, pending.MembershipId);
             }
 
             await audit.RecordRefusalAsync(
@@ -348,7 +467,8 @@ internal sealed partial class StaffSignIn(
         if (credentialActive && membership is not null
             && await IsAccountActiveAsync(accountId, cancellationToken))
         {
-            return new VerifiedStaff(accountId, membership, challenge.IssuedAt);
+            // The time of the password, which a second code does not renew.
+            return new VerifiedStaff(accountId, membership, provedAt);
         }
 
         await audit.RecordRefusalAsync(

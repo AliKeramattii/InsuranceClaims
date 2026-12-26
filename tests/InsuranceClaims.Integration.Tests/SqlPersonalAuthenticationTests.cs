@@ -206,6 +206,55 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         }
     }
 
+    /// <summary>The limits belong to the number, so a registered one answers exactly like one nobody has used.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ThreeCodesInTenMinutes_AreTheLimit_WhetherOrNotTheNumberIsRegistered(bool registered)
+    {
+        string connection = schema.RequireConnectionString();
+        await using TwoTenants data = await TwoTenants.SeedAsync(connection);
+        await using ApiTestHost host = await HostAsync(connection, data);
+        string mobile = NewMobile();
+        if (registered)
+        {
+            await BindPersonalPhoneAsync(connection, host, data, mobile);
+        }
+
+        using HttpClient browser = await BrowserAsync(host, new CookieContainer());
+        using HttpResponseMessage first = await StartAsync(browser, mobile);
+        await AssertAcceptedAsync(first);
+        using HttpResponseMessage early = await StartAsync(browser, mobile);
+        await AssertProblemAsync(early, HttpStatusCode.TooManyRequests, "otp_requested_too_soon");
+        Assert.InRange(early.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 50, 60);
+        for (int code = 0; code < 2; code++)
+        {
+            host.Clock.Advance(TimeSpan.FromSeconds(61));
+            using HttpResponseMessage another = await StartAsync(browser, mobile);
+            await AssertAcceptedAsync(another);
+            JsonElement body = await ReadBodyAsync(another);
+            double wait = (body.GetProperty("resendAt").GetDateTimeOffset() - host.Clock.GetUtcNow()).TotalSeconds;
+            // A minute after the second code; after the third, until the first is ten minutes old.
+            Assert.InRange(wait, code == 0 ? 50 : 460, code == 0 ? 60 : 478);
+        }
+
+        host.Clock.Advance(TimeSpan.FromSeconds(61));
+        using HttpResponseMessage fourth = await StartAsync(browser, mobile);
+        await AssertProblemAsync(fourth, HttpStatusCode.TooManyRequests, "otp_requested_too_soon");
+        Assert.InRange(fourth.Headers.RetryAfter!.Delta!.Value.TotalSeconds, 400, 417);
+        Assert.Equal(3, host.Codes.Count);
+        // The third code is untouched, and another number has its own limit.
+        using HttpResponseMessage completed = await CompleteAsync(browser, mobile, host.Codes.Latest);
+        Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
+        using HttpClient neighbour = await BrowserAsync(host, new CookieContainer());
+        using HttpResponseMessage other = await StartAsync(neighbour, NewMobile());
+        await AssertAcceptedAsync(other);
+
+        host.Clock.Advance(TimeSpan.FromSeconds(418));
+        using HttpResponseMessage later = await StartAsync(neighbour, mobile);
+        await AssertAcceptedAsync(later);
+    }
+
     [Fact]
     public async Task ExpiredCodeAndFailedDelivery_CannotEstablishAnAccount()
     {
@@ -988,7 +1037,7 @@ public sealed class SqlPersonalAuthenticationTests(SqlSchemaFixture schema)
         Assert.Contains("; httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("; samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(Cancel);
-        Assert.Equal("expiresAt", Assert.Single(body.EnumerateObject()).Name);
+        Assert.Equal(["expiresAt", "resendAt"], body.EnumerateObject().Select(x => x.Name));
     }
 
     // The test delivery adapter never sends SMS. Use an unassigned country code.

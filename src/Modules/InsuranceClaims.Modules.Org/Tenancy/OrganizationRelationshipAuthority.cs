@@ -22,6 +22,12 @@ internal sealed class OrganizationRelationshipAuthority(OrgDbContext currentData
                 { BrokerageName = x.BrokerageName })
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<BrokerageRelationshipAccess>> ListActiveRelationshipsForBrokerageAsync(
+        Guid brokerageTenantId, CancellationToken cancellationToken) =>
+        await ActiveRelationships(currentDatabase, brokerageTenantId, insurerOrganizationId: null, lockForOperation: false)
+            .Select(x => new BrokerageRelationshipAccess(x.InsurerOrganizationId, x.RelationshipId, x.ProposalVersionId))
+            .ToListAsync(cancellationToken);
+
     public async Task<OrganizationRelationshipEvidence?> LockActiveAsync(
         Guid brokerageTenantId, Guid insurerOrganizationId, DbTransaction transaction,
         CancellationToken cancellationToken)

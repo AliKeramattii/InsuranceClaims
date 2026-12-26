@@ -190,6 +190,34 @@ public sealed class PortalTests : ClientTestContext
     }
 
     [Fact]
+    public void ARowOfTheBrokeragesReport_LeadsToItsCase_WhenTheServerNamesIt()
+    {
+        Server.SignedIn = true;
+        Guid payment = Guid.NewGuid();
+        object Report(Guid? of) => new
+        {
+            generatedAt = Now, counts = new[] { new { state = "Valid", count = 1 } }, validAmountRials = "1",
+            items = new[] { new { id = payment, state = "Valid", recordedAt = Now, paymentDate = (DateOnly?)null,
+                amountRials = "1", ownerTenantId = (Guid?)null, caseId = of } }, nextOffset = (int?)null,
+        };
+        foreach (string kind in new[] { "cases", "assessments", "referrals" })
+        {
+            Server.Answer("/api/reports/" + kind, HttpStatusCode.Forbidden);
+        }
+
+        Ok("/api/reports/payments", Report(caseId));
+        Ok("/api/reports/payments", Report(caseId));
+        Ok("/api/reports/payments", Report(null));
+        Navigation.NavigateTo("/reports?view=payments");
+        var page = Render<Routes>();
+
+        Assert.Equal($"cases/{caseId}", page.WaitForElement("[data-record] a").GetAttribute("href"));
+        page.Find("#report-filters").Submit();
+        page.WaitForAssertion(() => Assert.Empty(page.FindAll("[data-record] a")));
+        Assert.Single(page.FindAll("[data-record]"));
+    }
+
+    [Fact]
     public void ReportPagesKeepTheAppliedScopeAndDropRowsWhenPermissionEnds()
     {
         Server.SignedIn = true;

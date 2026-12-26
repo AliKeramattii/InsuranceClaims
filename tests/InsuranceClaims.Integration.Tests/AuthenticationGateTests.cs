@@ -23,6 +23,7 @@ public sealed class AuthenticationGateTests
 
     private const string SignIn = "/api/auth/staff/sign-in";
     private const string Otp = "/api/auth/staff/otp";
+    private const string Resend = "/api/auth/staff/resend";
     private const string PersonalSignInPath = "/api/auth/personal/sign-in";
     private const string PersonalOtpPath = "/api/auth/personal/otp";
     private const string SyntheticMobile = "+12025550134";
@@ -34,6 +35,7 @@ public sealed class AuthenticationGateTests
     [Theory]
     [InlineData(SignIn)]
     [InlineData(Otp)]
+    [InlineData(Resend)]
     [InlineData(PersonalSignInPath)]
     [InlineData(PersonalOtpPath)]
     public async Task AnonymousChange_WithoutACsrfToken_Is400(string path)
@@ -176,6 +178,7 @@ public sealed class AuthenticationGateTests
     [Theory]
     [InlineData(SignIn)]
     [InlineData(Otp)]
+    [InlineData(Resend)]
     [InlineData(PersonalSignInPath)]
     [InlineData(PersonalOtpPath)]
     public async Task TooManyRequestsFromOneAddress_Are429(string path)
@@ -280,6 +283,35 @@ public sealed class AuthenticationGateTests
 
         await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "otp_rejected");
         Assert.False(response.Headers.Contains("Set-Cookie"));
+
+        using HttpResponseMessage another = await client.PostAsync(Resend, null, Cancel);
+        await AssertProblemAsync(another, HttpStatusCode.Unauthorized, "password_required");
+        Assert.False(another.Headers.Contains("Set-Cookie"));
+        Assert.Equal(0, host.Codes.Count);
+    }
+
+    [Theory]
+    [InlineData("+989120004567", "0912***4567")]
+    [InlineData("+12025550134", "***0134")]
+    public void MaskedPhone_ShowsOnlyEnoughToRecognizeIt(string number, string shown) =>
+        Assert.Equal(shown, PhoneNumbers.Mask(number));
+
+    [Fact]
+    public void TheTimeOfThePassword_IsPartOfTheBinding()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        PendingChallenge staff = PendingChallenge.Create(Guid.NewGuid(), now, now);
+        PendingChallenge read = PendingChallenge.Parse(staff.Serialize())!;
+        string later = staff.Serialize()[..^1] + (staff.Serialize()[^1] == '1' ? '2' : '1');
+
+        Assert.Equal(now.UtcTicks, read.ProvedAt!.Value.UtcTicks);
+        Assert.Equal(staff.Binding(), read.Binding());
+        Assert.NotEqual(staff.Binding(), PendingChallenge.Parse(later)!.Binding());
+        Assert.Null(PendingChallenge.Parse(PendingChallenge.Create(Guid.NewGuid(), now).Serialize())!.ProvedAt);
+        foreach (string invalid in new[] { "x", "-1", long.MaxValue.ToString(), "" })
+        {
+            Assert.Null(PendingChallenge.Parse(staff.Serialize()[..(staff.Serialize().LastIndexOf('.') + 1)] + invalid));
+        }
     }
 
     [Theory]
@@ -333,6 +365,7 @@ public sealed class AuthenticationGateTests
     [InlineData("GET", "/api/auth/antiforgery")]
     [InlineData("POST", SignIn)]
     [InlineData("POST", Otp)]
+    [InlineData("POST", Resend)]
     [InlineData("POST", PersonalSignInPath)]
     [InlineData("POST", PersonalOtpPath)]
     [InlineData("POST", "/api/auth/sign-out")]

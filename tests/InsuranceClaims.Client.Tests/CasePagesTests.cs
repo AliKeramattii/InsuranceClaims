@@ -76,6 +76,29 @@ public sealed class CasePagesTests : ClientTestContext
     }
 
     [Fact]
+    public void TheList_SaysHowManyThereAre_AndOnWhichPage()
+    {
+        Server.Answer("/api/cases", HttpStatusCode.OK, $$"""{"items":[{{Case()}}],"nextOffset":15,"total":31}""");
+        Server.Answer("/api/cases", HttpStatusCode.OK, $$"""{"items":[{{Case()}}],"nextOffset":30,"total":31}""");
+        Server.Answer("/api/cases", HttpStatusCode.OK, $$"""{"items":[{{Case()}}],"total":1}""");
+        IRenderedComponent<Routes> page = Open("/cases");
+
+        Assert.Equal("۳۱ پرونده، ردیف ۱ تا ۱", Words(page.WaitForElement(".list-count").TextContent));
+        Assert.Equal("صفحهٔ ۱ از ۳", page.Find(".pager-position").TextContent);
+        page.Find("#case-next").Click();
+        page.WaitForAssertion(() => Assert.Equal("صفحهٔ ۲ از ۳", page.Find(".pager-position").TextContent));
+        Assert.Contains("ردیف ۱۶ تا ۱۶", Words(page.Find(".list-count").TextContent));
+
+        page.Find("#review-state").Change("Open");
+        page.Find(".case-filters").Submit();
+        page.WaitForAssertion(() => Assert.Equal("۱ پرونده با این فیلترها", Words(page.Find(".list-count").TextContent)));
+        Assert.Empty(page.FindAll(".pager"));
+
+        static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .Replace(" ،", "،", StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AFilterThatFindsNothing_SaysSo_AndCanBeCleared()
     {
         Server.Answer("/api/cases", HttpStatusCode.OK, """{"items":[]}""");
