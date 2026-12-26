@@ -1,5 +1,11 @@
 # Backend handoff
 
+## وضعیت ارزیابی فقط‌خواندنی · ۲۰۲۶-۱۲-۲۶
+
+کد `6f67caf`. `GET /api/cases/{caseId}/assessment/status` با مجوز `Assessment.Read` و همان قاعدهٔ Tenant خواندن کامل. پاسخ فقط `status` و `turn` است، بدون محتوای گزارش، مبلغ، نام، تاریخ یا شناسه. `turn` برابر `You` فقط برای دارندهٔ مجوز اقدام بعدی است و خود فرمان همچنان وضعیت و صلاحیت را بررسی می‌کند. چون هیچ نسخهٔ گزارشی خوانده نمی‌شود، رویداد `Assessment.ReadReportHistory` ثبت نمی‌شود. خواندن کامل همچنان آن را ثبت می‌کند.
+
+آزمون: `SqlAssessmentTests` ۲۰ موفق روی LocalDB (هر گام، پروندهٔ ناآماده و بسته، و رد بدون نشست، ارزیاب، بیمه‌گر، کارگزاری دیگر، پروندهٔ ناموجود و مجوز لغوشده)، `AuthorizationPolicyTests` ۴۰، `OpenApiContractTests` ۶ و `TenantApiGateTests` ۱۱۳ موفق.
+
 ## V1-F03 · ۲۰۲۶-۱۲-۲۱
 
 کد `8052bc470477f12bf07aab99b9be75f7f2f04f83` روی dev/backend-continuation. دو Migration در Case و Ntf، قرارداد cases و feature-flags، درگاه‌های مستقل و رندرر محلی. Release و ۴۰۳ آزمون منتخب غیرمرورگری Integration موفق شدند. SQL و سرویس واقعی F03 و بازیابی NOT RUN هستند. [شواهد، پذیرش R01 و محدودیت‌ها](../V1_RELEASE_READINESS.md) و [اقدام مالک](../V1_F03_OWNER_CHECKLIST.md).
